@@ -3,6 +3,7 @@ import fs from "fs";import path from "path";import OpenAI from "openai";
 import pg from "pg";
 import {randomBytes} from "node:crypto";
 import {calculateSaju} from "./saju.js";
+import {sajuPlainLanguageInstructions} from "./saju-plain-language.js";
 import {confirmPayment} from "./payment.js";
 const app=express();app.use(express.json());
 app.use((req,res,next)=>{res.setHeader("Access-Control-Allow-Origin","*");res.setHeader("Access-Control-Allow-Headers","Content-Type");res.setHeader("Access-Control-Allow-Methods","GET,POST,OPTIONS");if(req.method==="OPTIONS")return res.sendStatus(204);next()});
@@ -79,7 +80,7 @@ const read=()=>getData("results"),save=d=>putData("results",d);
 const readSettings=()=>getData("settings"),writeSettings=d=>putData("settings",d);
 const readSales=()=>getData("sales"),writeSales=d=>putData("sales",d);
 function asyncRoute(fn){return (req,res,next)=>Promise.resolve().then(()=>fn(req,res)).catch(next)}
-app.get("/api/health",(q,s)=>s.json({ok:true,version:"25.9.24",ai:!!ai,storage:usePg?"postgres":"local"}));
+app.get("/api/health",(q,s)=>s.json({ok:true,version:"25.9.25",ai:!!ai,storage:usePg?"postgres":"local"}));
 app.get("/api/settings",asyncRoute(async(q,s)=>s.json(await readSettings())));
 async function cleanupResults(){
  const cfg=await readSettings();if(!cfg.autoCleanup)return 0;
@@ -206,13 +207,13 @@ doToday 3개, avoidToday 3개, lucky는 color/number/direction/keyword, closing�
     lucky:{type:"object",properties:{color:{type:"string"},number:{type:"string"},direction:{type:"string"},keyword:{type:"string"}},required:["color","number","direction","keyword"],additionalProperties:false},
     closing:{type:"string"}
    },required:["summary","todayMirror","overallScore","scores","biorhythm","timeFlow","todayFortune","doToday","avoidToday","lucky","closing"],additionalProperties:false};
-   const r=await ai.responses.create({model:process.env.OPENAI_MODEL||"gpt-4.1-mini",instructions:"상업용 키오스크의 '오늘의 사주' 전용 데일리 리포트를 작성한다. 오직 오늘 하루의 컨디션과 행동에 집중한다. 연간운세·대운·평생성향을 출력하지 않는다. 바이오리듬은 사주와 별개의 참고·오락 지표임을 지킨다. 반드시 지정 JSON 객체 하나만 출력한다.",input,text:{format:{type:"json_schema",name:"daily_saju_v25_9_21",strict:true,schema}}});
+   const r=await ai.responses.create({model:process.env.OPENAI_MODEL||"gpt-4.1-mini",instructions:sajuPlainLanguageInstructions("daily","상업용 키오스크의 '오늘의 사주' 전용 데일리 리포트를 작성한다. 오직 오늘 하루의 컨디션과 행동에 집중한다. 연간운세·대운·평생성향을 출력하지 않는다. 바이오리듬은 사주와 별개의 참고·오락 지표임을 지킨다. 반드시 지정 JSON 객체 하나만 출력한다.",process.env.FORTUNE_SAJU_PLAIN_LANGUAGE!=="0"),input,text:{format:{type:"json_schema",name:"daily_saju_v25_9_21",strict:true,schema}}});
    return res.json({ok:true,mode:"ai",sections:JSON.parse(r.output_text)});
   }
   const input=`고객 이름 ${name||"미입력"}, 생년월일 ${birth}, 시간 ${time}. 검증용 역법 엔진 계산 데이터: ${JSON.stringify(saju)}. 해석 엔진 V2 행동근거: ${sajuEvidence(saju)}. 제공값만 해석하고 팔자·십성·오행을 임의로 재계산하지 말 것. 오행 counts만으로 용신·희신·강약을 단정하지 말 것. 상품은 프리미엄 종합운세. ${ageGuide} 화면의 기존 JSON 키가 성인식 이름이어도 실제 본문은 연령대에 맞는 주제로 치환해 작성한다. 목표는 “성격이 좋다/책임감이 있다” 같은 범용 문구가 아니라 계산값이 실제 생활에서 어떻게 보이는지 장면으로 번역하는 고밀도 개인 보고서다. 핵심요약 1문장, 키워드 3개, 핵심포인트 3개. hiddenPattern은 "남들은 잘 모르는 나"로 겉으로 보이는 모습과 실제 속반응의 차이를 연락, 부탁, 관계 정리, 돈, 일 중 계산값으로 뒷받침되는 생활 장면 3개를 4~6문장으로 구체화한다. decisionStyle은 중요한 결정을 앞뒀을 때 자료를 반복 확인하는지, 주변 의견을 듣고도 이미 정한 답을 확인받는지, 오래 미루다가 한 번에 밀어붙이는지 등 계산값으로 설명 가능한 패턴을 4~6문장으로 쓴다. stressPattern은 압박받거나 서운할 때 말투가 짧아지는지, 연락을 줄이는지, 혼자 정리한 뒤 결론을 통보하는지 등 가능한 반응을 4~6문장으로 쓴다. 단, 계산값으로 뒷받침되지 않는 예시는 억지로 넣지 않는다. 각 항목은 실제 과거 사건을 안다고 주장하지 말고 관찰형 문장을 중심으로 쓰되 필요한 곳에만 조건부 표현을 쓴다. “그럴 수 있습니다”를 모든 문장 끝에 반복하지 않는다. 성향/강점/보완점/재물/돈관리/사업직업/직장흐름/연애배우자/대인관계/건강생활을 각 4~5문장으로 작성한다. 각 항목마다 최소 하나는 실제 생활 행동 장면을 포함하고, 다른 사람에게 이름만 바꿔 붙여도 되는 문장은 피한다. 각 항목은 제공된 명식 정보에 연결되는 전통적 해석의 근거, 일상에서 체감할 수 있는 구체적인 예시, 균형 잡힌 주의점 또는 행동 제안을 담는다. 근거가 부족하면 단정하지 않는다. 문장과 조언을 항목 간 반복하지 않는다. 동일 핵심어(예: 신중함·책임감·안정·혼자 생각함)를 세 개 이상의 섹션에서 재사용하지 않는다. 각 섹션은 서로 다른 근거 신호를 우선 배정한다. V2.1에서는 한 섹션에서 사용한 생활 장면과 핵심 조언을 다른 섹션에서 재사용하지 않는다. 재물은 실제 돈의 흐름과 판단, 사업직업은 문제 해결·추진 방식, 직장흐름은 조직 내 역할과 협업, 연애는 가까운 관계의 표현 방식, 대인관계는 일반 인간관계의 거리 조절처럼 영역을 분리한다. hiddenPattern은 관계/연락, decisionStyle은 판단 과정, stressPattern은 압박 반응, money는 현금흐름 판단, career는 문제 해결 방식처럼 역할을 분리한다. 제공된 계산값에 대운 정보가 있을 때만 현재 대운과 다음 대운을 구분하고, 올해 분기별 흐름(Q1~Q4)을 추가한다. 특정 시기에 사건·수익·건강 결과가 확정된다고 쓰지 않는다. 현재대운 키워드 3개. ${year}년 재물/일/관계/주의를 구체적으로 작성. 행동조언 3개. 확정적 예언 금지. 건강은 생활관리 수준. ${sceneGuide(ageProfile)} JSON 외 텍스트 금지.`;
   const props={summary:{type:"string"},hiddenPattern:{type:"string"},decisionStyle:{type:"string"},stressPattern:{type:"string"},keywords:{type:"array",items:{type:"string"},minItems:3,maxItems:3},highlights:{type:"array",items:{type:"string"},minItems:3,maxItems:3},personality:{type:"string"},strengths:{type:"string"},weaknesses:{type:"string"},money:{type:"string"},moneyHabits:{type:"string"},career:{type:"string"},workplace:{type:"string"},love:{type:"string"},relationships:{type:"string"},health:{type:"string"},luckKeywords:{type:"array",items:{type:"string"},minItems:3,maxItems:3},luckFlow:{type:"string"},nextLuck:{type:"string"},annual:{type:"object",properties:{money:{type:"string"},work:{type:"string"},relationship:{type:"string"},caution:{type:"string"}},required:["money","work","relationship","caution"],additionalProperties:false},quarters:{type:"object",properties:{q1:{type:"string"},q2:{type:"string"},q3:{type:"string"},q4:{type:"string"}},required:["q1","q2","q3","q4"],additionalProperties:false},advice:{type:"array",items:{type:"string"},minItems:3,maxItems:3}};
   const schema={type:"object",properties:props,required:Object.keys(props),additionalProperties:false};
-  const r=await ai.responses.create({model:process.env.OPENAI_MODEL||"gpt-4.1-mini",instructions:"상업용 무인 사주 키오스크의 프리미엄 종합운세다. 계산 엔진 제공값만 해석한다. 장기·종합형 개인 보고서로 작성하고 쉬운 표현을 우선한다. 전문용어는 사용할 경우 바로 뜻을 풀어 쓴다. 반드시 JSON 객체 하나만 출력한다.",input,text:{format:{type:"json_schema",name:"premium_saju_v25_9_21",strict:true,schema}}});
+  const r=await ai.responses.create({model:process.env.OPENAI_MODEL||"gpt-4.1-mini",instructions:sajuPlainLanguageInstructions("premium","상업용 무인 사주 키오스크의 프리미엄 종합운세다. 계산 엔진 제공값만 해석한다. 장기·종합형 개인 보고서로 작성하고 쉬운 표현을 우선한다. 전문용어는 사용할 경우 바로 뜻을 풀어 쓴다. 반드시 JSON 객체 하나만 출력한다.",process.env.FORTUNE_SAJU_PLAIN_LANGUAGE!=="0"),input,text:{format:{type:"json_schema",name:"premium_saju_v25_9_21",strict:true,schema}}});
   return res.json({ok:true,mode:"ai",sections:JSON.parse(r.output_text)});
  }catch(e){console.error("[AI-READING ERROR]",e);res.status(500).json({ok:false,error:e?.message||"AI reading failed"})}
 });
