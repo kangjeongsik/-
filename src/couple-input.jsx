@@ -20,7 +20,7 @@ export function CoupleInput({people,setPeople,back,confirm,price,relationship,se
   </main>;
 }
 
-export function CouplePayment({people,edit,approve,busy,error,price,test,recovering,mock,relationship,terminalUnavailable=false}){
+export function CouplePayment({people,edit,approve,busy,error,price,test,productionRehearsal,recovering,mock,relationship,terminalUnavailable=false}){
   const [consent,setConsent]=useState(false);
   return <main className="couple-stage couple-entry couple-checkout">
     <header className="couple-result-header"><span className="couple-brand">FORTUNE · 운명의 문</span><h1>두 사람의 정보 확인</h1><p>커플 애정궁합 · {relationships[relationship]} · {price}원</p></header>
@@ -33,7 +33,7 @@ export function CouplePayment({people,edit,approve,busy,error,price,test,recover
     <div className="couple-consent">
       <p>전통 사주 해석과 AI를 사용하는 오락 및 참고용 체험입니다. 인연 증서를 공유하면 두 사람의 애칭이 링크를 가진 사람에게 표시됩니다.</p>
       <label><input type="checkbox" checked={consent} disabled={busy} onChange={event=>setConsent(event.target.checked)}/> 두 사람 모두 출생 정보 제공에 동의합니다.</label>
-      {test&&<p>개발용 화면입니다. 실제 결제와 매출은 발생하지 않습니다.</p>}
+      {test&&<p>{productionRehearsal?"실제 AI 풀이를 생성합니다. 실제 결제와 매출은 발생하지 않습니다.":"예시를 확인하는 화면입니다. 실제 결제와 매출은 발생하지 않습니다."}</p>}
       {mock&&!test&&<p>격리 검증용 모의 승인입니다. 실제 결제가 발생하지 않습니다.</p>}
       {error&&<p role="alert">{error}</p>}
     </div>
