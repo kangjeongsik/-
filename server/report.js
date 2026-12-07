@@ -17,11 +17,11 @@ export const reportModelRates = {"gpt-6.2-astra":[8,40,.4],"gpt-6.2-sol":[2,10,.
 export const reportProductKeys=["tarot","saju","premium","couple","annual"];
 const relations={partners:"연인",married:"부부",dating:"썸",friends:"친구"};
 const configs = {
-  saju: {tokens:4200, timeout:65000, title:"오늘의 사주", focus:"타고난 성향과 오늘의 계산 근거가 만나는 지점에서 업무·일상, 지출 판단, 관계, 생활 리듬에 대해 서로 다른 선택을 제안한다. 장기 기질 설명은 배경 한두 문장으로 제한한다. 행운 항목은 상징적 제안으로 쓴다. 건강 상태, 수익, 특정 시간에 일어날 사건을 예측하지 않는다.", sections:{
+  saju: {tokens:4200, timeout:90000, title:"오늘의 사주", focus:"타고난 성향과 오늘의 계산 근거가 만나는 지점에서 업무·일상, 지출 판단, 관계, 생활 리듬에 대해 서로 다른 선택을 제안한다. 장기 기질 설명은 배경 한두 문장으로 제한한다. 행운 항목은 상징적 제안으로 쓴다. 건강 상태, 수익, 특정 시간에 일어날 사건을 예측하지 않는다.", sections:{
     today:"오늘의 종합운", money:"재물운", business:"사업운", work:"직장운", love:"애정운", people:"인간관계운", life:"건강·생활운", personality:"성격과 장단점", advice:"오늘의 한마디", chart:"원국과 오행·십성"}},
   tarot: {tokens:3600, timeout:50000, title:"운명의 타로", sections:{
     past:"과거와 원인", present:"현재 상황", direction:"앞으로의 가능성", connection:"세 카드의 연결", caution:"가능성과 주의점", advice:"마지막 메시지"}},
-  couple: {tokens:5500, timeout:70000, title:"커플 애정궁합", sections:{
+  couple: {tokens:5500, timeout:95000, title:"커플 애정궁합", sections:{
     first:"첫 번째 사람의 타고난 성향", second:"두 번째 사람의 타고난 성향", attraction:"서로에게 끌리는 이유", elements:"두 사람의 오행과 관계", emotion:"연애 방식과 애정 표현", communication:"대화의 리듬", strengths:"서로 보완하는 힘", conflict:"갈등이 시작되는 순간", recovery:"다시 대화를 잇는 방법", marriage:"결혼과 장기 관계", economy:"경제생활과 가치관", activities:"함께 해보면 좋은 활동", advice:"서로에게 건네는 말", story:"앞으로 함께 만들어갈 인연"}},
   premium: {tokens:10500, timeout:105000, title:"프리미엄 종합운세", sections:destinyLabels},
   annual: {tokens:6400,timeout:110000,title:"사계절의 운명",sections:{
@@ -197,8 +197,21 @@ export function premiumOutputLimit(keys){
   if(keys.includes("wealth")||keys.includes("career"))return 4200;
   return keys.some(key=>["past","decade","annual","monthly"].includes(key))?3400:2700;
 }
-async function withProviderSlot(operation){
-  if(activeRequests>=maxActiveRequests)await new Promise(resolve=>waitingRequests.push(resolve));
+const compactAttemptTimeouts={identity:80000,relationships:80000,timing:90000};
+const compactReportBudget=255000;
+const minimumProviderTime=30000;
+const timeoutError=()=>Object.assign(new Error("report_provider_deadline"),{name:"APIConnectionTimeoutError"});
+
+async function withProviderSlot(operation,queueBudget){
+  if(activeRequests>=maxActiveRequests)await new Promise((resolve,reject)=>{
+    let timer;
+    const next=()=>{clearTimeout(timer);resolve();};
+    waitingRequests.push(next);
+    if(Number.isFinite(queueBudget))timer=setTimeout(()=>{
+      const i=waitingRequests.indexOf(next);
+      if(i>=0){waitingRequests.splice(i,1);reject(timeoutError());}
+    },Math.max(0,queueBudget));
+  });
   else activeRequests++;
   try{return await operation();}
   finally{
@@ -228,13 +241,22 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
       unknownBilledAttempts:unknown,
       estimatedUsd:rate&&(confirmed||!unknown)?Number((((input-cached)*rate[0]+output*rate[1]+cached*rate[2])/1e6).toFixed(6)):null};
   };
+  const deadline=started+(prepared.compactPremium?compactReportBudget:
+    kind==="saju"||kind==="couple"?185000:Infinity);
+  const remaining=()=>Math.floor(deadline-performance.now());
   async function generate(schema,instructions,limits,input=evidence){
+    const cap=()=>Math.min(limits.timeout,remaining()-(limits.reserveMs??0));
     if(kind==="premium"&&!prepared.compactPremium)limits={...limits,tokens:premiumOutputLimit(Object.keys(schema.properties.sections?.properties??{}))};
+    const minimum=Math.min(minimumProviderTime,limits.timeout);
+    if(cap()<minimum&&Number.isFinite(deadline))throw timeoutError();
     const queued=performance.now();
     return withProviderSlot(async()=>{
       const start=performance.now();
+      const timeout=cap();
+      if(timeout<minimum)throw timeoutError();
       const attempt={sections:Object.keys(schema.properties.sections?.properties??{}),overview:Boolean(schema.properties.overview),
-        timeoutMs:limits.timeout,outputLimit:limits.tokens,queueMs:Math.round(start-queued)};
+        ...(limits.group?{group:limits.group,phase:limits.phase,...(limits.retryReason?{retryReason:limits.retryReason}:{})}:{}),
+        timeoutMs:timeout,outputLimit:limits.tokens,queueMs:Math.round(start-queued)};
       counters.attempts.push(attempt);
       let response;
       try{
@@ -244,7 +266,7 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
             kind==="premium"&&!prepared.validationBaseline&&!prepared.adaptation?.minor?{prompt_cache_key:"fortune-premium-editorial-v1"}:{}),
           instructions,input:JSON.stringify(input),
           text:{format:{name:prepared.compactPremium?"fortune_premium_12_v1":"fortune_"+kind+"_report_v25",type:"json_schema",strict:true,schema}}},
-        {timeout:limits.timeout,maxRetries:0});
+        {timeout,maxRetries:0});
         if(typeof request.withResponse==="function"){
           const result=await request.withResponse();
           response=result.data;attempt.http=result.response.status;attempt.requestId=result.request_id;
@@ -278,7 +300,7 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
       try{parsed=JSON.parse(output);}catch{throw new Error(limited?"response_token_limit":"response_invalid_json");}
       if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error("response_invalid_json");
       return parsed;
-    });
+    },remaining()-(limits.reserveMs??0)-minimum);
   }
   const timingStyle=prepared.validationBaseline?"":kind==="premium"||kind==="annual"
     ?"\n먼저 고객에게 새롭게 알려 줄 구체적인 발견을 한 문장으로 전한다. 명리 용어는 꼭 필요한 경우에만 쉬운 의미를 말한 뒤 덧붙인다. 대운은 여러 해를 관통하는 환경과 기질의 변화, 세운은 그 바탕에서 해당 연도에 두드러지는 선택과 대비, 월운은 그 달에 체감할 수 있는 관심사와 흐름을 설명한다. 월별 첫 문장은 그 달에만 해당하는 기회, 양면성, 일상에서 체감할 차이 등 서로 다른 관점에서 시작한다. 제목의 월 표기를 되풀이하거나 매달 같은 서론으로 시작하지 않는다. 시기마다 구체적인 명리 근거와 설명 분량을 유지한다."
@@ -422,11 +444,15 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
         const lifeStage=prepared.adaptation?.people?.[0]?.stage;
         const completed={...checkpoint};
         let timingRetried=Boolean(completed.timing?.timingRetried),timingEdited=Boolean(completed.timing?.timingEdited);
-        for(const group of compactGroups){
+        for(const [index,group] of compactGroups.entries()){
           if(completed[group.id])continue;
-          const run=async (variant)=>{
+          const reserveMs=compactGroups.slice(index+1).filter(next=>!completed[next.id])
+            .reduce((total,next)=>total+compactAttemptTimeouts[next.id],0);
+          const run=async (variant,phase,retryReason)=>{
+
             const {schema,instructions,input}=compactRequest(variant,group,focus);
-            const response=await generate(schema,instructions,{tokens:group.tokens,timeout:75000},input);
+            const response=await generate(schema,instructions,{tokens:group.tokens,timeout:compactAttemptTimeouts[group.id],
+              group:group.id,phase,retryReason,reserveMs},input);
             if(!group.keys.every(key=>Object.hasOwn(response.sections??{},key)))throw Error("missing_sections");
             if(group.keys.includes("annual"))validateReviewYear(variant.readingReview,response.sections.annual,evidence.timing.years[0]?.year);
             const sections=Object.assign({},...Object.values(completed).map(draft=>draft.sections),response.sections);
@@ -452,19 +478,20 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
             }
           }
           let attempt;
-          try{attempt=await run(variant);}
+          try{attempt=await run(variant,"initial");}
           catch(error){
             const code=reportFailure(error);
             if(!transient.has(code)&&!["missing_sections","length_outside_target","report_title_or_period_mismatch",
               "report_unfounded_prediction","report_plain_jargon","report_plain_unclear","repeated_content"].includes(code))throw error;
             attempt={error,code};
           }
-          if(attempt.error&&(attempt.code||variant.reviewTimingLength)){
+          if(attempt.error&&(attempt.code||variant.reviewTimingLength)&&
+            remaining()-reserveMs>=minimumProviderTime+(attempt.code==="provider_rate_limit"?750:0)){
             counters.retries++;
             if(group.id==="timing"&&attempt.error.reviewLength)timingRetried=true;
             if(attempt.code==="provider_rate_limit")await new Promise(resolve=>setTimeout(resolve,750));
               attempt=await run({...variant,reviewTimingPrevious:attempt.error.reviewLength?.bySection,
-              compactRetryReason:attempt.code,plainJargon:attempt.error.term});
+              compactRetryReason:attempt.code,plainJargon:attempt.error.term},"retry",attempt.code??"length_outside_target");
           }
           // If the timing draft is still too long, edit only the most oversized
           // timing chapter from that draft. Both other timing chapters stay intact.
@@ -478,13 +505,13 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
             const s=previous[key];
             const rawSize=Array.from([s.body,...Object.values(s.highlights??{}).map(x=>x.body)].join("")).length;
             const targetChars=rawSize-trim;
-            if(targetChars>=Math.max(420,rawSize*.54)&&trim<=560){
+            if(targetChars>=Math.max(420,rawSize*.54)&&trim<=560&&remaining()>=minimumProviderTime){
               const single={id:"timing",keys:[key],tokens:2200};
               const {schema,instructions,input}=compactRequest(variant,single,focus);
               counters.retries++;
               const replacement=await generate(schema,instructions+
                 "\n[마지막 분량 교정] 대상은 한 편뿐이다. 원문 모든 세부 키, 초점과 핵심 근거·판단·각 행동을 그대로 남기고 도입과 겹치는 설명을 압축한다. 해당 편 body 및 highlights 각 body 글자 합을 "+targetChars+"자 전후로 맞춘다. 본문은 최대 "+Math.floor(targetChars*.33)+"자, 각 세부 본문은 최대 "+Math.floor(targetChars*.67/Math.max(1,Object.keys(s.highlights??{}).length))+"자. 각 세부 본문은 두세 문장으로 쓴다. 제목과 계산 라벨은 세지 않는다. 올해 편의 결론과 월별 편의 연결을 보존한다.",
-                {tokens:single.tokens,timeout:55000},{...input,revisionDraft:s,
+                {tokens:single.tokens,timeout:55000,group:group.id,phase:"length_edit"},{...input,revisionDraft:s,
                   annualThread:previous.annual?.body?.split("\n\n")[0]});
               if(key==="annual")validateReviewYear(variant.readingReview,replacement.sections?.annual,evidence.timing.years[0]?.year);
               const response={sections:{...previous,[key]:replacement.sections?.[key]}};
