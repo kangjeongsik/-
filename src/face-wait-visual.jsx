@@ -1,7 +1,7 @@
 import React,{useEffect,useId,useMemo,useState} from "react";
 import {faceDisplayCrop,highlightCapturedFace} from "./face-analysis-media.js";
 import {smoothFacePath} from "./face-scan-mesh.js";
-import {FACE_SCAN_INFO,FACE_SCAN_LABEL,FACE_SCAN_ORDER,faceWaitFrame} from "./face-wait-motion.js";
+import {FACE_SCAN_INFO,FACE_SCAN_LABEL,FACE_SCAN_ORDER,FACE_CARD_MS,FACE_INTRO_END,faceWaitFrame} from "./face-wait-motion.js";
 
 const phaseName={overview:"얼굴 전체 스캔",outline:"부위별 윤곽 스캔",explain:"전통 관상 안내",ready:"상담 준비 완료"};
 const outlineClosed=new Set(["eyeL","eyeR","lips"]);
@@ -42,8 +42,9 @@ export function FaceWaitVisual({photo,ready=false}){
  useEffect(()=>{
   if(ready)return;
   const start=performance.now();let token;
-  const tick=ts=>{setTime(ts-start);token=requestAnimationFrame(tick);};
-  if(reduced){const timer=setInterval(()=>setTime(performance.now()-start),800);return ()=>clearInterval(timer);}
+  const end=(reduced?0:FACE_INTRO_END)+Object.keys(FACE_SCAN_INFO).length*FACE_CARD_MS;
+  const tick=ts=>{const elapsed=ts-start;setTime(Math.min(elapsed,end));if(elapsed<end)token=requestAnimationFrame(tick);};
+  if(reduced){const timer=setInterval(()=>{const elapsed=performance.now()-start;setTime(Math.min(elapsed,end));if(elapsed>=end)clearInterval(timer);},800);return ()=>clearInterval(timer);}
   token=requestAnimationFrame(tick);
   return ()=>cancelAnimationFrame(token);
  },[photo.image,ready,reduced]);

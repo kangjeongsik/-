@@ -6,7 +6,7 @@ export function FaceGuidedProgress({state,onNext,onRetry,onFrontOnly,onRestart})
  const active=["capture","retry"].includes(state.phase), front=state.captured.includes("front");
  const complete=["done","done-front"].includes(state.phase);
  const lost=state.pending.map(k=>label[k]).join("·");
- const notice=state.phase==="retry-offer"?lost+"만 다시 찍을 수 있어요.":state.phase==="done"?"세 방향을 모두 확보했어요.":state.phase==="done-front"?"정면 사진만 사용해요.":active?guide[state.preferred]:state.message;
+ const notice=state.phase==="retry-offer"?lost+"만 다시 찍을 수 있어요.":state.phase==="done"?"세 방향 촬영을 마쳤어요. 풀이는 정면 사진으로 진행합니다.":state.phase==="done-front"?"정면 사진만 사용해요.":active?guide[state.preferred]:state.message;
  return <div className="face-capture-steps" data-guided-status={state.phase}>
   <h2>촬영 진행 상황</h2>
   <ol>{faceDirections.map((k,i)=><li key={k}><span aria-hidden="true">{state.captured.includes(k)?"✓":String(i+1).padStart(2,"0")}</span><div><b>{label[k]}</b><p>{state.captured.includes(k)?"확보 완료":state.preferred===k&&active?"촬영 중":"미확보"}</p></div></li>)}</ol>

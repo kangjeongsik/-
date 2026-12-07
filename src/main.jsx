@@ -39,6 +39,7 @@ import { checkKioskPayment,createKioskOrder,readKioskOrder,writeKioskOrder } fro
 import {kioskCatalog,readKioskSettings} from "./kiosk-catalog.js";
 import RehearsalAdmin,{rehearsalMenuRequest} from "./rehearsal-admin.jsx";
 import {isKioskReview,isPublicPrelaunch,kioskAnnualYear,loopbackHost,reviewReportMode,terminalPending} from "./kiosk-review.js";
+import {rehearsalOffers} from "./rehearsal-menu.js";
 import { useResultNarration } from "./result-narration";
 import { ReportModelSettings } from "./report-model-settings";
 import { ConsultantSettings } from "./consultant-settings";
@@ -266,7 +267,8 @@ const [rehearsalSelection,setRehearsalSelection]=useState(null);
     .then(data=>{if(data&&!c.signal.aborted)setRehearsalLive(data);}).catch(()=>{});
   return()=>c.abort();
  },[mobileView]);
-const {cards:shownOffers,available}=kioskCatalog(settings,REHEARSAL);
+const localReviewSettings=KIOSK_REVIEW?{...settings,menuOffers:[],offers:rehearsalOffers(catalogProducts,undefined,kioskAnnualYear(undefined,true))}:settings;
+const {cards:shownOffers,available}=kioskCatalog(localReviewSettings,REHEARSAL||KIOSK_REVIEW);
 function price(product){return Number(recoverable?.kind===product[0]?recoverable.amount:(product[2])).toLocaleString("ko-KR")}
 function openLobby(){
   setLobbyUnlocked(true);
@@ -351,7 +353,7 @@ async function approvePayment(){
   setBusy(true);
   setPaymentError("");
   try{
-    if(!recoverable&&!preview){
+    if(!recoverable&&!preview&&!KIOSK_REVIEW){
       let current;
       try{current=await readKioskSettings(API);}
       catch{
@@ -410,7 +412,7 @@ async function approvePayment(){
   }finally{if(paymentLock.current===approval){paymentLock.current=null;setBusy(false);}}
 }
 async function sendPhoto(input,localPortrait=null,captured=null){
-  if(REHEARSAL&&paidOrder&&!paidOrder.rehearsalLive&&isPhotoProduct(p?.[0])){
+  if((REHEARSAL||KIOSK_REVIEW)&&paidOrder&&!paidOrder.rehearsalLive&&isPhotoProduct(p?.[0])){
     const epoch=sessionEpoch.current;
     try{
       const module=await import("./rehearsal-result.js");
@@ -577,7 +579,7 @@ async function sendReport(mode="live",selected=selectedCards,order=paidOrder){
       setScreen("result");
     }:undefined;
     stage="report";
-    const data=REHEARSAL&&!order.rehearsalLive?(await import("./rehearsal-result.js")).rehearsalResult(kind,input,order.id):await requestReport(endpoint,{orderId:order.id,reportProof:order.proof,kind,input,mode},{onFirstChapter});
+    const data=(REHEARSAL||KIOSK_REVIEW)&&!order.rehearsalLive?(await import("./rehearsal-result.js")).rehearsalResult(kind,input,order.id):await requestReport(endpoint,{orderId:order.id,reportProof:order.proof,kind,input,mode},{onFirstChapter});
     if(readingLock.current!==running)return;
     reportTiming.current.readyAt=performance.now();
     if(livePremium){
@@ -809,10 +811,10 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
 {screen==="photoIntro"&&p&&(p[0]==="face"&&!preview&&!faceAdvisor?
   <Suspense fallback={productLoading}><FaceAdvisorIntro onBack={()=>finishSession(true)} onComplete={name=>{setFaceAdvisor(name);setScreen("photo");}}/></Suspense>:
   <PhotoInterlude key="intro" kind={p[0]} phase="intro" ready onComplete={()=>setScreen("photo")}/>)}
-{screen==="photo"&&REHEARSAL&&!paidOrder?.rehearsalLive&&p&&<div className="box center" style={{margin:"0 auto"}}><p>촬영 동작을 점검하더라도 사진은 전송되지 않습니다. 결과는 가상 사례예요.</p><button type="button" className="secondary" onClick={()=>sendPhoto()}>촬영 없이 예시 풀이 열기</button></div>}
 {screen==="photo"&&paidOrder?.rehearsalLive&&p&&<div className="box center" role={rehearsalLive.photoReady?"note":"alert"}>{rehearsalLive.photoReady?"동의 후 촬영한 사진은 풀이를 위해 AI 제공사로 전송됩니다. 키오스크 리포트나 QR에는 원본 사진을 남기지 않습니다.":"이 서버의 사진 분석 설정이 확인되지 않아 테스트를 시작할 수 없습니다."}{!rehearsalLive.photoReady&&<div><button type="button" onClick={()=>{finishSession(true);setScreen("home");}}>콘텐츠 선택으로 돌아가기</button></div>}</div>}
 {screen==="photo"&&p&&(!paidOrder?.rehearsalLive||rehearsalLive.photoReady)&&<PhotoCapture key={paidOrder?.id} kind={p[0]} offerKioskPortrait={offerKioskPortrait} captureVoiceVolume={voiceAllowed?voiceVolume:0} diagnostic={Boolean(preview&&!preview.livePhoto)} equipmentPreview={Boolean(preview)}
   liveTest={preview?.livePhoto} readiness={preview?.readiness} busy={busy} error={paymentError} fieldCheck={Boolean(preview?.fieldCheck)}
+  onExample={(REHEARSAL||KIOSK_REVIEW)&&!paidOrder?.rehearsalLive&&!preview?()=>sendPhoto():undefined}
   initialFaceCapture={faceRetryFrame.current} onClearFaceCapture={()=>{faceRetryFrame.current=null;setPaymentError("");}}
   onBack={()=>{if(paidOrder)finishSession(true);else reset();if(isPhotoProduct(p[0])&&!preview){setLobbyUnlocked(true);setScreen("home");}}} onSubmit={preview&&!preview.livePhoto?undefined:sendPhoto} onSample={preview&&!preview.livePhoto?()=>sendPhoto():undefined} onFault={preview?undefined:()=>void kioskSignal("camera_unavailable")}/>}
 {screen==="photoReveal"&&p&&<PhotoInterlude key="reveal" kind={p[0]} phase="reveal" photo={analysisPhoto} ready={Boolean(result)}
@@ -833,7 +835,9 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
       <div><small>선택한 체험</small><h2>{p[1]}{p[0]==="tarot"&&` · ${tarotTopics[tarotTopic]}`}</h2><p>{p[3]?.description??serviceDesign[p[0]]?.description}</p><small>{KIOSK_REVIEW?"예정 가격":"결제 금액"}</small><strong>{price(p)}원</strong></div></section>
     <section><h2>{PAYMENT_TEST_MODE?"화면 미리보기":"카드 결제"}</h2><p>{PAYMENT_TEST_MODE?"개발용 화면입니다. 실제 결제와 매출은 발생하지 않습니다.":settings.mockPayments&&settings.paymentProvider==="mock"?"격리 검증용 모의 승인입니다. 실제 결제가 발생하지 않습니다.":settings.paymentStatus==="unavailable"?"결제 단말기가 연결되지 않았습니다. 직원에게 문의해 주세요.":"결제 단말기의 안내에 따라 결제해 주세요."}</p>
     {p[0]!=="tarot"&&!isPhotoProduct(p[0])&&<div className="premium-birth-confirm"><b>출생 정보 확인</b><p>{form.birth} · {form.calendar==="lunar"?`음력${form.leap?" 윤달":""}`:"양력"} · {form.gender==="female"?"여성":"남성"}</p><p>{birthTimeLabel(form)}</p><button className="secondary" disabled={busy} onClick={()=>setScreen("input")}>출생 정보 수정</button></div>}
-    {isPhotoProduct(p[0])&&<PhotoPrivacy/>}
+    {isPhotoProduct(p[0])&&((KIOSK_REVIEW||REHEARSAL&&!rehearsalLive.enabled)
+      ?<p role="note">예시 풀이의 사진은 가상 자료입니다. 촬영을 점검해도 사진은 분석 서버로 전송되지 않아요.</p>
+      :<PhotoPrivacy/>)}
     {paymentError&&<p role="alert">{paymentError}</p>}<button className="primary" disabled={busy||terminalPending(PAYMENT_TEST_MODE,recoverable,settings.paymentStatus)} onClick={approvePayment}>{busy?"확인 중…":REHEARSAL?"테스트 결제 승인":PAYMENT_TEST_MODE?"무료 테스트 시작":recoverable?"기존 접수 확인":settings.paymentStatus==="unavailable"?"결제 준비 중":"결제 승인 요청"}</button></section>
   </div>
   <div className="fortune-bottom"><button className="secondary" disabled={busy} onClick={()=>isPhotoProduct(p[0])?reset():setScreen(p[0]==="tarot"?"tarotTopics":"input")}>{KIOSK_REVIEW?"← 이전으로":"← 결제 취소"}</button></div>
@@ -849,10 +853,10 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
 {screen==="reportError"&&<Stage className="fortune-report-error" label="PERSONAL READING" title="상담 보고서를 준비하지 못했습니다" subtitle="결제 승인과 입력 정보는 이 상담에 유지됩니다.">
   <section className="fortune-error-panel" role="alert">
     {paymentError&&<p>{paymentError}</p>}
-    <p>상담이 잠시 중단됐습니다. 같은 접수에서 추가 결제 없이 다시 시도하실 수 있습니다.</p>
+    <p>{PAYMENT_TEST_MODE?"상담 테스트가 잠시 중단됐습니다. 실제 결제는 되지 않았어요. 같은 접수에서 다시 시도할 수 있습니다.":"상담이 잠시 중단됐습니다. 같은 접수에서 추가 결제 없이 다시 시도하실 수 있습니다."}</p>
     <p>접수 번호 <strong>{paidOrder?.id}</strong></p>
-    {failures>=2&&<p>반복 실패 시 접수 번호를 직원에게 알려주세요. 결제 내역 확인 및 매장의 환불 정책에 따른 안내를 받을 수 있습니다.</p>}
-    <button className="primary" onClick={()=>sendReport(PAYMENT_TEST_MODE&&p?.[0]==="tarot"?"demo":"live")}>추가 결제 없이 재시도</button>
+    {failures>=2&&<p>{PAYMENT_TEST_MODE?"반복 실패 시 이 접수 번호를 관리자에게 알려주세요.":"반복 실패 시 접수 번호를 직원에게 알려주세요. 결제 내역 확인 및 매장의 환불 정책에 따른 안내를 받을 수 있습니다."}</p>}
+    <button className="primary" onClick={()=>sendReport(PAYMENT_TEST_MODE&&p?.[0]==="tarot"?"demo":"live")}>{PAYMENT_TEST_MODE?"상담 테스트 다시 시도":"추가 결제 없이 재시도"}</button>
     {PAYMENT_TEST_MODE&&!paidOrder?.rehearsalLive&&!livePremium&&p?.[0]!=="tarot"&&<button className="secondary" onClick={()=>sendReport("demo")}>개발 예시 보기</button>}
     <button className="secondary" onClick={reset}>상담 종료</button>
   </section>

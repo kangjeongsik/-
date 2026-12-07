@@ -13,7 +13,7 @@ export function faceStageReading(sections,options={}){
 export const alternateFacePlayback=status=>status==="shortened"||status==="observations";
 
 export function facePlaybackForReport(report,{sample=false,hasFilmGreeting=false}={}){
-  if(sample)return faceStageReading(report?.sections,{hasFilmGreeting});
+  if(sample)return faceStageReading(report?.sections,{hasFilmGreeting,sample:true});
   const plan=report?.consultation;
   return (report?.faceConsultationStatus==="ready"||alternateFacePlayback(report?.faceConsultationStatus))&&plan?.version===3&&Array.isArray(plan.scenes)&&plan.scenes.length?plan:null;
 }

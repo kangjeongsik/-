@@ -32,7 +32,7 @@ export function PalmSensor({geometry,phase}){
 
 export function PalmCaptureView({consent,ready,tracking,cameraFailed,image,aspect,geometry,count,capturing,busy,issue,error,
   quality,hand,palmMode,palmConfirmed,manualReview,nativeDetail,fieldCheck,preflight,camera,onBack,onChooseHand,onChooseMode,onConfirm,onStartCamera,onReconnect,
-  onManual,onRetake,onContinue,onAnalyze,readinessText,canAnalyze}){
+  onManual,onRetake,onContinue,onAnalyze,readinessText,canAnalyze,sampleAction,rehearsalExample}){
   const subject=hand==="left"?"왼손":"오른손";
   const vertical=palmMode==="portrait";
   const previewAspect=Number.isFinite(aspect)&&aspect>0?aspect:16/9;
@@ -77,6 +77,7 @@ export function PalmCaptureView({consent,ready,tracking,cameraFailed,image,aspec
         <p className="face-capture-message" role={issue||error?"alert":"status"}>{message}</p>
       </div>
       <aside className="face-capture-info" aria-label="손금 촬영 안내 및 동의">
+        {sampleAction}
         <div className="face-capture-steps">
           <h2>{image?"주름이 또렷하게 보이나요?":"이렇게 맞춰 주세요"}</h2>
           {!image?<ol>{steps.map(([title,description],i)=><li key={title}><span aria-hidden="true">{String(i+1).padStart(2,"0")}</span>
@@ -98,8 +99,9 @@ export function PalmCaptureView({consent,ready,tracking,cameraFailed,image,aspec
         </div>}
         {!consent&&<div className="face-capture-policy">
           <b>사진 사용 안내</b>
+          {rehearsalExample?<p>이 테스트에서 찍은 사진은 전송되지 않으며 결과는 가상 사례로 보여 드려요.</p>:<>
           <p>촬영 사진은 FORTUNE에 저장하지 않으며 QR과 PDF에는 풀이만 담습니다.</p>
-          <p><b>분석 시작</b>을 누르면 사진 한 장을 OpenAI로 보냅니다. <a href="https://developers.openai.com/api/docs/guides/your-data" target="_blank" rel="noreferrer">공급자 데이터 정책</a></p>
+          <p><b>분석 시작</b>을 누르면 사진 한 장을 OpenAI로 보냅니다. <a href="https://developers.openai.com/api/docs/guides/your-data" target="_blank" rel="noreferrer">공급자 데이터 정책</a></p></>}
         </div>}
         {image&&readinessText&&<p className="face-capture-readiness" role="status">{readinessText}</p>}
         <div className="face-capture-actions">
@@ -108,7 +110,7 @@ export function PalmCaptureView({consent,ready,tracking,cameraFailed,image,aspec
           {preflight&&consent&&!cameraFailed&&<button type="button" className="photo-primary" disabled={!ready||!tracking||!nativeDetail} onClick={onContinue}>카메라 확인 · 결제로 이동</button>}
           {!preflight&&consent&&!image&&!cameraFailed&&<button type="button" className="photo-primary"
             disabled={!ready||capturing||busy} onClick={onManual}>직접 촬영</button>}
-          {image&&onAnalyze&&<button type="button" className="photo-primary" disabled={busy||!canAnalyze||!palmConfirmed} onClick={onAnalyze}>동의하고 분석 시작</button>}
+          {image&&onAnalyze&&<button type="button" className="photo-primary" disabled={busy||!canAnalyze||!palmConfirmed} onClick={onAnalyze}>{rehearsalExample?"가상 사례로 결과 보기":"동의하고 분석 시작"}</button>}
           {image&&<button type="button" className="photo-secondary" onClick={onRetake} disabled={busy}>다시 촬영</button>}
           <button type="button" className="photo-secondary" onClick={onBack} disabled={busy}>{fieldCheck?"점검 메뉴로 돌아가기":"상품 선택으로 돌아가기"}</button>
         </div>

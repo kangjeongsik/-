@@ -20,7 +20,7 @@ import {FaceGuidedProgress} from "./face-guided-progress.jsx";
 import {createFaceCaptureCue,faceCapturePrompt,startFaceCaptureCountdown} from "./photo-face-capture-cue.js";
 import "./photo-capture.css";
 
-export function PhotoCapture({kind,offerKioskPortrait=false,preflight,diagnostic=false,equipmentPreview,liveTest,readiness,fieldCheck=false,initialFaceCapture,onClearFaceCapture,onContinue,onSubmit,onBack,onFault,busy,error,onSample,captureVoiceVolume}){
+export function PhotoCapture({kind,offerKioskPortrait=false,preflight,diagnostic=false,equipmentPreview,liveTest,readiness,fieldCheck=false,initialFaceCapture,onClearFaceCapture,onContinue,onSubmit,onBack,onFault,busy,error,onSample,onExample,captureVoiceVolume}){
   const palm=kind==="palm";
   const remembered=initialFaceCapture?.expiresAt>Date.now()?initialFaceCapture:null;
   const restored=useRef(Boolean(remembered)).current;
@@ -419,6 +419,10 @@ export function PhotoCapture({kind,offerKioskPortrait=false,preflight,diagnostic
   const kioskPortraitInput=()=>kioskPortraitOffered&&portraitConsent?
     {portraitConsent:true,portraitImage:portraitFrameRef.current||image}:{};
   const analysisIssue=liveTest&&!portraitCheck?photoReadinessIssue(readiness):"";
+  const sampleAction=onExample&&!consent?<div className="photo-example-action">
+    <p>사진을 찍지 않고 가상 사례의 결과를 볼 수 있어요.</p>
+    <button type="button" className="photo-secondary" onClick={onExample} disabled={busy}>촬영 없이 예시 풀이 열기</button>
+  </div>:null;
   if(palmDesk){
     const camera=<video ref={video} autoPlay muted playsInline hidden={Boolean(image)} onPlaying={event=>{
       const {videoWidth,videoHeight}=event.currentTarget;
@@ -428,7 +432,7 @@ export function PhotoCapture({kind,offerKioskPortrait=false,preflight,diagnostic
     }}/>;
     return <PhotoStage kind="palm" captureFocus>
       <PalmCaptureView {...{consent,ready,tracking,cameraFailed,image,aspect,geometry,count,capturing,busy,issue,error,
-        hand,palmMode,palmConfirmed,manualReview,nativeDetail,fieldCheck,preflight,camera,onBack}} quality={qualityPreview}
+        hand,palmMode,palmConfirmed,manualReview,nativeDetail,fieldCheck,preflight,camera,onBack}} quality={qualityPreview} sampleAction={sampleAction} rehearsalExample={Boolean(onExample)}
         readinessText={photoReadinessText[analysisIssue]} canAnalyze={!analysisIssue}
         onChooseHand={value=>{setHand(value);setGeometry(null);setQualityPreview("");setIssue("");}}
         onChooseMode={value=>{
@@ -453,7 +457,7 @@ export function PhotoCapture({kind,offerKioskPortrait=false,preflight,diagnostic
     return <PhotoStage kind="face" captureFocus>
       <FaceCaptureView consent={consent} ready={ready} cameraFailed={cameraFailed} tracking={tracking} image={image} aspect={aspect} geometry={geometry}
         count={count} capturing={capturing} busy={busy} issue={issue} error={error} quality={qualityPreview} diagnostic={diagnostic}
-        readinessText={photoReadinessText[analysisIssue]} canAnalyze={!analysisIssue} portraitOffered={kioskPortraitOffered}
+        readinessText={photoReadinessText[analysisIssue]} canAnalyze={!analysisIssue} portraitOffered={kioskPortraitOffered} sampleAction={sampleAction} rehearsalExample={Boolean(onExample)}
         faceAudience={faceAudience} setFaceAudience={setFaceAudience}
         portraitConsent={portraitConsent} setPortraitConsent={setPortraitConsent} camera={camera} fieldCheck={fieldCheck} restored={restored&&connection===0}
         multiCapture={multiCapture} guidePhase={scanState?.phase} guidePanel={multiCapture&&scanState&&!image&&scanState.phase!=="idle"?<FaceGuidedProgress state={scanState}
@@ -473,6 +477,7 @@ export function PhotoCapture({kind,offerKioskPortrait=false,preflight,diagnostic
     <section className="photo-capture-panel">
     <p className="photo-kicker">{design.english}</p><h1>{design.capture}</h1>
     <p>{design.guide}</p>
+    {sampleAction}
     {portraitCheck&&<p role="status">무료 선화 점검 · 촬영과 선화 변환은 이 PC에서만 진행하며 사진을 전송하지 않습니다.</p>}
     {liveTest&&!portraitCheck&&<p role="status">{photoReadinessText[analysisIssue]??"사진을 확인하고 동의하면 분석을 시작합니다."}</p>}
     {diagnostic&&readiness?.version&&<p>API {readiness.version} · {readiness.model??"모델 미설정"} · 이미지 {readiness.maxImageTokens??"—"} · 출력 {readiness.maxOutputTokens??"—"} 토큰</p>}
@@ -497,7 +502,7 @@ export function PhotoCapture({kind,offerKioskPortrait=false,preflight,diagnostic
       </button>)}
     </fieldset>}
     {!consent?<div aria-label="촬영 개인정보 보호 동의">
-      <PhotoPrivacy diagnostic={diagnostic}/>
+      <PhotoPrivacy diagnostic={diagnostic||Boolean(onExample)}/>
       {kioskPortraitOffered&&<label className="photo-detail-confirm"><input type="checkbox" checked={portraitConsent} onChange={event=>setPortraitConsent(event.target.checked)}/> AI 기념 초상 받기 · 선택 시 같은 촬영 사진을 초상 제작용으로 Google Gemini API에 추가 전송합니다. 선택하지 않아도 상담은 그대로 받을 수 있습니다.</label>}
       <ul className="photo-capture-tips">{design.instruction.map(tip=><li key={tip}>{tip}</li>)}</ul>
       <div className="photo-frame photo-guide-preview" data-palm={palm} aria-hidden="true"><div className="photo-guide"/></div>

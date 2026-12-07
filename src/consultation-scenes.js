@@ -14,7 +14,30 @@ const programs={
   couple:[["summary","서로 다른 두 사람의 길","summary"],["strength","두 사람의 별과 오행","first","second","elements"],["turning","서로에게 끌리는 이유","attraction"],["present","마음을 전하는 방식","emotion","communication"],["bonds","조화와 갈등","strengths","conflict","recovery"],["seasons","함께 그리는 미래","story","marriage"],["closing","두 사람에게 전하는 말","advice"]],
   annual:[["summary","시간의 문","summary"],["strength","봄 · 시작과 성장","spring"],["prosperity","여름 · 활동과 도전","summer"],["seasons","가을 · 결실과 선택","autumn"],["present","겨울 · 정리와 준비","winter"],["bonds","한 해의 재물과 일, 인연","wealth","career","love"],["closing","기회와 주의할 흐름","closing"]]
 };
-const discoveryClips={saju:"daily",tarot:"tarot",couple:"couple",annual:"annual"};
+// Tarot's three cards are already face-up when this consultation begins.
+const discoveryClips={saju:"daily",couple:"couple",annual:"annual"};
+const discoveryPosters={
+  saju:"/fortune-art/lobby/saju.webp",couple:"/fortune-art/lobby/couple.webp",
+};
+const dailyArt={
+  summary:"lobby/saju.webp",strength:"saju-oracle-poster.webp",prosperity:"topics/money.webp",
+  bonds:"topics/reunion.webp",closing:"topics/career.webp",
+};
+const dailySectionArt={
+  money:"topics/money.webp",work:"topics/work.webp",business:"topics/business.webp",
+  love:"topics/reunion.webp",people:"topics/relationships.webp",
+};
+const coupleArt={
+  summary:"lobby/couple.webp",strength:"couple.png",turning:"topics/love.webp",
+  present:"topics/relationships.webp",bonds:"topics/reunion.webp",seasons:"topics/career.webp",
+  closing:"topics/general.webp",
+};
+const experienceArt=(type,id,section)=>{
+  if(type==="saju")return dailySectionArt[section]??dailyArt[id];
+  if(type==="couple")return coupleArt[id];
+  // The card face at the front of the stage is the only tarot card shown in a reading.
+  if(type==="tarot")return id==="summary"||id==="strength"?"topics/general.webp":"cinematic/chamber.jpg";
+};
 const youthDaily=[
   ["summary","오늘의 흐름","today"],["prosperity","배움과 관심사","work","business"],
   ["bonds","친구와 마음 표현","people","love"],["closing","오늘의 작은 도전","advice"]
@@ -196,7 +219,7 @@ export function consultationScenes(result,firstDoor){
   const groups=chapters.map(({id,title,sections,art,index},chapter)=>{
     const color=themes[id]??themes.summary;
     const location=premium?journeyLocations[id]:null;
-    const base={color,theme:id,art:art??(type==="tarot"?"reveal/major-17.webp":`lobby/${["annual","face","palm"].includes(type)?"premium":type}.webp`),title:location??title,chapter};
+    const base={color,theme:id,art:art??experienceArt(type,id)??`lobby/${["annual","face","palm"].includes(type)?"premium":type}.webp`,title:location??title,chapter};
     const selected=sections.flatMap(key=>report.sections.filter(section=>section.key===key));
     selected.forEach(section=>used.add(section.key));
     if(photo&&selected.length){
@@ -209,7 +232,7 @@ export function consultationScenes(result,firstDoor){
       premium&&id==="bonds"?selected.filter(section=>section.key==="love"||section.key==="benefactors"):selected;
     const opening=focused.slice(0,premium&&id!=="bonds"?1:type==="annual"||type==="couple"?3:2).flatMap(section=>excerpts(section.body,premium?1:2,
       type==="saju"?94:premium?(section.key==="love"?275:id==="present"?85:125):170,shown,completeQuotes)
-      .map((text,j)=>({...base,key:`${section.key}-${j}`,category:premium?adaptedCategories[section.key]??category[section.key]:undefined,
+      .map((text,j)=>({...base,art:experienceArt(type,id,section.key)??base.art,key:`${section.key}-${j}`,category:premium?adaptedCategories[section.key]??category[section.key]:undefined,
         heading:j===0&&section.headline&&!normalized(text).includes(normalized(section.headline))&&!text.startsWith(title)?section.headline:undefined,text,
         ...(card?{card}:{})})));
     if(type==="saju"&&selected.length>1&&opening[0]){
@@ -236,7 +259,7 @@ export function consultationScenes(result,firstDoor){
   }
   const scenes=[];
   if(discoveryClips[type])scenes.push({key:"universe-opening",clip:"universe/"+discoveryClips[type],phase:"arrival",
-    title:groups[0].base.title,art:groups[0].base.art});
+    title:groups[0].base.title,art:groups[0].base.art,poster:discoveryPosters[type]});
   for(const {id,base,opening,available} of groups){
     if(result.partial&&!available)break;
     const cuts=premium?premiumCuts(id,actor):[];
@@ -247,7 +270,7 @@ export function consultationScenes(result,firstDoor){
       }
       scenes.push(...cuts.map((cut,index)=>({...base,...cut,key:index===0?`arrival-${id}`:`cut-${cut.name}`})));
     }
-    const heldScene={seasons:"lake",prosperity:"treasure",career:"palace-inside",bonds:"red-thread",closing:"clouds"}[id];
+    const heldScene=!["saju","tarot","couple"].includes(type)?{seasons:"lake",prosperity:"treasure",career:"palace-inside",bonds:"red-thread",closing:"clouds"}[id]:null;
     const entry=scenes.length;
     scenes.push(...opening.map(scene=>heldScene?{...scene,still:continuityMedia+heldScene+"-hold.jpg"}:scene));
     if(premium){
@@ -267,7 +290,7 @@ export function consultationScenes(result,firstDoor){
     text:premium?"당신이 걸어온 길, 그리고 앞으로 걸어갈 길. 오늘의 모든 이야기를 이곳에 담았습니다.":undefined,
     heading:result.certificate?.names?.join(" · ")||(result.displayName?`${result.displayName}님의 ${premium?"운명 연대기":"이야기"}`:premium?"나의 운명 연대기":undefined),
     finale:true,still:premium?continuityMedia+"book-lights-hold.jpg":undefined,color:"#e1b974",
-    art:type==="tarot"?"reveal/major-21.webp":`lobby/${["annual","face","palm"].includes(type)?"premium":type}.webp`});
+     art:({saju:"topics/study.webp",tarot:"topics/general.webp",couple:"topics/love.webp"})[type]??`lobby/${["annual","face","palm"].includes(type)?"premium":type}.webp`});
   }
   if(!premium||!report.plainLanguage)return scenes;
   return scenes.map(scene=>{

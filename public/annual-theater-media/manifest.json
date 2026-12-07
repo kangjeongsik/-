@@ -7,89 +7,89 @@
   ],
   "fps": 24,
   "audioIncluded": false,
-  "transition": "embedded fades to black; use compatible dissolve or play as-is",
+  "transition": "opening and month clips hold the last rendered frame; closing fades to black",
   "entry": {
     "file": "opening.mp4",
-    "seconds": 7,
-    "sha256": "1ae1ac5e5d3619a36c5e885d167cda01e350ff4043eefd9b0fb8b8808e59c256"
+    "seconds": 5,
+    "sha256": "d5ceb065aa71aa189e8e22d206be04c2f9f47834105c7a828305f8ca400d92a6"
   },
   "monthly": {
     "01": {
       "file": "m01.mp4",
       "title": "서리가 앉은 새벽",
-      "seconds": 5,
-      "sha256": "502f13741fbe79b24ec7669ae18c007dc5d3341e06abf66ea35be690328ebe93"
+      "seconds": 4.042,
+      "sha256": "df6670a8d03ce6ef8e7a631c5022db436fd027917b12111ca1f4cb7af43a17e8"
     },
     "02": {
       "file": "m02.mp4",
       "title": "겨울이 풀리는 소리",
-      "seconds": 5,
-      "sha256": "7744ee6a3c427f8923371944e809cd08611f1b65d0572ec499ae58458b365564"
+      "seconds": 4.042,
+      "sha256": "091588004190eb637af3bbac261e9aba296642c09fc38da766f8f7cf049922dc"
     },
     "03": {
       "file": "m03.mp4",
       "title": "봄이 오는 기척",
-      "seconds": 5,
-      "sha256": "b9cc62e670983d2999d831860784a48215e15bc428b27f43864348e1aa410d35"
+      "seconds": 4.042,
+      "sha256": "f2631e2068aec0700687b01d74a30596ca2f12da13289ccb759312d0efe0fbdc"
     },
     "04": {
       "file": "m04.mp4",
       "title": "꽃잎이 길을 열다",
-      "seconds": 5,
-      "sha256": "c08822a13f4b4b5ab063d00c2126b53392e4b1cdee03ef370b397dbdeb98ad86"
+      "seconds": 4.042,
+      "sha256": "ed3c250b81c589ceaa7814cbe6773f91693e5937016688d518f0d501a8655db8"
     },
     "05": {
       "file": "m05.mp4",
       "title": "푸른 잎이 우거지다",
-      "seconds": 5,
-      "sha256": "78661823213782583bb39630bcff54efe33d2dff9dd71596056534574e145beb"
+      "seconds": 4.042,
+      "sha256": "fb3553ab8815fdba69eed8552f0f934b42094e5c37d9598169d1b43a57a856ca"
     },
     "06": {
       "file": "m06.mp4",
       "title": "여름비가 지나간 자리",
-      "seconds": 5,
-      "sha256": "92389073065f718892cbbd861db2c7e91fc085bb01fb1de64ffda3c93c9b06c1"
+      "seconds": 4.042,
+      "sha256": "de2193049de467713f6f34bdfb45d8653d181eb31819e463626a6710dfecdb91"
     },
     "07": {
       "file": "m07.mp4",
       "title": "한낮의 물빛",
-      "seconds": 5,
-      "sha256": "8c101756f10c2b001c828b6b9f13a23aedeaa3d27cf24e092a66f42798a2f76b"
+      "seconds": 4.042,
+      "sha256": "7751d31f6719b1491acde17d4f28037eef3c7852d6d1bff39c99be6c217c80b2"
     },
     "08": {
       "file": "m08.mp4",
       "title": "더위가 식는 저녁",
-      "seconds": 5,
-      "sha256": "679fc0e692300e465946dab30a0fd032f7c166eb52b4196dafc030cd1e39539c"
+      "seconds": 4.042,
+      "sha256": "afd58e1240f212d8296712cd8f6bb521342f314c755cf13c22f0ad799e3ca5f8"
     },
     "09": {
       "file": "m09.mp4",
       "title": "빛이 깊어지는 시간",
-      "seconds": 5,
-      "sha256": "01a4510470371e88aaa1e1c6fade4dced1cd452c1e6fcaea08538b62eb31c88d"
+      "seconds": 4.042,
+      "sha256": "c7398cb7d34d5ee0eb9a36bdf31aed5f7c4c8321c478be294f7679d6d2a39854"
     },
     "10": {
       "file": "m10.mp4",
       "title": "낙엽이 물드는 길",
-      "seconds": 5,
-      "sha256": "29906156e1301b1c51907a5668ce132c5f9cc9484495af8732356277365042de"
+      "seconds": 4.042,
+      "sha256": "a049a2e52be7c69fbe62d07060e576692239d7a7d73c4abe13ddd7f0c817d251"
     },
     "11": {
       "file": "m11.mp4",
       "title": "찬 바람이 지나간 뒤",
-      "seconds": 5,
-      "sha256": "946193cb2c8bf711d4a11d334d9cda79c1121900ad29ea9eab4fb7eed66fef3f"
+      "seconds": 4.042,
+      "sha256": "5e770800ec0fd4a2a1b99485871f00324377ae69f68c8335649a1ce70babffa3"
     },
     "12": {
       "file": "m12.mp4",
-      "title": "고요히 내려앉는 눈",
-      "seconds": 5,
-      "sha256": "6f262b51ff2289edca3d2e6100a5eb2a0f2e5c0c4c2427d7e50d8b2a6fe2c413"
+      "title": "불이 켜지는 겨울 거리",
+      "seconds": 4.042,
+      "sha256": "f590715480c2a1d81c4912bf77bab84c1ebbc82c635e327a1087f220c57cfd98"
     }
   },
   "exit": {
     "file": "closing.mp4",
-    "seconds": 8,
-    "sha256": "889bd38fc0d8a5a59ed6c50eccff7dd8b4436e631da4031628b1507a28bd676f"
+    "seconds": 5,
+    "sha256": "72d6e26828ab9571159ba38523a26c1c93ba5a157b5ee7c6a7cb9dd67877aaa7"
   }
 }

@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from "react";
+import {createLocalNarration} from "./result-narration-local.js";
 
 export function useResultNarration({order,result,premium,enabled,volume,rate,onActive,beforePlay}){
   const [state,setState]=useState("idle");
@@ -6,20 +7,18 @@ export function useResultNarration({order,result,premium,enabled,volume,rate,onA
   const audio=useRef(null);
   const objectUrl=useRef(null);
   const request=useRef(null);
-  const speech=useRef(null);
-  const startTimer=useRef(null);
+  const local=useRef(null);
+  const currentMode=useRef(null);
   const token=useRef(0);
   const stop=()=>{
     token.current++;
-    clearTimeout(startTimer.current);
     request.current?.abort();
     request.current=null;
+    local.current?.stop();
+    local.current=null;
+    currentMode.current=null;
     audio.current?.pause();
     if(audio.current)audio.current.currentTime=0;
-    if(speech.current){
-      window.speechSynthesis?.cancel();
-      speech.current=null;
-    }
     onActive(false);
     setState("idle");
   };
@@ -31,34 +30,35 @@ export function useResultNarration({order,result,premium,enabled,volume,rate,onA
     audio.current=null;
     setFallback(false);
   },[order?.id??result?.id]);
+  useEffect(()=>{
+    if(!enabled)stop();
+  },[enabled]);
+  useEffect(()=>{
+    const hide=()=>{if(document.hidden)stop();};
+    document.addEventListener("visibilitychange",hide);
+    return ()=>document.removeEventListener("visibilitychange",hide);
+  },[]);
 
   function localSpeech(id,sceneText){
     const report=result?.report;
     const summary=sceneText||report?.overview?.hook||report?.sections?.[0]?.body;
     const names=result?.certificate?.names;
     const text=!sceneText&&summary&&names?.length&&!names.some(name=>summary.includes(name))?`${names.join(" 님과 ")} 님의 인연 이야기입니다. ${summary}`:summary;
-    const synth=window.speechSynthesis;
-    const voice=synth?.getVoices().find(item=>item.localService&&item.lang.toLowerCase().startsWith("ko"));
-    if(!text||!voice){setState("unavailable");return;}
-    const utterance=new SpeechSynthesisUtterance(text);
-    speech.current=utterance;
-    utterance.lang="ko-KR";
-    utterance.voice=voice;
-    utterance.volume=volume;
-    utterance.rate=rate;
-    utterance.pitch=.9;
-    utterance.onend=()=>{if(id===token.current){clearTimeout(startTimer.current);speech.current=null;onActive(false);setState("ended");}};
-    utterance.onerror=()=>{if(id===token.current){clearTimeout(startTimer.current);speech.current=null;onActive(false);setState("unavailable");}};
-    utterance.onstart=()=>{if(id===token.current){clearTimeout(startTimer.current);onActive(true);setState("playing");}};
-    setState("loading");
-    startTimer.current=setTimeout(()=>{if(id===token.current){stop();setState("unavailable");}},4000);
-    synth.speak(utterance);
+    currentMode.current="local";
+    const session=createLocalNarration({text,kind:result?.type,rate,volume,
+      synth:window.speechSynthesis,Utterance:window.SpeechSynthesisUtterance,
+      onState:next=>{if(id===token.current)setState(next);},
+      onActive:active=>{if(id===token.current)onActive(active);}});
+    local.current=session;
+    session.start();
   }
   async function play(){
     if(!enabled||state==="loading")return;
     if(state==="paused"){
-      if(audio.current)void audio.current.play().catch(()=>setState("unavailable"));
-      else {window.speechSynthesis?.resume();onActive(true);setState("playing");}
+      if(currentMode.current==="remote"&&audio.current){
+        const id=token.current;
+        void audio.current.play().catch(()=>{if(id===token.current){onActive(false);setState("unavailable");}});
+      }else if(currentMode.current==="local")local.current?.resume();
       return;
     }
     stop();
@@ -86,6 +86,7 @@ export function useResultNarration({order,result,premium,enabled,volume,rate,onA
     if(!objectUrl.current){localSpeech(id);return;}
     const player=audio.current??new Audio(objectUrl.current);
     audio.current=player;
+    currentMode.current="remote";
     player.volume=volume;
     player.playbackRate=rate;
     player.onplaying=()=>{if(id===token.current){onActive(true);setState("playing");}};
@@ -93,8 +94,9 @@ export function useResultNarration({order,result,premium,enabled,volume,rate,onA
     try{await player.play();}catch{if(id===token.current){onActive(false);setState("unavailable");}}
   }
   function pause(){
-    if(audio.current)audio.current.pause();
-    else window.speechSynthesis?.pause();
+    if(currentMode.current==="local"){local.current?.pause();return;}
+    if(currentMode.current!=="remote"||!audio.current)return;
+    audio.current.pause();
     onActive(false);
     setState("paused");
   }
@@ -114,7 +116,7 @@ export function ResultNarrationControls({narration}){
       <button type="button" className="secondary" disabled={state==="loading"} onClick={play}>
         {state==="loading"?"음성 준비 중…":state==="paused"?"계속 듣기":state==="ended"?"다시 듣기":"요약 음성 듣기"}
       </button>}
-    {active&&<button type="button" className="secondary" onClick={stop}>정지</button>}
+    {active&&<button type="button" className="secondary" onClick={stop}>음성 멈춤</button>}
     {state==="unavailable"?<small role="status">지금은 음성을 재생할 수 없습니다. 상담 내용은 화면에서 읽으실 수 있습니다.</small>:
       fallback&&<small role="status">기기의 한국어 음성으로 안내합니다.</small>}
   </div>;

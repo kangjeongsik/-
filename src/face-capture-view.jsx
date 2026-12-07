@@ -20,13 +20,13 @@ const guidance={
   lock:"지금 자세를 유지해 주세요.", sample:"여러 장을 확인해 가장 선명한 사진을 고르고 있습니다.",
   review:"이마·눈·턱이 잘 보이고 흔들림이 없는지 확인해 주세요."
 };
-function FaceConsent({diagnostic,offer,checked,setChecked}){
+function FaceConsent({diagnostic,rehearsalExample,offer,checked,setChecked}){
   return <div className="face-capture-consent">
     <div className="face-capture-policy">
       <b>사진 사용 안내</b>
-      {diagnostic?<p>장비 점검용 사진은 이 화면에서만 확인합니다.</p>:<>
+      {rehearsalExample?<p>이 테스트에서 찍은 사진은 전송되지 않으며 결과는 가상 사례로 보여 드려요.</p>:diagnostic?<p>장비 점검용 사진은 이 화면에서만 확인합니다.</p>:<>
         <p>사진은 FORTUNE에 저장하지 않으며 QR·PDF에는 풀이만 담습니다.</p>
-        <p>촬영 후 <b>분석 시작</b>을 눌러야 사진 한 장이 OpenAI로 전송됩니다. <a href="https://developers.openai.com/api/docs/guides/your-data" target="_blank" rel="noreferrer">공급자 정책</a></p>
+        <p>촬영 후 <b>분석 시작</b>을 눌러야 정면 사진 한 장이 OpenAI로 전송됩니다. <a href="https://developers.openai.com/api/docs/guides/your-data" target="_blank" rel="noreferrer">공급자 정책</a></p>
       </>}
     </div>
     {offer&&<label className="face-capture-portrait">
@@ -40,7 +40,7 @@ function FaceConsent({diagnostic,offer,checked,setChecked}){
 
 export function FaceCaptureView({consent,ready,cameraFailed,tracking,image,aspect,geometry,count,capturing,busy,issue,error,quality,
   readinessText,canAnalyze,diagnostic,portraitOffered,portraitConsent,setPortraitConsent,
-  faceAudience,setFaceAudience,camera,onStartCamera,onReconnect,onAnalyze,onRetake,onBack,fieldCheck,restored,multiCapture=false,guidePanel,guidePhase}){
+  faceAudience,setFaceAudience,camera,onStartCamera,onReconnect,onAnalyze,onRetake,onBack,fieldCheck,restored,multiCapture=false,guidePanel,guidePhase,sampleAction,rehearsalExample}){
   const phase=faceScanPhase({image,ready,count,capturing,geometry});
   const liveScanning=multiCapture&&consent&&ready&&!image&&(guidePhase==="capture"||guidePhase==="retry");
   const shownPhase=consent&&!ready&&!image?(cameraFailed?"카메라 연결 확인":"카메라 연결 중"):
@@ -51,7 +51,7 @@ export function FaceCaptureView({consent,ready,cameraFailed,tracking,image,aspec
     <div className="face-capture-title">
       <p className="photo-kicker">THE MIRROR OF DESTINY</p>
       <h1 id="face-capture-title">얼굴 촬영</h1>
-      <p>{image?"사진을 확인한 뒤 분석을 선택해 주세요.":multiCapture?"정면과 좌우를 차례로 보여 주세요. 선명한 장면을 자동으로 고릅니다.":"위치와 초점이 맞으면 셋을 세고 자동으로 촬영합니다."}</p>
+      <p>{image?"사진을 확인한 뒤 분석을 선택해 주세요.":multiCapture?"정면과 좌우를 차례로 보여 주세요. 자세를 확인하고, 풀이는 선명한 정면 사진 한 장으로 진행합니다.":"위치와 초점이 맞으면 셋을 세고 자동으로 촬영합니다."}</p>
     </div>
     <div className="face-capture-grid">
       <div className="face-capture-screen">
@@ -71,6 +71,7 @@ export function FaceCaptureView({consent,ready,cameraFailed,tracking,image,aspec
         <p className="face-capture-message" role={issue||error?"alert":"status"}>{message}</p>
       </div>
       <aside className="face-capture-info" aria-label="촬영 안내 및 동의">
+        {sampleAction}
         {guidePanel??(!image?<div className="face-capture-steps">
           <h2>이렇게 맞춰 주세요</h2>
           <ol>{steps.map(([title,line],i)=><li key={title}><span aria-hidden="true">{String(i+1).padStart(2,"0")}</span>
@@ -78,9 +79,9 @@ export function FaceCaptureView({consent,ready,cameraFailed,tracking,image,aspec
           </li>)}</ol>
         </div>:<div className="face-capture-steps">
           <h2>사진을 확인해 주세요</h2>
-          <p>눈·코·입과 얼굴 윤곽이 선명하게 보이면 분석을 시작하세요. 흐리거나 가려졌다면 다시 촬영할 수 있습니다. {multiCapture&&"이번 분석에는 정면 사진 한 장만 전송됩니다."}</p>
+          <p>눈·코·입과 얼굴 윤곽이 선명하게 보이면 분석을 시작하세요. 흐리거나 가려졌다면 다시 촬영할 수 있습니다. {multiCapture&&"이번 풀이는 정면 사진 한 장으로 진행합니다. 옆모습은 촬영 안내에만 사용해요."}</p>
         </div>)}
-        {!consent&&<FaceConsent diagnostic={diagnostic} offer={portraitOffered} checked={portraitConsent} setChecked={setPortraitConsent}/>}
+        {!consent&&<FaceConsent diagnostic={diagnostic} rehearsalExample={rehearsalExample} offer={portraitOffered&&!rehearsalExample} checked={portraitConsent} setChecked={setPortraitConsent}/>}
         {image&&onAnalyze&&canAnalyze&&!diagnostic&&<label className="face-capture-audience">
           <span>누가 듣는 풀이인가요? <small>선택</small></span>
           <select value={faceAudience} disabled={busy} onChange={event=>setFaceAudience(event.target.value)}>
@@ -92,7 +93,7 @@ export function FaceCaptureView({consent,ready,cameraFailed,tracking,image,aspec
         {image&&readinessText&&<p className="face-capture-readiness" role="status">{readinessText}</p>}
         <div className="face-capture-actions">
           {!consent&&<button type="button" className="photo-primary" onClick={onStartCamera}>동의하고 카메라 켜기</button>}
-          {image&&onAnalyze&&<button type="button" className="photo-primary" disabled={busy||!canAnalyze} onClick={onAnalyze}>{restored?"같은 사진으로 다시 분석":"동의하고 분석 시작"}</button>}
+          {image&&onAnalyze&&<button type="button" className="photo-primary" disabled={busy||!canAnalyze} onClick={onAnalyze}>{rehearsalExample?"가상 사례로 결과 보기":restored?"같은 사진으로 다시 분석":"동의하고 분석 시작"}</button>}
           {image&&<button type="button" className="photo-secondary" disabled={busy} onClick={onRetake}>다시 촬영</button>}
           {cameraFailed&&!image&&<button type="button" className="photo-primary" disabled={busy} onClick={onReconnect}>카메라 다시 연결</button>}
           <button type="button" className="photo-secondary" disabled={busy} onClick={onBack}>{fieldCheck?"점검 메뉴로 돌아가기":"상품 선택으로 돌아가기"}</button>

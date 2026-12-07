@@ -12,11 +12,15 @@ test("missing or ambiguous landmarks produce no overlay; palm points never becom
   assert.ok(captureGeometry(hand,"palm","left").error);
   const geometry=captureGeometry(hand,"palm","right");
   assert.equal(geometry.markers.length,6);
-  assert.deepEqual(geometry.paths,[]);
+  // The capture guide uses only landmark connections. Creases are verified
+  // later from the captured photo and must not be fabricated from finger joints.
+  const landmarkGuides=[[0,1,2,3,4],[0,5,6,7,8],[0,9,10,11,12],[0,13,14,15,16],[0,17,18,19,20],[5,9,13,17]];
+  assert.deepEqual(geometry.paths,landmarkGuides.map(path=>path.map(index=>points[index])));
+  assert.equal(geometry.creases,undefined);
   assert.ok(geometry.detailBounds.left>geometry.bounds.left);
   assert.ok(geometry.detailBounds.top>geometry.bounds.top);
   points[8]={x:.39,y:.56};
-  assert.match(captureGeometry(hand,"palm","right").error,/손가락을 편 상태/u);
+  assert.match(captureGeometry(hand,"palm","right").error,/손가락을 살짝 벌려/u);
   points[8]={x:.38,y:.25};
   points[20].x=.99;
   assert.ok(captureGeometry(hand,"palm","right").error);

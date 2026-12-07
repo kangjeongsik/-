@@ -82,11 +82,11 @@ function PalmReveal({ready,onComplete,onCancel,photo}){
   const [note,setNote]=useState(0);
   useEffect(()=>{if(ready)onComplete();},[ready,onComplete]);
   useEffect(()=>{
-    if(ready)return;
-    const timer=setInterval(()=>setNote(n=>(n+1)%palmNotes.length),6500);
-    return()=>clearInterval(timer);
-  },[ready]);
-  const [title,copy]=palmNotes[note];
+    if(ready||note>=palmNotes.length)return;
+    const timer=setTimeout(()=>setNote(note+1),6500);
+    return()=>clearTimeout(timer);
+  },[note,ready]);
+  const [title,copy]=palmNotes[note]??["상담을 준비하고 있어요","사진에서 구분할 수 있는 손금을 살펴보고 있어요. 준비가 끝나면 상담이 시작됩니다."];
   return <PhotoStage kind="palm" phase="reveal" captureFocus quietPalmWait showFilm={false}>
     <section className="face-capture-desk palm-analysis" aria-labelledby="palm-wait-title">
       <div className="face-capture-title">
@@ -102,9 +102,9 @@ function PalmReveal({ready,onComplete,onCancel,photo}){
         </figure>
         <aside className="face-capture-info">
           <div className="face-capture-steps">
-            <p className="photo-kicker">전통 손금 이야기</p>
+            <p className="photo-kicker">{note<palmNotes.length?"전통 손금 이야기":"분석 대기"}</p>
             <h2>{title}</h2><p>{copy}</p>
-            <p className="palm-wait-note">기다리는 동안 보는 일반 안내이며 개인 분석 결과는 아닙니다.</p>
+            {note<palmNotes.length&&<p className="palm-wait-note">기다리는 동안 보는 일반 안내이며 개인 분석 결과는 아닙니다.</p>}
           </div>
           <div className="face-capture-actions">
             {!ready&&onCancel&&<button type="button" className="photo-secondary" onClick={onCancel}>분석 취소</button>}

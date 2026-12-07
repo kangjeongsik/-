@@ -1,5 +1,5 @@
-import React,{useEffect,useRef,useState} from "react";
-import {annualTheaterProgram, seasons,theaterMediaFor} from "./annual-theater.js";
+import React,{useEffect,useId,useRef,useState} from "react";
+import {annualTheaterProgram, annualNarrationText, seasons,theaterMediaFor} from "./annual-theater.js";
 import {ReportQrDialog} from "./report-qr";
 import "./annual-theater.css";
 import {AnnualMedia} from "./annual-theater-media.jsx";
@@ -42,27 +42,35 @@ export function AnnualWaiting({ready,onReady}) {
 
 export function AnnualTheater({result,allowLan,finish,narration,soundOn,music=false,volume=.78,demoExit,legacy}) {
   const program=annualTheaterProgram(result);
-  const [step,setStep]=useState(0),[door,setDoor]=useState(null),[qr,setQr]=useState(false),[voice,setVoice]=useState(Boolean(soundOn)),[more,setMore]=useState(false),[month,setMonth]=useState(null);
-  const heading=useRef(null), voiceApi=useRef(narration);
+  const [step,setStep]=useState(0),[door,setDoor]=useState(null),[qr,setQr]=useState(false),[voice,setVoice]=useState(Boolean(soundOn)),[detail,setDetail]=useState(null);
+  const heading=useRef(null), monthHeading=useRef(null), monthId=useId(), detailId=useId(), voiceApi=useRef(narration);
   const [musicOff,setMusicOff]=useState(false),lastScore=useRef(null);
   voiceApi.current=narration;
   const scene=step===5 ? program?.branches.find(x=>x.id===door) : program?.script[step===6?5:step];
+  const detailKey=scene?.id??"choice";
+  const current=detail?.key===detailKey?detail:{key:detailKey,more:false,month:null,focus:"scene"};
+  const {more,month}=current;
+  const selectedMonth=scene?.months.find(item=>item.id===month);
+  const speech=annualNarrationText(scene,current.focus,month);
   const score=theaterMediaFor(scene,month);
   if(score)lastScore.current=score;
   useAnnualScore({id:program?(score??lastScore.current):null,music:music&&!musicOff,volume,narrationState:narration?.state});
-  useEffect(()=>{setMore(false);setMonth(null);heading.current?.focus({preventScroll:true});},[step,door]);
+  useEffect(()=>{heading.current?.focus({preventScroll:true});},[step,door]);
+  useEffect(()=>{
+    if(month!==null)monthHeading.current?.focus({preventScroll:true});
+  },[month]);
   useEffect(()=>{
     const api=voiceApi.current;
-    if(!voice||!scene||qr||!api)return;
-    const timer=setTimeout(()=>api.playScene([scene.headline,scene.body].filter(Boolean).join(" ")),360);
+    if(!voice||!speech||qr||!api)return;
+    const timer=setTimeout(()=>api.playScene(speech),360);
     return ()=>{clearTimeout(timer);api.stop();};
-  },[scene?.id,scene?.body,voice,qr]);
+  },[detailKey,current.focus,month,speech,voice,qr]);
   if(!program)return legacy??null;
-  const next=()=>setStep(n=>Math.min(6,n+1));
-  const previous=()=>setStep(n=>Math.max(0,n-1));
+  const next=()=>{setDetail(null);setStep(n=>Math.min(6,n+1));};
+  const previous=()=>{setDetail(null);setStep(n=>Math.max(0,n-1));};
   const sceneTitle=scene?.title??"어느 문을 열어볼까요?";
   return <main className="time-theater">
-    <Set key={scene?.id??"choice"} season={scene?.id??"choice"} scene={scene} month={month}/>
+    <Set season={scene?.id??"choice"} scene={scene} month={month}/>
     <header className="time-header"><span>FORTUNE <b>시간의 극장</b></span>{program.sample&&<span className="time-sample">개발용 예시 · 실제 풀이 아님</span>}
       {music&&<button className="time-quiet" type="button" aria-pressed={!musicOff} onClick={()=>setMusicOff(v=>!v)}>배경음 {!musicOff?"켜짐":"꺼짐"}</button>}
       {narration&&<button className="time-quiet" type="button" aria-pressed={voice} onClick={()=>setVoice(v=>!v)}>음성 {voice?"켜짐":"꺼짐"}</button>}
@@ -72,19 +80,19 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,music=fa
       <h1 ref={heading} tabIndex={-1}>{sceneTitle}</h1>
       {scene&&<div className="time-reading">
         {scene.headline&&<h2>{scene.headline}</h2>}
-        <p>{more?scene.full:scene.body}</p>
-        {scene.full!==scene.body&&<button type="button" className="time-quiet" aria-expanded={more} onClick={()=>setMore(v=>!v)}>{more?"접기":"이 장의 풀이 더 보기"}</button>}
+        <p id={detailId}>{more?scene.full:scene.body}</p>
+        {scene.full!==scene.body&&<button type="button" className="time-quiet" aria-expanded={more} aria-controls={detailId} onClick={()=>setDetail({...current,more:!more,focus:more?(month===null?"scene":"month"):"more"})}>{more?"접기":"이 장의 풀이 더 보기"}</button>}
       </div>}
       {Boolean(scene?.months.length)&&<div className="time-months" aria-label="눈여겨볼 달">
-        {scene.months.map(x=><button key={x.id} className="time-quiet" type="button" aria-pressed={month===x.id} onClick={()=>setMonth(v=>v===x.id?null:x.id)}>{x.title} 풀이</button>)}
-        {scene.months.find(x=>x.id===month)&&<p className="time-month-copy">{scene.months.find(x=>x.id===month).body}</p>}
+        {scene.months.map(x=><button key={x.id} className="time-quiet" type="button" aria-expanded={month===x.id} aria-controls={monthId} onClick={()=>setDetail({...current,month:month===x.id?null:x.id,focus:month===x.id?(more?"more":"scene"):"month"})}>{x.title} 풀이</button>)}
+        <div id={monthId} className="time-month-copy" hidden={!selectedMonth} ref={monthHeading} tabIndex={-1} aria-label={selectedMonth?selectedMonth.title+" 풀이":undefined}>{selectedMonth?.body}</div>
       </div>}
       {step===5&&!door&&<div className="time-doors" aria-label="궁금한 주제 하나 고르기">
-        {program.branches.map(x=><button key={x.id} type="button" onClick={()=>setDoor(x.id)}><span>{x.mark} · {x.label}</span><strong>{x.title}</strong></button>)}
+        {program.branches.map(x=><button key={x.id} type="button" onClick={()=>{setDetail(null);setDoor(x.id);}}><span>{x.mark} · {x.label}</span><strong>{x.title}</strong></button>)}
       </div>}
       {step===6&&<p className="time-foot">열두 달 풀이와 다른 주제의 답은 결과 리포트에 담았어요. 전통 명리의 관점에서 보는 참고용 체험입니다.</p>}
       <nav className="time-actions" aria-label="체험 이동">
-        {step>0&&<button type="button" className="time-quiet" onClick={step===5&&door?()=>setDoor(null):previous}>{step===5&&door?"다른 문 고르기":"이전"}</button>}
+        {step>0&&<button type="button" className="time-quiet" onClick={step===5&&door?()=>{setDetail(null);setDoor(null);}:previous}>{step===5&&door?"다른 문 고르기":"이전"}</button>}
         {step<5&&<button type="button" className="time-primary" onClick={next}>{step===0?"첫 번째 막 열기":step===4?"궁금한 분야 고르기":"다음 막"}</button>}
         {step===5&&door&&<button type="button" className="time-primary" onClick={next}>올해의 메시지 받기</button>}
         {step===6&&<>{(result.viewToken||result.previewUrl)&&<button type="button" className="time-primary" onClick={()=>setQr(true)}>휴대폰으로 리포트 받기</button>}

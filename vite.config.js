@@ -1,6 +1,10 @@
 import { defineConfig } from "vite";
+import { readFileSync } from "node:fs";
+const {version}=JSON.parse(readFileSync(new URL("./package.json",import.meta.url),"utf8"));
 export default defineConfig({
-  server:{host:"127.0.0.1",proxy:{
+  plugins:[{name:"fortune-kiosk-version",transformIndexHtml:{order:"pre",
+    handler:html=>html.replaceAll("%VITE_FORTUNE_VERSION%",version)}}],
+  server:{host:"127.0.0.1",watch:{ignored:["**/.ops-smoke/**"]},proxy:{
     "^/api/premium-live/(health|settings|report)$":{
       target:"http://127.0.0.1:3152",
       bypass:req=>req.socket.localPort!==5263?false:undefined,

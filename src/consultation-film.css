@@ -177,3 +177,5 @@
 .continuity-film[data-premium] .premium-time-boundary{margin:.2em auto .4em;font-size:clamp(.9rem,3cqw,1.6rem)}
 @media(max-height:720px){.continuity-film[data-premium] .premium-time-reading p{font-size:clamp(1rem,3.1cqh,1.65rem)}}
 @media(prefers-reduced-motion:reduce){.consultation-film[data-premium] .premium-outgoing{display:none}.consultation-opening[data-premium] .consultation-opening-copy{animation:none}}
+
+.consultation-opening:not([data-premium]) .consultation-opening-copy h1{word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance}

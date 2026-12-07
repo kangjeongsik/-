@@ -12,9 +12,12 @@ test("first pass is laser-only and second pass reveals only reached outlines top
  assert.deepEqual(faceWaitFrame(8500,anchors).keys,["forehead","brows","nose"]);
  assert.deepEqual(faceWaitFrame(10650,anchors).keys,["forehead","brows","nose","chin"]);
 });
-test("pending state keeps rotating measured regions and skips missing regions",()=>{
+test("pending state explains measured regions once and skips missing regions",()=>{
  const limited={nose:anchors.nose,chin:anchors.chin,forehead:{x:.5,y:NaN}};
- for(let i=0;i<5;i++){const f=faceWaitFrame(FACE_INTRO_END+FACE_CARD_MS*i,limited);assert.equal(f.stage,"explain");assert.equal(f.focus,i%2?"chin":"nose");assert.equal(f.scanY,null);}
+ for(const [i,focus] of ["nose","chin",null,null,null].entries()){
+   const f=faceWaitFrame(FACE_INTRO_END+FACE_CARD_MS*i,limited);
+   assert.equal(f.stage,"explain");assert.equal(f.focus,focus);assert.equal(f.scanY,null);
+ }
  assert.equal(faceWaitFrame(60000,{}).focus,null);
 });
 test("ready exits regardless of elapsed time, reduced motion can skip the beam",()=>{

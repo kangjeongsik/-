@@ -1,5 +1,25 @@
 ﻿export const continuityMedia="/premium-media/journey/continuity/";
 const clip=name=>"journey/continuity/"+name;
+export const journeyBranchDirections=Object.freeze({prosperity:"left",career:"center",bonds:"right"});
+const misleadingTravelPaths=new Set([clip("male-bonds-path"),clip("female-wealth-path")]);
+
+// Keep the actual branch and stage order; never substitute footage of a different direction.
+export function vettedJourneyScene(scene){
+  if(!scene||scene.phase!=="travel"||!misleadingTravelPaths.has(scene.clip)||!Object.hasOwn(journeyBranchDirections,scene.theme))return scene;
+  const {clip:omittedClip,cue:omittedCue,...stage}=scene;
+  return {...stage,branchDirection:journeyBranchDirections[scene.theme]};
+}
+export function selectedJourneyTravel(scenes,door){
+  if(!Object.hasOwn(journeyBranchDirections,door))return null;
+  return scenes.find(scene=>scene.key===`travel-${door}`&&scene.theme===door&&scene.phase==="travel")??null;
+}
+export function nextJourneyScene(scenes,current,firstDoor){
+  if(scenes[current]?.fork)return selectedJourneyTravel(scenes,firstDoor);
+  return scenes[current+1];
+}
+export function isTimedFilmScene(scene){
+  return Boolean(scene&&!scene.fork&&!scene.finale&&!scene.clip);
+}
 
 export function explorerVariant(gender){
   return gender==="female"?"female":"male";

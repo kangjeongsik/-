@@ -11,7 +11,7 @@ export const doors = [
 ];
 const clean = v => typeof v === "string" ? v.trim() : "";
 const seasonMonths={spring:[3,4,5],summer:[6,7,8],autumn:[9,10,11],winter:[1,2,12]};
-export function mentionedMonths(text) {
+export function mentionedMonths(text,limit=2) {
   const ids=[];
   for(const m of text.matchAll(/(?<!\d)(1[0-2]|[1-9])(?:\s*([·,와과–~-])\s*(1[0-2]|[1-9]))?\s*월(?!간)/gu)){
     const a=Number(m[1]), b=m[3]&&Number(m[3]);
@@ -19,7 +19,7 @@ export function mentionedMonths(text) {
       if(b>=a)for(let n=a;n<=b;n++)ids.push(n);
     }else{ids.push(a);if(b)ids.push(b);}
   }
-  return [...new Set(ids)].slice(0,2);
+  return [...new Set(ids)].slice(0,limit);
 }
 export function annualTheaterProgram(result) {
   if(result?.type !== "annual" || !Number.isInteger(result.annualYear) ||
@@ -36,8 +36,8 @@ export function annualTheaterProgram(result) {
     const first=full.split(/\n\s*\n/u)[0];
     const body=first.length<=300 && full.length>390 ? first : full;
     const focus=seasonMonths[chapter.id]||doors.some(x=>x.id===chapter.id);
-    const picked=focus?mentionedMonths(headline||first):[];
-    const months=picked.filter(n=>!Array.isArray(focus)||focus.includes(n)).flatMap(n=>{
+    const picked=focus?mentionedMonths([headline,first].filter(Boolean).join(" "),12):[];
+    const months=picked.filter(n=>!Array.isArray(focus)||focus.includes(n)).slice(0,2).flatMap(n=>{
       const source=byId.get("month"+n);
       return clean(source?.body)?[{id:n,title:n+"월",body:clean(source.body)}]:[];
     });
@@ -49,6 +49,20 @@ export function annualTheaterProgram(result) {
   return {year:result.annualYear,script,branches,sample:result.report.mode==="demo"};
 }
 
+export function annualNarrationText(scene,focus="scene",month=null){
+  if(!scene)return "";
+  if(focus==="month"){
+    const selected=scene.months?.find(item=>item.id===month);
+    return selected?[selected.title+".",selected.body].join(" "):"";
+  }
+  if(focus==="more"){
+    if(scene.full===scene.body)return "";
+    // Read only new visible text, without repeating the first paragraph.
+    return scene.full.startsWith(scene.body)?scene.full.slice(scene.body.length).trim():scene.full;
+  }
+  const headline=clean(scene.headline),body=clean(scene.body);
+  return [headline&&(/[.!?。！？]$/u.test(headline)?headline:headline+"."),body].filter(Boolean).join(" ");
+}
 export function theaterMediaFor(scene,selectedMonth) {
   if(scene?.id==="summary")return "opening";
   if(scene?.id==="closing")return "closing";

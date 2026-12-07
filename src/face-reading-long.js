@@ -80,7 +80,7 @@ function findPairs(observed){
 }
 const scene=(anchor,label,text,stageFocus=[],pause=480)=>({anchor,label,text,stageFocus,paragraph:true,rate:.96,pause});
 
-export function longFaceNarration(sections,{hasFilmGreeting=false,audience}={}){
+export function longFaceNarration(sections,{hasFilmGreeting=false,audience,sample=false}={}){
   const mode=normalizeFaceAudience(audience), observed=observedFaceReading(sections);
   const recognized=observed.filter(item=>item.variant);
   const unseen=observed.filter(item=>!item.observed);
@@ -102,7 +102,7 @@ export function longFaceNarration(sections,{hasFilmGreeting=false,audience}={}){
   else scenes.push(scene("summary","오늘의 마무리",
     "이번에는 모양으로 풀이할 수 있는 단서가 많지 않았어요. 전통 비유로 가볍게 들으시고, 더 살펴보고 싶다면 정면을 바라보고 빛이 고른 곳에서 다시 찍어 보세요.",[],650));
   const total=scenes.reduce((sum,item)=>sum+Array.from(item.text).length,0);
-  const welcome=[{text:hasFilmGreeting?
+  const welcome=[{text:sample?"지금부터 가상 사례로 관상풀이가 어떻게 진행되는지 보여드릴게요. 이마부터 턱까지 차례로 살펴봐요.":hasFilmGreeting?
     "촬영 잘 마치셨어요. 이마에서 턱으로 눈길을 옮기면서 뚜렷하게 보인 곳부터 같이 짚어 볼게요.":
     "어서 오세요. 오늘 찍은 사진을 같이 보죠. 선명하게 보인 곳을 먼저 짚고, 그 모양에 빗댄 옛 이야기를 들려드릴게요."}];
   return {version:3,title:"운명의 거울 · 명인 상담",welcome,scenes,
