@@ -1039,7 +1039,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
  }finally{inFlightReports.delete(id);}
 }));
 const rehearsalFaceVoice=createFaceVoiceService({
- env:{...process.env,FORTUNE_FACE_VOICE_ENABLED:process.env.FORTUNE_FACE_REHEARSAL_VOICE==="0"?"0":"1",FORTUNE_FACE_VOICE_DAILY_LIMIT:"2"},
+ env:{...process.env,FORTUNE_FACE_VOICE_ENABLED:process.env.FORTUNE_FACE_REHEARSAL_VOICE==="0"?"0":"1",FORTUNE_FACE_VOICE_DAILY_LIMIT:"4"},
  transaction:work=>budgetTransaction(work,"rehearsal"),allowShortened:true
 });
 app.post("/api/rehearsal/face-voice",asyncRoute(async(q,s)=>{
