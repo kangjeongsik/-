@@ -15,6 +15,7 @@ import {photoOutputLimit,photoImageBounds,photoReportVersion} from "../src/photo
 import {composePhotoConsultation} from "../src/photo-consultation.js";
 import {createPhotoReport,photoInput,photoImageMetrics} from "./photo-report.js";
 import {createFaceVoiceService,sendFaceVoiceError} from "./face-voice.js";
+import {faceAdvisorId} from "../src/face-advisors.js";
 import {rehearsalSessions,rehearsalOrder,rehearsalTrialMs,rehearsalBudget} from "./rehearsal-live.js";
 import {attachRenderField} from "./render-field.js";
 import {palmWriterModel,writePalmConsultation} from "./palm-writer.js";
@@ -933,6 +934,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
       done:data=>{if(!dev)void noteFacePortraitForOrder(orderId,data);}
     }):null;
     if(input&&typeof input==="object"){delete input.portraitImage;delete input.portraitConsent;}
+    const voiceAdvisor=rehearsal&&kind==="face"?input?.faceAdvisorId:null;
     let report,sessionPalmTraces;
     try{({report,sessionPalmTraces}=await createPhotoReport(provider,vision,kind,input,rates,photoAbort.signal,
       {premium:true,locatablePalm:kind==="palm",faceConsultation:kind==="face"}));}
@@ -951,6 +953,10 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     if(kind!=="face")report.consultation??=composePhotoConsultation(kind,report.sections,orderId);
     const result={type:kind,id:orderId,title:products.find(item=>item.key===kind).name,
       viewToken:randomBytes(24).toString("hex"),createdAt:new Date().toISOString(),charts:[],report};
+    if(rehearsal&&kind==="face"&&report.faceConsultationStatus==="shortened"){
+      const advisor=faceAdvisorId(voiceAdvisor);
+      if(advisor)report.faceAdvisorId=advisor;
+    }
     await saveReport(result);
     noteAi(kind,mode,null,report.usage);
     if(dev)await auditPhoto(orderId,kind,report.usage,null);
@@ -1034,7 +1040,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
 }));
 const rehearsalFaceVoice=createFaceVoiceService({
  env:{...process.env,FORTUNE_FACE_VOICE_ENABLED:process.env.FORTUNE_FACE_REHEARSAL_VOICE==="0"?"0":"1",FORTUNE_FACE_VOICE_DAILY_LIMIT:"2"},
- transaction:work=>budgetTransaction(work,"rehearsal")
+ transaction:work=>budgetTransaction(work,"rehearsal"),allowShortened:true
 });
 app.post("/api/rehearsal/face-voice",asyncRoute(async(q,s)=>{
  s.set({"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"});

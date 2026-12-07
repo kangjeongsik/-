@@ -76,3 +76,16 @@ test("no scene alignment means no audio playback result",async()=>{
     fetcher:async (_url,opts)=>responses(JSON.parse(opts.body),{missing:true})});
   await assert.rejects(service.get("misaligned",result("female")),matches("face_voice_alignment_unavailable"));
 });
+
+test("rehearsal alone may narrate verified shortened scenes, never observations",async()=>{
+ const ledger={};let calls=0;
+ const deps={env,transaction:async f=>f(ledger),day:()=>"2026-12-04",fetcher:async (_url,opts)=>{calls++;return responses(JSON.parse(opts.body));}};
+ const short=result("male",2);short.report.faceConsultationStatus="shortened";
+ await assert.rejects(createFaceVoiceService(deps).get("blocked",short),matches("face_voice_no_script"));
+ const service=createFaceVoiceService({...deps,allowShortened:true});
+ const payload=await service.get("trial",short);
+ assert.equal(decodeFaceVoice(payload,2,"male")[0].points.length,2);
+ const observed=result("female",2);observed.report.faceConsultationStatus="observations";
+ await assert.rejects(service.get("observed",observed),matches("face_voice_no_script"));
+ assert.equal(calls,1);
+});

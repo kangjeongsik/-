@@ -10,11 +10,13 @@ const audioLimit=4*1024*1024;
 const maxProviderBody=6*1024*1024;
 const captionContent=text=>text.normalize("NFC").replace(/[^\p{L}\p{N}]/gu,"");
 
-function prepare(result){
+function prepare(result,allowShortened){
   const id=faceAdvisorId(result?.report?.faceAdvisorId);
   const scenes=result?.report?.consultation?.scenes;
-  if(result?.type!=="face"||result.report.mode!=="ai"||result.report.faceConsultationStatus!=="ready"||
-    !id||!Array.isArray(scenes)||scenes.length<6||scenes.length>27)throw error("face_voice_no_script",422);
+  const status=result?.report?.faceConsultationStatus;
+  const shortened=allowShortened&&status==="shortened";
+  if(result?.type!=="face"||result.report.mode!=="ai"||(!shortened&&status!=="ready")||
+    !id||!Array.isArray(scenes)||scenes.length<(shortened?2:6)||scenes.length>(shortened?16:27))throw error("face_voice_no_script",422);
   const chunks=[];
   let total=0,active=[],size=0;
   for(const scene of scenes){
@@ -125,7 +127,7 @@ async function generateChunk(fetcher,key,advisor,chunk){
   return {audio:encoded,cues};
 }
 
-export function createFaceVoiceService({env=process.env,transaction,day=dayInSeoul,fetcher=globalThis.fetch}={}){
+export function createFaceVoiceService({env=process.env,transaction,day=dayInSeoul,fetcher=globalThis.fetch,allowShortened=false}={}){
   const key=env.ELEVENLABS_API_KEY?.trim();
   const dailyLimit=Number(env.FORTUNE_FACE_VOICE_DAILY_LIMIT??"10");
   const enabled=Boolean(env.FORTUNE_FACE_VOICE_ENABLED==="1"&&key&&typeof transaction==="function"&&
@@ -138,7 +140,7 @@ export function createFaceVoiceService({env=process.env,transaction,day=dayInSeo
     if(entries.has(orderId))return entries.get(orderId).value;
     if(pending.has(orderId))return pending.get(orderId);
     if(pending.size>=4)throw error("face_voice_busy",429);
-    const {advisor,chunks,total}=prepare(result);
+    const {advisor,chunks,total}=prepare(result,allowShortened);
     const job=(async()=>{
       const reserve=await transaction(ledger=>reserveFaceVoice(ledger,{orderId,day:day(),limit:dailyLimit,total}));
       if(reserve!=="ok")throw error("face_voice_"+reserve,reserve==="already_requested"?409:429);

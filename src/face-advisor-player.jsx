@@ -131,6 +131,7 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
       scene={consultation.scenes[shown]} index={shown} playing={playing} audio={playing}
       toggle={toggle} go={manualGo} onReport={onReport} advisor={advisor} focusRef={focusRef}
       voiceOptions={<div className="photo-story-voice-options">
+        {report.faceConsultationStatus==="shortened"&&<small role="status">{'\ud655\uc778\ub41c \ubd80\ubd84\ub9cc \uc9e7\uac8c \uc77d\uc5b4 \ub4dc\ub9bd\ub2c8\ub2e4.'}</small>}
         {mode==="idle"?<small>{sound?advisor+"의 목소리로 읽습니다. 상담을 시작하면 이미 완성된 대본만 ElevenLabs에 전달됩니다.": "음향이 꺼져 있어 자막으로 읽을 수 있습니다."}</small>:
           <small role="status">{(!playing||mode!=="ready")&&statusText[mode]}</small>}
         {!playing&&<button type="button" className="photo-story-text-button" onClick={useCaptions}>자막으로 보기</button>}

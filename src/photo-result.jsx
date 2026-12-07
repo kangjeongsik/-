@@ -69,7 +69,7 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
     window.scrollTo(0,0);
   },[hasTheater,showReport]);
   function openReport(open){transition.current=true;setShowReport(open);}
-  if(hasTheater&&!showReport&&!sample&&kind==="face"&&!faceBrief&&faceAdvisorId(result.report.faceAdvisorId))return <FaceAdvisorPlayer
+  if(hasTheater&&!showReport&&!sample&&kind==="face"&&(!faceBrief||Boolean(faceVoiceRequest))&&faceAdvisorId(result.report.faceAdvisorId))return <FaceAdvisorPlayer
     report={result.report} consultation={consultation} request={faceVoiceRequest} portrait={portrait}
     capturedPhoto={capturedPhoto} sound={sound} volume={faceVoiceVolume} advisor={advisor}
     onReport={()=>openReport(true)} focusRef={stageHeading}/>;
