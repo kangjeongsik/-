@@ -1,0 +1,9 @@
+.photo-plain-cards {display:grid;gap:12px;margin-block:1rem;line-height:1.65;word-break:keep-all;overflow-wrap:anywhere}
+.photo-plain-cards :is(h2,h3,p) {margin:0}
+.photo-plain-cards > p {opacity:.82}
+.photo-plain-cards article {padding:clamp(14px,3vw,22px);border:1px solid #d4aa6855;border-radius:12px;background:#1d1921}
+.photo-plain-cards article h3 {font-size:1.14em;color:#f2ca90;margin-bottom:.45em}
+.photo-plain-cards article b {display:block;color:#ebc88b;font-size:.84em}
+.photo-plain-cards article p+p {margin-top:.65em}
+.photo-plain-original {margin-block:1rem}
+.photo-plain-original > summary {cursor:pointer;padding:.65rem 0;color:#eacc98}

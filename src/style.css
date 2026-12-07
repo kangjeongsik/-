@@ -171,3 +171,5 @@ header{position:relative;padding-right:48px}
 .uncannyCard{border-color:#8f69b6!important;background:linear-gradient(145deg,rgba(76,39,94,.34),rgba(24,14,36,.88))!important}
 .uncannyCard blockquote{margin:18px 0 0;padding:16px 18px;border-left:4px solid #ffd985;background:rgba(255,217,133,.07);border-radius:8px;color:#ffe7a9;font-size:18px;font-weight:800;line-height:1.65}
 .readingCards details[open] summary{border-bottom:1px solid rgba(255,255,255,.08)}
+.result-narration { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.result-narration > small { flex-basis:100%; color:#f5dcb8; max-width:16rem; }

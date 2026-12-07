@@ -1,0 +1,20 @@
+.detail-contents{display:grid;gap:6px;margin:12px 0;color:inherit;font-weight:650}
+.detail-contents select{min-width:0;width:100%;min-height:44px;padding:7px 10px;font:inherit;color:#f8eedc;background:#1e1729;border:1px solid #ac8c59;border-radius:8px}
+.mobileResultView [data-detail-key]{scroll-margin-top:16px}
+.report-print-title{display:none}
+@media print{
+  .detail-contents{display:none!important}
+  .mobileResultView .report-print-title{display:block;margin:0 0 10pt;color:#181018;font-size:19pt;break-after:avoid}
+  .mobileResultView [data-detail-key] :is(h2,h3,h4){break-after:avoid}
+  .mobileResultView [data-detail-key] p{orphans:3;widows:3}
+  .app.mobileResultView{height:auto!important;min-height:0!important;padding:0!important;overflow:visible!important}
+  .mobileResultView .fortune-mobile-report .report-product-art{display:none!important}
+  .mobileResultView .fortune-mobile-report .fortune-report-layout{display:flex!important;flex-direction:column;margin:0!important}
+  .mobileResultView .fortune-mobile-report .fortune-report-sidebar{order:2}
+  .mobileResultView .fortune-mobile-report :is(.fortune-report-sidebar,.fortune-report-artwork){overflow:visible}
+  .mobileResultView .fortune-mobile-report .fortune-daily-closing,
+  .mobileResultView .fortune-mobile-report .fortune-daily-closing *{background:#fff!important;color:#181018!important}
+  .mobileResultView .fortune-mobile-report .fortune-report-sidebar:not(:has(.fortune-daily-closing)){display:none}
+  .mobileResultView .fortune-mobile-report .fortune-report-contents{margin-top:0}
+  .mobileResultView .fortune-mobile-report .fortune-continuous-section{padding:6pt 0;margin-top:4pt}
+}

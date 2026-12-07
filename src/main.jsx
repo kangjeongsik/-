@@ -1,15 +1,76 @@
+import {sessionPortrait} from "./face-portrait-session.js";
+import {faceAnalysisIssue} from "./face-analysis-status.js";
+import {palmAnalysisImage} from "./palm-photo-contrast.js";
+import {preparePalmReading} from "./palm-line-scan.js";
+import {palmLineEvidence} from "./palm-line-evidence.js";
+import {prepareFaceAnalysisPhoto} from "./face-analysis-media.js";
+import {startFaceAnalysisSound} from "./face-analysis-audio.js";
+import {isPhotoProduct} from "./product-catalog";
+import {PhotoCapture} from "./photo-capture";
+import {photoReadinessIssue,photoReadinessText} from "./photo-readiness";
+import {PhotoPrivacy} from "./photo-privacy";
+import {PhotoInterlude} from "./photo-stage.jsx";
+import {photoPoster} from "./photo-film.js";
+import {PhotoResult} from "./photo-result.jsx";
+import {faceAdvisors,faceAdvisorId} from "./face-advisors.js";
+import {speakPhotoNarration} from "./photo-narration-voice.js";
+import {products as catalogProducts} from "./product-catalog";
+import {CatalogAdmin} from "./catalog-admin";
+import EquipmentCheck from "./equipment-check.jsx";
 
-if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/tarot-sw.js").catch(()=>{}));}
-import React,{useEffect,useRef,useState}from"react";import{createRoot}from"react-dom/client";import QRCode from"qrcode";import"./style.css";
-const API=(location.hostname==="localhost" || location.hostname==="127.0.0.1") ? "https://saju-tarot-kiosk.onrender.com" : location.origin;
-const products=[["saju","오늘의 사주",5000,"☯"],["tarot","타로 1장",5000,"🃏"],["couple","커플 애정궁합",7000,"💕"],["premium","프리미엄 종합운세",9000,"✨"]];
-const majors=[["바보","새로운 시작·모험·자유","https://upload.wikimedia.org/wikipedia/commons/9/90/RWS_Tarot_00_Fool.jpg"],["마법사","실행력·창의력·기회","https://upload.wikimedia.org/wikipedia/commons/d/de/RWS_Tarot_01_Magician.jpg"],["여사제","직관·내면의 지혜","https://upload.wikimedia.org/wikipedia/commons/8/88/RWS_Tarot_02_High_Priestess.jpg"],["여제","풍요·성장·창조","https://upload.wikimedia.org/wikipedia/commons/d/d2/RWS_Tarot_03_Empress.jpg"],["황제","질서·책임·안정","https://upload.wikimedia.org/wikipedia/commons/c/c3/RWS_Tarot_04_Emperor.jpg"],["교황","전통·가르침·가치관","https://upload.wikimedia.org/wikipedia/commons/8/8d/RWS_Tarot_05_Hierophant.jpg"],["연인","관계·선택·조화","https://upload.wikimedia.org/wikipedia/commons/3/3a/TheLovers.jpg"],["전차","추진력·목표·승리","https://upload.wikimedia.org/wikipedia/commons/9/9b/RWS_Tarot_07_Chariot.jpg"],["힘","용기·인내·내면의 힘","https://upload.wikimedia.org/wikipedia/commons/f/f5/RWS_Tarot_08_Strength.jpg"],["은둔자","성찰·탐색·지혜","https://upload.wikimedia.org/wikipedia/commons/4/4d/RWS_Tarot_09_Hermit.jpg"],["운명의 수레바퀴","변화·전환점·흐름","https://upload.wikimedia.org/wikipedia/commons/3/3c/RWS_Tarot_10_Wheel_of_Fortune.jpg"],["정의","균형·판단·책임","https://upload.wikimedia.org/wikipedia/commons/e/e0/RWS_Tarot_11_Justice.jpg"],["매달린 사람","관점 전환·기다림","https://upload.wikimedia.org/wikipedia/commons/2/2b/RWS_Tarot_12_Hanged_Man.jpg"],["죽음","끝·변화·새 출발","https://upload.wikimedia.org/wikipedia/commons/d/d7/RWS_Tarot_13_Death.jpg"],["절제","균형·조율·회복","https://upload.wikimedia.org/wikipedia/commons/f/f8/RWS_Tarot_14_Temperance.jpg"],["악마","집착·유혹·점검","https://upload.wikimedia.org/wikipedia/commons/5/55/RWS_Tarot_15_Devil.jpg"],["탑","갑작스러운 변화·재정비","https://upload.wikimedia.org/wikipedia/commons/5/53/RWS_Tarot_16_Tower.jpg"],["별","희망·회복·영감","https://upload.wikimedia.org/wikipedia/commons/d/db/RWS_Tarot_17_Star.jpg"],["달","감정·불확실성·직관","https://upload.wikimedia.org/wikipedia/commons/7/7f/RWS_Tarot_18_Moon.jpg"],["태양","기쁨·성공·활력","https://upload.wikimedia.org/wikipedia/commons/1/17/RWS_Tarot_19_Sun.jpg"],["심판","각성·결단·출발","https://upload.wikimedia.org/wikipedia/commons/d/dd/RWS_Tarot_20_Judgement.jpg"],["세계","완성·성취·새 단계","https://upload.wikimedia.org/wikipedia/commons/f/ff/RWS_Tarot_21_World.jpg"]];
-const suits=["완드","컵","소드","펜타클"];const suitMeaning={완드:"열정·행동·도전",컵:"감정·관계·공감",소드:"생각·판단·소통",펜타클:"현실·재물·안정"};
-const rankNames=["에이스","2","3","4","5","6","7","8","9","10","페이지","나이트","퀸","킹"];
-const rankMeaning=["새로운 시작·가능성","선택·균형·두 갈래","확장·협력·진전","안정·기반·유지","긴장·변화·도전","회복·교류·전환","점검·인내·방어","움직임·숙련·집중","성숙·결실·마무리 직전","완성·부담·다음 단계","소식·호기심·배움","추진·행동·속도","성숙한 수용·관리","주도·책임·완성"];
-const tarotImageBase="https://raw.githubusercontent.com/sixseeds/tarot-api/main/cards/";
-const suitCodes=["wa","cu","sw","pe"];
-const deck=[...majors.map((x,i)=>({id:"M"+i,name:x[0],meaning:x[1],image:`${tarotImageBase}ar${String(i).padStart(2,"0")}.jpg`,context:{arcana:"메이저",core:x[1]}})),...suits.flatMap((s,si)=>Array.from({length:14},(_,i)=>({id:`${si}-${i}`,name:`${s} ${rankNames[i]}`,meaning:`${suitMeaning[s]} · ${rankMeaning[i]}`,image:`${tarotImageBase}${suitCodes[si]}${String(i+1).padStart(2,"0")}.jpg`,context:{arcana:"마이너",suit:s,suitMeaning:suitMeaning[s],rank:rankNames[i],rankMeaning:rankMeaning[i]}})))];
+
+import React,{lazy,Suspense,useCallback,useEffect,useRef,useState}from"react";import{createRoot}from"react-dom/client";import packageInfo from "../package.json";import"./style.css";
+import { artwork, serviceDesign, Stage, TarotSpread, TarotReveal, TarotTopics, prepareTarotDeck, tarotRevealArt } from "./kiosk-design";
+import { AttractScreen, HomeScreen, lobbyTransitionMs } from "./lobby";
+import { createLobbyAudio, lobbyCanAnimate } from "./lobby-media";
+import { tarotDeck, tarotTopics } from "./tarot-data";
+import { createTarotAudio } from "./tarot-media";
+import { tarotShuffleTime } from "./tarot-shuffle.js";
+import { BirthInput, birthTimeLabel, futureBirth, validPerson } from "./birth-input";
+import { SajuCosmos } from "./saju-cosmos";
+import "./kiosk-polish.css";
+import "./tarot-deck.css";
+import "./fortune-editorial.css";
+import "./saju-cosmos.css";
+import "./kiosk-transaction.css";
+import { FortuneStory } from "./fortune-story";
+import { nextStoryIndex } from "./fortune-stories";
+import { checkKioskPayment,createKioskOrder,readKioskOrder,writeKioskOrder } from "./kiosk-order";
+import {kioskCatalog,readKioskSettings} from "./kiosk-catalog.js";
+import {isKioskReview,isPublicPrelaunch,kioskAnnualYear,loopbackHost,reviewReportMode,terminalPending} from "./kiosk-review.js";
+import { useResultNarration } from "./result-narration";
+import { ReportModelSettings } from "./report-model-settings";
+import { ConsultantSettings } from "./consultant-settings";
+import { guidanceClip, guidanceForScreen } from "./voice-guidance";
+import { requestReport, reportErrorMessage } from "./report-request";
+import { checkPremiumLive, premiumLiveApi, premiumLivePath, premiumMetricsKey, premiumTestMetrics } from "./premium-live-test.js";
+const loadCoupleInput=()=>import("./couple-input");
+const loadCoupleCinema=()=>import("./couple-cinema");
+const CoupleInput=lazy(()=>loadCoupleInput().then(m=>({default:m.CoupleInput})));
+const CouplePayment=lazy(()=>loadCoupleInput().then(m=>({default:m.CouplePayment})));
+const CoupleCinema=lazy(()=>loadCoupleCinema().then(m=>({default:m.CoupleCinema})));
+const ConsultationOpening=lazy(()=>import("./consultation-film").then(m=>({default:m.ConsultationOpening})));
+const FaceAdvisorIntro=lazy(()=>import("./fortune-photo-test-advisor.jsx"));
+const ConsultationFilm=lazy(()=>import("./consultation-film").then(m=>({default:m.ConsultationFilm})));
+const AnnualTheater=lazy(()=>import("./annual-theater.jsx").then(m=>({default:m.AnnualTheater})));
+const AnnualWaiting=lazy(()=>import("./annual-theater.jsx").then(m=>({default:m.AnnualWaiting})));
+const loadPremium=()=>import("./premium-experience");
+const PremiumCinema=lazy(()=>loadPremium().then(m=>({default:m.PremiumCinema})));
+const MobileReader=lazy(()=>import("./mobile-report"));
+const productLoading=<p role="status">체험 화면을 준비하고 있습니다.</p>;
+const VERSION="V"+packageInfo.version;
+function kioskSignal(fault){
+  if(KIOSK_REVIEW)return Promise.resolve();
+  return fetch("/api/kiosk/heartbeat",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({version:packageInfo.version,fault}),signal:AbortSignal.timeout(5000)}).catch(()=>{});
+}
+const KIOSK_REVIEW=isKioskReview(location.hostname,location.pathname);
+const PUBLIC_PRELAUNCH=isPublicPrelaunch(location.hostname);
+const PAYMENT_TEST_MODE=KIOSK_REVIEW||(import.meta.env.DEV&&loopbackHost(location.hostname));
+const API=import.meta.env.DEV ? "" : location.origin;
+const products=catalogProducts.map(item=>[item.key,item.name,item.price,item]);
+const deck=tarotDeck.map(card=>({...card,image:artwork(card.artKey)}));
+const idleScreens=new Set(["home","input","tarotTopics","pay","photo","reportError","result"]);
 const sectionLabels={hiddenPattern:"👀 남들은 잘 모르는 나",decisionStyle:"🧭 결정을 앞두면 나오는 습관",stressPattern:"⚡ 압박받을 때 드러나는 모습",personality:"타고난 성향",strengths:"강점",weaknesses:"보완할 점",money:"재물운",moneyHabits:"돈 관리 성향",career:"사업 · 직업운",workplace:"직장 · 조직운",love:"연애 · 배우자운",relationships:"대인관계",health:"건강 · 생활"};
 
 function ageBandFromBirth(birth){
@@ -37,15 +98,138 @@ const coupleLabels={uncannyPattern:"👀 우리 둘에게 반복되기 쉬운 �
 const godHelp={비견:"나와 비슷한 힘 · 독립심과 동료 경쟁",겁재:"경쟁과 승부 · 사람과 돈의 변동",식신:"재능과 표현 · 꾸준히 만들어내는 힘",상관:"아이디어와 표현력 · 틀을 깨는 힘",편재:"기회를 잡는 돈 · 사업과 활동적인 재물",정재:"차곡차곡 모으는 돈 · 안정적인 재물",편관:"도전과 압박 · 책임을 이겨내는 힘",정관:"원칙과 책임 · 조직과 사회적 역할",편인:"직관과 독창성 · 깊게 파고드는 힘",정인:"배움과 보호 · 지식과 안정의 힘",일간:"나 자신을 나타내는 중심 기운"};
 const elementHelp={목:"성장과 확장",화:"표현과 활력",토:"안정과 축적",금:"판단과 정리",수:"유연함과 흐름"};
 const godLong={비견:"내 힘으로 결정하고 밀고 나가는 성향을 뜻합니다. 비슷한 사람과 협력하거나 경쟁하는 모습으로도 나타납니다.",겁재:"경쟁 속에서 빠르게 움직이는 힘을 뜻합니다. 사람·돈과 관련해 변화가 커질 때는 역할과 기준을 분명히 하는 것이 중요합니다.",식신:"꾸준히 만들고 표현하며 결과를 쌓는 힘을 뜻합니다. 재능을 생활과 일의 성과로 연결하는 성향과 관련됩니다.",상관:"생각을 밖으로 표현하고 기존 방식에 변화를 주는 힘을 뜻합니다. 아이디어가 장점이지만 말이 너무 직선적이면 마찰이 생길 수 있습니다.",편재:"고정적으로 모으는 돈보다 사람·정보·사업기회를 통해 움직이며 만드는 재물 성향을 뜻합니다.",정재:"계획적으로 벌고 쓰며 차곡차곡 관리하는 재물 성향을 뜻합니다. 안정적인 현금흐름과 생활 관리에 가깝습니다.",편관:"경쟁·압박·책임이 있는 상황에서 행동력이 살아나는 힘을 뜻합니다. 잘 쓰면 결단력, 지나치면 부담과 조급함으로 나타날 수 있습니다.",정관:"규칙과 책임을 지키며 신뢰를 쌓는 힘을 뜻합니다. 조직·직책·사회적 역할을 중요하게 보는 성향과 연결됩니다.",편인:"남들과 다른 관점으로 깊게 파고드는 힘을 뜻합니다. 직관과 독창성이 장점이지만 생각이 많아질 수 있습니다.",정인:"배우고 익히며 보호받고 안정시키는 힘을 뜻합니다. 지식·문서·학습과 차분한 판단에 연결됩니다.",일간:"사주에서 나 자신을 대표하는 기준입니다. 다른 기운과의 관계를 해석할 때 중심점으로 사용합니다."};
-function App(){const mobileView=location.pathname.startsWith("/view/")||new URLSearchParams(location.search).has("result");const [viewError,setViewError]=useState("");const blank={name:"",birth:"",time:"",calendar:"solar",leap:false,gender:"male",ziSect:2};const[details,setDetails]=useState(false),[screen,setScreen]=useState("home"),[p,setP]=useState(null),[form,setForm]=useState(blank),[partner,setPartner]=useState({...blank,gender:"female"}),[result,setResult]=useState(null),[qr,setQr]=useState(""),[admin,setAdmin]=useState(false),[pin,setPin]=useState(""),[loginError,setLoginError]=useState(""),[loginBusy,setLoginBusy]=useState(false),[stats,setStats]=useState(null),[settings,setSettings]=useState({storeName:"오늘의 운세",idleSeconds:120,prices:{saju:5000,tarot:5000,couple:7000,premium:9000},paymentProvider:"mock"}),[online,setOnline]=useState(navigator.onLine),[idle,setIdle]=useState(120),[busy,setBusy]=useState(false),[tarotQuestion,setTarotQuestion]=useState(""),[tarotOrder,setTarotOrder]=useState([]),[tarotIndex,setTarotIndex]=useState(0),[tarotSelected,setTarotSelected]=useState(null),[tarotReveal,setTarotReveal]=useState(false),[tarotOrientation,setTarotOrientation]=useState(null),[loadingStep,setLoadingStep]=useState(0);const tarotRail=useRef(null);const dragStart=useRef(null);const dragCard=useRef(null);const dragIndex=useRef(null);const dragMoved=useRef(false);
-const [soundOn,setSoundOn]=useState(()=>localStorage.getItem("kioskSound")!=="off"),[bgmOn,setBgmOn]=useState(()=>localStorage.getItem("kioskBgm")==="on"),[voiceStatus,setVoiceStatus]=useState("");
-const bgmTimer=useRef(null),voiceTimer=useRef(null),audioEngine=useRef(null),speechToken=useRef(0);
-function stopBgm(){try{if(audioEngine.current){audioEngine.current.oscillators.forEach(o=>{try{o.stop()}catch{}});audioEngine.current.context.close();audioEngine.current=null}}catch{}}
-function startBgm(){try{stopBgm();const C=window.AudioContext||window.webkitAudioContext;if(!C){setVoiceStatus("이 기기에서는 배경음악을 지원하지 않습니다.");return false}const context=new C();const gain=context.createGain();gain.gain.value=.012;gain.connect(context.destination);const oscillators=[174.61,261.63,349.23].map((hz,i)=>{const o=context.createOscillator();o.type="sine";o.frequency.value=hz;const g=context.createGain();g.gain.value=i===0?.4:.18;o.connect(g);g.connect(gain);o.start();return o});audioEngine.current={context,gain,oscillators};return true}catch{setVoiceStatus("배경음악을 시작할 수 없습니다.");return false}}
+function shuffleDeck(items){const a=[...items];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function App({initialScreen="attract",posterOnly=false,preview,livePremium=false}){const mobileView=preview?.mobile||location.pathname.startsWith("/view/")||new URLSearchParams(location.search).has("result");const [viewError,setViewError]=useState("");const blank={name:"",birth:"",time:"",calendar:"solar",leap:false,gender:"male",ziSect:2};const[details,setDetails]=useState(false),[screen,setScreen]=useState(initialScreen),[paymentError,setPaymentError]=useState(""),[p,setP]=useState(()=>livePremium?products.find(([key])=>key==="premium"):preview?.product??null),[form,setForm]=useState(blank),[partner,setPartner]=useState({...blank,gender:"female"}),[result,setResult]=useState(initialScreen==="result"?preview?.result??null:null),[admin,setAdmin]=useState(false),[pin,setPin]=useState(""),[loginError,setLoginError]=useState(""),[loginBusy,setLoginBusy]=useState(false),[stats,setStats]=useState(null),[settings,setSettings]=useState({storeName:"오늘의 운세",idleSeconds:120,prices:{saju:5000,tarot:5000,couple:7000,premium:9000},paymentProvider:"mock"}),[online,setOnline]=useState(navigator.onLine),[idle,setIdle]=useState(120),[busy,setBusy]=useState(false),[tarotOrder,setTarotOrder]=useState([]),[paidOrder,setPaidOrder]=useState(null),[selectedCards,setSelectedCards]=useState([]),[tarotTopic,setTarotTopic]=useState("general"),[failures,setFailures]=useState(0);
+const [relationship,setRelationship]=useState("partners");
+const welcomed=useRef(false);
+const reportTiming=useRef(null);
+const [recoverable,setRecoverable]=useState(()=>preview||livePremium||KIOSK_REVIEW?null:readKioskOrder());
+const photoRequest=useRef(null),faceRetryFrame=useRef(null);
+const [facePortraitSession,setFacePortraitSession]=useState(null);
+const [analysisPhoto,setAnalysisPhoto]=useState(null);
+const [palmStoryDisplay,setPalmStoryDisplay]=useState(null);
+const analysisSound=useRef(null),analysisMediaEpoch=useRef(0);
+const palmConceal=useRef({until:0,timer:null});
+const [palmImageHidden,setPalmImageHidden]=useState(false);
+function stopAnalysisSound(){analysisSound.current?.();analysisSound.current=null;}
+function clearAnalysisMedia(){
+  analysisMediaEpoch.current++;stopAnalysisSound();setAnalysisPhoto(null);
+  clearTimeout(palmConceal.current.timer);palmConceal.current={until:0,timer:null};setPalmImageHidden(false);
+}
+const [offerKioskPortrait,setOfferKioskPortrait]=useState(false);
+useEffect(()=>{
+  setOfferKioskPortrait(false);
+  if(screen!=="photo"||p?.[0]!=="face"||mobileView)return;
+  if(preview){
+    setOfferKioskPortrait(preview.livePhoto===true&&preview.readiness?.portraitAvailable===true);
+    return;
+  }
+  if(PAYMENT_TEST_MODE||!paidOrder)return;
+  const controller=new AbortController();
+  fetch(API+"/api/face-portrait/status",{cache:"no-store",signal:controller.signal})
+    .then(r=>r.ok?r.json():null).then(data=>{if(!controller.signal.aborted)setOfferKioskPortrait(data?.portraitAvailable===true);}).catch(()=>{});
+  return()=>controller.abort();
+},[screen,p?.[0],preview?.livePhoto,preview?.readiness?.portraitAvailable,Boolean(preview),mobileView,paidOrder?.id]);
+useEffect(()=>{
+  if(screen!=="photoReveal"&&screen!=="result"){setFacePortraitSession(null);clearAnalysisMedia();}
+},[screen]);
+useEffect(()=>{
+  const clear=()=>{faceRetryFrame.current=null;setFacePortraitSession(null);clearAnalysisMedia();};
+  const conceal=()=>{
+    const keepForConsultation=screen==="result"&&p?.[0]==="palm"&&!mobileView;
+    if(document.hidden){
+      if(!keepForConsultation){clear();return;}
+      if(palmConceal.current.until)return;
+      // Mask immediately, preserve only ephemeral media while switching tabs.
+      setPalmImageHidden(true);
+      stopAnalysisSound();
+      palmConceal.current.until=Date.now()+60000;
+      palmConceal.current.timer=setTimeout(clear,60000);
+    }else if(palmConceal.current.until){
+      if(Date.now()>=palmConceal.current.until){clear();return;}
+      clearTimeout(palmConceal.current.timer);
+      palmConceal.current={until:0,timer:null};
+      setPalmImageHidden(false);
+    }
+  };
+  document.addEventListener("visibilitychange",conceal);
+  window.addEventListener("pagehide",clear);
+  conceal();
+  return()=>{document.removeEventListener("visibilitychange",conceal);window.removeEventListener("pagehide",clear);};
+},[screen,p?.[0],mobileView]);
+useEffect(()=>()=>{stopAnalysisSound();clearTimeout(palmConceal.current.timer);},[]);
 
-function stopVoice(){try{speechToken.current++;clearTimeout(voiceTimer.current);window.speechSynthesis.cancel();setVoiceStatus("");if(audioEngine.current)audioEngine.current.gain.gain.setTargetAtTime(.012,audioEngine.current.context.currentTime,.2)}catch{}}
-function directSpeak(text,rate=.88,pitch=.88,force=false){
-  if((!soundOn&&!force)||!text||!("speechSynthesis" in window)){setVoiceStatus("음성 엔진을 사용할 수 없습니다");return false}
+const photoTestOrder=useRef(null);
+const paymentLock=useRef(null);
+const sessionEpoch=useRef(0);
+const [recoveryUnlocked,setRecoveryUnlocked]=useState(false);
+const [intro,setIntro]=useState(false);const [filmVoice,setFilmVoice]=useState(null);const introducedOrder=useRef(null);
+const finishing=useRef(false);const readingLock=useRef(null);const [storyIndex,setStoryIndex]=useState(null);const narratedOrder=useRef(null);
+const [soundOn,setSoundOn]=useState(()=>localStorage.getItem("kioskSound")!=="off"),[bgmOn,setBgmOn]=useState(()=>{const saved=localStorage.getItem("kioskBgm");return saved===null?null:saved==="on";}),[voiceStatus,setVoiceStatus]=useState("");
+const [tarotAudio]=useState(createTarotAudio);
+const voicePlayer=useRef(null);
+const [voiceActive,setVoiceActive]=useState(false);
+const [lobbyAudio]=useState(createLobbyAudio);
+const [lobbyUnlocked,setLobbyUnlocked]=useState(false);
+const [lobbyEffects]=useState(lobbyCanAnimate);
+const menuTransition=useRef(null);
+const shuffleStarted=useRef(null);
+const shuffleTimer=useRef(null);
+const shuffleRendererReady=useRef(false);
+const [shuffleFallback,setShuffleFallback]=useState(false);
+const [apiStatus,setApiStatus]=useState("checking");
+const tarotShuffling=screen==="tarotShuffle";
+const tarotActive=tarotShuffling||["tarotPick","tarotReveal"].includes(screen);
+const lobbyActive=screen==="attract"||screen==="home";
+const oracleResult=screen==="result"&&result?.type==="saju";
+const ambientActive=lobbyActive||oracleResult;
+const musicEnabled=bgmOn??(tarotActive||ambientActive||(["couple","premium"].includes(p?.[0])&&screen==="loading"));
+const tarotEffects=!matchMedia("(prefers-reduced-motion: reduce)").matches;
+const cueTarot=useCallback(name=>{if(soundOn)tarotAudio.cue(name);},[soundOn,tarotAudio]);
+const startTarotShuffle=useCallback(()=>{
+  if(shuffleStarted.current!==null)return;
+  shuffleStarted.current=performance.now();
+  cueTarot("shuffle");
+  shuffleTimer.current=setTimeout(()=>setScreen("tarotPick"),tarotEffects?tarotShuffleTime:250);
+},[cueTarot,tarotEffects]);
+const bgmTimer=useRef(null),voiceTimer=useRef(null),audioEngine=useRef(null),speechToken=useRef(0);
+const musicVolume=Number.isFinite(settings.storyMusicVolume)?Math.max(0,Math.min(settings.storyMusicVolume,100))/100*.025:.012;
+const voiceVolume=Number.isFinite(settings.storyVoiceVolume)?Math.max(0,Math.min(settings.storyVoiceVolume,100))/100:.9;
+const lobbyMusicAllowed=settings.storyMusic!==false&&musicEnabled;
+const lobbyVolume=(screen==="attract"?.12:.16)*musicVolume/.025;
+const voiceAllowed=soundOn&&settings.consultantVoiceEnabled!==false;
+const voiceRate=Math.min(1.1,Math.max(.8,Number(settings.consultantVoiceRate)||.95));
+const duck=voiceActive?.26:1;
+function storySpeechChanged(active){const engine=audioEngine.current;if(engine)engine.gain.gain.setTargetAtTime(active?musicVolume*.25:musicVolume,engine.context.currentTime,.2);}
+function stopBgm(){try{if(audioEngine.current){audioEngine.current.oscillators.forEach(o=>{try{o.stop()}catch{}});audioEngine.current.context.close();audioEngine.current=null}}catch{}}
+function startBgm(){try{stopBgm();const C=window.AudioContext||window.webkitAudioContext;if(!C){setVoiceStatus("이 기기에서는 배경음악을 지원하지 않습니다.");return false}const context=new C();const gain=context.createGain();gain.gain.value=musicVolume;gain.connect(context.destination);const oscillators=[174.61,261.63,349.23].map((hz,i)=>{const o=context.createOscillator();o.type="sine";o.frequency.value=hz;const g=context.createGain();g.gain.value=i===0?.4:.18;o.connect(g);g.connect(gain);o.start();return o});audioEngine.current={context,gain,oscillators};return true}catch{setVoiceStatus("배경음악을 시작할 수 없습니다.");return false}}
+
+const narration=useResultNarration({order:paidOrder,result,premium:settings.resultVoiceAvailable&&result?.report?.mode==="ai",
+  enabled:(!mobileView&&screen==="result"?settings.consultantVoiceEnabled!==false:voiceAllowed)&&voiceVolume>0,
+  volume:voiceVolume,rate:voiceRate,onActive:setVoiceActive,beforePlay:stopFixedVoice});
+function stopVoice(){narration.stop();stopFixedVoice();}
+function stopFixedVoice(){
+  if(voicePlayer.current){voicePlayer.current.onended=null;voicePlayer.current.pause();voicePlayer.current=null;}
+  setVoiceActive(false);
+  try{speechToken.current++;clearTimeout(voiceTimer.current);window.speechSynthesis.onvoiceschanged=null;window.speechSynthesis.cancel();setVoiceStatus("");if(audioEngine.current)audioEngine.current.gain.gain.setTargetAtTime(musicVolume,audioEngine.current.context.currentTime,.2)}catch{}}
+function playGuidance(cue){
+  const source=guidanceClip(settings.consultantVoice,cue);
+  stopVoice();
+  if(!voiceAllowed||!source||!voiceVolume)return;
+  const player=new Audio(source);
+  voicePlayer.current=player;
+  player.volume=voiceVolume;
+  player.playbackRate=voiceRate;
+  const done=()=>{if(voicePlayer.current===player){voicePlayer.current=null;setVoiceActive(false);}};
+  player.onplaying=()=>{if(voicePlayer.current===player)setVoiceActive(true);};
+  player.onended=done;player.onerror=done;
+  void player.play().catch(done);
+}
+function directSpeak(text,rate=.88,pitch=.88,force=false,done,localOnly=false){
+  if((!voiceAllowed&&!force)||!text)return false;
+  stopVoice();
+  if(!("speechSynthesis" in window)){setVoiceStatus("음성 엔진을 사용할 수 없습니다");return false}
+  if(localOnly&&!window.speechSynthesis.getVoices().some(v=>v.localService&&v.lang.toLowerCase().startsWith("ko")))return false;
   try{
     clearTimeout(voiceTimer.current);
     const token=++speechToken.current;
@@ -53,13 +237,13 @@ function directSpeak(text,rate=.88,pitch=.88,force=false){
       if(token!==speechToken.current)return;
       window.speechSynthesis.cancel();
       const u=new SpeechSynthesisUtterance(text);
-      u.lang="ko-KR";u.rate=rate;u.pitch=pitch;u.volume=1;
-      const voices=window.speechSynthesis.getVoices();
+      u.lang="ko-KR";u.rate=rate*voiceRate/.95;u.pitch=pitch;u.volume=voiceVolume;
+      const voices=window.speechSynthesis.getVoices().filter(voice=>!localOnly||voice.localService);
       const ko=voices.find(v=>(v.lang||"").toLowerCase().startsWith("ko")&&/google|korean|한국|natural/i.test(v.name))||voices.find(v=>(v.lang||"").toLowerCase().startsWith("ko"));
       if(ko)u.voice=ko;
-      u.onstart=()=>{setVoiceStatus("🔊 안내 음성 재생 중");if(audioEngine.current)audioEngine.current.gain.gain.setTargetAtTime(.003,audioEngine.current.context.currentTime,.15)};
-      u.onend=()=>{setVoiceStatus("");if(audioEngine.current)audioEngine.current.gain.gain.setTargetAtTime(.012,audioEngine.current.context.currentTime,.3)};
-      u.onerror=()=>{setVoiceStatus("음성 재생 오류 · 기기 한국어 TTS 확인");if(audioEngine.current)audioEngine.current.gain.gain.setTargetAtTime(.012,audioEngine.current.context.currentTime,.3)};
+      u.onstart=()=>{if(token!==speechToken.current)return;setVoiceActive(true);setVoiceStatus("🔊 안내 음성 재생 중");if(audioEngine.current)audioEngine.current.gain.gain.setTargetAtTime(musicVolume*.25,audioEngine.current.context.currentTime,.15)};
+      u.onend=()=>{if(token!==speechToken.current)return;done?.();setVoiceActive(false);setVoiceStatus("");if(audioEngine.current)audioEngine.current.gain.gain.setTargetAtTime(musicVolume,audioEngine.current.context.currentTime,.3)};
+      u.onerror=()=>{if(token!==speechToken.current)return;done?.();setVoiceActive(false);setVoiceStatus("음성 재생 오류 · 기기 한국어 TTS 확인");if(audioEngine.current)audioEngine.current.gain.gain.setTargetAtTime(musicVolume,audioEngine.current.context.currentTime,.3)};
       window.speechSynthesis.resume();
       window.speechSynthesis.speak(u);
     };
@@ -72,89 +256,626 @@ function directSpeak(text,rate=.88,pitch=.88,force=false){
   }catch(e){setVoiceStatus("음성 재생 오류");return false}
 }
 function speak(text,rate=.88,pitch=.88){return directSpeak(text,rate,pitch,false)}
-const GREETINGS={saju:"오늘 당신에게 흐르는 운의 기운을 살펴보겠습니다.",today:"오늘 당신에게 흐르는 운의 기운을 살펴보겠습니다.",tarot:"마음속에 질문 하나를 떠올려 보세요. 끌리는 카드 한 장이, 지금 당신에게 필요한 이야기를 들려드립니다.",couple:"두 사람의 인연에는 어떤 흐름이 숨어 있을까요? 두 분의 정보를 입력하고, 서로의 마음이 만나는 지점을 살펴보세요.",premium:"당신이 타고난 기운과 지금 흐르고 있는 운의 방향을 천천히 살펴보겠습니다."};
-function chooseProduct(x){
-  setP(x);
-  // Keep this call directly inside the real pointer/click event.
-  directSpeak(GREETINGS[x[0]]||"",.86,.86);
-  setTimeout(()=>setScreen(x[0]==="tarot"?"tarotQuestion":"input"),220);
+const {cards:shownOffers,available}=kioskCatalog(settings);
+function price(product){return Number(recoverable?.kind===product[0]?recoverable.amount:(product[2])).toLocaleString("ko-KR")}
+function openLobby(){
+  if(PUBLIC_PRELAUNCH){location.assign("/kiosk-demo");return;}
+  setLobbyUnlocked(true);
+  if(soundOn)lobbyAudio.cue("touch");
+  if(lobbyMusicAllowed)lobbyAudio.music(.17*musicVolume/.025);
+  setScreen("home");
 }
-function toggleSound(){const n=!soundOn;setSoundOn(n);localStorage.setItem("kioskSound",n?"on":"off");if(!n)stopVoice();else directSpeak("음성 안내가 켜졌습니다.",.9,.9,true)}
-function toggleBgm(){const n=!bgmOn;if(n&&!startBgm())return;if(!n)stopBgm();setBgmOn(n);localStorage.setItem("kioskBgm",n?"on":"off")}
+const [faceAdvisor,setFaceAdvisor]=useState("");
+function faceVoiceRequest(result){
+  if(result?.type!=="face"||result.report?.faceConsultationStatus!=="ready"||!faceAdvisorId(result.report.faceAdvisorId))return null;
+  if(preview?.cloudField&&photoTestOrder.current?.id===result.id)
+    return {endpoint:"/api/render-field/face-voice",orderId:result.id};
+  if(!preview&&paidOrder?.id===result.id)
+    return {endpoint:API+"/api/face-voice",orderId:result.id,reportProof:paidOrder.proof};
+  return null;
+}
+function chooseProduct(x,effects){
+  setFaceAdvisor("");
+  if(menuTransition.current!==null)return;
+  if(recoverable&&(!recoveryUnlocked||recoverable.kind!==x[0]))return;
+  if(!recoverable&&!available.has(x[0]))return;
+  setP(x);
+  if(soundOn)lobbyAudio.cue("choose");
+  lobbyAudio.music(0);
+  if(!["premium","annual"].includes(x[0])&&bgmOn&&settings.storyMusic!==false&&!audioEngine.current)startBgm();
+  stopVoice();
+  menuTransition.current=setTimeout(()=>{
+    menuTransition.current=null;
+    setScreen(x[0]==="tarot"?"tarotTopics":isPhotoProduct(x[0])?"pay":"input");
+  },effects?lobbyTransitionMs:0);
+}
+function toggleSound(){const n=!soundOn;setSoundOn(n);localStorage.setItem("kioskSound",n?"on":"off");if(!n){stopAnalysisSound();stopVoice();tarotAudio.stopEffects();lobbyAudio.stopEffects();}}
+function toggleBgm(){
+  if(settings.storyMusic===false)return;
+  const n=!musicEnabled;
+  if(ambientActive){
+    setLobbyUnlocked(true);
+    lobbyAudio.music(n?lobbyVolume:0);
+  }else if(tarotActive){
+    if(n)tarotAudio.cue("music");else tarotAudio.stop("music");
+  }else if(!["premium","annual"].includes(p?.[0])&&!(p?.[0]==="couple"&&screen==="loading")){
+    if(n&&!startBgm())return;
+    if(!n)stopBgm();
+  }
+  setBgmOn(n);localStorage.setItem("kioskBgm",n?"on":"off");
+}
 function testVoice(){directSpeak("안녕하세요. 오늘의 운세에 오신 것을 환영합니다. 화면에서 원하는 상품을 선택해 주세요.",.88,.94,true)}
-function resultNarration(){if(!result)return;let t="";if(result.type==="tarot")t=`당신이 선택한 카드는 ${result.title}, ${result.reversed?"역방향":"정방향"}입니다. ${result.sections?.answer||result.text||""}`;else if(result.type==="couple")t=`두 분의 인연을 살펴보겠습니다. ${result.sections?.summary||result.text||""}`;else if(result.tier==="saju")t=`${result.title}. ${result.sections?.summary||""} 오늘의 종합운은 ${result.sections?.overallScore||""}점입니다. ${result.sections?.closing||""}`;else t=`${result.title}. ${result.sections?.summary||result.text||""}`;speak(t,.86,.86)}
-const reset=()=>{stopVoice();setScreen("home");setP(null);setResult(null);setQr("");setDetails(false);setBusy(false);setForm({...blank});setPartner({...blank,gender:"female"});setTarotQuestion("");setTarotOrder([]);setTarotIndex(0);setTarotSelected(null);setTarotReveal(false);setTarotOrientation(null);setLoadingStep(0)};
-function tarotFallbackSections(payload){const q=(payload.question||"지금 나에게 필요한 메시지").trim(),dir=payload.reversed?"역방향":"정방향",m=payload.meaning||"카드의 상징";return {answer:`${payload.card} ${dir}은 지금 질문을 서두르기보다 현실의 흐름을 확인하며 판단하라는 관점을 줍니다.`,patternMirror:"질문에 담긴 상황을 보면, 결론을 내리기 전에 같은 신호를 여러 번 확인하거나 머릿속으로 다음 장면을 미리 그려보는 일이 있을 수 있습니다. 카드의 상징은 지금 그 반복 확인 자체가 중요한 단서일 수 있다고 봅니다.",sharpLine:"답을 몰라서 멈춘 것이 아니라, 답 이후의 장면까지 혼자 책임지려는 건 아닌지 살펴보세요.",questionFocus:`“${q}”에서 가장 중요한 것은 기대나 불안만으로 결론내리지 않고 지금 확인할 수 있는 신호를 구분하는 것입니다.`,connection:`${payload.card}의 기본 상징인 ‘${m}’을 이 질문에 대입하면, 현재 상황에서 무엇이 움직이고 무엇이 막혀 있는지 살펴보는 것이 핵심입니다.`,flow:"지금은 한 번에 결론을 내리기보다 최근의 변화와 반복되는 패턴을 관찰하기 좋은 시기입니다.",caution:"타로 한 장만으로 상대의 마음이나 미래를 확정하지 마세요. 실제 대화와 행동, 조건을 함께 확인하는 것이 중요합니다.",advice:["오늘 확인할 수 있는 사실과 추측을 나눠 적어보기","가장 작은 행동 하나를 정해 직접 확인해보기","중요한 결정은 추가 정보와 현실 조건을 확인한 뒤 내리기"],basis:`${payload.card} ${dir}의 상징과 질문의 맥락을 연결한 기본 해석입니다. AI 상세 해석을 불러오지 못해 안전한 기본 해석으로 표시했습니다.`}}
-
-function dailyFallbackSections(){return {summary:"오늘은 무리하게 범위를 넓히기보다 해야 할 일을 정리하고 한 가지씩 마무리하는 흐름에 집중해 보세요.",overallScore:70,scores:{energy:{value:70,text:"속도를 일정하게 유지하기 좋습니다."},focus:{value:74,text:"한 번에 한 가지 일에 집중해 보세요."},emotion:{value:66,text:"감정적인 즉답보다 잠깐 생각하는 여유가 도움 됩니다."},social:{value:72,text:"짧고 분명한 소통이 편안합니다."}},biorhythm:{physical:{value:20,text:"신체 리듬 참고값"},emotional:{value:10,text:"감성 리듬 참고값"},intellectual:{value:30,text:"지성 리듬 참고값"}},timeFlow:{morning:"우선순위를 정하고 작은 일부터 시작해 보세요.",afternoon:"집중이 필요한 업무를 처리하고 중간 점검을 해보세요.",evening:"새 일을 벌이기보다 오늘 한 일을 정리하는 편이 좋습니다."},todayFortune:{money:"오늘 필요한 지출과 미룰 수 있는 지출을 구분해 보세요.",work:"진행 중인 일을 정리하고 확인하는 데 초점을 두세요.",love:"상대의 말을 추측하기보다 직접 확인하는 대화가 좋습니다.",social:"약속과 전달사항을 짧고 분명하게 확인하세요.",condition:"무리한 일정 대신 일정한 휴식과 식사 리듬을 챙겨보세요."},doToday:["우선순위 3개 정하기","중요한 약속 한 번 더 확인하기","저녁에 오늘 한 일 정리하기"],avoidToday:["충동적인 큰 지출","감정적인 즉답","계획 없는 일정 추가"],lucky:{color:"차분한 남색",number:"4",direction:"동쪽",keyword:"정리"},closing:"오늘은 크게 벌이기보다 정확하게 마무리하는 데 힘을 써보세요."}}
-
-function hash32(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
-function clamp(n,a,b){return Math.max(a,Math.min(b,n))}
-function dayNumber(dateStr){const d=new Date(dateStr+"T12:00:00");return Math.floor(d.getTime()/86400000)}
-function bioValue(birth,today,cycle){const days=dayNumber(today)-dayNumber(birth);return Math.round(Math.sin(2*Math.PI*days/cycle)*100)}
+function resultNarration(){if(!result)return;if(result.report){speak(result.report.overview?.hook||result.report.sections[0].body,.86,.86);return;}let t="";if(result.type==="tarot")t=`당신이 선택한 카드는 ${result.title}, ${result.reversed?"역방향":"정방향"}입니다. ${result.sections?.answer||result.text||""}`;else if(result.type==="couple")t=`두 분의 인연을 살펴보겠습니다. ${result.sections?.summary||result.text||""}`;else if(result.tier==="saju")t=`${result.title}. ${result.sections?.summary||""} 오늘의 종합운은 ${result.sections?.overallScore||""}점입니다. ${result.sections?.closing||""}`;else t=`${result.title}. ${result.sections?.summary||result.text||""}`;speak(t,.86,.86)}
+useEffect(()=>{
+  const hide=()=>{
+    sessionEpoch.current++;
+    paymentLock.current=null;readingLock.current=null;
+    photoRequest.current?.abort();
+    clearTimeout(menuTransition.current);clearTimeout(shuffleTimer.current);
+    stopVoice();stopBgm();tarotAudio.stopAll();lobbyAudio.stopEffects();lobbyAudio.music(0);
+  };
+  const restore=event=>{
+    if(!event.persisted)return;
+    if(mobileView){location.reload();return;}
+    setAdmin(false);setPin("");setStats(null);setLoginBusy(false);setLoginError("");
+    reset();
+  };
+  window.addEventListener("pagehide",hide);window.addEventListener("pageshow",restore);
+  return()=>{window.removeEventListener("pagehide",hide);window.removeEventListener("pageshow",restore);};
+},[]);
+const reset=()=>{clearAnalysisMedia();faceRetryFrame.current=null;setFacePortraitSession(null);photoRequest.current?.abort();if(livePremium){location.assign("/");return;}if(preview){preview.home();return;}setIntro(false);setFilmVoice(null);introducedOrder.current=null;readingLock.current=null;welcomed.current=false;reportTiming.current=null;setRelationship("partners");setRecoveryUnlocked(false);clearTimeout(menuTransition.current);menuTransition.current=null;setPaidOrder(null);stopVoice();stopBgm();setScreen("attract");setPaymentError("");setP(null);setResult(null);setDetails(false);setBusy(false);setForm({...blank});setPartner({...blank,gender:"female"});setTarotOrder([]);setSelectedCards([]);setTarotTopic("general");setStoryIndex(null);narratedOrder.current=null;setFailures(0)};
+function finishSession(keepOrder=false){
+  setFaceAdvisor("");
+  if(!preview&&!PAYMENT_TEST_MODE&&keepOrder!==true){try{writeKioskOrder(null);}catch{}setRecoverable(null);}
+  finishing.current=true;
+  reset();
+}
 function bioDisplayScore(value){const n=Number(value);return Math.max(40,Math.min(100,Math.round(70+(Number.isFinite(n)?n:0)*0.3)))}
 function bioLabel(v){return v>=55?"활동 리듬":v>=15?"상승 리듬":v>-15?"전환 리듬":v>-55?"조절 리듬":"회복 리듬"}
-function deterministicDaily(birth,today){
- const seed=hash32(`${birth}|${today}|daily-v25.8`);
- const pick=(shift,min=52,max=86)=>min+((seed>>>shift)%(max-min+1));
- const physical=bioValue(birth,today,23),emotional=bioValue(birth,today,28),intellectual=bioValue(birth,today,33);
- const energy=clamp(Math.round(pick(0)*.75+(physical+100)/2*.25),55,92);
- const focus=clamp(Math.round(pick(6)*.75+(intellectual+100)/2*.25),55,94);
- const emotion=clamp(Math.round(pick(12)*.75+(emotional+100)/2*.25),55,93);
- const social=clamp(Math.round((emotion*.45)+pick(18)*.55),55,92);
- const overall=clamp(Math.round((energy+focus+emotion+social)/4),55,93);
- return {overallScore:overall,scores:{energy,focus,emotion,social},biorhythm:{physical,emotional,intellectual},bioLabels:{physical:bioLabel(physical),emotional:bioLabel(emotional),intellectual:bioLabel(intellectual)}}
+async function approvePayment(){
+  if(paymentLock.current)return;
+  const approval=Symbol("payment");
+  paymentLock.current=approval;
+  setBusy(true);
+  setPaymentError("");
+  try{
+    if(!recoverable&&!preview){
+      let current;
+      try{current=await readKioskSettings(API);}
+      catch{
+        if(paymentLock.current===approval){
+          setApiStatus("unavailable");
+          setSettings(previous=>({...previous,offers:null}));
+          throw Error("판매 상태를 확인할 수 없습니다. 연결을 확인한 뒤 다시 시도해 주세요.");
+        }
+        return;
+      }
+      if(paymentLock.current!==approval)return;
+      setApiStatus("available");
+      setSettings(current);
+      const offer=kioskCatalog(current).saleOffers.find(item=>item.key===p[0]);
+      if(!offer)throw Error("현재 선택하신 상담의 판매가 중지되었습니다.");
+      if(offer.price!==Number(p[2]))throw Error("판매 가격이 변경되었습니다. 상품 선택 화면에서 다시 확인해 주세요.");
+      if(!PAYMENT_TEST_MODE&&current.paymentStatus==="unavailable")throw Error("결제 단말기가 연결되지 않았습니다. 직원에게 문의해 주세요.");
+    }
+    if(PAYMENT_TEST_MODE){setPaidOrder({id:"TEST-K"+Date.now()});setScreen(isPhotoProduct(p[0])?"photoIntro":"approved");return;}
+    const order=recoverable||createKioskOrder(p[0],Number(p[2]));
+    if(order.kind!==p[0])throw new Error("먼저 이전 접수의 상담을 이어가 주세요.");
+    try{writeKioskOrder(order);}catch{throw new Error("접수 정보를 보관할 수 없습니다. 직원에게 문의해 주세요.");}
+    setRecoverable(order);
+    setRecoveryUnlocked(true);
+    const data=await checkKioskPayment(API,order,{recovering:Boolean(recoverable)});
+    if(paymentLock.current!==approval)return;
+    if(data.status!=="PAID"){
+      if(data.status==="REFUSED"||data.status==="CLOSED"){
+        writeKioskOrder(null);setRecoverable(null);
+      }
+      throw new Error(data.message||(data.status==="CLOSED"?"이미 취소 또는 환불된 접수입니다.":
+        "결제 승인을 확인하지 못했습니다. 결제 단말기 승인 내역과 접수 번호를 직원에게 확인해 주세요."));
+    }
+    setPaidOrder(order);
+    if(data.reused){
+      try{
+        const saved=await requestReport(API+"/api/report",{orderId:order.id,reportProof:order.proof,kind:order.kind},
+          {timeout:5000});
+        if(paymentLock.current!==approval)return;
+        stopBgm();
+        setResult(saved);
+        setScreen("result");
+        return;
+      }catch(error){
+        if(error.message!=="report_not_ready")throw Error(reportErrorMessage(error.message));
+      }
+    }
+    if(paymentLock.current!==approval)return;
+    if(["premium","annual"].includes(p[0])){await sendReport("live",selectedCards,order);return;}
+    setScreen(isPhotoProduct(p[0])?"photoIntro":"approved");
+  }catch(error){
+    if(paymentLock.current!==approval)return;
+    setPaymentError(error.name==="TimeoutError"||error instanceof TypeError
+      ?"승인 응답이 지연되고 있습니다. 연결을 확인한 뒤 같은 접수로 다시 확인해 주세요."
+      :error.message);
+  }finally{if(paymentLock.current===approval){paymentLock.current=null;setBusy(false);}}
 }
-function mergeDailyAI(ai,m){return {...ai,overallScore:m.overallScore,scores:Object.fromEntries(Object.entries(m.scores).map(([k,v])=>[k,{...(ai.scores?.[k]||{}),value:v}])),biorhythm:Object.fromEntries(Object.entries(m.biorhythm).map(([k,v])=>[k,{...(ai.biorhythm?.[k]||{}),value:v,label:m.bioLabels[k]}]))}}
+async function sendPhoto(input,localPortrait=null,captured=null){
+  const localPhoto=preview?.livePhoto===true;
+  if(preview&&!localPhoto&&isPhotoProduct(p[0])){
+    directSpeak(p[0]==="palm"?"손바닥의 주름이 옛 손금 그림에서 어떤 이름으로 불렸는지 살펴봅니다.":"얼굴의 윤곽과 각 부분이 옛 관상 그림에서 어떻게 표현됐는지 살펴봅니다.",.95,.88);
+    setResult(preview.result);
+    setScreen("photoReveal");
+    return;
+  }
+  if(readingLock.current||PAYMENT_TEST_MODE&&!localPhoto)return;
+  const analysisIssue=localPhoto?photoReadinessIssue(preview.readiness):"";
+  if(analysisIssue){setPaymentError(photoReadinessText[analysisIssue]);return;}
+  if(input?.consent!==true||!input?.image)return;
+  if(localPhoto&&!photoTestOrder.current){
+    const resumed=preview?.fieldCheck?null:new URLSearchParams(location.search).get("resume");
+    photoTestOrder.current={id:/^TEST-K[0-9]{8,24}$/.test(resumed??"")?resumed:
+      "TEST-K"+Date.now()+String(crypto.getRandomValues(new Uint32Array(1))[0]).padStart(10,"0")};
+  }
+  const order=localPhoto?photoTestOrder.current:paidOrder;
+  if(!order)return;
+  const running=Symbol(order.id);
+  const controller=new AbortController();
+  photoRequest.current=controller;
+  const isFace=p[0]==="face";
+  const advisorId=isFace?faceAdvisorId(preview?.advisorName||faceAdvisor):undefined;
+  if(advisorId)input={...input,faceAdvisorId:advisorId};
+  faceRetryFrame.current=null;
+  setResult(null);
+  setFacePortraitSession(null);
+  const mediaEpoch=++analysisMediaEpoch.current;
+  const samePhoto=isFace?prepareFaceAnalysisPhoto(captured,input.image):{
+    kind:"palm",image:input.image,...(captured?.image===input.image?{aspect:captured.aspect,region:captured.region}:{})
+  };
+  setAnalysisPhoto(samePhoto);
+  stopAnalysisSound();
+  if(isFace&&samePhoto&&soundOn&&voiceVolume>0&&!document.hidden)
+    analysisSound.current=startFaceAnalysisSound(voiceVolume);
+  function faceFailure(code){
+    setAnalysisPhoto(null);
+    const feedback=faceAnalysisIssue(code,Boolean(preview?.fieldCheck));
+    if(!feedback.retake&&!document.hidden&&captured?.expiresAt>Date.now())faceRetryFrame.current=captured;
+    setPaymentError(feedback.text);
+  }
+  readingLock.current=running;
+  setBusy(true);setPaymentError("");
+  setScreen("photoReveal");
+  if(!isFace&&voiceAllowed&&voiceVolume)directSpeak(
+    "손바닥 가운데와 손가락 아래의 주름을 살펴볼게요. 사진에서 선명하게 보이는 부분부터 이야기를 시작하겠습니다.",.95,.88,false);
+  try{
+    if(!isFace){
+      const analysisImage=await palmAnalysisImage(samePhoto);
+      if(controller.signal.aborted||readingLock.current!==running)return;
+      input={...input,image:analysisImage};
+    }
+    const request=fetch(preview?.cloudField?"/api/render-field/report":localPhoto&&!preview?.fieldCheck?"/api/photo-live/report":API+"/api/report",{method:"POST",
+      headers:{"Content-Type":"application/json",...(localPhoto?{"X-Fortune-Photo-Consent":"manual"}:{}),...(p[0]==="face"&&input?.portraitConsent===true?{"X-Fortune-Face-Portrait":"1"}:{})},
+      signal:AbortSignal.any([controller.signal,AbortSignal.timeout(isFace?120000:80000)]),
+      body:JSON.stringify({kind:p[0],orderId:order.id,reportProof:order.proof,input})});
+    input=undefined;
+    const response=await request;
+    const parsed=await response.json();
+    if(readingLock.current!==running)return;
+    if(!response.ok){
+      if(parsed.code==="order_closed"){finishSession();return;}
+      const retake=["photo_retake","palm_more_detail","invalid_input"].includes(parsed.code);
+      const noExtra=preview?.fieldCheck?"":"추가 결제 없이 ";
+      const photoBlocked=["ai_price_unverified","ai_budget_exceeded","ai_budget_unconfigured","ai_attempt_limit","ai_input_limit","ai_output_limit","camera_analysis_unavailable","provider_auth","provider_model_access","provider_billing"];
+      if(isFace)faceFailure(preview?.fieldCheck&&parsed.checkDetail?parsed.checkDetail:parsed.code);
+      else if(preview?.fieldCheck&&["provider_auth","provider_model_access","provider_billing"].includes(parsed.checkDetail??parsed.code)){
+        setPaymentError(faceAnalysisIssue(parsed.checkDetail??parsed.code,true).text.replace("관상 분석 모델","손금 분석 모델"));
+      }else setPaymentError(parsed.code==="palm_more_detail"?
+        "사진에서 주요 손금 두 개를 구분하지 못했습니다. 손바닥을 펴고 카메라에 조금 더 가까이 댄 뒤, 옆에서 빛이 들어오게 하고 다시 촬영해 주세요. 같은 접수를 사용합니다.":
+        retake?"사진에서 특징을 확인하기 어렵습니다. 같은 접수에서 다시 촬영해 주세요.":
+        parsed.code==="reading_in_progress"?"같은 접수의 사진을 확인하고 있습니다. 잠시 뒤 다시 시도해 주세요.":
+        photoBlocked.includes(parsed.code)?
+          "현재 사진 분석을 시작할 수 없습니다. "+noExtra+"같은 접수를 유지합니다. 직원에게 알려 주세요.":
+        parsed.code==="provider_timeout"?"사진 분석 응답이 지연됐습니다. "+noExtra+"같은 접수에서 다시 촬영해 주세요.":
+        "사진 해설을 준비하지 못했습니다. "+noExtra+"같은 접수에서 다시 촬영해 주세요.");
+      if(!localPhoto&&!retake&&parsed.code!=="reading_in_progress")void kioskSignal("report_failed");
+      setScreen("photo");
+      return;
+    }
+    if(parsed.id!==order.id||parsed.type!==p[0]||parsed.report?.mode!=="ai"||
+      !Array.isArray(parsed.report.sections)||!parsed.report.sections.length)
+      throw Error("invalid_response");
+    if(readingLock.current!==running)return;
+    const generated=p[0]==="face"?sessionPortrait(parsed.sessionFacePortrait):null;
+    const missed=p[0]==="face"&&parsed.sessionFacePortraitStatus==="unavailable";
+    const palmVisuals=!isFace&&mediaEpoch===analysisMediaEpoch.current&&!document.hidden
+      ?await preparePalmReading(samePhoto,palmLineEvidence(parsed.sessionPalmTraces,parsed.report.sections),
+        parsed.report.sections.filter(section=>section.visibility==="visible")):null;
+    if(readingLock.current!==running)return;
+    if(!isFace)setPalmStoryDisplay({keys:Object.keys(palmVisuals?.lines??{}),hasFine:Boolean(palmVisuals?.fine?.length)});
+    delete parsed.sessionPalmTraces;
+    delete parsed.sessionFacePortrait;
+    delete parsed.sessionFacePortraitStatus;
+    if(mediaEpoch===analysisMediaEpoch.current&&!document.hidden){
+      if(!isFace)setAnalysisPhoto({...samePhoto,...palmVisuals});
+      if(generated)setFacePortraitSession(generated);
+      else if(missed)setFacePortraitSession({aiPortraitUnavailable:true});
+    }
+    stopVoice();
+    setResult(parsed);
+  }catch(error){
+    if(readingLock.current===running){
+      if(isFace)faceFailure(error.message==="invalid_response"?"invalid_response":error.name==="TimeoutError"?"request_timeout":"network_error");
+      else setPaymentError(error.message==="invalid_response"?
+        "분석 결과를 불러오지 못했습니다. 같은 접수에서 다시 시도해 주세요.":
+        "연결을 확인하고 같은 접수에서 다시 시도해 주세요.");
+      if(!localPhoto)void kioskSignal("report_failed");
+      setScreen("photo");
+    }
+  }finally{
+    if(photoRequest.current===controller)photoRequest.current=null;
+    if(readingLock.current===running){stopAnalysisSound();stopVoice();readingLock.current=null;setBusy(false);}
+  }
+}
+async function sendReport(mode="live",selected=selectedCards,order=paidOrder){
+  mode=reviewReportMode(KIOSK_REVIEW,mode);
+  if(livePremium&&(p?.[0]!=="premium"||mode!=="live"))return;
+  if(preview&&p[0]!=="tarot"){setResult(preview.result);setIntro(true);setScreen("result");return;}
+  if(!order||readingLock.current)return;
+  const running=Symbol(order.id);
+  readingLock.current=running;
+  setBusy(true);stopVoice();
+  let partialResult=result?.partial&&result.id===order.id&&mode==="live"?{...result,failed:false}:null;
+  setResult(partialResult);
+  if(introducedOrder.current!==order.id){introducedOrder.current=order.id;setIntro(true);}
+  if(["premium","couple","annual"].includes(p[0]))stopBgm();
+  else if(bgmOn&&settings.storyMusic!==false&&!audioEngine.current)startBgm();
+  const useStory=!["premium","couple","annual"].includes(p[0])&&settings.storyEnabled!==false&&narratedOrder.current!==order.id;
+  if(useStory)narratedOrder.current=order.id;
+  let storage;try{storage=window.localStorage;}catch{}
+  setStoryIndex(useStory?nextStoryIndex(p[0],storage):null);
+  setScreen(partialResult?"result":"loading");
+  const kind=p[0];
+  reportTiming.current={kind,mode,requestedAt:performance.now()};
+  const birthPayload=entry=>entry.timeUnknown===true?{...entry,time:""}:{...entry,timeUnknown:false};
+  const input=kind==="tarot"?{topic:tarotTopic,cards:selected.map(({id,reversed})=>({id,reversed}))}:
+    {person:birthPayload(form),partner:birthPayload(partner),relationship,...(kind==="annual"&&KIOSK_REVIEW?{annualYear:kioskAnnualYear(p[3],true)}:{})};
+  const endpoint=livePremium?premiumLiveApi+"/report":API+"/api/report";
+  let stage="readiness";
+  try{
+    if(livePremium){
+      await checkPremiumLive();
+      if(readingLock.current!==running)return;
+    }
+    const onFirstChapter=kind==="premium"&&mode==="live"?chapter=>{
+      if(readingLock.current!==running||!chapter.report.sections.some(section=>section.key==="summary"))return;
+      reportTiming.current.firstReadyAt??=performance.now();
+      stopBgm();
+      partialResult=chapter;
+      setResult(partialResult);
+      setScreen("result");
+    }:undefined;
+    stage="report";
+    const data=await requestReport(endpoint,{orderId:order.id,reportProof:order.proof,kind,input,mode},{onFirstChapter});
+    if(readingLock.current!==running)return;
+    reportTiming.current.readyAt=performance.now();
+    if(livePremium){
+      const metrics=premiumTestMetrics(data,Math.round(reportTiming.current.readyAt-reportTiming.current.requestedAt));
+      if(metrics)try{localStorage.setItem(premiumMetricsKey,JSON.stringify(metrics));}catch{}
+    }
+    stopBgm();
+    setResult(data);
+    setScreen("result");
+  }catch(error){
+    if(readingLock.current!==running)return;
+    console.info("[REPORT UI]",{kind,mode,code:error.message,requestMs:Math.round(performance.now()-reportTiming.current.requestedAt),
+      ...(livePremium?{orderId:order.id,stage,endpoint}:{})});
+    stopVoice();stopBgm();
+    setIntro(false);
+    setPaymentError(livePremium||/^ai_(budget|attempt|input|output|price)/u.test(error.message)?reportErrorMessage(error.message):"");
+    setFailures(value=>value+1);
+    if(partialResult){setResult({...partialResult,failed:true,failureMessage:/^ai_(budget|attempt|input|output|price)/u.test(error.message)?
+      reportErrorMessage(error.message):"아직 완성하지 못한 이야기가 있습니다. 같은 접수에서 이어서 받으실 수 있습니다."});setScreen("result");}
+    else setScreen("reportError");
+  }finally{if(readingLock.current===running){readingLock.current=null;setBusy(false);}}
+}
+function startLocalPremium(){
+  if(!livePremium||p?.[0]!=="premium"||!validPerson(form)||futureBirth(form)||readingLock.current)return;
+  const order={id:"TEST-K"+Date.now()};
+  try{localStorage.removeItem(premiumMetricsKey);}catch{}
+  setPaidOrder(order);
+  void sendReport("live",selectedCards,order);
+}
+function showReport(){setScreen(current=>current==="loading"?"result":current);}
+useEffect(()=>{
+  const timing=reportTiming.current;
+  const readyAt=result?.partial?timing?.firstReadyAt:timing?.readyAt;
+  if(screen!=="result"||!readyAt)return;
+  const frame=requestAnimationFrame(()=>{
+    console.info("[REPORT UI]",{kind:timing.kind,mode:timing.mode,stage:result?.partial?"chapter":"complete",
+      requestMs:Math.round(readyAt-timing.requestedAt),transitionMs:Math.round(performance.now()-readyAt)});
+    if(!result?.partial)reportTiming.current=null;
+  });
+  return ()=>cancelAnimationFrame(frame);
+},[screen,result?.partial]);
+function begin(){
+  if(!paidOrder||busy)return;
+  if(p[0]!=="tarot"){void sendReport();return;}
+  stopBgm();
+  shuffleStarted.current=null;
+  shuffleRendererReady.current=false;
+  setShuffleFallback(false);
+  if(!tarotEffects)startTarotShuffle();
+  if(bgmOn!==false&&settings.storyMusic!==false){
+    tarotAudio.musicVolume(musicVolume/.025,voiceActive);
+    tarotAudio.cue("music");
+  }
+  setTarotOrder(shuffleDeck(deck));setSelectedCards([]);setScreen("tarotShuffle");
 
-async function aiReading(payload,fallback){try{let r=await fetch(API+"/api/ai-reading",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});let j=await r.json().catch(()=>({}));if(!r.ok||!j.ok)throw new Error(j.error||`AI HTTP ${r.status}`);if(j.sections)return{text:j.text||fallback,sections:j.sections,aiMode:j.mode||"ai",aiError:null};throw new Error("AI 응답에 sections가 없습니다.")}catch(e){console.error("AI reading failed:",e);return{text:fallback,sections:payload.kind==="tarot"?tarotFallbackSections(payload):(payload.kind==="saju"&&payload.tier==="saju"?dailyFallbackSections():null),aiMode:"fallback",aiError:String(e?.message||e)}}}
-async function confirmPayment(){if(busy)return false;setBusy(true);const id="K"+Date.now();try{await fetch(API+"/api/payment/confirm",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({provider:settings.paymentProvider||"mock",orderId:id,amount:Number(settings.prices?.[p[0]]??p[2]),product:p[1]})});return id}catch{return id}}
-async function begin(){const id=await confirmPayment();if(!id)return;if(p[0]==="tarot"){setTarotOrder([...deck].sort(()=>Math.random()-.5));setTarotIndex(0);setTarotSelected(null);setTarotReveal(false);setTarotOrientation(null);setBusy(false);setScreen("tarotPick");setTimeout(()=>speak("잠시 마음을 가라앉히고 질문을 떠올려 보세요. 준비가 되었다면, 가장 끌리는 카드 한 장을 선택하세요.",.86,.84),350);return}setScreen("loading");setLoadingStep(0);setTimeout(()=>speak(p[0]==="couple"?"두 분의 인연과 관계의 흐름을 살펴보고 있습니다.":"당신이 태어난 순간의 기운과 오늘의 흐름을 살펴보고 있습니다.",.86,.84),300);try{let data;if(p[0]==="couple"){let a=null,b=null;try{[a,b]=await Promise.all([fetch(API+"/api/saju",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(form)}).then(r=>r.json()),fetch(API+"/api/saju",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(partner)}).then(r=>r.json())])}catch{}setLoadingStep(2);const rd=await aiReading({kind:"couple",person1:{name:form.name,birth:form.birth,saju:a},person2:{name:partner.name,birth:partner.birth,saju:b}},"두 분의 관계는 서로의 차이를 이해할수록 더 편안해질 수 있습니다.");data={type:"couple",ageBand:ageBandFromBirth(form.birth),title:`${form.name||"첫 번째 분"} ♥ ${partner.name||"두 번째 분"} 커플 애정궁합`,text:rd.text,sections:rd.sections,person1:{...form,saju:a},person2:{...partner,saju:b}}}else{let sj=null;try{sj=await fetch(API+"/api/saju",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(form)}).then(r=>r.json())}catch{}setLoadingStep(2);const today=new Date().toISOString().slice(0,10),dailyMetrics=p[0]==="saju"?deterministicDaily(form.birth,today):null;const rd=await aiReading({kind:"saju",tier:p[0],name:form.name,birth:form.birth,time:form.time,saju:sj,today,dailyMetrics},"오늘은 중요한 선택을 차분히 비교해 보세요.");const finalSections=p[0]==="saju"&&rd.sections?mergeDailyAI(rd.sections,dailyMetrics):rd.sections;data={type:"saju",tier:p[0],birth:form.birth,ageBand:ageBandFromBirth(form.birth),title:`${form.name||"고객"}님의 ${p[1]}`,text:rd.text,sections:finalSections,saju:sj}}setLoadingStep(3);await saveResult(id,data)}finally{setBusy(false)}}
-function moveTarot(dir){setTarotIndex(i=>Math.max(0,Math.min(tarotOrder.length-1,i+dir)))}
-function tarotPointerDown(e,c,i){dragStart.current=e.clientX;dragCard.current=c;dragIndex.current=i;dragMoved.current=false;e.currentTarget.setPointerCapture?.(e.pointerId)}
-function tarotPointerMove(e){if(dragStart.current==null)return;const dx=e.clientX-dragStart.current;if(Math.abs(dx)>12)dragMoved.current=true}
-function tarotPointerUp(e){if(dragStart.current==null)return;const dx=e.clientX-dragStart.current;const c=dragCard.current,i=dragIndex.current;dragStart.current=null;dragCard.current=null;dragIndex.current=null;if(Math.abs(dx)>=45){moveTarot(dx<0?1:-1)}else if(!dragMoved.current&&c){previewTarot(c,i)}dragMoved.current=false}
-function tarotPointerCancel(){dragStart.current=null;dragCard.current=null;dragIndex.current=null;dragMoved.current=false}
-function previewTarot(c,i){setTarotIndex(i);setTarotSelected(c);setTarotOrientation(Math.random()<.5?"reversed":"upright");setTarotReveal(true)}
-async function chooseTarot(c){if(busy)return;setBusy(true);setScreen("loading");setLoadingStep(1);const id="K"+Date.now();try{const rev=tarotOrientation==="reversed";setLoadingStep(2);const rd=await aiReading({kind:"tarot",question:tarotQuestion||"지금 나에게 필요한 메시지",card:c.name,meaning:c.meaning,cardContext:c.context||{},reversed:rev},`${c.name}: ${c.meaning}`);const data={type:"tarot",title:c.name,image:c.image,reversed:rev,text:rd.text,sections:rd.sections,meaning:c.meaning,question:tarotQuestion,aiMode:rd.aiMode,aiError:rd.aiError};setLoadingStep(3);await saveResult(id,data)}finally{setBusy(false)}}
-async function retryTarotReading(){if(!result||result.type!=="tarot"||busy)return;setBusy(true);try{const rd=await aiReading({kind:"tarot",question:result.question||"지금 나에게 필요한 메시지",card:result.title,meaning:result.meaning,cardContext:deck.find(c=>c.name===result.title)?.context||{},reversed:!!result.reversed},result.text||"");if(rd.aiMode!=="ai")throw new Error(rd.aiError||"AI 해석 실패");const updated={...result,text:rd.text,sections:rd.sections,aiMode:rd.aiMode,aiError:null};const r=await fetch(API+"/api/result",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(updated)});if(!r.ok)throw new Error("결과 저장 실패");setResult(updated)}catch(e){alert("해석 재시도 실패: "+(e?.message||"잠시 후 다시 시도해 주세요."))}finally{setBusy(false)}}
-async function saveResult(id,data){let saved={id,...data};try{const response=await fetch(API+"/api/result",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(saved)});if(!response.ok)throw new Error("결과 저장 실패");const info=await response.json();saved={...saved,viewToken:info.viewToken};setQr(await QRCode.toDataURL(`${location.origin}/view/${encodeURIComponent(info.viewToken)}`,{width:260}))}catch(e){setQr("");alert("결과는 화면에 표시되지만 서버 저장에 실패하여 휴대폰 QR을 발급할 수 없습니다. 관리자에게 문의하세요.")}setResult(saved);setScreen("result")}
+}
+function previewTarot(card){
+  if(selectedCards.length>=3||selectedCards.some(value=>value.id===card.id))return;
+  const next=[...selectedCards,{...card,reversed:Math.random()<.5}];
+  const face=new Image();
+  face.src=tarotRevealArt(card);
+  setSelectedCards(next);
+}
 async function adminLogin(){
  if(loginBusy)return;
+ const epoch=sessionEpoch.current;
  setLoginError("");setLoginBusy(true);
  try{
   const auth=await fetch(API+"/api/admin/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})});
+  if(epoch!==sessionEpoch.current)return;
   if(!auth.ok)throw new Error("인증 서버 응답 오류 ("+auth.status+")");
   const checked=await auth.json();
+  if(epoch!==sessionEpoch.current)return;
   if(!checked.ok){setLoginError("PIN이 일치하지 않습니다. Render의 ADMIN_PIN을 확인하세요.");return;}
   const r=await fetch(API+"/api/admin/stats",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})});
+  if(epoch!==sessionEpoch.current)return;
   if(!r.ok){setLoginError("인증은 성공했지만 매출 통계를 불러오지 못했습니다. 서버 응답: "+r.status);return;}
   const data=await r.json();
+  if(epoch!==sessionEpoch.current)return;
   if(!data.ok){setLoginError("통계 응답이 정상적이지 않습니다.");return;}
-  setStats(data);setAdmin(true);
- }catch(e){setLoginError("서버 연결 오류: "+(e?.message||"알 수 없는 오류"));}
- finally{setLoginBusy(false);}
+  setStats(data);setRecoveryUnlocked(true);setAdmin(true);
+ }catch(e){if(epoch===sessionEpoch.current)setLoginError("서버 연결 오류: "+(e?.message||"알 수 없는 오류"));}
+ finally{if(epoch===sessionEpoch.current)setLoginBusy(false);}
 }
-useEffect(()=>{if(mobileView){const token=location.pathname.startsWith("/view/")?decodeURIComponent(location.pathname.split("/")[2]||""):null;const id=new URLSearchParams(location.search).get("result");const url=token?API+"/api/public-result/"+encodeURIComponent(token):API+"/api/result/"+encodeURIComponent(id||"");fetch(url).then(async r=>{if(!r.ok)throw new Error(r.status===404?"결과를 찾을 수 없거나 보관기간이 만료되었습니다.":"결과를 불러오지 못했습니다.");return r.json()}).then(x=>{setResult(x);setScreen("result")}).catch(e=>setViewError(e.message));return}fetch(API+"/api/settings").then(r=>r.json()).then(setSettings).catch(()=>{})},[]);
+useEffect(()=>{if(preview)return;if(mobileView){const token=location.pathname.startsWith("/view/")?decodeURIComponent(location.pathname.split("/")[2]||""):null;if(!token){setViewError("개인정보 보호를 위해 QR 열람 링크로 접속해 주세요.");return;}const photoLocal=PAYMENT_TEST_MODE&&new URLSearchParams(location.search).get("source")==="photo-local";const url=API+(photoLocal?"/api/photo-live/public-result/":"/api/public-result/")+encodeURIComponent(token);const controller=new AbortController();let timer;const check=async()=>{try{const response=await fetch(url,{signal:controller.signal,cache:"no-store"});if(response.status===202){setViewError("상담 작성 중입니다. 이 페이지에서 완성된 운명서를 자동으로 보여드립니다.");timer=setTimeout(check,3500);return;}if(response.status===409)throw new Error("작성 중 중단됐습니다. 키오스크에서 같은 접수로 상담을 이어서 생성해 주세요.");if(!response.ok)throw new Error(response.status===404?"결과를 찾을 수 없거나 보관기간이 만료되었습니다.":"결과를 불러오지 못했습니다.");const reading=await response.json();setViewError("");setResult(reading);setScreen("result");}catch(e){if(!controller.signal.aborted)setViewError(e.message);}};void check();return()=>{controller.abort();clearTimeout(timer);}}},[]);
+useEffect(()=>{if(settings.storyMusic===false)stopBgm();},[settings.storyMusic]);
+useEffect(()=>{
+  if(mobileView)return;
+  lobbyAudio.prepare();
+ return()=>lobbyAudio.dispose();
+},[lobbyAudio,mobileView]);
+useEffect(()=>{
+  const sync=()=>{
+  const active=ambientActive&&lobbyUnlocked&&lobbyMusicAllowed&&!document.hidden;
+    lobbyAudio.music(active?lobbyVolume*duck:0);
+  };
+  sync();
+  document.addEventListener("visibilitychange",sync);
+  return()=>document.removeEventListener("visibilitychange",sync);
+},[lobbyAudio,ambientActive,lobbyUnlocked,lobbyMusicAllowed,lobbyVolume,duck]);
+useEffect(()=>{storySpeechChanged(voiceActive);if(tarotActive)tarotAudio.musicVolume(musicVolume/.025,voiceActive);},[voiceActive,musicVolume,tarotActive]);
+const guidanceScreen=intro?"intro":screen;
+useEffect(()=>{
+  if(mobileView)return;
+  if(guidanceScreen==="intro"||guidanceScreen==="result"){stopVoice();return;}
+  const cue=guidanceForScreen(screen,p?.[0]);
+  if(screen==="attract"&&finishing.current){finishing.current=false;playGuidance("finish");}
+  else if(cue&&!(cue==="welcome"&&welcomed.current)){
+    if(cue==="welcome"&&voiceAllowed&&voiceVolume>0)welcomed.current=true;
+    playGuidance(cue);
+  }
+  else stopVoice();
+  return stopVoice;
+},[guidanceScreen,p?.[0],voiceAllowed,settings.consultantVoice,voiceRate,voiceVolume,mobileView]);
+useEffect(()=>{
+  if(mobileView||screen!=="result")return;
+  const qr=()=>playGuidance("qr");
+  window.addEventListener("fortune-qr-open",qr);
+  window.addEventListener("fortune-qr-close",stopVoice);
+  return ()=>{window.removeEventListener("fortune-qr-open",qr);window.removeEventListener("fortune-qr-close",stopVoice);};
+},[screen,mobileView,voiceAllowed,settings.consultantVoice,voiceRate,voiceVolume]);
+useEffect(()=>{
+  if(screen==="home")return()=>{
+    clearTimeout(menuTransition.current);
+    menuTransition.current=null;
+  };
+},[screen]);
 useEffect(()=>()=>{stopBgm();try{window.speechSynthesis.cancel()}catch{}},[]);
 useEffect(()=>{const on=()=>setOnline(true),off=()=>setOnline(false);addEventListener("online",on);addEventListener("offline",off);return()=>{removeEventListener("online",on);removeEventListener("offline",off)}},[]);
-useEffect(()=>{if(mobileView||screen==="home"||screen==="admin")return;setIdle(Number(settings.idleSeconds||120));const activity=()=>setIdle(Number(settings.idleSeconds||120));["pointerdown","keydown","touchstart"].forEach(x=>addEventListener(x,activity));const t=setInterval(()=>setIdle(x=>{if(x<=1){reset();return Number(settings.idleSeconds||120)}return x-1}),1000);return()=>{clearInterval(t);["pointerdown","keydown","touchstart"].forEach(x=>removeEventListener(x,activity))}},[screen,settings.idleSeconds]);
-useEffect(()=>{const handler=e=>{e.preventDefault();e.returnValue=""};addEventListener("contextmenu",e=>e.preventDefault());return()=>{}},[]);
-if(admin&&!mobileView)return <Admin stats={stats} pin={pin} settings={settings} setSettings={setSettings} close={()=>{setAdmin(false);setPin("")}}/>;
-return <div className={mobileView?"app mobileResultView":"app"}>{!mobileView&&<div className="audioDock" aria-label="음향 설정"><button onClick={toggleSound}>{soundOn?"🔊 음성 ON":"🔇 음성 OFF"}</button><button onClick={toggleBgm}>{bgmOn?"♫ 분위기 ON":"♪ 분위기 OFF"}</button>{voiceStatus&&<span className="voiceStatus" role="status">{voiceStatus}</span>}<div className={"net "+(online?"ok":"bad")}>{online?"● 온라인":"● 오프라인 — 일부 기능 제한"}{screen==="home"?` · 이용 시작 후 ${Number(settings.idleSeconds||120)}초 무동작 시 자동 초기화`:screen!=="admin"?` · ${idle}초 후 자동 초기화`:""}</div></div>}{!mobileView&&<header><b>🔮 운세 키오스크 <small>V25</small></b><div className="headBtns"><button onClick={()=>document.documentElement.requestFullscreen?.()}>전체화면</button></div><button className="adminSecret" type="button" aria-label="관리자 로그인" title="" onClick={()=>setScreen("admin")}></button></header>}{mobileView&&<div className="mobileResultHeader"><b>🔮 나의 운세 결과</b><small>개인 결과 열람 전용</small></div>}{mobileView&&viewError&&<main className="box center"><h2>{viewError}</h2><p>결과 링크와 보관기간을 확인해 주세요.</p></main>}
+useEffect(()=>{
+  if(mobileView||preview||!online)return;
+  let active=true;
+  const refresh=async()=>{
+    if(document.hidden)return;
+    try{
+      const current=await readKioskSettings(API);
+      if(active){setSettings(current);setApiStatus("available");}
+    }catch{
+      if(active){setSettings(previous=>({...previous,offers:null}));setApiStatus("unavailable");}
+    }
+  };
+  const timer=setInterval(refresh,60000);
+  void refresh();
+  return()=>{active=false;clearInterval(timer);};
+},[mobileView,preview,online]);
+useEffect(()=>{
+  if(mobileView||preview)return;
+  const beat=()=>{if(!document.hidden)void kioskSignal();};
+  const restored=()=>void kioskSignal("network_recovered");
+  beat();
+  const timer=setInterval(beat,60000);
+  addEventListener("online",restored);
+  return()=>{clearInterval(timer);removeEventListener("online",restored);};
+},[mobileView]);
+
+useEffect(()=>{
+  if(mobileView||admin||preview||livePremium||busy||!idleScreens.has(screen))return;
+  const configuredSeconds=Math.max(1,Math.round(Number(settings.idleSeconds)||120));
+  const seconds=screen==="result"?Math.max(600,configuredSeconds):configuredSeconds;
+  let deadline;
+  const activity=()=>{deadline=Date.now()+seconds*1000;setIdle(seconds);};
+  activity();
+  const events=["pointerdown","keydown","touchstart","scroll"];
+  events.forEach(event=>addEventListener(event,activity,{capture:true,passive:true}));
+  const timer=setInterval(()=>{
+    const remaining=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+    setIdle(remaining);
+    if(!remaining){
+      clearInterval(timer);
+      if(screen==="result"&&result?.report?.mode==="ai"&&!result.partial)finishSession();
+      else reset();
+    }
+  },1000);
+  return()=>{clearInterval(timer);events.forEach(event=>removeEventListener(event,activity,true));};
+},[screen,settings.idleSeconds,busy,mobileView,admin,preview,livePremium,result?.id,result?.partial,result?.report?.mode]);
+useEffect(()=>{
+  const prevent=event=>event.preventDefault();
+  addEventListener("contextmenu",prevent);
+  return()=>removeEventListener("contextmenu",prevent);
+},[]);
+useEffect(()=>{
+  if(p?.[0]!=="tarot")return;
+  prepareTarotDeck();
+  tarotAudio.prepare();
+},[p,tarotAudio]);
+useEffect(()=>{
+  if(p?.[0]==="couple"&&screen==="approved")void loadCoupleCinema().catch(()=>{});
+},[p,screen]);
+useEffect(()=>{
+  if(tarotActive)return ()=>tarotAudio.stopAll();
+},[tarotActive,tarotAudio]);
+useEffect(()=>{
+  if(settings.storyMusic===false)tarotAudio.stop("music");
+},[tarotAudio,settings.storyMusic]);
+useEffect(()=>{
+  if(screen!=="tarotShuffle"||!tarotEffects)return;
+  const recovery=setTimeout(()=>{
+    if(shuffleStarted.current===null&&!shuffleRendererReady.current)setShuffleFallback(true);
+  },4500);
+  return()=>clearTimeout(recovery);
+},[screen,tarotEffects]);
+useEffect(()=>{
+  if(tarotShuffling)return()=>clearTimeout(shuffleTimer.current);
+},[tarotShuffling]);
+useEffect(()=>{
+  if(screen!=="tarotPick"||selectedCards.length!==3)return;
+  const timer=setTimeout(()=>{
+    cueTarot("reveal");
+    setScreen("tarotReveal");
+  },tarotEffects?420:120);
+  return()=>clearTimeout(timer);
+},[screen,selectedCards.length,cueTarot,tarotEffects]);
+if(mobileView&&(!result||result.report||result.certificate))return <Suspense fallback={productLoading}><MobileReader result={result} error={viewError} clearResult={setResult}/></Suspense>;
+if(admin&&!mobileView)return <Admin stats={stats} pin={pin} settings={settings} setSettings={setSettings} close={()=>{setAdmin(false);setPin("");setScreen(recoverable?"home":"attract");}}/>;
+return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!mobileView&&!intro&&screen!=="result"&&<div className="fortune-utilities"><div className="audioDock" aria-label="음향 설정"><button onClick={toggleSound}>{soundOn?"🔊 음성 ON":"🔇 음성 OFF"}</button><button disabled={settings.storyMusic===false} onClick={toggleBgm}>{musicEnabled&&settings.storyMusic!==false?"♫ 분위기 ON":"♪ 분위기 OFF"}</button>{voiceStatus&&<span className="voiceStatus" role="status">{voiceStatus}</span>}<div className={"net "+(online&&apiStatus!=="unavailable"?"ok":"bad")}>{!online?"● 오프라인 — 일부 기능 제한":preview?"● 로컬 미리보기":apiStatus==="available"?"● 온라인 · API 연결":apiStatus==="checking"?"● 온라인 · API 확인 중":"● 온라인 · API 연결 확인 불가"}{idleScreens.has(screen)?` · 대기 화면까지 ${idle}초`:""}</div></div><header><b>FORTUNE <small>{VERSION}</small>{PAYMENT_TEST_MODE&&<span className="testMode">개발 환경 · 결제 없음</span>}</b><div className="headBtns">{PUBLIC_PRELAUNCH&&<button onClick={()=>location.assign("/kiosk-demo")}>결제 없는 체험</button>}<button onClick={()=>document.documentElement.requestFullscreen?.()}>전체화면</button></div><button disabled={Boolean(preview)||busy||tarotShuffling||["loading","approved","tarotPick","tarotReveal","reportError"].includes(screen)} className="adminSecret" hidden={Boolean(preview)||KIOSK_REVIEW} type="button" aria-label="관리자 로그인" title="" onClick={()=>setScreen("admin")}></button></header></div>}{mobileView&&<div className="mobileResultHeader"><b>🔮 나의 운세 결과</b><small>개인 결과 열람 전용</small></div>}{mobileView&&viewError&&<main className="box center"><h2 role="status">{viewError}</h2></main>}
 {screen==="admin"&&<main className="box center"><h2>🔐 관리자 로그인</h2><input className="pin" type="password" inputMode="numeric" placeholder="PIN" value={pin} onChange={e=>setPin(e.target.value)}/><button className="primary" disabled={loginBusy} onClick={adminLogin}>{loginBusy?"확인 중...":"로그인"}</button>{loginError&&<p role="alert" style={{color:"#ffd28a",fontWeight:700,overflowWrap:"anywhere"}}>{loginError}</p>}<button className="secondary" onClick={reset}>취소</button></main>}
-{screen==="home"&&<main className="hero"><div className="glow">✦</div><h1>오늘의 운세를<br/><em>확인해 보세요</em></h1><p>사주 · 커플궁합 · 78장 타로 · AI 풀이</p><section>{products.map(x=><button className="product" key={x[0]} onClick={()=>chooseProduct(x)}><i>{x[3]}</i><b>{x[1]}</b><span>{Number(settings.prices?.[x[0]]??x[2]).toLocaleString()}원</span></button>)}</section></main>}
-{screen==="tarotQuestion"&&<main className="box center tarotQuestion"><NavButtons onBack={reset} /><div className="pay">🃏</div><h2>타로에게 묻고 싶은 것은?</h2><p className="inputGuide">질문을 적으면 선택한 카드의 의미와 함께 풀이합니다. 비워두면 지금 필요한 메시지로 해석합니다.</p><textarea value={tarotQuestion} onChange={e=>setTarotQuestion(e.target.value)} maxLength="120" placeholder="예: 지금 하는 일을 계속해도 괜찮을까요?"/><button className="primary" onClick={()=>setScreen("pay")}>카드 선택하러 가기</button></main>}
-{screen==="input"&&p?.[0]==="couple"&&<main className="box coupleInput"><NavButtons onBack={reset} /><h2>💕 커플 애정궁합</h2><p className="inputGuide">두 분의 정보를 각각 입력해 주세요.</p><PersonForm title="첫 번째 사람" value={form} setValue={setForm}/><div className="heartDivider">♥</div><PersonForm title="두 번째 사람" value={partner} setValue={setPartner}/><button className="primary" disabled={!form.birth||!form.time||!partner.birth||!partner.time} onClick={()=>setScreen("pay")}>두 사람 정보 확인 · 다음</button></main>}
-{screen==="input"&&p?.[0]!=="couple"&&<main className="box"><NavButtons onBack={reset} /><h2>{p[1]}</h2><label>이름<input value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label><div className="choice"><button className={form.calendar==="solar"?"selected":""} onClick={()=>setForm({...form,calendar:"solar",leap:false})}>양력</button><button className={form.calendar==="lunar"?"selected":""} onClick={()=>setForm({...form,calendar:"lunar"})}>음력</button></div><label>생년월일<input type="date" value={form.birth} onChange={e=>setForm({...form,birth:e.target.value})}/></label>{form.calendar==="lunar"&&<label className="check"><input type="checkbox" checked={form.leap} onChange={e=>setForm({...form,leap:e.target.checked})}/> 윤달입니다</label>}<label>출생시간<input type="time" value={form.time} onChange={e=>setForm({...form,time:e.target.value})}/></label><label>성별<select value={form.gender} onChange={e=>setForm({...form,gender:e.target.value})}><option value="male">남성</option><option value="female">여성</option></select></label>{form.time?.startsWith("23:")&&<p className="warning">밤 11시~12시 출생은 계산 방식에 따라 사주 날짜가 달라질 수 있습니다. 현재는 태어난 날짜를 기준으로 계산합니다.</p>}<button className="primary" disabled={!form.birth||!form.time} onClick={()=>setScreen("pay")}>다음</button></main>}
-{screen==="pay"&&<main className="box center"><NavButtons onBack={()=>setScreen(p?.[0]==="tarot"?"tarotQuestion":"input")} onHome={reset} /><div className="pay">💳</div><h2>{Number(settings.prices?.[p[0]]??p[2]).toLocaleString()}원</h2><p>현재는 Mock 결제 어댑터입니다.<br/>실제 단말기 업체가 정해지면 교체합니다.</p><button className="primary" disabled={busy} onClick={begin}>{busy?"결제 확인 중…":p?.[0]==="tarot"?"테스트 결제 · 카드 선택":"테스트 결제 · 운세 분석"}</button></main>}
-{screen==="tarotPick"&&<main className="box tarotPick tarotStage"><div className="paidSessionNotice">✓ 결제가 완료되었습니다 · 카드 선택을 마칠 때까지 이전 화면 이동이 제한됩니다.</div><div className="shuffleIcon">☾</div><h1>마음이 가는 카드 한 장을 선택하세요</h1><p>78장의 카드는 매번 새롭게 섞입니다. 앞면은 보이지 않으니 손가락으로 좌우로 밀어 마음이 가는 한 장을 골라주세요.</p>{tarotQuestion&&<div className="questionBubble">“{tarotQuestion}”</div>}<div className="tarotCarouselWrap"><button className="deckArrow left" onClick={()=>moveTarot(-1)}>‹</button><div className="tarotCarousel" ref={tarotRail} onPointerMove={tarotPointerMove}>{tarotOrder.map((c,i)=>{const d=i-tarotIndex;return Math.abs(d)>5?null:<button key={c.id} className={"tarotSlide "+(i===tarotIndex?"active":"")} style={{"--d":d}} onPointerDown={e=>tarotPointerDown(e,c,i)} onPointerUp={tarotPointerUp} onPointerCancel={tarotPointerCancel} aria-label="타로 카드"><span className="tarotBackArt"><i>☾</i><b>✦</b><em>✧</em></span></button>})}</div><button className="deckArrow right" onClick={()=>moveTarot(1)}>›</button></div><div className="swipeHint">↔ <b>카드를 좌우로 밀어보세요</b><small>선택하기 전에는 앞면이 보이지 않습니다. 원하는 카드 한 장을 직접 선택하세요.</small></div>{tarotReveal&&tarotSelected&&<div className="tarotRevealOverlay"><div className="tarotRevealModal"><div className="revealEyebrow">선택한 카드가 공개됩니다</div><div className={"flipCard centerReveal "+(tarotOrientation==="reversed"?"revealedReversed":"")}><div className="flipInner"><div className="flipBack"><span className="tarotBackArt"><i>☾</i><b>✦</b><em>✧</em></span></div><div className="flipFront">{tarotSelected.image?<img src={tarotSelected.image} alt={tarotSelected.name}/>:null}</div></div></div><h2>{tarotSelected.name}</h2><div className="orientationBadge">{tarotOrientation==="reversed"?"역방향":"정방향"}</div><p className="revealMeaning">{tarotSelected.meaning}</p><div className="revealActions"><button className="primary gold" onClick={()=>chooseTarot(tarotSelected)}>이 카드로 해석하기 →</button><button className="secondary" onClick={()=>{setTarotSelected(null);setTarotReveal(false);setTarotOrientation(null)}}>다시 선택하기</button></div></div></div>}<p className="pickHint">카드를 선택한 뒤 확인하면 정방향·역방향을 결정하고 질문에 맞춘 풀이가 시작됩니다.</p></main>}
-{screen==="loading"&&<main className="box loadingScreen"><div className="crystalLoader"><span>✦</span></div><h1>{p?.[0]==="couple"?"두 분의 궁합을 분석하고 있습니다":p?.[0]==="tarot"?"선택한 카드의 메시지를 해석하고 있습니다":`${form.name||"고객"}님의 사주를 분석하고 있습니다`}</h1><p>잠시만 기다려 주세요. 결과가 완성되면 자동으로 이동합니다.</p><div className="progressTrack"><i style={{width:`${[22,48,76,94][loadingStep]||22}%`}}/></div><div className="loadingSteps">{(p?.[0]==="couple"?["두 사람의 사주 계산","오행과 관계 구조 분석","현재 흐름과 궁합 풀이","맞춤 결과 정리"]:p?.[0]==="tarot"?["선택한 카드 확인","정방향·역방향 확인","질문과 카드 의미 연결","맞춤 메시지 정리"]:["생년월일과 사주팔자 계산","오행과 십성 분석","현재 대운과 올해 흐름 분석","맞춤 운세 풀이 작성"]).map((v,i)=><div className={i<loadingStep?"done":i===loadingStep?"active":""} key={v}><b>{i<loadingStep?"✓":i===loadingStep?"◌":"○"}</b><span>{v}</span></div>)}</div></main>}
-{screen==="result"&&result&&<main className="box result"><small>결과번호 {result.id}</small><h1>{result.title}</h1>{result.type==="saju"&&result.tier==="premium"&&result.saju?.pillars&&<><div className="sajuGrid">{result.saju.pillars.map((x,i)=><div key={i}><small>{["년주","월주","일주","시주"][i]}</small><b>{x[0]}{x[1]}</b></div>)}</div>{result.saju?.counts&&<div className="elements">{Object.entries(result.saju.counts).map(([k,v])=><span key={k} title={elementHelp[k]||""}>{k} {v}<small className="elementMeaning">{elementHelp[k]||""}</small></span>)}</div>}<button className="detailToggle" onClick={()=>setDetails(v=>!v)}>{details?"▲ 상세 명리정보 닫기":"▼ 상세 명리정보 보기"}</button>{details&&<div className="tenGods"><h3>상세 명리정보</h3>{result.saju?.tenGods?.map((x,i)=><div className="godRow" key={i}><b>{x.pillar}</b><span>천간 <strong>{x.stem}</strong><small className="godHelp">{godHelp[x.stem]||""}</small></span><span>지지 {x.branch.map(h=>`${h.stem}(${h.god})`).join(" · ")}<small className="godHelp">{[...new Set(x.branch.map(h=>godHelp[h.god]).filter(Boolean))].join(" / ")}</small></span></div>)}<div className="easyGlossary"><h4>어려운 명리 용어, 쉽게 보기</h4><p className="glossIntro">전문용어는 뜻을 외우지 않아도 됩니다. 이 결과에서 실제로 등장한 용어만 쉬운 말로 설명합니다.</p>{[...new Set((result.saju?.tenGods||[]).flatMap(x=>[x.stem,...(x.branch||[]).map(h=>h.god)]).filter(Boolean))].map(g=><div className="glossItem" key={g}><b>{g}</b><span>{godHelp[g]||""}</span><p>{godLong[g]||""}</p></div>)}</div>{result.saju?.luck&&<p className="luckBasis">대운 기산 {result.saju.luck.startOffset?.years??"-"}년 {result.saju.luck.startOffset?.months??0}개월 {result.saju.luck.startOffset?.days??0}일 후 · 첫 대운 {result.saju.luck.startAge??"-"}세 · {String(result.saju.luck.startDate||"").slice(0,10).replaceAll("-",".")}경</p>}</div>}{result.saju?.luck?.periods?.length>0&&<div className="luck"><div className="luckTitle"><h3>대운 흐름</h3><span>10년 단위의 큰 흐름</span></div><div className="luckGrid">{result.saju.luck.periods.map((x,i)=>{const now=new Date().getFullYear(),active=now>=x.startYear&&now<=(x.endYear||x.startYear+9);return <div className={active?"activeLuck":""} key={i}>{active&&<em>현재 대운</em>}<b>{x.ganZhi}</b><small>{x.startYear}~{x.endYear||x.startYear+9}</small></div>})}</div></div>}</>}{result.type==="tarot"&&result.sections&&<section className="tarotTopSummary"><div className="tarotMiniMeta"><span>선택 카드</span><b>{result.title}</b><em>{result.reversed?"역방향":"정방향"}</em></div><h2>카드의 한마디</h2><p>{result.sections.answer}</p></section>}{result.image?<img className={result.reversed?"card reversed":"card"} src={result.image} alt={result.title}/>:result.type==="tarot"&&<div className="minorCard">✦<b>{result.title}</b><small>78 CARD DECK</small></div>}{result.reversed&&<h3>역방향</h3>}{result.type==="tarot"&&result.aiMode==="fallback"&&<div className="aiFallbackNotice">AI 상세 해석을 불러오지 못했습니다. 결제와 선택한 카드는 보존됩니다. 아래 버튼으로 추가 결제 없이 다시 시도할 수 있습니다.</div>}{result.type==="tarot"&&result.sections?<><section className="resultHero tarotHero compactHero"><small>내가 물어본 질문</small>{result.question&&<div className="questionBubble">“{result.question}”</div>}</section><div className="readingCards"><section className="readingCard"><h3>🎯 질문의 핵심</h3><p>{result.sections.questionFocus}</p></section><section className="readingCard uncannyCard"><h3>👀 혹시 이런 적 있지 않았나요?</h3><p>{result.sections.patternMirror}</p>{result.sections.sharpLine&&<blockquote>{result.sections.sharpLine}</blockquote>}</section><section className="readingCard featured"><h3>🔮 이 카드가 질문에 주는 메시지</h3><p>{result.sections.connection}</p></section><section className="readingCard"><h3>🌿 지금의 흐름</h3><p>{result.sections.flow}</p></section><section className="readingCard"><h3>⚠️ 조심해서 볼 부분</h3><p>{result.sections.caution}</p></section><section className="readingCard adviceCard"><h3>👉 지금 해볼 3가지</h3><ol>{(result.sections.advice||[]).map((v,i)=><li key={i}>{v}</li>)}</ol></section><section className="readingCard tarotBasis"><h3>🃏 왜 이렇게 해석했나요?</h3><p>{result.sections.basis}</p><small>선택 카드: {result.title} · {result.reversed?"역방향":"정방향"} · 기본 상징: {result.meaning}</small></section></div><p className="resultDisclaimer">타로는 질문을 다른 관점에서 살펴보기 위한 참고·오락용 콘텐츠입니다. 상대의 실제 마음이나 미래를 확정하는 수단이 아니며, 중요한 결정은 현실의 정보와 대화를 함께 확인하세요.</p></>:null}{result.type==="couple"&&result.sections?<><section className="resultHero coupleHero"><small>두 사람의 궁합 핵심</small><h2 className="coreSummary">{result.sections.summary}</h2>{result.sections.sharpLine&&<blockquote>{result.sections.sharpLine}</blockquote>}<div className="keywordRow">{(result.sections.keywords||[]).map((v,i)=><b key={i}>{v}</b>)}</div><ol>{(result.sections.strengths||[]).map((v,i)=><li key={i}>{v}</li>)}</ol></section><div className="readingCards coupleCards">{Object.entries(coupleLabels).map(([k,label])=>result.sections[k]?<section className="readingCard" key={k}><h3>{label}</h3><p>{result.sections[k]}</p></section>:null)}<section className="readingCard annualCard"><h3>{new Date().getFullYear()}년 커플 흐름</h3><div className="annualGrid"><div><b>기회</b><p>{result.sections.annual?.opportunity}</p></div><div><b>대화</b><p>{result.sections.annual?.communication}</p></div><div><b>생활</b><p>{result.sections.annual?.lifestyle}</p></div><div><b>주의</b><p>{result.sections.annual?.caution}</p></div></div></section><section className="readingCard adviceCard"><h3>우리 커플에게 필요한 3가지</h3><ol>{(result.sections.advice||[]).map((v,i)=><li key={i}>{v}</li>)}</ol></section></div></>:null}{result.sections&&result.type==="saju"&&result.tier==="saju"?<><section className="dailyHero"><div><small>TODAY · 오늘 하루</small><h2>{result.sections.summary}</h2></div><div className="overallRing" style={{"--score":result.sections.overallScore}}><div><b>{result.sections.overallScore}</b><span>오늘의 참고 지수</span></div></div></section>{result.sections.todayMirror&&<section className="dailyBlock uncannyCard"><h3>👀 오늘 유독 드러나기 쉬운 나의 패턴</h3><p>{result.sections.todayMirror}</p></section>}<div className="dailyScores">{[["에너지","energy"],["집중력","focus"],["감정","emotion"],["대인관계","social"]].map(([label,k])=><section key={k}><div><b>{label}</b><strong>{result.sections.scores?.[k]?.value??"-"}</strong></div><div className="scoreTrack"><i style={{width:`${result.sections.scores?.[k]?.value??0}%`}}/></div><p>{result.sections.scores?.[k]?.text}</p></section>)}</div><section className="dailyBlock"><h3>〽 오늘의 바이오리듬 <small>생년월일 기반 오락용 참고 지수 · 사주와 별도 · 40~100점 표시</small></h3><div className="bioGrid">{[["신체","physical"],["감성","emotional"],["지성","intellectual"]].map(([label,k])=><div key={k}><b>{label}</b><strong>{bioDisplayScore(result.sections.biorhythm?.[k]?.value??0)}점</strong><em>{bioLabel(result.sections.biorhythm?.[k]?.value??0)}</em><div className="bioMeter"><i style={{left:`${bioDisplayScore(result.sections.biorhythm?.[k]?.value??0)}%`}}/></div><span>{result.sections.biorhythm?.[k]?.text}</span></div>)}</div></section><section className="dailyBlock"><h3>⏰ 시간대별 흐름</h3><div className="timeGrid"><div><b>오전</b><p>{result.sections.timeFlow?.morning}</p></div><div><b>오후</b><p>{result.sections.timeFlow?.afternoon}</p></div><div><b>저녁</b><p>{result.sections.timeFlow?.evening}</p></div></div></section><section className="dailyBlock"><h3>오늘의 분야별 운세</h3><div className="fortuneGrid">{dailyFortuneLabelsFor(result.ageBand||ageBandFromBirth(result.birth)).map(([label,k])=><div key={k}><b>{label}</b><p>{result.sections.todayFortune?.[k]}</p></div>)}</div></section><div className="doAvoid"><section><h3>✓ 오늘 하면 좋은 것</h3><ol>{(result.sections.doToday||[]).map((v,i)=><li key={i}>{v}</li>)}</ol></section><section><h3>△ 오늘 피하면 좋은 것</h3><ol>{(result.sections.avoidToday||[]).map((v,i)=><li key={i}>{v}</li>)}</ol></section></div><section className="luckyBlock"><h3>오늘의 행운 포인트</h3><div><span>컬러 <b>{result.sections.lucky?.color}</b></span><span>숫자 <b>{result.sections.lucky?.number}</b></span><span>방향 <b>{result.sections.lucky?.direction}</b></span><span>키워드 <b>{result.sections.lucky?.keyword}</b></span></div></section><section className="closingCard"><small>오늘의 한마디</small><h2>{result.sections.closing}</h2></section></>:null}{result.sections&&result.type==="saju"&&result.tier!=="saju"?<><section className="resultHero"><small>{result.tier==="premium"?"나의 사주 핵심":"오늘의 핵심"}</small>{result.sections.summary&&<h2 className="coreSummary">{result.sections.summary}</h2>}<div className="keywordRow">{(result.sections.keywords||[]).map((v,i)=><b key={i}>{v}</b>)}</div><ol>{(result.sections.highlights||[]).map((v,i)=><li key={i}>{v}</li>)}</ol></section><div className="readingCards">{result.tier==="premium"&&Object.entries(premiumLabelsFor(result.ageBand||ageBandFromBirth(result.birth))).map(([k,label])=>result.sections?.[k]?<section className="readingCard" key={k}><h3>{label}</h3><p>{result.sections[k]}</p></section>:null)}{result.tier==="premium"&&result.sections.luckFlow&&<section className="readingCard featured"><h3>현재 대운</h3>{(()=>{const y=new Date().getFullYear(),a=result.saju?.luck?.periods?.find(x=>y>=x.startYear&&y<=(x.endYear||x.startYear+9));return a?<><div className="currentLuckBadge"><b>{a.ganZhi}대운</b><span>{a.startYear}~{a.endYear||a.startYear+9}</span></div><div className="luckKeywords">{(result.sections.luckKeywords||[]).map((v,i)=><span key={i}>{v}</span>)}</div></>:null})()}<p>{result.sections.luckFlow}</p></section>}{result.sections.annual&&<section className="readingCard annualCard"><h3>{new Date().getFullYear()}년 운세</h3><div className="annualGrid"><div><b>{dailyFortuneLabelsFor(result.ageBand||ageBandFromBirth(result.birth))[0][0]}</b><p>{result.sections.annual.money}</p></div><div><b>{dailyFortuneLabelsFor(result.ageBand||ageBandFromBirth(result.birth))[1][0]}</b><p>{result.sections.annual.work}</p></div><div><b>관계</b><p>{result.sections.annual.relationship}</p></div><div><b>주의</b><p>{result.sections.annual.caution}</p></div></div></section>}{result.tier==="premium"&&result.sections.quarters&&<section className="readingCard annualCard"><h3>{new Date().getFullYear()}년 시기별 흐름</h3><div className="annualGrid"><div><b>1~3월</b><p>{result.sections.quarters.q1}</p></div><div><b>4~6월</b><p>{result.sections.quarters.q2}</p></div><div><b>7~9월</b><p>{result.sections.quarters.q3}</p></div><div><b>10~12월</b><p>{result.sections.quarters.q4}</p></div></div></section>}{result.sections.advice&&<section className="readingCard adviceCard"><h3>지금 해볼 3가지</h3><ol>{result.sections.advice.map((v,i)=><li key={i}>{v}</li>)}</ol></section>}{result.tier==="saju"&&<section className="upgradeCard"><b>더 자세한 평생 흐름이 궁금하다면</b><span>프리미엄 종합운세에서 사주 원국 · 재물 · 사업 · 관계 · 대운까지 확인할 수 있습니다.</span></section>}</div></>:null}{(!result.sections&&result.text)?<div className="reading">{String(result.text||"").replace(/#{1,6}\s*/g,"").replace(/\*\*/g,"").replace(/^[-*]\s+/gm,"• ")}</div>:null}{(result.saju?.warning||result.type==="couple")&&<p className="resultDisclaimer">본 결과는 전통 명리 계산을 바탕으로 한 참고·오락용 콘텐츠입니다. 중요한 재정·법률·의료 결정은 관련 전문가의 조언과 실제 자료를 기준으로 판단하세요.</p>}{!mobileView&&result.type==="tarot"&&result.aiMode==="fallback"&&<button className="secondary" disabled={busy} onClick={retryTarotReading}>{busy?"AI 해석 재시도 중…":"↻ AI 상세 해석 다시 시도 (추가 결제 없음)"}</button>}{!mobileView&&<div className="voiceResult"><button onClick={resultNarration}>🔮 점술가 해설 듣기</button><button onClick={stopVoice}>■ 음성 멈춤</button></div>}{!mobileView&&qr&&<div className="qr"><h3>휴대폰으로 결과 보기</h3><img src={qr}/></div>}{mobileView?<><div className="mobileSaveActions"><button className="primary" onClick={()=>window.print()}>📄 결과 PDF 저장 / 인쇄</button><button className="secondary" onClick={()=>navigator.share?navigator.share({title:result.title,url:location.href}).catch(()=>{}):navigator.clipboard.writeText(location.href).then(()=>alert("결과 링크를 복사했습니다.")).catch(()=>alert("주소창의 링크를 복사해 주세요."))}>🔗 결과 공유</button></div><p className="resultDisclaimer">PDF 저장은 인쇄 화면에서 ‘PDF로 저장’을 선택하세요. 이 페이지에서는 키오스크 주문·결제·관리자 기능을 이용할 수 없습니다.</p></>:<><button className="primary" onClick={()=>window.print()}>🖨 결과 인쇄</button><button className="secondary" onClick={reset}>처음으로</button></>}</main>}</div>}
+{!mobileView&&screen==="attract"&&<AttractScreen start={openLobby} posterOnly={posterOnly}/>}
+{!mobileView&&screen==="home"&&<HomeScreen products={shownOffers} price={price} choose={chooseProduct} effects={lobbyEffects} available={available} saleStatusKnown={Array.isArray(settings.offers)} recoverable={recoverable} recoveryUnlocked={recoveryUnlocked} unlockRecovery={()=>setScreen("admin")}/>}
+
+{screen==="tarotTopics"&&<TarotTopics back={reset} cue={cueTarot} effects={tarotEffects} choose={key=>{setTarotTopic(key);setScreen("pay");}} />}
+{screen==="input"&&p?.[0]==="couple"&&<Suspense fallback={productLoading}><CoupleInput relationship={relationship} setRelationship={setRelationship} people={[form,partner]} setPeople={[setForm,setPartner]} price={price(p)} back={reset} confirm={()=>setScreen("pay")}/></Suspense>}
+{screen==="pay"&&p?.[0]==="couple"&&<Suspense fallback={productLoading}><CouplePayment relationship={relationship} people={[form,partner]} price={price(p)} test={PAYMENT_TEST_MODE} terminalUnavailable={terminalPending(PAYMENT_TEST_MODE,recoverable,settings.paymentStatus)} error={paymentError} busy={busy} recovering={Boolean(recoverable)} mock={settings.mockPayments&&settings.paymentProvider==="mock"} edit={()=>setScreen("input")} approve={approvePayment}/></Suspense>}
+{screen==="photoIntro"&&p&&(p[0]==="face"&&!preview&&!faceAdvisor?
+  <Suspense fallback={productLoading}><FaceAdvisorIntro onBack={()=>finishSession(true)} onComplete={name=>{setFaceAdvisor(name);setScreen("photo");}}/></Suspense>:
+  <PhotoInterlude key="intro" kind={p[0]} phase="intro" ready onComplete={()=>setScreen("photo")}/>)}
+{screen==="photo"&&p&&<PhotoCapture kind={p[0]} offerKioskPortrait={offerKioskPortrait} captureVoiceVolume={voiceAllowed?voiceVolume:0} diagnostic={Boolean(preview&&!preview.livePhoto)} equipmentPreview={Boolean(preview)}
+  liveTest={preview?.livePhoto} readiness={preview?.readiness} busy={busy} error={paymentError} fieldCheck={Boolean(preview?.fieldCheck)}
+  initialFaceCapture={faceRetryFrame.current} onClearFaceCapture={()=>{faceRetryFrame.current=null;setPaymentError("");}}
+  onBack={()=>{if(paidOrder)finishSession(true);else reset();if(isPhotoProduct(p[0])&&!preview){setLobbyUnlocked(true);setScreen("home");}}} onSubmit={preview&&!preview.livePhoto?undefined:sendPhoto} onSample={preview&&!preview.livePhoto?()=>sendPhoto():undefined} onFault={preview?undefined:()=>void kioskSignal("camera_unavailable")}/>}
+{screen==="photoReveal"&&p&&<PhotoInterlude key="reveal" kind={p[0]} phase="reveal" photo={analysisPhoto} ready={Boolean(result)}
+  onComplete={()=>{stopVoice();setScreen("result");}} onCancel={()=>paidOrder?finishSession(true):reset()}/>}
+{screen==="input"&&p&&p[0]!=="couple"&&<Stage className={`fortune-input fortune-input-${p[0]}`} label={serviceDesign[p[0]].label} title={p[0]==="annual"?kioskAnnualYear(p[3],KIOSK_REVIEW)+"년 운세를 만나보세요":serviceDesign[p[0]].input} subtitle={p[0]==="premium"?"태어난 순간부터 이어진 삶의 흐름을 한 권에 담습니다.":p[0]==="annual"?"태어난 날짜와 시간을 입력하면 열두 달의 흐름을 살펴봅니다. 태어난 시간을 몰라도 볼 수 있어요.":"태어난 날짜와 시간을 선택하면 오늘의 운세를 살펴봅니다."}>
+  <div className="fortune-input-body">
+    {p[0]==="saju"&&<SajuCosmos/>}
+    {p[0]!=="saju"&&<img className="fortune-service-art" src={p[3]?.image||artwork(p[0])} alt="" />}
+    <BirthInput title="출생 정보" value={form} setValue={setForm} />
+  </div>
+  {futureBirth(form)&&<p role="alert">오늘 이후의 날짜는 출생 정보로 선택할 수 없습니다.</p>}
+  <div className="fortune-bottom"><NavButtons onBack={reset} /><b>{livePremium?"결제 없음 · AI 사용료 발생":price(p)+"원"}</b><button className="primary" disabled={!validPerson(form)||futureBirth(form)} onClick={livePremium?startLocalPremium:()=>setScreen("pay")}>{livePremium?"실제 상담 시작 →":"입력 확인 및 다음 →"}</button></div>
+</Stage>}
+{screen==="pay"&&p?.[0]!=="couple"&&<Stage className="fortune-payment" label={KIOSK_REVIEW?"체험 확인":"결제 안내"} title="운명의 문을 열어보세요" subtitle={KIOSK_REVIEW?"선택하신 체험을 확인해 주세요. 실제 결제는 없습니다.":"선택하신 체험과 결제 금액을 확인해 주세요."}>
+  <div className={p[0]==="tarot"?"fortune-payment-body tarot-payment-topic":"fortune-payment-body"}>
+    <section className="fortune-payment-product">{isPhotoProduct(p[0])?
+      photoPoster(p[0])&&<img src={photoPoster(p[0])} alt=""/>:<img src={p[3]?.image||artwork(p[0])} alt=""/>}
+      <div><small>선택한 체험</small><h2>{p[1]}{p[0]==="tarot"&&` · ${tarotTopics[tarotTopic]}`}</h2><p>{p[3]?.description??serviceDesign[p[0]]?.description}</p><small>{KIOSK_REVIEW?"예정 가격":"결제 금액"}</small><strong>{price(p)}원</strong></div></section>
+    <section><h2>{PAYMENT_TEST_MODE?"화면 미리보기":"카드 결제"}</h2><p>{PAYMENT_TEST_MODE?"개발용 화면입니다. 실제 결제와 매출은 발생하지 않습니다.":settings.mockPayments&&settings.paymentProvider==="mock"?"격리 검증용 모의 승인입니다. 실제 결제가 발생하지 않습니다.":settings.paymentStatus==="unavailable"?"결제 단말기가 연결되지 않았습니다. 직원에게 문의해 주세요.":"결제 단말기의 안내에 따라 결제해 주세요."}</p>
+    {p[0]!=="tarot"&&!isPhotoProduct(p[0])&&<div className="premium-birth-confirm"><b>출생 정보 확인</b><p>{form.birth} · {form.calendar==="lunar"?`음력${form.leap?" 윤달":""}`:"양력"} · {form.gender==="female"?"여성":"남성"}</p><p>{birthTimeLabel(form)}</p><button className="secondary" disabled={busy} onClick={()=>setScreen("input")}>출생 정보 수정</button></div>}
+    {isPhotoProduct(p[0])&&<PhotoPrivacy/>}
+    {paymentError&&<p role="alert">{paymentError}</p>}<button className="primary" disabled={busy||terminalPending(PAYMENT_TEST_MODE,recoverable,settings.paymentStatus)} onClick={approvePayment}>{busy?"확인 중…":PAYMENT_TEST_MODE?"무료 테스트 시작":recoverable?"기존 접수 확인":settings.paymentStatus==="unavailable"?"결제 준비 중":"결제 승인 요청"}</button></section>
+  </div>
+  <div className="fortune-bottom"><button className="secondary" disabled={busy} onClick={()=>isPhotoProduct(p[0])?reset():setScreen(p[0]==="tarot"?"tarotTopics":"input")}>{KIOSK_REVIEW?"← 이전으로":"← 결제 취소"}</button></div>
+</Stage>}
+{screen==="approved"&&<Stage className="fortune-approved" label={KIOSK_REVIEW?"체험 시작":"PAYMENT"}>
+  <div className="fortune-approval"><span aria-hidden="true">✓</span><h1>{PAYMENT_TEST_MODE?"오늘의 운명 메시지를 준비합니다":settings.mockPayments&&settings.paymentProvider==="mock"?"모의 승인을 확인했습니다":"결제가 완료되었습니다"}</h1><p>{p[1]}{p[0]==="tarot"&&` · ${tarotTopics[tarotTopic]}`} · {price(p)}원</p><button className="primary" onClick={begin}>운명의 메시지 만나보기 →</button>{PAYMENT_TEST_MODE&&!KIOSK_REVIEW&&p[0]!=="tarot"&&<button className="secondary" onClick={()=>sendReport("demo")}>화면 검증용 예시 보기</button>}</div>
+</Stage>}
+{(tarotShuffling||screen==="tarotPick")&&<TarotSpread cards={tarotOrder} topic={tarotTopics[tarotTopic]} selected={selectedCards} shuffling={tarotShuffling} effects={tarotEffects} cue={cueTarot} shuffleStarted={shuffleStarted} startShuffle={startTarotShuffle} shuffleRendererReady={shuffleRendererReady} shuffleFallback={shuffleFallback} select={previewTarot} />}
+{screen==="tarotReveal"&&<TarotReveal cards={selectedCards} topic={tarotTopics[tarotTopic]} effects={tarotEffects} demo={PAYMENT_TEST_MODE} read={()=>sendReport(PAYMENT_TEST_MODE?"demo":"live")} />}
+{intro&&p&&<Suspense fallback={productLoading}><ConsultationOpening kind={p[0]} review={KIOSK_REVIEW} narration={narration} voice={voiceAllowed&&settings.filmVoiceDefault!==false} finish={enabled=>{setFilmVoice(enabled);setIntro(false);}}/></Suspense>}
+{!intro&&screen==="loading"&&busy&&<p className="analysis-request-status" role="status">지금 상담을 작성하고 있습니다.</p>}
+{!intro&&screen==="loading"&&p&&(p[0]==="couple"?<Suspense fallback={productLoading}><CoupleCinema result={result} person={form} partner={partner} enabled={settings.storyEnabled!==false} sound={soundOn} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={showReport}/></Suspense>:p[0]==="annual"?<Suspense fallback={productLoading}><AnnualWaiting ready={Boolean(result)} onReady={showReport}/></Suspense>:p[0]==="premium"?<Suspense fallback={productLoading}><PremiumCinema ready={Boolean(result)} chart={result?.charts?.[0]} person={form} enabled={settings.storyEnabled!==false} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={()=>{if(soundOn&&!voiceAllowed)void loadPremium().then(m=>m.playPremiumCue("reveal"));showReport();}}/></Suspense>:<FortuneStory kind={p[0]} topic={p[0]==="tarot"?tarotTopics[tarotTopic]:undefined} storyIndex={storyIndex} resultReady={Boolean(result)} narration={false} volume={voiceVolume} onReady={()=>{stopVoice();stopBgm();showReport();}} />)}
+{screen==="reportError"&&<Stage className="fortune-report-error" label="PERSONAL READING" title="상담 보고서를 준비하지 못했습니다" subtitle="결제 승인과 입력 정보는 이 상담에 유지됩니다.">
+  <section className="fortune-error-panel" role="alert">
+    {paymentError&&<p>{paymentError}</p>}
+    <p>상담이 잠시 중단됐습니다. 같은 접수에서 추가 결제 없이 다시 시도하실 수 있습니다.</p>
+    <p>접수 번호 <strong>{paidOrder?.id}</strong></p>
+    {failures>=2&&<p>반복 실패 시 접수 번호를 직원에게 알려주세요. 결제 내역 확인 및 매장의 환불 정책에 따른 안내를 받을 수 있습니다.</p>}
+    <button className="primary" onClick={()=>sendReport(PAYMENT_TEST_MODE&&p?.[0]==="tarot"?"demo":"live")}>추가 결제 없이 재시도</button>
+    {PAYMENT_TEST_MODE&&!livePremium&&p?.[0]!=="tarot"&&<button className="secondary" onClick={()=>sendReport("demo")}>개발 예시 보기</button>}
+    <button className="secondary" onClick={reset}>상담 종료</button>
+  </section>
+</Stage>}
+{!intro&&screen==="result"&&result?.report&&isPhotoProduct(result.type)&&<PhotoResult key={result.id} portrait={facePortraitSession} capturedPhoto={palmImageHidden&&result.type==="palm"?null:analysisPhoto} palmStoryDisplay={palmStoryDisplay} result={result} previewUrl={preview?.result?.previewUrl} mobile={mobileView} photoStoryTest={Boolean(preview?.photoStoryTest)} advisor={faceAdvisorId(result.report.faceAdvisorId)?faceAdvisors[result.report.faceAdvisorId].name:preview?.advisorName||(result.type==="face"?faceAdvisor:undefined)||undefined} faceVoiceRequest={faceVoiceRequest(result)} faceVoiceVolume={voiceVolume} localValidation={Boolean(preview?.livePhoto)} shareLocalValidation={preview?.fieldCheck&&preview.readiness?.lanShareAvailable===true} allowLan={!preview?.cloudField&&(PAYMENT_TEST_MODE||Boolean(preview?.fieldCheck))} finish={mobileView?undefined:finishSession}
+  speak={(text,rate,done,options)=>speakPhotoNarration(text,rate,done,voiceVolume,options)} stop={stopVoice} sound={voiceAllowed&&voiceVolume>0}/>}
+{!intro&&screen==="result"&&!mobileView&&result?.report&&result.type==="annual"&&<Suspense fallback={productLoading}><AnnualTheater key={result.id} result={result} allowLan={PAYMENT_TEST_MODE} finish={finishSession} soundOn={filmVoice??soundOn} music={bgmOn!==false&&settings.storyMusic!==false} volume={Math.min(1,musicVolume/.025*.78)} narration={narration} legacy={<ConsultationFilm result={result} settings={settings} allowLan={PAYMENT_TEST_MODE} finish={finishSession} retry={()=>sendReport("live")} music={false} volume={0} soundOn={filmVoice??soundOn} narration={narration}/>}/></Suspense>}
+{!intro&&screen==="result"&&!mobileView&&result?.report&&result.type!=="annual"&&!isPhotoProduct(result.type)&&<Suspense fallback={productLoading}><ConsultationFilm key={result.id} settings={settings} result={result} allowLan={PAYMENT_TEST_MODE} finish={finishSession} retry={()=>sendReport("live")} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} soundOn={filmVoice??soundOn} narration={narration}/></Suspense>}
+{screen==="result"&&result&&!result.report&&!result.certificate&&<main className="box result"><small>결과번호 {result.id}</small><h1>{result.title}</h1>{result.type==="saju"&&result.tier==="premium"&&result.saju?.pillars&&<><div className="sajuGrid">{result.saju.pillars.map((x,i)=><div key={i}><small>{["년주","월주","일주","시주"][i]}</small><b>{x[0]}{x[1]}</b></div>)}</div>{result.saju?.counts&&<div className="elements">{Object.entries(result.saju.counts).map(([k,v])=><span key={k} title={elementHelp[k]||""}>{k} {v}<small className="elementMeaning">{elementHelp[k]||""}</small></span>)}</div>}<button className="detailToggle" onClick={()=>setDetails(v=>!v)}>{details?"▲ 상세 명리정보 닫기":"▼ 상세 명리정보 보기"}</button>{details&&<div className="tenGods"><h3>상세 명리정보</h3>{result.saju?.tenGods?.map((x,i)=><div className="godRow" key={i}><b>{x.pillar}</b><span>천간 <strong>{x.stem}</strong><small className="godHelp">{godHelp[x.stem]||""}</small></span><span>지지 {x.branch.map(h=>`${h.stem}(${h.god})`).join(" · ")}<small className="godHelp">{[...new Set(x.branch.map(h=>godHelp[h.god]).filter(Boolean))].join(" / ")}</small></span></div>)}<div className="easyGlossary"><h4>어려운 명리 용어, 쉽게 보기</h4><p className="glossIntro">전문용어는 뜻을 외우지 않아도 됩니다. 이 결과에서 실제로 등장한 용어만 쉬운 말로 설명합니다.</p>{[...new Set((result.saju?.tenGods||[]).flatMap(x=>[x.stem,...(x.branch||[]).map(h=>h.god)]).filter(Boolean))].map(g=><div className="glossItem" key={g}><b>{g}</b><span>{godHelp[g]||""}</span><p>{godLong[g]||""}</p></div>)}</div>{result.saju?.luck&&<p className="luckBasis">대운 기산 {result.saju.luck.startOffset?.years??"-"}년 {result.saju.luck.startOffset?.months??0}개월 {result.saju.luck.startOffset?.days??0}일 후 · 첫 대운 {result.saju.luck.startAge??"-"}세 · {String(result.saju.luck.startDate||"").slice(0,10).replaceAll("-",".")}경</p>}</div>}{result.saju?.luck?.periods?.length>0&&<div className="luck"><div className="luckTitle"><h3>대운 흐름</h3><span>10년 단위의 큰 흐름</span></div><div className="luckGrid">{result.saju.luck.periods.map((x,i)=>{const now=new Date().getFullYear(),active=now>=x.startYear&&now<=(x.endYear||x.startYear+9);return <div className={active?"activeLuck":""} key={i}>{active&&<em>현재 대운</em>}<b>{x.ganZhi}</b><small>{x.startYear}~{x.endYear||x.startYear+9}</small></div>})}</div></div>}</>}{result.type==="tarot"&&result.sections&&<section className="tarotTopSummary"><div className="tarotMiniMeta"><span>선택 카드</span><b>{result.title}</b><em>{result.reversed?"역방향":"정방향"}</em></div><h2>카드의 한마디</h2><p>{result.sections.answer}</p></section>}{result.image?<img className={result.reversed?"card reversed":"card"} src={deck.find(card=>card.name===result.title)?.image||result.image} alt={result.title}/>:result.type==="tarot"&&<div className="minorCard">✦<b>{result.title}</b><small>78 CARD DECK</small></div>}{result.reversed&&<h3>역방향</h3>}{result.type==="tarot"&&result.aiMode==="fallback"&&<div className="aiFallbackNotice">AI 상세 해석을 불러오지 못했습니다. 결제와 선택한 카드는 보존됩니다. 아래 버튼으로 추가 결제 없이 다시 시도할 수 있습니다.</div>}{result.type==="tarot"&&result.sections?<><section className="resultHero tarotHero compactHero"><small>내가 물어본 질문</small>{result.question&&<div className="questionBubble">“{result.question}”</div>}</section><div className="readingCards"><section className="readingCard"><h3>🎯 질문의 핵심</h3><p>{result.sections.questionFocus}</p></section><section className="readingCard uncannyCard"><h3>👀 혹시 이런 적 있지 않았나요?</h3><p>{result.sections.patternMirror}</p>{result.sections.sharpLine&&<blockquote>{result.sections.sharpLine}</blockquote>}</section><section className="readingCard featured"><h3>🔮 이 카드가 질문에 주는 메시지</h3><p>{result.sections.connection}</p></section><section className="readingCard"><h3>🌿 지금의 흐름</h3><p>{result.sections.flow}</p></section><section className="readingCard"><h3>⚠️ 조심해서 볼 부분</h3><p>{result.sections.caution}</p></section><section className="readingCard adviceCard"><h3>👉 지금 해볼 3가지</h3><ol>{(result.sections.advice||[]).map((v,i)=><li key={i}>{v}</li>)}</ol></section><section className="readingCard tarotBasis"><h3>🃏 왜 이렇게 해석했나요?</h3><p>{result.sections.basis}</p><small>선택 카드: {result.title} · {result.reversed?"역방향":"정방향"} · 기본 상징: {result.meaning}</small></section></div><p className="resultDisclaimer">타로는 질문을 다른 관점에서 살펴보기 위한 참고·오락용 콘텐츠입니다. 상대의 실제 마음이나 미래를 확정하는 수단이 아니며, 중요한 결정은 현실의 정보와 대화를 함께 확인하세요.</p></>:null}{result.type==="couple"&&result.sections?<><section className="resultHero coupleHero"><small>두 사람의 궁합 핵심</small><h2 className="coreSummary">{result.sections.summary}</h2>{result.sections.sharpLine&&<blockquote>{result.sections.sharpLine}</blockquote>}<div className="keywordRow">{(result.sections.keywords||[]).map((v,i)=><b key={i}>{v}</b>)}</div><ol>{(result.sections.strengths||[]).map((v,i)=><li key={i}>{v}</li>)}</ol></section><div className="readingCards coupleCards">{Object.entries(coupleLabels).map(([k,label])=>result.sections[k]?<section className="readingCard" key={k}><h3>{label}</h3><p>{result.sections[k]}</p></section>:null)}<section className="readingCard annualCard"><h3>{new Date().getFullYear()}년 커플 흐름</h3><div className="annualGrid"><div><b>기회</b><p>{result.sections.annual?.opportunity}</p></div><div><b>대화</b><p>{result.sections.annual?.communication}</p></div><div><b>생활</b><p>{result.sections.annual?.lifestyle}</p></div><div><b>주의</b><p>{result.sections.annual?.caution}</p></div></div></section><section className="readingCard adviceCard"><h3>우리 커플에게 필요한 3가지</h3><ol>{(result.sections.advice||[]).map((v,i)=><li key={i}>{v}</li>)}</ol></section></div></>:null}{result.sections&&result.type==="saju"&&result.tier==="saju"?<><section className="dailyHero"><div><small>TODAY · 오늘 하루</small><h2>{result.sections.summary}</h2></div><div className="overallRing" style={{"--score":result.sections.overallScore}}><div><b>{result.sections.overallScore}</b><span>오늘의 참고 지수</span></div></div></section>{result.sections.todayMirror&&<section className="dailyBlock uncannyCard"><h3>👀 오늘 유독 드러나기 쉬운 나의 패턴</h3><p>{result.sections.todayMirror}</p></section>}<div className="dailyScores">{[["에너지","energy"],["집중력","focus"],["감정","emotion"],["대인관계","social"]].map(([label,k])=><section key={k}><div><b>{label}</b><strong>{result.sections.scores?.[k]?.value??"-"}</strong></div><div className="scoreTrack"><i style={{width:`${result.sections.scores?.[k]?.value??0}%`}}/></div><p>{result.sections.scores?.[k]?.text}</p></section>)}</div><section className="dailyBlock"><h3>〽 오늘의 바이오리듬 <small>생년월일 기반 오락용 참고 지수 · 사주와 별도 · 40~100점 표시</small></h3><div className="bioGrid">{[["신체","physical"],["감성","emotional"],["지성","intellectual"]].map(([label,k])=><div key={k}><b>{label}</b><strong>{bioDisplayScore(result.sections.biorhythm?.[k]?.value??0)}점</strong><em>{bioLabel(result.sections.biorhythm?.[k]?.value??0)}</em><div className="bioMeter"><i style={{left:`${bioDisplayScore(result.sections.biorhythm?.[k]?.value??0)}%`}}/></div><span>{result.sections.biorhythm?.[k]?.text}</span></div>)}</div></section><section className="dailyBlock"><h3>⏰ 시간대별 흐름</h3><div className="timeGrid"><div><b>오전</b><p>{result.sections.timeFlow?.morning}</p></div><div><b>오후</b><p>{result.sections.timeFlow?.afternoon}</p></div><div><b>저녁</b><p>{result.sections.timeFlow?.evening}</p></div></div></section><section className="dailyBlock"><h3>오늘의 분야별 운세</h3><div className="fortuneGrid">{dailyFortuneLabelsFor(result.ageBand||ageBandFromBirth(result.birth)).map(([label,k])=><div key={k}><b>{label}</b><p>{result.sections.todayFortune?.[k]}</p></div>)}</div></section><div className="doAvoid"><section><h3>✓ 오늘 하면 좋은 것</h3><ol>{(result.sections.doToday||[]).map((v,i)=><li key={i}>{v}</li>)}</ol></section><section><h3>△ 오늘 피하면 좋은 것</h3><ol>{(result.sections.avoidToday||[]).map((v,i)=><li key={i}>{v}</li>)}</ol></section></div><section className="luckyBlock"><h3>오늘의 행운 포인트</h3><div><span>컬러 <b>{result.sections.lucky?.color}</b></span><span>숫자 <b>{result.sections.lucky?.number}</b></span><span>방향 <b>{result.sections.lucky?.direction}</b></span><span>키워드 <b>{result.sections.lucky?.keyword}</b></span></div></section><section className="closingCard"><small>오늘의 한마디</small><h2>{result.sections.closing}</h2></section></>:null}{result.sections&&result.type==="saju"&&result.tier!=="saju"?<><section className="resultHero"><small>{result.tier==="premium"?"나의 사주 핵심":"오늘의 핵심"}</small>{result.sections.summary&&<h2 className="coreSummary">{result.sections.summary}</h2>}<div className="keywordRow">{(result.sections.keywords||[]).map((v,i)=><b key={i}>{v}</b>)}</div><ol>{(result.sections.highlights||[]).map((v,i)=><li key={i}>{v}</li>)}</ol></section><div className="readingCards">{result.tier==="premium"&&Object.entries(premiumLabelsFor(result.ageBand||ageBandFromBirth(result.birth))).map(([k,label])=>result.sections?.[k]?<section className="readingCard" key={k}><h3>{label}</h3><p>{result.sections[k]}</p></section>:null)}{result.tier==="premium"&&result.sections.luckFlow&&<section className="readingCard featured"><h3>현재 대운</h3>{(()=>{const y=new Date().getFullYear(),a=result.saju?.luck?.periods?.find(x=>y>=x.startYear&&y<=(x.endYear||x.startYear+9));return a?<><div className="currentLuckBadge"><b>{a.ganZhi}대운</b><span>{a.startYear}~{a.endYear||a.startYear+9}</span></div><div className="luckKeywords">{(result.sections.luckKeywords||[]).map((v,i)=><span key={i}>{v}</span>)}</div></>:null})()}<p>{result.sections.luckFlow}</p></section>}{result.sections.annual&&<section className="readingCard annualCard"><h3>{new Date().getFullYear()}년 운세</h3><div className="annualGrid"><div><b>{dailyFortuneLabelsFor(result.ageBand||ageBandFromBirth(result.birth))[0][0]}</b><p>{result.sections.annual.money}</p></div><div><b>{dailyFortuneLabelsFor(result.ageBand||ageBandFromBirth(result.birth))[1][0]}</b><p>{result.sections.annual.work}</p></div><div><b>관계</b><p>{result.sections.annual.relationship}</p></div><div><b>주의</b><p>{result.sections.annual.caution}</p></div></div></section>}{result.tier==="premium"&&result.sections.quarters&&<section className="readingCard annualCard"><h3>{new Date().getFullYear()}년 시기별 흐름</h3><div className="annualGrid"><div><b>1~3월</b><p>{result.sections.quarters.q1}</p></div><div><b>4~6월</b><p>{result.sections.quarters.q2}</p></div><div><b>7~9월</b><p>{result.sections.quarters.q3}</p></div><div><b>10~12월</b><p>{result.sections.quarters.q4}</p></div></div></section>}{result.sections.advice&&<section className="readingCard adviceCard"><h3>지금 해볼 3가지</h3><ol>{result.sections.advice.map((v,i)=><li key={i}>{v}</li>)}</ol></section>}{result.tier==="saju"&&<section className="upgradeCard"><b>더 자세한 평생 흐름이 궁금하다면</b><span>프리미엄 종합운세에서 사주 원국 · 재물 · 사업 · 관계 · 대운까지 확인할 수 있습니다.</span></section>}</div></>:null}{(!result.sections&&result.text)?<div className="reading">{String(result.text||"").replace(/#{1,6}\s*/g,"").replace(/\*\*/g,"").replace(/^[-*]\s+/gm,"• ")}</div>:null}{(result.saju?.warning||result.type==="couple")&&<p className="resultDisclaimer">본 결과는 전통 명리 계산을 바탕으로 한 참고·오락용 콘텐츠입니다. 중요한 재정·법률·의료 결정은 관련 전문가의 조언과 실제 자료를 기준으로 판단하세요.</p>}{!mobileView&&<div className="voiceResult"><button onClick={resultNarration}>🔮 점술가 해설 듣기</button><button onClick={stopVoice}>■ 음성 멈춤</button></div>}{mobileView?<><div className="mobileSaveActions"><button className="primary" onClick={()=>window.print()}>📄 결과 PDF 저장 / 인쇄</button><button className="secondary" onClick={()=>navigator.share?navigator.share({title:result.title,url:location.href}).catch(()=>{}):navigator.clipboard.writeText(location.href).then(()=>alert("결과 링크를 복사했습니다.")).catch(()=>alert("주소창의 링크를 복사해 주세요."))}>🔗 결과 공유</button></div><p className="resultDisclaimer">PDF 저장은 인쇄 화면에서 ‘PDF로 저장’을 선택하세요. 이 페이지에서는 키오스크 주문·결제·관리자 기능을 이용할 수 없습니다.</p></>:<><button className="primary" onClick={()=>window.print()}>🖨 결과 인쇄</button><button className="secondary" onClick={reset}>처음으로</button></>}</main>}</div>}
 
 function NavButtons({onBack,onHome}){return <div className="navButtons">{onBack&&<button type="button" onClick={onBack}>← 뒤로가기</button>}{onHome&&<button type="button" onClick={onHome}>⌂ 메인화면</button>}</div>}
 
-function PersonForm({title,value,setValue}){return <section className="personForm"><h3>{title}</h3><label>이름<input value={value.name} onChange={e=>setValue({...value,name:e.target.value})}/></label><div className="choice"><button className={value.calendar==="solar"?"selected":""} onClick={()=>setValue({...value,calendar:"solar",leap:false})}>양력</button><button className={value.calendar==="lunar"?"selected":""} onClick={()=>setValue({...value,calendar:"lunar"})}>음력</button></div><label>생년월일<input type="date" value={value.birth} onChange={e=>setValue({...value,birth:e.target.value})}/></label>{value.calendar==="lunar"&&<label className="check"><input type="checkbox" checked={value.leap} onChange={e=>setValue({...value,leap:e.target.checked})}/> 윤달입니다</label>}<label>출생시간<input type="time" value={value.time} onChange={e=>setValue({...value,time:e.target.value})}/></label><label>성별<select value={value.gender} onChange={e=>setValue({...value,gender:e.target.value})}><option value="male">남성</option><option value="female">여성</option></select></label></section>}
-function Admin({stats,pin,settings,setSettings,close}){const[draft,setDraft]=useState(JSON.parse(JSON.stringify(settings)));async function saveSettings(){let r=await fetch(API+"/api/admin/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin,settings:draft})});let j=await r.json();if(j.ok){setSettings(j.settings);alert("설정을 저장했습니다.")}}async function clear(kind){if(!confirm(kind==="sales"?"매출 데이터를 삭제할까요?":"저장된 결과를 삭제할까요?"))return;await fetch(API+`/api/admin/clear-${kind}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})});alert("처리했습니다.")}async function backup(){let r=await fetch(API+"/api/admin/export",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})});let j=await r.json();let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(j,null,2)],{type:"application/json"}));a.download=`kiosk-backup-${new Date().toISOString().slice(0,10)}.json`;a.click()}async function restoreFile(e){const f=e.target.files?.[0];if(!f)return;try{const backup=JSON.parse(await f.text());if(!confirm("백업 데이터를 복원할까요? 현재 데이터가 변경됩니다."))return;let r=await fetch(API+"/api/admin/restore",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin,backup})});if(r.ok)alert("복원했습니다. 키오스크를 다시 열어주세요.");else alert("복원 실패")}catch{alert("올바른 JSON 백업 파일이 아닙니다.")}}async function changePin(){const np=prompt("새 PIN을 숫자 4~8자리로 입력하세요.");if(!np)return;let r=await fetch(API+"/api/admin/change-pin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin,newPin:np})});let j=await r.json();alert(j.ok?"PIN을 변경했습니다. 다음 로그인부터 새 PIN을 사용하세요.":j.error||"변경 실패")}async function cleanup(){let r=await fetch(API+"/api/admin/cleanup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})});let j=await r.json();alert(`${j.deleted||0}개의 오래된 결과를 삭제했습니다.`)}
-return <div className="app"><header><b>⚙️ 관리자센터 <small>V25</small></b><button onClick={close}>키오스크</button></header><main className="box admin"><h2>매출 현황</h2><div className="stats"><div><small>오늘 이용</small><b>{stats.dayCount}건</b></div><div><small>오늘 매출</small><b>{stats.dayRevenue.toLocaleString()}원</b></div><div><small>이번 달 이용</small><b>{stats.monthCount}건</b></div><div><small>이번 달 매출</small><b>{stats.monthRevenue.toLocaleString()}원</b></div></div><h2>매장 설정</h2><label>매장명<input value={draft.storeName} onChange={e=>setDraft({...draft,storeName:e.target.value})}/></label><label>자동 초기화(초)<input type="number" value={draft.idleSeconds} onChange={e=>setDraft({...draft,idleSeconds:Number(e.target.value)})}/></label><label>결과 보관기간(일)<input type="number" min="1" value={draft.resultRetentionDays||30} onChange={e=>setDraft({...draft,resultRetentionDays:Number(e.target.value)})}/></label><label className="check"><input type="checkbox" checked={draft.autoCleanup!==false} onChange={e=>setDraft({...draft,autoCleanup:e.target.checked})}/> 오래된 결과 자동 삭제</label>{products.map(x=><label key={x[0]}>{x[1]} 가격<input type="number" value={draft.prices?.[x[0]]??x[2]} onChange={e=>setDraft({...draft,prices:{...draft.prices,[x[0]]:Number(e.target.value)}})}/></label>)}<label>결제 공급자<select value={draft.paymentProvider} onChange={e=>setDraft({...draft,paymentProvider:e.target.value})}><option value="mock">테스트(Mock)</option><option value="toss">토스페이먼츠 연결 예정</option><option value="nice">NICE 연결 예정</option><option value="kcp">KCP 연결 예정</option></select></label><button className="primary" onClick={saveSettings}>설정 저장</button><h2>데이터 관리</h2><button className="secondary" onClick={backup}>⬇ 전체 백업 JSON 다운로드</button><label className="restore">⬆ 백업 JSON 복원<input type="file" accept=".json,application/json" onChange={restoreFile}/></label><button className="secondary" onClick={cleanup}>🧹 보관기간 지난 결과 지금 정리</button><button className="secondary" onClick={changePin}>🔐 관리자 PIN 변경</button><div className="dangerRow"><button onClick={()=>clear("results")}>결과 데이터 삭제</button><button onClick={()=>clear("sales")}>매출 데이터 삭제</button></div><h3>최근 결제</h3>{stats.recent.map(x=><div className="sale" key={x.orderId}><span>{new Date(x.createdAt).toLocaleString("ko-KR")}</span><b>{x.product}</b><strong>{x.amount.toLocaleString()}원</strong></div>)}</main></div>}
-createRoot(document.getElementById("root")).render(<App/>);
+
+function Admin({stats,pin,settings,setSettings,close}){const[draft,setDraft]=useState(JSON.parse(JSON.stringify(settings)));const [modelStatus,setModelStatus]=useState(null);useEffect(()=>{fetch(API+"/api/admin/report-model",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})}).then(r=>r.ok?r.json():null).then(setModelStatus).catch(()=>{});},[pin]);async function saveSettings(){let r=await fetch(API+"/api/admin/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin,settings:draft})});let j=await r.json();if(j.ok){readKioskSettings(API).then(setSettings).catch(()=>{});alert("설정을 저장했습니다.")}}async function clear(kind){if(!confirm(kind==="sales"?"매출 데이터를 삭제할까요?":"저장된 결과를 삭제할까요?"))return;await fetch(API+`/api/admin/clear-${kind}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})});alert("처리했습니다.")}async function backup(){let r=await fetch(API+"/api/admin/export",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})});let j=await r.json();let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(j,null,2)],{type:"application/json"}));a.download=`kiosk-backup-${new Date().toISOString().slice(0,10)}.json`;a.click()}async function restoreFile(e){const f=e.target.files?.[0];if(!f)return;try{const backup=JSON.parse(await f.text());if(!confirm("백업 데이터를 복원할까요? 현재 데이터가 변경됩니다."))return;let r=await fetch(API+"/api/admin/restore",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin,backup})});if(r.ok)alert("복원했습니다. 키오스크를 다시 열어주세요.");else alert("복원 실패")}catch{alert("올바른 JSON 백업 파일이 아닙니다.")}}async function changePin(){const np=prompt("새 PIN을 숫자 4~8자리로 입력하세요.");if(!np)return;let r=await fetch(API+"/api/admin/change-pin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin,newPin:np})});let j=await r.json();alert(j.ok?"PIN을 변경했습니다. 다음 로그인부터 새 PIN을 사용하세요.":j.error||"변경 실패")}async function cleanup(){let r=await fetch(API+"/api/admin/cleanup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})});let j=await r.json();alert(`${j.deleted||0}개의 오래된 결과를 삭제했습니다.`)}
+return <div className="app"><header><b>⚙️ 관리자센터 <small>{VERSION}</small></b><button onClick={close}>키오스크</button></header><main className="box admin"><h2>매출 현황</h2>{Object.entries(stats.totals??{}).map(([key,total])=><p key={key}>{key} · {total.count}건 · {total.amount.toLocaleString("ko-KR")}원</p>)}<div className="stats"><div><small>오늘 이용</small><b>{stats.dayCount}건</b></div><div><small>오늘 매출</small><b>{stats.dayRevenue.toLocaleString()}원</b></div><div><small>이번 달 이용</small><b>{stats.monthCount}건</b></div><div><small>이번 달 매출</small><b>{stats.monthRevenue.toLocaleString()}원</b></div></div><CatalogAdmin api={API} pin={pin} onSaved={setSettings}/><EquipmentCheck api={API} pin={pin} paymentStatus={settings.paymentStatus}/><h2>매장 설정</h2><label>매장명<input value={draft.storeName} onChange={e=>setDraft({...draft,storeName:e.target.value})}/></label><label>결제 전 대기 화면 복귀(초)<input type="number" min="1" value={draft.idleSeconds} onChange={e=>setDraft({...draft,idleSeconds:Number(e.target.value)})}/></label><label>결과 보관기간(일)<input type="number" min="1" value={draft.resultRetentionDays||30} onChange={e=>setDraft({...draft,resultRetentionDays:Number(e.target.value)})}/></label>{products.map(x=><label key={x[0]}>{x[1]} 가격<input type="number" value={draft.prices?.[x[0]]??x[2]} onChange={e=>setDraft({...draft,prices:{...draft.prices,[x[0]]:Number(e.target.value)}})}/></label>)}{products.map(([key,label])=><label className="check" key={key}><input type="checkbox" checked={draft.salesEnabled?.[key]!==false} onChange={event=>setDraft({...draft,salesEnabled:{...draft.salesEnabled,[key]:event.target.checked}})}/> {label} 판매</label>)}<label>결제 공급자<select value={draft.paymentProvider} onChange={e=>setDraft({...draft,paymentProvider:e.target.value})}><option value="mock">테스트(Mock)</option><option value="toss">토스페이먼츠 연결 예정</option><option value="nice">NICE 연결 예정</option><option value="kcp">KCP 연결 예정</option></select></label><p>결제 연결 상태 · {modelStatus?.paymentStatus==="mock"?"모의 승인 전용":modelStatus?.paymentStatus==="preview"?"무료 미리보기":modelStatus?"실단말 미연결":"확인 중"}</p><ConsultantSettings settings={draft} setSettings={setDraft}/><ReportModelSettings settings={draft} setSettings={setDraft} status={modelStatus} products={products}/><fieldset className="fortune-admin-story"><legend>AI 분석 대기 연출</legend>{[["storyEnabled","스토리 애니메이션 사용"],["storyMusic","배경음악 허용"]].map(([key,label])=><label className="check" key={key}><input type="checkbox" checked={draft[key]!==false} onChange={e=>setDraft({...draft,[key]:e.target.checked})}/> {label}</label>)}{[["storyMusicVolume","배경음악 음량",48]].map(([key,label,initial])=><label key={key}>{label}<input type="range" min="0" max="100" value={draft[key]??initial} onChange={e=>setDraft({...draft,[key]:Number(e.target.value)})}/></label>)}</fieldset><fieldset><legend>상담 영화 재생</legend><label>읽기 속도<select value={draft.filmSpeed??1} onChange={e=>setDraft({...draft,filmSpeed:Number(e.target.value)})}><option value={.75}>여유롭게</option><option value={1}>기본</option><option value={1.25}>빠르게</option></select></label><label className="check"><input type="checkbox" checked={draft.filmVoiceDefault!==false} onChange={e=>setDraft({...draft,filmVoiceDefault:e.target.checked})}/> 장면 음성 기본 켜기</label></fieldset><fieldset><legend>소망의 인장 · 판매 준비 중</legend><label>예정가 (원)<input type="number" min="0" max="1000000" step="1" value={draft.wishSealPrice??0} onChange={e=>setDraft({...draft,wishSealPrice:Number(e.target.value)})}/></label>{import.meta.env.DEV&&<a href="/preview/wish-seal">소망의 인장 시안 보기</a>}</fieldset><button className="primary" onClick={saveSettings}>설정 저장</button><h2>데이터 관리</h2><button className="secondary" onClick={backup}>⬇ 설정·매출 백업 JSON 다운로드</button><label className="restore">⬆ 백업 JSON 복원<input type="file" accept=".json,application/json" onChange={restoreFile}/></label><button className="secondary" onClick={cleanup}>🧹 보관기간 지난 결과 지금 정리</button><button className="secondary" onClick={changePin}>🔐 관리자 PIN 변경</button><div className="dangerRow"><button onClick={()=>clear("results")}>결과 데이터 삭제</button><button onClick={()=>clear("sales")}>매출 데이터 삭제</button></div><h3>최근 결제</h3>{stats.recent.map(x=><div className="sale" key={x.orderId}><span>{new Date(x.createdAt).toLocaleString("ko-KR")}</span><b>{serviceDesign[x.productKey]?.name||x.product} · {x.reportReady?"결과 완료":x.lastReportFailure?"분석 오류":"결과 대기"}</b><small>{x.orderId}</small><strong>{x.amount.toLocaleString()}원</strong></div>)}</main></div>}
+function PremiumLiveUsage(){
+  const read=()=>{try{return JSON.parse(localStorage.getItem(premiumMetricsKey));}catch{return null;}};
+  const [usage,setUsage]=useState(read);
+  useEffect(()=>{
+    const update=event=>{if(event.key===premiumMetricsKey||event.key===null)setUsage(read());};
+    window.addEventListener("storage",update);
+    return()=>window.removeEventListener("storage",update);
+  },[]);
+  const tokens=value=>value==null?"확인 불가":value.toLocaleString("ko-KR");
+  const seconds=value=>value==null?"확인 불가":(value/1000).toFixed(2)+"초";
+  return <div className="app"><main className="box">
+    <h2>프리미엄 로컬 실상담 측정값</h2>
+    {!usage?<p role="status">이 브라우저에서 완료된 실상담이 없습니다.</p>:<dl>
+      <dt>실제 응답 모델</dt><dd>{usage.model??"확인 불가"}</dd>
+      <dt>서버 생성 시간</dt><dd>{seconds(usage.elapsedMs)}</dd>
+      <dt>브라우저 요청부터 완료</dt><dd>{seconds(usage.requestMs)}</dd>
+      <dt>입력 토큰 · 캐시 토큰</dt><dd>{tokens(usage.input)} · {tokens(usage.cached)}</dd>
+      <dt>출력 토큰</dt><dd>{tokens(usage.output)}</dd>
+      <dt>사용량 기반 추정 원가</dt><dd>{usage.estimatedUsd==null?"확인 불가":"USD "+usage.estimatedUsd.toFixed(6)}</dd>
+      {usage.unknownBilledAttempts>0&&<><dt>과금 미확인 요청</dt><dd>{usage.unknownBilledAttempts}건 · 추정 원가에 미포함</dd></>}
+    </dl>}
+    <a href={premiumLivePath}>프리미엄 실상담 테스트로</a>
+  </main></div>;
+}
+const root=createRoot(document.getElementById("root"));
+if(location.pathname==="/kiosk-demo"||(import.meta.env.DEV&&location.pathname==="/preview/annual-theater")){
+  void import("./annual-theater-preview.jsx").then(({default:Preview})=>root.render(<Preview/>));
+}else if(/^\/field-check(?:\/(?:face|palm|saju|tarot|couple|premium|annual))?$/u.test(location.pathname)){
+  void import("./field-check.jsx").then(({default:FieldCheck})=>root.render(<FieldCheck renderText={props=><App {...props}/>}/>));
+}else if(location.pathname==="/operations"){
+  void import("./operations").then(({Operations})=>root.render(<Operations/>));
+}else if(PAYMENT_TEST_MODE&&location.pathname===premiumLivePath){
+  root.render(<App initialScreen="input" livePremium/>);
+}else if(PAYMENT_TEST_MODE&&location.pathname===premiumLivePath+"/usage"){
+  root.render(<PremiumLiveUsage/>);
+}else if(PAYMENT_TEST_MODE&&/^\/preview\/(?:products|(?:saju|tarot|couple|premium|annual)(?:\/(?:input|result|detail))?|(?:face|palm)(?:\/(?:pay|capture|result|detail|live))?)$/u.test(location.pathname)){
+  void import("./photo-preview.jsx").then(({default:PhotoPreview})=>root.render(<PhotoPreview renderText={props=><App key={props.preview.product[0]+props.initialScreen+props.preview.mobile} {...props}/>}/>));
+}else if(import.meta.env.DEV&&location.pathname==="/preview/wish-seal"){
+  void import("./wish-seal").then(({WishSealPreview})=>root.render(<WishSealPreview/>));
+}else if(PAYMENT_TEST_MODE&&new URLSearchParams(location.search).get("tarot-card-review")==="1"){
+  void import("./tarot-card-review").then(({default:Review})=>root.render(<Review/>));
+}else if(PAYMENT_TEST_MODE&&location.pathname==="/preview/lobby")root.render(<App initialScreen="home"/>);
+else if(PAYMENT_TEST_MODE&&location.pathname==="/preview/attract")root.render(<App posterOnly={new URLSearchParams(location.search).get("poster")==="1"}/>);
+else root.render(<App/>);

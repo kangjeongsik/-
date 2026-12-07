@@ -1,0 +1,6 @@
+.photo-atlas{display:grid;grid-template-columns:minmax(110px,180px) minmax(0,1fr);align-items:center;gap:16px;border:1px solid #9d794655;border-radius:14px;padding:14px;margin:18px 0;background:#16101a;color:#f5e4c6}
+.photo-atlas svg{width:100%;max-height:200px;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.atlas-outline{stroke:#ae8954;stroke-width:2}.atlas-highlight{stroke:#f9d58d;stroke-width:4}.atlas-point{fill:#f3c77888;stroke:#ffe7ad;stroke-width:2}
+.photo-atlas figcaption p{margin:.45rem 0}.photo-atlas select{display:block;max-width:100%;margin:.4rem 0;color:#f9deb5;background:#241a27;border:1px solid #ab8654;padding:6px;border-radius:5px}
+.photo-glossary{color:#e7c38c;font-size:.95em}.photo-report-chapter summary{cursor:pointer;color:#f7ddab;padding:.35em 0;font-weight:700}
+@media(max-width:430px){.photo-atlas{grid-template-columns:1fr}.photo-atlas svg{height:120px}}

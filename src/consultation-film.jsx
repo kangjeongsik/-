@@ -1,0 +1,380 @@
+import React,{useEffect,useMemo,useRef,useState} from "react";
+import {artwork,TarotFace} from "./kiosk-design";
+import {ReportQrDialog,ReportQrCode} from "./report-qr";
+import {consultationScenes,sceneDuration,sceneNarrationText} from "./consultation-scenes";
+import {Certificate} from "./couple-result";
+import packageInfo from "../package.json";
+import {crossroadsArt,journeyBrand,journeyDoors,journeyDoorsForStage} from "./journey-world";
+import {photoFilm} from "./photo-film.js";
+import "./consultation-film.css";
+import "./cinema-video-fullbleed.css";
+
+const videoSource=name=>name==="connection"?"/fortune-art/couple/connection.mp4":`/premium-media/${name}.mp4`;
+const colors={목:"#80cda1",화:"#f88b83",토:"#d8b677",금:"#ecded0",수:"#86bee9"};
+const roomCues={summary:"pillars",strength:"elements",turning:"reveal",closing:"book"};
+const adventureCues=new Set(["footsteps","forest","treasure","clock-stop"]);
+
+function playFilmCue(cue,volume){
+  const player=new Audio(adventureCues.has(cue)?`/premium-media/journey/${cue}.mp3`:`/premium-media/${cue}-sfx.mp3`);
+  player.volume=Math.min(volume*.65,.13);
+  void player.play().catch(()=>{});
+  return ()=>{player.pause();player.removeAttribute("src");player.load();};
+}
+const keepsakes={premium:"운명서",saju:"하루 운세서",tarot:"타로 상담서",couple:"인연 증서",annual:"올해의 운세서"};
+
+export function ConsultationOpening({kind,narration,voice,finish,review=false}){
+  const keepsake=keepsakes[kind];
+  const title=kind==="annual"?"시간의 극장이 열립니다.":"지금부터 당신의 이야기가 시작됩니다.";
+  const lines=["모든 이야기를 기억하려 애쓰지 않으셔도 됩니다.",
+    review?"이 점검판에서는 화면과 예시 풀이를 확인할 수 있습니다. 휴대폰 QR 열람은 실제 기기에서 따로 점검합니다.":`상담이 끝나면 QR코드로 당신만의 ${keepsake}를 받아보실 수 있습니다.`,
+    "지금은 오롯이 당신의 이야기에 집중해 주세요."];
+  const [read,setRead]=useState(false);
+  const [enabled,setEnabled]=useState(voice);
+  const [opening,setOpening]=useState(false);
+  const [gateReady,setGateReady]=useState(false);
+  const [gateStalled,setGateStalled]=useState(false);
+  const gate=useRef(null);
+  const gateDone=useRef(false);
+  const finishGate=useRef(finish);
+  finishGate.current=finish;
+  const premium=kind==="premium";
+  const callbacks=useRef(narration);
+  callbacks.current=narration;
+  useEffect(()=>{
+    if(opening)return;
+    setRead(false);
+    const script=premium?"당신의 운명 여행이 시작됩니다. 걸어온 길과 앞으로 펼쳐질 길을 함께 만나봅니다. 여정을 마치면 QR로 전체 운명서를 간직하실 수 있습니다.":[title,...lines].join(" ");
+    const speak=setTimeout(()=>{if(enabled)callbacks.current.playScene(script);},300);
+    const reading=setTimeout(()=>setRead(true),Math.max(6500,[title,...lines].join("").length/13*1000));
+    return ()=>{clearTimeout(speak);clearTimeout(reading);callbacks.current.stop();};
+  },[kind,enabled,opening]);
+  const proceed=()=>{if(premium)setOpening(true);else finish(enabled);};
+  useEffect(()=>{
+    if(read&&!opening&&!["loading","playing"].includes(narration.state))proceed();
+  },[read,opening,narration.state,enabled]);
+  useEffect(()=>{
+    if(!premium||!opening)return;
+    const player=gate.current;
+    if(player?.error){closeGate();return;}
+    void player?.play().catch(()=>{});
+    return ()=>player?.pause();
+  },[premium,opening]);
+  const closeGate=()=>{
+    if(gateDone.current)return;
+    gateDone.current=true;
+    finishGate.current(enabled);
+  };
+  useEffect(()=>{
+    if(!opening||gateReady&&!gateStalled)return;
+    const timeout=setTimeout(closeGate,8500);
+    return ()=>clearTimeout(timeout);
+  },[opening,enabled,gateReady,gateStalled]);
+  return <main className="consultation-opening" data-premium={premium||undefined} data-cinema-video-visible={premium&&gateReady||undefined} aria-label="상담 시작 안내">
+    {!gateReady&&<div className="consultation-opening-art"/>}
+    {premium&&<video data-cinema-fit="cover" className={gateReady?"journey-gate opening":"journey-gate"} preload="auto" src="/premium-media/journey/gate.mp4"
+      muted playsInline ref={gate} onPlaying={()=>{setGateReady(true);setGateStalled(false);}} onWaiting={()=>setGateStalled(true)}
+      onEnded={closeGate} onError={()=>{if(opening)closeGate();}}/>}
+    <div className="consultation-opening-copy" data-opening={gateReady||undefined}><span>FORTUNE · {premium?journeyBrand:"운명의 문"} <small>V{packageInfo.version}</small></span>
+      <h1>{premium?"당신의 운명 여행이 시작됩니다.":title}</h1>
+      {premium?<><p>과거의 나를 만나고, 현재의 나를 이해하며, 미래의 나를 발견하는 여정.</p><p>여정을 마치면 QR로 나만의 운명서를 간직할 수 있습니다.</p></>:lines.map(line=><p key={line}>{line}</p>)}
+      <button type="button" aria-pressed={enabled} onClick={()=>setEnabled(value=>!value)}>음성 {enabled?"켜짐":"꺼짐"}</button>
+      <button type="button" onClick={proceed}>{premium?"운명의 문 열기":"다음"}</button>
+    </div>
+  </main>;
+}
+
+function SceneFacts({facts,kind}){
+  return <dl className={kind??""}>{facts.map(([label,value],i)=><div key={label} data-current={label==="현재"||undefined}
+    style={{"--fact-color":colors[label],"--fact-order":i}}>
+    <dt>{label}</dt><dd>{value}</dd>
+  </div>)}</dl>;
+}
+
+function BirthDiagram({pillars,elements}){
+  if(pillars)return <div className="adventure-pillars" aria-label="사주 원국 · 천간과 지지">
+    {pillars.map((pair,index)=><div key={index} style={{"--arrival-order":index}}>
+      <small>{["년주","월주","일주","시주"][index]}</small>
+      {pair?<><strong>{pair[0]}</strong><strong>{pair[1]}</strong></>:<strong className="adventure-unknown">미상</strong>}
+    </div>)}
+  </div>;
+  return <div className="adventure-elements" aria-label="오행 구성">
+    {Object.entries(elements).map(([name,value],index)=><div key={name} style={{"--element-color":colors[name],"--arrival-order":index}}>
+      <strong>{name}</strong><span>{value}</span>
+    </div>)}
+  </div>;
+}
+
+function Arrival({scene,complete,music,volume,premium,outgoing}){
+  const [mediaState,setMediaState]=useState("loading");
+  const [finished,setFinished]=useState(false);
+  const [started,setStarted]=useState(false);
+  const player=useRef(null);
+  const callback=useRef(complete);
+  callback.current=complete;
+  function finish(){
+    if(finished)return;
+    setFinished(true);
+    callback.current();
+  }
+  useEffect(()=>{
+    if(finished||mediaState==="playing")return;
+    const timer=setTimeout(()=>mediaState==="error"?finish():setMediaState("error"),mediaState==="error"?1800:7000);
+    return ()=>clearTimeout(timer);
+  },[mediaState,finished]);
+  useEffect(()=>{
+    const video=player.current;
+    return ()=>{if(video){video.pause();video.removeAttribute("src");video.load();}};
+  },[]);
+  useEffect(()=>{
+    if(started&&music&&scene.cue)return playFilmCue(scene.cue,volume);
+  },[started,music,scene.cue,volume]);
+  const videoVisible=started&&mediaState!=="error";
+  const poster=scene.poster??(scene.art?"/fortune-art/"+scene.art:outgoing);
+  return <main className="consultation-film adventure-arrival" data-premium={premium||undefined} data-cinema-video-visible={videoVisible||undefined} data-phase={mediaState==="error"?"fallback":finished?"transition":scene.phase??"arrival"} aria-label={scene.title+" 진입"}>
+    {!videoVisible&&poster&&<div className="adventure-poster" style={{backgroundImage:`url("${poster}")`}}/>}
+    {mediaState!=="error"&&<video data-cinema-fit="cover" ref={player} src={scene.source??videoSource(scene.clip)} autoPlay playsInline muted preload="auto"
+      data-ready={videoVisible}
+      onPlaying={()=>{setMediaState("playing");setStarted(true);}} onWaiting={()=>{if(!finished)setMediaState("loading");}}
+      onStalled={()=>{if(!finished&&player.current?.readyState<3)setMediaState("loading");}}
+      onEnded={finish} onError={()=>setMediaState("error")}/>}
+  </main>;
+}
+
+export function ConsultationFilm({result,settings,allowLan,finish,retry,music,volume,soundOn,narration}){
+  const premium=result.type==="premium";
+  const [outgoing,setOutgoing]=useState(null);
+  const [firstDoor,setFirstDoor]=useState(null);
+  const [visited,setVisited]=useState([]);
+  const scenes=useMemo(()=>{
+    const reading=consultationScenes(result,firstDoor);
+    const source=result.partial?null:photoFilm(result.type,"reveal");
+    return source?[{key:"photo-reveal",clip:"photo-reveal",source,poster:artwork(result.type),
+      phase:"discovery",title:result.title},...reading]:reading;
+  },[result,firstDoor]);
+  const [selection,select]=useState(null);
+  const current=Math.max(0,scenes.findIndex(scene=>scene.key===selection));
+  const scene=scenes[current];
+  const next=scenes[current+1];
+  const [qr,setQr]=useState(false);
+  const [voiceOverride,setVoiceOverride]=useState(null);
+  const [paused,setPaused]=useState(false);
+  const voice=voiceOverride??soundOn??(settings.filmVoiceDefault!==false);
+  const [elapsed,setElapsed]=useState(0);
+  const [delayed,setDelayed]=useState(false);
+  const reachedAt=useRef(performance.now());
+  const stalledAt=useRef(null);
+  const track=useRef(null);
+  const counts=result.charts?.[0]?.counts;
+  const strongest=Object.entries(counts??{}).sort((a,b)=>b[1]-a[1])[0];
+  const callbacks=useRef(narration);
+  callbacks.current=narration;
+  const script=["premium","saju","annual"].includes(result.type)?sceneNarrationText(scene):[scene?.bridge,scene?.text].filter(Boolean).join(" ");
+  const duration=sceneDuration({...scene,text:script},settings.filmSpeed);
+  const speaking=["playing","loading"].includes(narration.state);
+  const playing=!qr&&!paused;
+  const canNarrate=useRef(playing);
+  canNarrate.current=playing;
+  const waiting=result.partial&&!next&&!scene?.finale;
+  const [arrived,setArrived]=useState(null);
+  const [voiceFinished,setVoiceFinished]=useState(false);
+  const upcoming=scenes.slice(current+1).find(item=>item.clip);
+  const upcomingClip=upcoming&&(upcoming.source??videoSource(upcoming.clip));
+  const finishedReading=!speaking&&(voice&&narration.state==="ended"?voiceFinished:elapsed>=duration);
+  const atBoundary=waiting&&finishedReading;
+  const bridge=atBoundary&&!result.failed&&playing&&result.type==="premium";
+  const activePeriod=result.timing?.periods?.find(period=>period.key===result.timing.current);
+  const bridgeTimeline=bridge&&scene?.chapter>=3&&activePeriod?[["현재 대운",`${activePeriod.startYear}–${activePeriod.endYear}년 · ${activePeriod.ganZhi}`]]:null;
+  const bridgeElements=bridge&&Object.entries(result.charts?.[0]?.counts??{}).map(([label,count])=>[label,count+"개"]);
+  useEffect(()=>{
+    if(!atBoundary||result.failed){setDelayed(false);return;}
+    stalledAt.current??=performance.now();
+    const timer=setTimeout(()=>setDelayed(true),20000);
+    return ()=>clearTimeout(timer);
+  },[atBoundary,result.failed]);
+  useEffect(()=>{
+    if(!scene)return;
+    if(scene.theme&&journeyDoors.some(door=>door.id===scene.theme)){
+      setVisited(prior=>prior.includes(scene.theme)?prior:[...prior,scene.theme]);
+    }
+    const now=performance.now();
+    console.info("[FORTUNE FILM]",{product:result.type,scene:scene.key,
+      sinceFirstSceneMs:Math.round(now-reachedAt.current),waitingMs:stalledAt.current===null?0:Math.round(now-stalledAt.current)});
+    stalledAt.current=null;
+  },[scene?.key,result.type]);
+  useEffect(()=>{
+    if(!selection&&scene)select(scene.key);
+  },[selection,scene?.key]);
+  useEffect(()=>{
+    if(!next?.art)return;
+    const image=new Image();image.src="/fortune-art/"+next.art;
+  },[next?.art]);
+  useEffect(()=>{
+    if(!upcomingClip)return;
+    const link=document.createElement("link");
+    link.rel="prefetch";link.href=upcomingClip;
+    document.head.append(link);
+    return ()=>link.remove();
+  },[upcomingClip]);
+  useEffect(()=>{
+    if(!scene)return;
+    setElapsed(0);
+    setVoiceFinished(false);
+  },[scene?.key]);
+  useEffect(()=>{
+    if(!playing||scene?.finale||scene?.clip||!scene)return;
+    let prior=performance.now();
+    const timer=setInterval(()=>{
+      const now=performance.now();
+      const delta=Math.min(250,now-prior);
+      prior=now;
+      if(!document.hidden)setElapsed(value=>Math.min(duration,value+delta));
+    },150);
+    return ()=>clearInterval(timer);
+  },[playing,scene?.key,duration]);
+  useEffect(()=>{
+    if(playing&&next&&(scene?.clip?arrived===scene.key:finishedReading))move(next);
+  },[playing,finishedReading,next?.key,arrived,scene?.key]);
+  useEffect(()=>{
+    if(!playing||!script||!voice||scene?.clip||scene.finale||!narration.enabled)return;
+    const timer=setTimeout(()=>{if(!document.hidden&&canNarrate.current)callbacks.current.playScene(script);},scene.clock?3250:900);
+    return ()=>{clearTimeout(timer);callbacks.current.stop();};
+  },[scene?.key,voice,narration.enabled,playing]);
+  useEffect(()=>{
+    if(!voice||narration.state!=="ended")return;
+    const settle=setTimeout(()=>setVoiceFinished(true),1050);
+    return ()=>clearTimeout(settle);
+  },[voice,narration.state,scene?.key]);
+  useEffect(()=>{
+    if(!music)return;
+    const audioTracks={saju:"/fortune-art/lobby/music.mp3",tarot:"/fortune-art/cinematic/music.mp3"};
+    const player=new Audio(audioTracks[result.type]??"/premium-media/music.mp3");
+    player.loop=true;player.volume=0;track.current=player;
+    void player.play().catch(()=>{});
+    return ()=>{
+      track.current=null;
+      const fade=setInterval(()=>{
+        player.volume=Math.max(0,player.volume-.025);
+        if(player.volume>0&&!player.paused)return;
+        clearInterval(fade);
+        player.pause();player.removeAttribute("src");
+      },35);
+    };
+  },[music]);
+  useEffect(()=>{
+    if(!track.current)return;
+    const player=track.current;
+    const timer=setInterval(()=>{
+      const target=volume*(speaking?.27:scene?.clip?1.16:1);
+      player.volume=Math.max(0,Math.min(1,player.volume+(target-player.volume)*.15));
+    },50);
+    return ()=>clearInterval(timer);
+  },[volume,speaking,music,scene?.clip]);
+  useEffect(()=>{
+    const cue=scene?.clock?"clock-stop":roomCues[scene?.theme];
+    if(!scene?.clip&&music&&cue)return playFilmCue(cue,volume);
+  },[scene?.theme,scene?.clip,Boolean(scene?.clock),music,volume]);
+  function move(target){
+    if(!target||target.key===scene?.key)return;
+    if(premium)setOutgoing(scene?.still??scene?.poster??(scene?.art?"/fortune-art/"+scene.art:null));
+    callbacks.current.stop();
+    setElapsed(0);setVoiceFinished(false);setArrived(null);select(target.key);
+  }
+  function chooseDoor(id){
+    const target=consultationScenes(result,id).find(item=>item.theme===id);
+    setFirstDoor(id);
+    if(target)move(target);
+    else setElapsed(duration);
+  }
+  const share=Boolean(result.viewToken||result.previewUrl);
+  if(scene?.clip&&(arrived!==scene.key||next))return <Arrival key={scene.key} scene={scene} music={music} volume={volume} premium={premium} outgoing={outgoing} complete={()=>setArrived(scene.key)}/>;
+  const visualization=Boolean(scene?.pillars||scene?.elements||scene?.clock||scene?.year||bridge);
+  const phase=scene?.fork?"choice":visualization?"visualization":"consultation";
+  const background=!visualization&&!scene?.fork&&(scene?.still??(result.type!=="premium"&&scene?.art?"/fortune-art/"+scene.art:null));
+  return <main className="consultation-film continuity-film" data-premium={premium||undefined} data-phase={phase} data-speaking={speaking||undefined} style={{"--film-accent":scene?.color,"--element-light":strongest?.[1]>0?colors[strongest[0]]:undefined}}>
+    <div className="film-world" aria-hidden="true">
+      {background&&<div key={background} className="film-art" style={{backgroundImage:`url("${background}")`}}/>}
+      {!!background&&<div className="continuity-vignette"/>}
+      {outgoing&&<div key={scene?.key} className="premium-outgoing" style={{backgroundImage:`url("${outgoing}")`}}/>}
+      {!scene?.fork&&<div className="film-dust"/>}
+    </div>
+    <header className="film-header"><span>FORTUNE · 운명의 문 <small>V{packageInfo.version}</small></span><span>{result.report.mode==="demo"?"개발 예시 · AI 해석 없음":result.certificate?.names?.join(" · ")??(result.displayName&&result.displayName+" 님")}</span></header>
+    <div className={scene?.fork?"film-stage adventure-crossroads":"film-stage"}>
+      {bridge&&(bridgeTimeline?.length||bridgeElements?.length)?<section className="film-scene film-bridge" aria-label="명리 계산 보기">
+        <div className="film-copy">
+          <h1>{bridgeTimeline?.length?"인생을 잇는 흐름":"태어난 날의 오행"}</h1>
+          <SceneFacts facts={bridgeTimeline??bridgeElements} kind={bridgeTimeline?"film-timeline":"film-elements"}/>
+        </div>
+      </section>:scene?<section className={scene.fork?"film-scene adventure-fork":"film-scene"} key={scene.key} data-scene={scene.key} data-theme={scene.theme}>
+        {result.localPhoto&&result.photoGeometry&&scene.key===scenes.find(item=>!item.clip&&!item.finale)?.key&&<figure className="photo-observation">
+          <div><img src={result.localPhoto} alt="촬영한 이미지"/>
+            <PhotoGeometry geometry={result.photoGeometry}/></div>
+          <figcaption>{result.type==="palm"?"손 위치 확인 · 손금은 텍스트로 안내":"촬영에서 확인한 얼굴 윤곽과 주요 위치"}</figcaption>
+        </figure>}
+        {scene.card&&<div className="film-card"><small>당신이 선택한 카드</small><TarotFace card={scene.card} className={scene.card.reversed?"film-reversed":undefined}/><small>{scene.card.reversed?"역방향":"정방향"}</small></div>}
+        <div className="film-copy">
+          <h1>{scene.title}</h1>
+          {scene.category&&<p className="film-category">{scene.category}</p>}
+          {scene.bridge&&<p className="premium-scene-link">{scene.bridge}</p>}
+          {scene.year&&<p className="adventure-year">{scene.year}년</p>}
+          {scene.boundary&&<p className="premium-time-boundary">새로운 대운 시작 · {scene.boundary}</p>}
+          {scene.heading&&scene.heading!==scene.title&&!(scene.finale&&result.type==="premium")&&<h2>{scene.heading}</h2>}
+          {(scene.pillars||scene.elements)&&<BirthDiagram pillars={scene.pillars} elements={scene.elements}/>}
+          {scene.period&&<div className="premium-period">
+            <strong>{scene.period.range}</strong>
+            {scene.period.progress!==null&&<progress value={scene.period.progress} max={1} aria-label={`${scene.year}년, 현재 대운의 위치`}/>}
+            <small>남은 대운 · {scene.period.remaining} 교체 시각까지</small>
+          </div>}
+          {scene.text&&!scene.clock&&!scene.timeReading&&<p className="film-reading" data-long={scene.text.length>210||undefined}>{scene.text}</p>}
+          {scene.facts?.length>0&&<SceneFacts facts={scene.facts} kind={scene.key==="eras"?"film-timeline":scene.theme==="strength"?"film-elements":undefined}/>}
+          {scene.clock&&<div className="journey-clock">
+            <div className="journey-clock-ring" aria-hidden="true"/>
+            <div><span>{scene.clock.plainLanguage?"다음 시기의 시작":"다음 대운 시작"}</span><strong>{scene.clock.year}년</strong>
+              {scene.clock.age!=null&&<b>만 {scene.clock.age}세</b>}
+              {!scene.clock.plainLanguage&&<small>{scene.clock.current?`현재 ${scene.clock.current} · `:""}다음 {scene.clock.next}</small>}
+              {scene.clock.range&&<small>{scene.clock.range}</small>}
+            </div>
+          </div>}
+          {scene.timeReading&&<div className="premium-time-reading">
+            {scene.timeReading.topic&&<h2>{scene.timeReading.topic}</h2>}
+            {scene.timeReading.flow&&<p>{scene.timeReading.flow}</p>}
+            {scene.timeReading.advice&&<p><strong>준비할 방향</strong> {scene.timeReading.advice}</p>}
+          </div>}
+          {scene.fork&&<div className="journey-doors adventure-paths" style={{"--crossroads-art":`url("${scene.poster??crossroadsArt}")`}}>{journeyDoorsForStage(result.lifeStage).map(door=><button key={door.id} type="button"
+            aria-pressed={firstDoor===door.id} disabled={visited.length>0||firstDoor===door.id} onClick={()=>chooseDoor(door.id)}>
+            <strong>{door.name}</strong><small>{door.topic}</small>
+          </button>)}</div>}
+          {scene.finale&&<div className="film-finale">
+            {result.type==="premium"&&<div className="journey-book" aria-label="개인 운명서 표지">
+              <small>FORTUNE · JOURNEY OF DESTINY</small><strong>{scene.heading}</strong><span>운명의 서</span>
+            </div>}
+            {result.certificate&&<Certificate certificate={result.certificate}/>}
+            {share&&<div className="film-keepsake">
+              <strong>{keepsakes[result.type]} 받기</strong>
+              <ReportQrCode result={result} allowLan={allowLan}/>
+              {result.detailToken&&<button type="button" onClick={()=>setQr("detail")}>개인 상담 전문 QR</button>}
+              <small>휴대전화 카메라로 QR코드를 스캔해 주세요.</small>
+              {result.type==="premium"&&<small>{result.partial?"상세 운명서를 작성 중입니다. 같은 QR에서 완성 상태와 월별 운세를 확인하세요.":"월별 운세와 전체 상세 풀이가 담겨 있습니다."}</small>}
+            </div>}
+            {result.partial&&result.failed&&<button type="button" onClick={retry}>같은 접수의 상담 이어가기</button>}
+            <button type="button" onClick={()=>finish(Boolean(result.partial))}>체험 마치기</button>
+          </div>}
+        </div>
+      </section>:<p role="status">첫 장면을 준비하고 있습니다.</p>}
+    </div>
+    <footer className="film-controls">
+      <div className="film-progress" role="progressbar" aria-label="현재 장면 읽기 진행" aria-valuenow={scene?.finale?100:Math.floor(Math.min(1,elapsed/duration)*100)}><span style={{transform:`scaleX(${scene?.finale?1:Math.min(1,elapsed/duration)})`}}/></div>
+      {waiting&&<div className="film-status" role="status">{result.failed?<><span>{result.failureMessage||"다음 장면을 완성하지 못했습니다."}</span><button type="button" onClick={retry}>이어서 생성</button>{share&&<button type="button" onClick={()=>setQr(true)}>QR로 이어보기</button>}</>:
+        <span>{delayed?"작성에 시간이 걸리고 있습니다. QR을 저장하면 휴대폰에서 완료 상태를 확인할 수 있습니다.":"다음 장면을 작성하고 있습니다."}</span>}</div>}
+      <nav aria-label="장면 재생">
+        <button type="button" disabled={current===0} onClick={()=>move(scenes[current-1])}>이전 장면</button>
+        {result.type!=="premium"&&<><button type="button" onClick={()=>setPaused(value=>!value)}>{paused?"재생":"일시정지"}</button>
+          <button type="button" aria-pressed={voice} onClick={()=>setVoiceOverride(!voice)}>음성 {voice?"켜짐":"꺼짐"}</button></>}
+        <button type="button" disabled={!next} onClick={()=>move(next)}>다음 장면</button>
+      </nav>
+      <small>{scene?.finale?"운명은 당신의 선택과 함께 만들어집니다.":`상담 종료 후 QR코드로 ${result.certificate?"인연 증서":"전체 상담 내용"}을 받아보실 수 있습니다.`}</small>
+    </footer>
+    {qr&&share&&<ReportQrDialog result={qr==="detail"?{...result,viewToken:result.detailToken}:result} allowLan={allowLan}
+      privateDetail={qr==="detail"} close={()=>setQr(false)} leave={()=>finish(true)}/>}
+  </main>;
+}
+import {PhotoGeometry} from "./photo-capture";

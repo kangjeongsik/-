@@ -1,13 +1,43 @@
 import express from "express";
 import fs from "fs";import path from "path";import OpenAI from "openai";
 import pg from "pg";
-import {randomBytes} from "node:crypto";
+import {createHash, randomBytes} from "node:crypto";
+import {isIP} from "node:net";
+import {networkInterfaces} from "node:os";
+import {fileURLToPath} from "node:url";
 import {calculateSaju} from "./saju.js";
-import {sajuPlainLanguageInstructions} from "./saju-plain-language.js";
-import {confirmPayment} from "./payment.js";
-const app=express();app.use(express.json());
-app.use((req,res,next)=>{res.setHeader("Access-Control-Allow-Origin","*");res.setHeader("Access-Control-Allow-Headers","Content-Type");res.setHeader("Access-Control-Allow-Methods","GET,POST,OPTIONS");if(req.method==="OPTIONS")return res.sendStatus(204);next()});
+import {validWishSealPrice} from "../src/wish-seal-data.js";
+import {createCertificate} from "./couple.js";
+import {ownerOverview,updateLead,recordSettlement,recordRefund,scheduleSettlement,projectSettlementAdjustments,commissionPayment,productCostOverview,validationCostSamples,modelComparisonSample} from "./operations.js";
+import {operationsAuth} from "./operations-auth.js";
+import {editDirectory,editOperationsCatalog} from "./operations-settings.js";
+import {photoOutputLimit,photoImageBounds,photoReportVersion} from "../src/photo-culture.js";
+import {composePhotoConsultation} from "../src/photo-consultation.js";
+import {createPhotoReport,photoInput,photoImageMetrics} from "./photo-report.js";
+import {createFaceVoiceService,sendFaceVoiceError} from "./face-voice.js";
+import {attachRenderField} from "./render-field.js";
+import {palmWriterModel,writePalmConsultation} from "./palm-writer.js";
+import {portraitConfig,portraitSaleReservation,makeLocalPortraitReservations,startKioskPortrait,portraitWithoutHoldingReport,PORTRAIT_ATTEMPT,portraitOutputEstimateUsd} from "./face-portrait-live.js";
+import {aiPrices,visionPrices,budgetError,guardedProvider,usec,reconcilePhotoAlias} from "./ai-budget.js";
+import {confirmPayment,paymentReadiness} from "./payment.js";
+import {validEquipmentSnapshot} from "../src/equipment-status.js";
+import {localProductModels,orderReportModel,resolveReportModel} from "./model-policy.js";
+import {prepareReport, createReport, demoReport, reportModels, reportModelRates, reportProductKeys, reportFailure} from "./report.js";
+import {narrationScript,resultVoice,synthesizeNarration} from "./result-narration.js";
+import {paidSajuReview,sajuWordingVersion} from "./reading-quality-review.js";
+import {shareOrigin, reportRetentionDays, resultExpiry, stampResult, cleanResults, withoutPhotoOriginal, createLocalResultCache} from "./report-sharing.js";
+const {version}=JSON.parse(fs.readFileSync(new URL("../package.json",import.meta.url),"utf8"));
+const app=express();
+const standardJson=express.json(),facePortraitJson=express.json({limit:"640kb"});
+app.use((q,s,next)=>((q.method==="POST"&&q.path==="/api/report"&&q.get("x-fortune-face-portrait")==="1")?facePortraitJson:standardJson)(q,s,next));
+app.use((req,res,next)=>{res.setHeader("Access-Control-Allow-Origin","*");res.setHeader("Access-Control-Allow-Headers","Content-Type, X-Fortune-Face-Portrait");res.setHeader("Access-Control-Allow-Methods","GET,POST,OPTIONS");if(req.method==="OPTIONS")return res.sendStatus(204);next()});
 const ai=process.env.OPENAI_API_KEY?new OpenAI({apiKey:process.env.OPENAI_API_KEY}):null;
+const localReports=process.argv.includes("--local-reports");
+const publicPrelaunch=!localReports&&isPublicPrelaunch(process.env.RENDER_EXTERNAL_HOSTNAME);
+let configuredShareOrigin=localReports?null:shareOrigin(process.env.FORTUNE_SHARE_ORIGIN);
+let shareStatus;
+const localResultCache=createLocalResultCache(),renderFieldCache=createLocalResultCache();
+const reportModel=(settings,kind)=>resolveReportModel(settings,kind,{local:localReports,environment:process.env.OPENAI_MODEL});
 const getPin=()=>process.env.ADMIN_PIN||null;
 const validPin=p=>Boolean(getPin())&&String(p)===String(getPin());
 
@@ -62,11 +92,22 @@ function sajuEvidence(saju){
  return `일간 ${saju?.dayMaster||"미상"}(${saju?.dayElement||""}). 오행에서 상대적으로 두드러진 축: ${top||"자료 부족"}. 비어 있거나 낮은 축은 결핍 단정이 아니라 의식적으로 보완하는 영역으로만 해석: ${low||"없음"}. 반복 십성 신호: ${topGods||"자료 부족"}. 현재 대운: ${current?`${current.ganZhi} ${current.startYear}-${current.endYear}`:"자료 없음"}; 다음 대운: ${next?`${next.ganZhi} ${next.startYear}-${next.endYear}`:"자료 없음"}. 이 팩은 전통 명리의 해석 보조 신호이며 성격·미래의 과학적 측정값이 아니다.`;
 }
 
-const defaultSettings={storeName:"오늘의 운세",idleSeconds:120,prices:{saju:5000,tarot:5000,premium:9000,couple:7000},paymentProvider:"mock",resultRetentionDays:30,autoCleanup:true};
+const defaultSettings={storeName:"오늘의 운세",idleSeconds:120,prices:Object.fromEntries(products.map(item=>[item.key,item.price])),paymentProvider:"mock",resultRetentionDays:30,autoCleanup:true};
+const configuredStore=kioskId(process.env.FORTUNE_STORE_ID)??"default";
+const configuredDevice=kioskId(process.env.FORTUNE_DEVICE_ID)??"default";
+let lastDeviceContact=null;
+const saleDay=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Seoul",dateStyle:"short"}).format(new Date());
 const usePg=Boolean(process.env.DATABASE_URL);
 const pool=usePg?new pg.Pool({connectionString:process.env.DATABASE_URL,max:5,connectionTimeoutMillis:10000}):null;
-const filePath=name=>path.resolve("server",name+".json");
-const defaults={settings:defaultSettings,sales:[],results:{}};
+const isolatedDir=localReports&&!usePg&&process.env.FORTUNE_LOCAL_DATA_DIR?path.resolve(process.env.FORTUNE_LOCAL_DATA_DIR):null;
+const operationsFixture=Boolean(isolatedDir&&process.env.FORTUNE_OPERATIONS_FIXTURE==="1");
+const fieldCheck=operationsFixture&&process.env.FORTUNE_ENABLE_FIELD_CHECK==="1"&&!process.env.RENDER;
+if(isolatedDir)fs.mkdirSync(isolatedDir,{recursive:true});
+const filePath=name=>path.resolve(isolatedDir??"server",name+".json");
+const defaults={settings:defaultSettings,sales:[],results:{},leads:{},deviceStatus:{},aiBudget:{},operationsAuth:{},photoAudits:{}};
+let operators={};
+try{operators=JSON.parse(process.env.FORTUNE_OPERATORS_JSON??"{}")??{};}
+catch{console.error("[OPERATIONS] invalid role configuration");}
 const clone=x=>JSON.parse(JSON.stringify(x));
 async function getData(name){
  if(pool){const r=await pool.query("SELECT value FROM kiosk_data WHERE name=$1",[name]);return r.rows.length?r.rows[0].value:clone(defaults[name]);}
@@ -74,42 +115,929 @@ async function getData(name){
 }
 async function putData(name,value){
  if(pool){await pool.query("INSERT INTO kiosk_data(name,value) VALUES($1,$2::jsonb) ON CONFLICT(name) DO UPDATE SET value=EXCLUDED.value",[name,JSON.stringify(value)]);return;}
- fs.writeFileSync(filePath(name),JSON.stringify(value,null,2));
+ const destination=filePath(name), temporary=destination+"."+randomBytes(8).toString("hex")+".tmp";
+ fs.writeFileSync(temporary,JSON.stringify(value,null,2),{mode:0o600});
+ // Local Windows readers and file scanners can briefly lock the replacement target.
+ for(const delay of [20,60,140,300,0]){
+  try{fs.renameSync(temporary,destination);return;}
+  catch(error){
+   if(!delay||!["EPERM","EACCES","EBUSY"].includes(error.code)){
+    try{fs.unlinkSync(temporary);}catch{}
+    throw error;
+   }
+   await new Promise(resolve=>setTimeout(resolve,delay));
+  }
+ }
 }
 const read=()=>getData("results"),save=d=>putData("results",d);
-const readSettings=()=>getData("settings"),writeSettings=d=>putData("settings",d);
+const readSettings=()=>fieldCheck?getData("settings").then(settings=>({...settings,resultRetentionDays:1})):getData("settings"),writeSettings=d=>putData("settings",d);
 const readSales=()=>getData("sales"),writeSales=d=>putData("sales",d);
 function asyncRoute(fn){return (req,res,next)=>Promise.resolve().then(()=>fn(req,res)).catch(next)}
-app.get("/api/health",(q,s)=>s.json({ok:true,version:"25.9.25",ai:!!ai,storage:usePg?"postgres":"local"}));
-app.get("/api/settings",asyncRoute(async(q,s)=>s.json(await readSettings())));
+let budgetWrites=Promise.resolve();
+function budgetTransaction(work,field=false){
+ if(field&&!pool)throw budgetError("ai_budget_unconfigured");
+ if(pool)return (async()=>{
+   const client=await pool.connect();
+   try{
+     await client.query("BEGIN");
+     await client.query("SELECT pg_advisory_xact_lock($1)",[field?270027:270014]);
+     const name=field?"renderFieldAiBudget":"aiBudget";
+     const {rows}=await client.query("SELECT value FROM kiosk_data WHERE name=$1",[name]);
+     const ledger=rows[0]?.value??{};
+     const result=work(ledger);
+     await client.query("INSERT INTO kiosk_data(name,value) VALUES($1,$2::jsonb) ON CONFLICT(name) DO UPDATE SET value=EXCLUDED.value",[name,JSON.stringify(ledger)]);
+     await client.query("COMMIT");return result;
+   }catch(error){await client.query("ROLLBACK");throw error;}
+   finally{client.release();}
+ })();
+ const queued=budgetWrites.then(async()=>{
+   const name=filePath("aiBudget")+".reserve-lock";
+   let descriptor;
+   for(let i=0;i<100;i++){
+     try{descriptor=fs.openSync(name,"wx");break;}
+     catch(error){if(error.code!=="EEXIST")throw error;}
+     await new Promise(resolve=>setTimeout(resolve,25));
+   }
+   if(descriptor===undefined)throw budgetError("ai_budget_reservation_conflict");
+   try{
+     const ledger=await getData("aiBudget");
+     const result=work(ledger);
+     await putData("aiBudget",ledger);
+     return result;
+   }finally{fs.closeSync(descriptor);fs.unlinkSync(name);}
+ });
+ budgetWrites=queued.catch(()=>{});
+ return queued;
+}
+function reportPolicy(settings,kind,orderId,dev){
+ const config=settings.aiBudgetByProduct?.[kind]??{};
+ const phase=process.env.FORTUNE_VALIDATION_PHASE??"initial";
+ if(dev&&(!isolatedDir||!["initial","recheck"].includes(phase)))throw budgetError("ai_budget_unconfigured");
+ const configuredLimit=usec(config.orderUsd??(dev?(kind==="premium"?"5":"1.5"):undefined));
+ return {orderId,scope:dev?"validation:"+phase:null,
+   scopeLimit:dev?(phase==="recheck"?5000000:15000000):null,
+   orderLimit:dev&&kind==="annual"&&configuredLimit!==null?Math.min(1500000,configuredLimit):configuredLimit,
+   maxInput:config.maxInput??64000,maxOutput:config.maxOutput??10500,
+   attemptLimit:config.maxAttempts??(kind==="premium"?40:4)};
+}
+function verifiedNarrationCeiling(){
+ // Runway's estimate currently lacks a verified maximum. Fail closed pending a billable ceiling.
+ return null;
+}
+function validationComparison(){
+ const kind=process.env.FORTUNE_VALIDATION_PRODUCT??"premium";
+ return localReports&&isolatedDir&&process.env.FORTUNE_VALIDATION_PHASE==="recheck"&&
+   process.env.FORTUNE_VALIDATION_PREMIUM_MODEL==="gpt-6.2-sol"&&reportProductKeys.includes(kind)&&!isPhotoProduct(kind)
+   ?{kind,model:"gpt-6.2-sol"}:null;
+}
+app.get("/api/health",(q,s)=>s.json({ok:true,version,ai:!!ai,storage:usePg?"postgres":"local",
+ ...(localReports?{isolated:Boolean(isolatedDir),validation:"local",...(fieldCheck?{fieldCheck:true}:{}),vision:Boolean(ai&&process.env.FORTUNE_VISION_MODEL),premiumSchema:"premium-12-v1"}:{})}));
+const recentAi={lastLiveSuccess:null,lastLiveError:null,lastDemo:null};
+function noteAi(kind,mode,error,usage){
+ const event={kind,at:new Date().toISOString(),...(error?{code:error}:{}),...(usage?.model?{model:usage.model}:{})};
+ recentAi[mode==="demo"?"lastDemo":error?"lastLiveError":"lastLiveSuccess"]=event;
+}
+function aiStatus(settings){
+ return {serverVersion:version,isolated:Boolean(isolatedDir),keyConfigured:Boolean(ai),
+   configured:Object.fromEntries(reportProductKeys.map(kind=>[kind,reportModel(settings,kind)])),
+   vision:ai?process.env.FORTUNE_VISION_MODEL||null:null,
+   voiceAvailable:Boolean(!localReports&&settings.consultantVoiceEnabled!==false&&resultVoice(settings)),...recentAi};
+}
+app.post("/api/dev/models",asyncRoute(async(q,s)=>{
+ if(!localReports||!isolatedDir||!["::1","127.0.0.1","::ffff:127.0.0.1"].includes(q.socket.remoteAddress))return s.sendStatus(404);
+ const settings=await readSettings();
+ const configured=Object.fromEntries(reportProductKeys.map(kind=>[kind,reportModel(settings,kind)]));
+ const comparison=validationComparison();
+ if(comparison)configured[comparison.kind]=comparison.model;
+ const vision=process.env.FORTUNE_VISION_MODEL??null;
+ let accessible=null,lookupError=null;
+ if(ai)try{
+   const models=await ai.models.list({}, {timeout:5000,maxRetries:0});
+   const ids=new Set(models.data.map(item=>item.id));
+   accessible=[...new Set([...Object.values(configured),...reportModels,vision].filter(Boolean))].filter(model=>ids.has(model));
+ }catch(error){lookupError=reportFailure(error);}
+ const ledger=await getData("aiBudget");
+ s.set("Cache-Control","no-store").json({...aiStatus(settings),version,configured,vision,accessible,lookupError,
+   budgetGuard:"v1",comparisonModel:comparison?.model,comparisonProduct:comparison?.kind,phase:process.env.FORTUNE_VALIDATION_PHASE??"initial",
+   scopeMicros:(process.env.FORTUNE_VALIDATION_PHASE??"initial")==="recheck"?5000000:15000000,
+   usedMicros:ledger.scopes?.["validation:"+(process.env.FORTUNE_VALIDATION_PHASE??"initial")]?.used??0,
+   totalValidationMicros:(ledger.scopes?.["validation:initial"]?.used??0)+(ledger.scopes?.["validation:recheck"]?.used??0)});
+}));
+let heartbeatWrites=Promise.resolve();
+app.post("/api/kiosk/heartbeat",asyncRoute(async(q,s)=>{
+ if(!["::1","127.0.0.1","::ffff:127.0.0.1"].includes(q.socket.remoteAddress))return s.sendStatus(403);
+ const clientVersion=q.body?.version;
+ if(typeof clientVersion!=="string"||!/^27\.0\.0-dev\.\d+(?:\.\d+)?$/u.test(clientVersion))return s.sendStatus(400);
+ const at=new Date().toISOString();
+ const key=configuredStore+"/"+configuredDevice;
+ const fault=["camera_unavailable","report_failed","network_recovered"].includes(q.body?.fault)?q.body.fault:null;
+ const row={storeId:configuredStore,deviceId:configuredDevice,clientVersion,serverVersion:version,lastSeen:at,
+   ...(fault?{fault,faultAt:at}:{})};
+ await writeDeviceStatus(key,row);
+ lastDeviceContact=at;
+ s.set("Cache-Control","no-store").json({version});
+}));
+function writeDeviceStatus(key,row){
+ const queued=heartbeatWrites.then(async()=>{
+   if(pool){
+     await pool.query(`INSERT INTO kiosk_data(name,value) VALUES('deviceStatus',$1::jsonb)
+       ON CONFLICT(name) DO UPDATE SET value=kiosk_data.value || jsonb_build_object($2::text,COALESCE(kiosk_data.value->$2::text,'{}'::jsonb) || $3::jsonb)`,
+       [JSON.stringify({[key]:row}),key,JSON.stringify(row)]);
+   }else{
+     const all=await getData("deviceStatus");
+     await putData("deviceStatus",{...all,[key]:{...all[key],...row}});
+   }
+ });
+ heartbeatWrites=queued.catch(()=>{});
+ return queued;
+}
+app.post("/api/admin/equipment",asyncRoute(async(q,s)=>{
+ if(!validPin(q.body?.pin))return s.sendStatus(401);
+ if(!validEquipmentSnapshot(q.body?.checks))return s.sendStatus(400);
+ const cfg=await readSettings();
+ const checks={...q.body.checks,payment:paymentReadiness(cfg.paymentProvider??"mock",mockPayments)};
+ const checkedAt=new Date().toISOString();
+ await writeDeviceStatus(configuredStore+"/"+configuredDevice,{
+   storeId:configuredStore,deviceId:configuredDevice,equipment:checks,equipmentCheckedAt:checkedAt
+ });
+ s.set("Cache-Control","no-store").json({ok:true,checkedAt});
+}));
+app.get("/api/settings",asyncRoute(async(q,s)=>{
+ const settings=await readSettings();
+ const menuOffers=catalogFor(settings,configuredStore,saleDay(),true,configuredDevice)
+   .map(item=>isPhotoProduct(item.key)?{...item,sellable:false}:item);
+ const offers=menuOffers.filter(item=>item.sellable);
+ if(q.headers["x-fortune-kiosk"]==="1")lastDeviceContact=new Date().toISOString();
+ const {stores,catalog,exchangeRate,technicalCosts,aiBudgetByProduct,...publicSettings}=settings;
+ s.json({...publicSettings,storeName:stores?.[configuredStore]?.name??settings.storeName,offers,menuOffers,
+   shareOrigin:configuredShareOrigin,shareStatus,mockPayments,
+   paymentStatus:paymentReadiness(settings.paymentProvider??"mock",mockPayments),
+   resultVoiceAvailable:Boolean(!localReports&&resultVoice(settings))});
+}));
+app.post("/api/admin/catalog",asyncRoute(async(q,s)=>{
+ if(!validPin(q.body.pin))return s.sendStatus(401);
+ const {catalog={},stores={},exchangeRate=null,aiBudgetByProduct={}}=await readSettings();
+ s.json({catalog,stores,exchangeRate,aiBudgetByProduct,storeId:configuredStore,deviceId:configuredDevice,lastDeviceContact});
+}));
 async function cleanupResults(){
- const cfg=await readSettings();if(!cfg.autoCleanup)return 0;
- const days=Math.max(1,Number(cfg.resultRetentionDays||30)),cut=Date.now()-days*86400000,d=await read();let n=0;
- for(const [k,v] of Object.entries(d)){if(v.createdAt&&new Date(v.createdAt).getTime()<cut){delete d[k];n++}}
- if(n)await save(d);return n;
+ localResultCache.sweep();
+ const days=reportRetentionDays(await readSettings());
+ return resultStore.change(results=>cleanResults(results,days),true);
+}
+const validRetention=days=>Number.isInteger(days)&&days>=1&&days<=365;
+async function updateRetention(days){
+ return opsSettings.change(async settings=>{
+   const previous=reportRetentionDays(settings);
+   await resultStore.change(results=>{
+     for(const [id,result] of Object.entries(results))results[id]=stampResult(result,previous);
+   },true);
+   settings.resultRetentionDays=days;
+   settings.autoCleanup=true;
+ });
 }
 app.post("/api/admin/change-pin",(q,s)=>{if(!validPin(q.body.pin))return s.status(401).json({ok:false});const np=String(q.body.newPin||"");if(!/^\d{4,8}$/.test(np))return s.status(400).json({ok:false,error:"PIN은 숫자 4~8자리"});return s.status(400).json({ok:false,error:"Render Environment의 ADMIN_PIN에서 변경하세요."})});
-app.post("/api/admin/restore",asyncRoute(async(q,s)=>{if(!validPin(q.body.pin))return s.status(401).json({ok:false});const b=q.body.backup;if(!b||typeof b!=="object")return s.status(400).json({ok:false});if(b.settings)await writeSettings(b.settings);if(Array.isArray(b.sales))await writeSales(b.sales);if(b.results&&typeof b.results==="object")await save(b.results);s.json({ok:true})}));
-app.post("/api/admin/cleanup",asyncRoute(async(q,s)=>{if(!validPin(q.body.pin))return s.status(401).json({ok:false});s.json({ok:true,deleted:await cleanupResults()})}));
-setInterval(()=>cleanupResults().catch(e=>console.error("[CLEANUP]",e)),6*60*60*1000);
-app.post("/api/admin/settings",asyncRoute(async(q,s)=>{if(!validPin(q.body.pin))return s.status(401).json({ok:false});const cur=await readSettings();const next={...cur,...q.body.settings,prices:{...cur.prices,...(q.body.settings?.prices||{})}};await writeSettings(next);s.json({ok:true,settings:next})}));
-app.post("/api/admin/clear-results",asyncRoute(async(q,s)=>{if(!validPin(q.body.pin))return s.status(401).json({ok:false});await save({});s.json({ok:true})}));
-app.post("/api/admin/clear-sales",asyncRoute(async(q,s)=>{if(!validPin(q.body.pin))return s.status(401).json({ok:false});await writeSales([]);s.json({ok:true})}));
-app.post("/api/admin/export",asyncRoute(async(q,s)=>{if(!validPin(q.body.pin))return s.status(401).json({ok:false});s.json({ok:true,exportedAt:new Date().toISOString(),settings:await readSettings(),sales:await readSales(),results:await read()})}));
-app.post("/api/admin/login",(q,s)=>s.json({ok:validPin(q.body.pin)}));
-app.post("/api/payment/confirm",asyncRoute(async(q,s)=>{
- const result=await confirmPayment(q.body);
- if(result.ok){
-   const sales=await readSales();sales.push({orderId:q.body.orderId,amount:Number(q.body.amount||0),product:q.body.product||"",createdAt:new Date().toISOString()});await writeSales(sales);
+app.post("/api/admin/restore",asyncRoute(async(q,s)=>{
+ if(!validPin(q.body.pin))return s.status(401).json({ok:false});
+ const b=q.body.backup;
+ if(!b||typeof b!=="object")return s.status(400).json({ok:false});
+ if(b.settings)await opsSettings.change(settings=>{
+   const days=reportRetentionDays(settings);
+   Object.assign(settings,b.settings,{resultRetentionDays:days,autoCleanup:true});
+ });
+ if(Array.isArray(b.sales))await writeSales(b.sales);
+ if(b.results&&typeof b.results==="object"&&!Array.isArray(b.results)){
+   const restored=withoutPhotoOriginal(b.results);
+   cleanResults(restored,reportRetentionDays(b.settings??{}));
+   await resultStore.change(results=>{
+     for(const [id,result] of Object.entries(restored))if(!Object.hasOwn(results,id))results[id]=result;
+   },true);
  }
- s.json(result);
+ s.json({ok:true});
+}));
+app.post("/api/admin/cleanup",asyncRoute(async(q,s)=>{if(!validPin(q.body.pin))return s.status(401).json({ok:false});s.json({ok:true,deleted:await cleanupResults()})}));
+function catalogSettingsError(changes){
+ const policies=changes.aiBudgetByProduct;
+ if(policies!==undefined&&(!policies||typeof policies!=="object"||Array.isArray(policies)||
+   Object.entries(policies).some(([kind,policy])=>!products.some(product=>product.key===kind)||!policy||
+     typeof policy!=="object"||Array.isArray(policy)||Object.entries(policy).some(([key,value])=>
+       key==="orderUsd"?!usec(value):!Object.hasOwn({maxInput:272000,maxOutput:128000,maxAttempts:100},key)||
+         !Number.isSafeInteger(value)||value<1||value>{maxInput:272000,maxOutput:128000,maxAttempts:100}[key]))))
+   return "상품별 AI 예산 설정을 확인해 주세요.";
+ if(changes.catalog!==undefined&&!validCatalog(changes.catalog)||
+    changes.stores!==undefined&&(!changes.stores||Array.isArray(changes.stores)||typeof changes.stores!=="object"||
+      Object.entries(changes.stores).some(([id,store])=>!kioskId(id)||!store||typeof store.name!=="string"||store.name.length>80||
+        typeof (store.location??"")!=="string"||!validCatalog(store.catalog??{})||store.contract!=null&&!validContract(store.contract)||
+        store.devices!=null&&(typeof store.devices!=="object"||Array.isArray(store.devices)||
+          Object.entries(store.devices).some(([id,device])=>!kioskId(id)||!device||!validCatalog(device.catalog??{})))))||
+    changes.exchangeRate!=null&&(!Number.isFinite(changes.exchangeRate)||changes.exchangeRate<=0))
+   return "상품·매장·계약 설정을 확인해 주세요.";
+}
+app.post("/api/admin/settings",asyncRoute(async(q,s)=>{
+ if(!validPin(q.body.pin))return s.status(401).json({ok:false});
+ const {menuOffers:derivedMenu,...changes}=q.body.settings??{};
+ const catalogError=catalogSettingsError(changes);
+ if(catalogError)return s.status(400).json({ok:false,error:catalogError});
+ if(changes.filmSpeed!==undefined&&![.75,1,1.25].includes(changes.filmSpeed))return s.status(400).json({ok:false,error:"상담 재생 속도를 확인해 주세요."});
+ if(changes.filmVoiceDefault!==undefined&&typeof changes.filmVoiceDefault!=="boolean")return s.status(400).json({ok:false,error:"상담 음성 설정을 확인해 주세요."});
+ if(changes.wishSealPrice!==undefined&&!validWishSealPrice(changes.wishSealPrice))
+   return s.status(400).json({ok:false,error:"인장 예정가는 0원부터 1,000,000원까지 입력할 수 있습니다."});
+ const {reportModel:selected,reportModelsByProduct:byProduct}=changes;
+ if((selected&&!reportModels.includes(selected))||
+    (byProduct!==undefined&&(!byProduct||typeof byProduct!=="object"||Array.isArray(byProduct)||
+      Object.entries(byProduct).some(([kind,model])=>!reportProductKeys.includes(kind)||(model!==""&&!reportModels.includes(model)))))){
+   return s.status(400).json({ok:false,error:"지원하지 않는 상담 모델입니다."});
+ }
+ const cur=await readSettings();
+ if(changes.resultRetentionDays!==undefined&&!validRetention(changes.resultRetentionDays))return s.sendStatus(400);
+ if(changes.resultRetentionDays!==undefined&&changes.resultRetentionDays!==reportRetentionDays(cur))await updateRetention(changes.resultRetentionDays);
+ const next={...cur,...changes,autoCleanup:true,prices:{...cur.prices,...(changes.prices||{})}};
+ await writeSettings(next);
+ s.json({ok:true,settings:next,resultVoiceAvailable:Boolean(!localReports&&resultVoice(next))});
+}));
+app.post("/api/admin/clear-results",asyncRoute(async(q,s)=>{if(!validPin(q.body.pin))return s.status(401).json({ok:false});await resultStore.change(results=>{for(const id of Object.keys(results))delete results[id];});s.json({ok:true})}));
+app.post("/api/admin/clear-sales",asyncRoute(async(q,s)=>{if(!validPin(q.body.pin))return s.status(401).json({ok:false});await writeSales([]);s.json({ok:true})}));
+app.post("/api/admin/export",asyncRoute(async(q,s)=>{if(!validPin(q.body.pin))return s.status(401).json({ok:false});s.set("Cache-Control","no-store").json({ok:true,exportedAt:new Date().toISOString(),settings:await readSettings(),sales:await readSales()})}));
+app.post("/api/admin/login",(q,s)=>s.json({ok:validPin(q.body.pin)}));
+function operationsStore(name,lock){
+ let queued=Promise.resolve();
+ return {read:()=>getData(name),change(work,skipUnchanged=false){
+   if(pool)return (async()=>{
+     const client=await pool.connect();
+     try{
+       await client.query("BEGIN");
+       await client.query("SELECT pg_advisory_xact_lock($1::bigint)",[lock]);
+       const {rows}=await client.query("SELECT value FROM kiosk_data WHERE name=$1",[name]);
+       const data=rows[0]?.value??clone(defaults[name]);
+       const before=skipUnchanged?JSON.stringify(data):null;
+       const result=await work(data);
+       if(!skipUnchanged||before!==JSON.stringify(data))await client.query("INSERT INTO kiosk_data(name,value) VALUES($1,$2::jsonb) ON CONFLICT(name) DO UPDATE SET value=EXCLUDED.value",[name,JSON.stringify(data)]);
+       await client.query("COMMIT");
+       return result;
+     }catch(error){await client.query("ROLLBACK");throw error;}
+     finally{client.release();}
+   })();
+   const next=queued.then(async()=>{
+     const data=await getData(name),before=skipUnchanged?JSON.stringify(data):null;
+     const result=await work(data);
+     if(!skipUnchanged||before!==JSON.stringify(data))await putData(name,data);
+     return result;
+   });
+   queued=next.catch(()=>{});return next;
+ }};
+}
+const opsAuth=operationsAuth(operators,{fixture:operationsFixture,secure:!operationsFixture,store:operationsStore("operationsAuth",270017)});
+const opsSettings=operationsStore("settings",270018);
+const resultStore=operationsStore("results",270023);
+app.post("/api/operations/retention",asyncRoute(async(q,s)=>{
+ const actor=await operationsRole(q,s);
+ if(!actor)return;
+ if(actor.role!=="hq")return s.sendStatus(403);
+ const days=q.body?.days;
+ s.set("Cache-Control","no-store");
+ if(days===undefined)return s.json({days:reportRetentionDays(await readSettings())});
+ if(!validRetention(days))return s.status(400).json({code:"invalid_retention"});
+ await updateRetention(days);
+ s.json({ok:true,days});
+}));
+const photoAudits=operationsStore("photoAudits",270019);
+const opsTlsProxies=new Set((process.env.FORTUNE_OPERATIONS_TLS_PROXY_IPS??"").split(",").map(ip=>ip.trim()).filter(ip=>isIP(ip)));
+function photoVisionConfig(){
+ const model=process.env.FORTUNE_VISION_MODEL;
+ const maxImageTokens=Number(process.env.FORTUNE_VERIFIED_VISION_IMAGE_TOKENS);
+ const rates=process.env.FORTUNE_VISION_RATE_USD?.split(",").map(value=>value.trim()?Number(value):NaN);
+ const budget=Object.hasOwn(visionPrices,model)?visionPrices[model]:null;
+ if(!ai||!budget||!Number.isSafeInteger(maxImageTokens)||maxImageTokens<1||maxImageTokens>260000||
+   rates?.length!==3||!rates.every(Number.isFinite)||rates[0]<=0||rates[0]>budget.maxInputRate||
+   rates[1]<=0||rates[1]>budget.output||rates[2]<0||rates[2]>rates[0])return null;
+ return {model,maxImageTokens,rates};
+}
+app.get("/api/face-portrait/status",asyncRoute(async(q,s)=>{
+  s.set("Cache-Control","no-store");
+  return s.json({portraitAvailable:Boolean(portraitConfig()&&photoVisionConfig())});
+}));
+const photoLiveEnabled=()=>operationsFixture&&process.env.FORTUNE_ENABLE_LOCAL_PHOTO_LIVE==="1";
+app.get("/api/dev/photo-readiness",asyncRoute(async(q,s)=>{
+ s.set("Cache-Control","no-store");
+ if(!operationsFixture)return s.sendStatus(404);
+ const config=photoLiveEnabled()&&photoVisionConfig();
+ const budgetFrozen=config?Boolean((await getData("aiBudget")).frozen):false;
+ const settings=config?await readSettings():null;
+ const outputAllowed=config&&["face","palm"].every(kind=>(settings.aiBudgetByProduct?.[kind]?.maxOutput??10500)>=photoOutputLimit);
+ s.json({ready:Boolean(config&&outputAllowed)&&!budgetFrozen,model:config?.model??null,maxImageTokens:config?.maxImageTokens??null,version,
+   keyConfigured:Boolean(ai),manualEnabled:photoLiveEnabled(),budgetFrozen,maxOutputTokens:photoOutputLimit,photoSchema:photoReportVersion,portraitAvailable:Boolean(config&&portraitConfig()&&!budgetFrozen),
+   ...(fieldCheck?{fieldCheck:true,lanShareAvailable:shareStatus==="ready"}:{})});
+}));
+async function auditPhoto(orderId,kind,usage,code){
+ if(!usage?.imageAnalysis||!usage.attempts?.some(attempt=>attempt.requestId||attempt.http||Number.isSafeInteger(attempt.input)))return;
+ await photoAudits.change(data=>{
+   const entry={orderId,kind,at:new Date().toISOString(),code,usage};
+   data.samples=[...(data.samples??[]).slice(-499),entry];
+ }).catch(()=>console.error("[PHOTO AUDIT] failed to write measurements"));
+}
+app.use("/api/operations",(q,s,next)=>{
+ s.set("Cache-Control","no-store");
+ const peer=q.socket.remoteAddress?.replace(/^::ffff:/u,"");
+ if(!operationsFixture&&!q.secure&&!(opsTlsProxies.has(peer)&&q.get("x-forwarded-proto")==="https"))
+   return s.status(426).json({error:"운영관리에는 HTTPS 연결이 필요합니다."});
+ const origin=q.get("origin"),site=q.get("sec-fetch-site");
+ if(site&&site!=="same-origin"&&site!=="none"||origin&&
+   !["http://"+q.get("host"),"https://"+q.get("host")].includes(origin))return s.sendStatus(403);
+ next();
+});
+app.post("/api/operations/login",asyncRoute(opsAuth.login));
+app.post("/api/operations/logout",asyncRoute(opsAuth.logout));
+app.post("/api/operations/password",asyncRoute(opsAuth.changePassword));
+app.get("/api/operations/access",(q,s)=>s.json({fixture:operationsFixture,version}));
+async function operationsRole(q,s,allowPasswordChange=false){
+ const role=await opsAuth.role(q);
+ if(!role)s.sendStatus(401);
+ else if(role.mustChange&&!allowPasswordChange){s.status(403).json({code:"password_change_required"});return null;}
+ return role;
+}
+app.post("/api/operations/overview",asyncRoute(async(q,s)=>{
+ const operator=await operationsRole(q,s,true);
+ if(!operator)return;
+ if(operator.mustChange)return s.json({mustChange:true,role:operator.role,id:operator.id,fixture:operationsFixture});
+ const settings=operator.role==="sales"?null:await readSettings();
+ const knownDevices=settings&&new Map(Object.entries(settings.stores??{}).flatMap(([storeId,store])=>
+   Object.entries(store.devices??{}).map(([deviceId,device])=>[storeId+"/"+deviceId,{storeId,deviceId,name:device.name,operating:device.operating,registered:true}])));
+ if(knownDevices)for(const row of Object.values(await getData("deviceStatus"))){
+   const key=row.storeId+"/"+row.deviceId;
+   knownDevices.set(key,{...row,...knownDevices.get(key)});
+ }
+ const devices=knownDevices&&[...knownDevices.values()]
+   .filter(row=>operator.role==="hq"||row.storeId===operator.storeId)
+   .map(({storeId,deviceId,name,operating,registered,lastSeen,clientVersion,serverVersion,fault,faultAt,equipment,equipmentCheckedAt})=>({
+     storeId,deviceId,name,operating,registered,lastSeen,clientVersion,serverVersion,fault,faultAt,equipment,equipmentCheckedAt,
+     online:Date.now()-Date.parse(lastSeen)<180000
+   }));
+ const meta={role:operator.role,id:operator.id,today:saleDay(),version,fixture:operationsFixture};
+ if(operator.role==="owner")return s.json({...meta,storeId:operator.storeId,devices,...ownerOverview(await readSales(),operator.storeId)});
+ const leads=Object.values(await getData("leads")).filter(lead=>operator.role==="hq"||lead.assignee===operator.id);
+ const sales=operator.role==="hq"?await readSales():null;
+ const stores=sales?[...new Set([configuredStore,...Object.keys(settings.stores??{}),
+   ...sales.map(row=>row.storeId??"default"),...devices.map(row=>row.storeId)].filter(kioskId))].sort():undefined;
+ const storeSales=stores?.map(storeId=>{
+   const {count,amount,netAmount}=ownerOverview(sales,storeId);
+   const store=Object.hasOwn(settings.stores??{},storeId)?settings.stores[storeId]:null;
+   return {storeId,name:store?.name??storeId,location:store?.location,contact:store?.contact,
+     contractStart:store?.contractStart,contractEnd:store?.contractEnd,contract:store?.contract,count,amount,netAmount};
+ });
+ let validationSamples,modelComparisons;
+ if(operator.role==="hq"&&localReports&&isolatedDir&&!operationsFixture){
+   const root=path.resolve(".dev41-validation");
+   const archive=(file)=>{
+     try{return JSON.parse(fs.readFileSync(path.join(root,file),"utf8"));}
+     catch(error){if(error.code==="ENOENT")return null;throw error;}
+   };
+   validationSamples=validationCostSamples(["initial","recheck","sol-comparison","dev47-annual",
+     "dev47-sol-saju","dev47-sol-tarot","dev47-sol-couple","dev47-sol-annual"].flatMap(phase=>{
+     const checkpoint=archive(phase+"/checkpoint.json");
+     return checkpoint?[{phase,...checkpoint}]:[];
+   }));
+   const references={saju:["recheck/case-1-saju","dev47-sol-saju/case-1-saju"],
+     premium:["initial/case-1-premium","sol-comparison/case-1-premium"],tarot:["initial/case-2-tarot","dev47-sol-tarot/case-1-tarot"],
+     couple:["initial/case-3-couple","dev47-sol-couple/case-1-couple"],annual:["dev47-annual/case-1-annual","dev47-sol-annual/case-1-annual"]};
+   modelComparisons=Object.entries(references).map(([kind,[astra,sol]])=>({kind,
+     astra:modelComparisonSample(archive(astra+".json"),kind,"gpt-6.2-astra"),
+     sol:modelComparisonSample(archive(sol+".json"),kind,"gpt-6.2-sol")}));
+ }
+ const transactions=sales?ownerOverview(sales).transactions:undefined;
+ const accounts=settings?await opsAuth.list():undefined;
+ s.json({...meta,leads,stores,storeSales,devices,transactions,accounts,exchangeRate:settings?.exchangeRate,validationSamples,modelComparisons,productCosts:sales?productCostOverview(sales,await getData("aiBudget")):undefined,
+   photoSamples:sales&&operationsFixture?(await photoAudits.read()).samples??[]:undefined,
+   ai:settings?aiStatus(settings):undefined});
+}));
+app.post("/api/operations/account",asyncRoute(async(q,s)=>{
+ const actor=await operationsRole(q,s);
+ if(!actor)return;
+ if(actor.role!=="hq")return s.sendStatus(403);
+ const settings=await readSettings();
+ const stores=[configuredStore,...Object.keys(settings.stores??{})];
+ const {status,...body}=await opsAuth.save(q,q.body?.account,stores);
+ s.status(status).json(body);
+}));
+app.post("/api/operations/catalog",asyncRoute(async(q,s)=>{
+ const operator=await operationsRole(q,s);
+ if(!operator)return;
+ if(operator.role!=="hq")return s.sendStatus(403);
+ const current=await readSettings();
+ if(q.body?.budget!==undefined){
+   const {product,policy}=q.body.budget??{};
+   const aiBudgetByProduct={[product]:policy};
+   if(!products.some(item=>item.key===product)||catalogSettingsError({aiBudgetByProduct}))
+     return s.status(400).json({error:"상품별 AI 예산 설정을 확인해 주세요."});
+   await opsSettings.change(settings=>{settings.aiBudgetByProduct={...settings.aiBudgetByProduct,...aiBudgetByProduct};});
+   return s.json({ok:true});
+ }
+ if(q.body?.changes!==undefined){
+   try{await opsSettings.change(settings=>editOperationsCatalog(settings,q.body.changes));}
+   catch(error){if(error.message==="invalid_settings")return s.status(400).json({error:"상품 가격 또는 적용 범위를 확인해 주세요."});throw error;}
+   return s.json({ok:true});
+ }
+ const input=q.body?.settings;
+ if(input!==undefined){
+   if(!input||typeof input!=="object"||Array.isArray(input)||Object.keys(input).some(key=>!["catalog","stores","exchangeRate","aiBudgetByProduct"].includes(key)))
+     return s.sendStatus(400);
+   const error=catalogSettingsError(input);
+   if(error)return s.status(400).json({error});
+   await writeSettings({...current,...input});
+   return s.json({ok:true});
+ }
+ const {catalog={},stores={},prices,salesEnabled,exchangeRate,aiBudgetByProduct}=current;
+ s.json({catalog,stores,prices,salesEnabled,exchangeRate,aiBudgetByProduct,storeId:configuredStore,deviceId:configuredDevice,lastDeviceContact});
+}));
+app.post("/api/operations/directory",asyncRoute(async(q,s)=>{
+ const actor=await operationsRole(q,s);
+ if(!actor)return;
+ if(actor.role!=="hq")return s.sendStatus(403);
+ try{await opsSettings.change(settings=>editDirectory(settings,q.body?.entry));}
+ catch(error){if(error.message==="invalid_settings")return s.status(400).json({error:"등록 정보, 매장 배정 또는 계약 기간을 확인해 주세요."});throw error;}
+ s.json({ok:true});
+}));
+app.post("/api/operations/settlement",asyncRoute(async(q,s)=>{
+ const operator=await operationsRole(q,s);
+ if(!operator)return;
+ if(operator.role==="sales")return s.sendStatus(403);
+ const {action,orderId,reference,storeId,amountUsd,refundAmount,period}=q.body;
+ if(!action){
+   const store=operator.role==="owner"?operator.storeId:kioskId(storeId);
+   if(!store)return s.sendStatus(400);
+   const sales=await readSales();
+   const result=ownerOverview(sales,store);
+   if(operator.role==="hq"){
+     result.orders=sales.filter(row=>(row.storeId??"default")===store).map(row=>row.orderId);
+     if(operationsFixture)result.projection=projectSettlementAdjustments(sales,store);
+   }
+   return s.json(result);
+ }
+ if(operator.role!=="hq"||action==="simulate_refund"&&!operationsFixture)return s.sendStatus(403);
+ try{
+   await withSalesLock(async(sales,write)=>{
+     const index=sales.findIndex(row=>row.orderId===orderId);
+     const at=new Date().toISOString(),row=sales[index];
+     if(action==="invoice"){
+       if(!row||row.provider==="mock"||!kioskId(reference)||!Number.isFinite(amountUsd)||amountUsd<0||amountUsd>1000)throw Error("invalid_state");
+       if(row.providerInvoice?.reference===reference&&row.providerInvoice.amountUsd===amountUsd)return;
+       if(row.providerInvoice)throw Error("invalid_state");
+       sales[index]={...row,providerInvoice:{reference,amountUsd,at,confirmedBy:operator.id,source:"operator_reconciled"}};
+     }else if(action==="schedule")sales[index]=scheduleSettlement(row,period);
+     else if(action==="refund"||action==="simulate_refund")
+       sales[index]=recordRefund(sales,index,{reference,amount:refundAmount??(action==="refund"?row?.amount:undefined),candidate:action==="simulate_refund"},at);
+     else sales[index]=recordSettlement(row,action,reference,at);
+     await write(sales);
+   });
+   s.json({ok:true});
+ }catch(error){if(error.message==="invalid_state")return s.status(409).json({code:error.message});throw error;}
+}));
+let leadWrites=Promise.resolve();
+function withLeadLock(work){
+ if(pool)return (async()=>{
+   const client=await pool.connect();
+   try{
+     await client.query("BEGIN");
+     await client.query("SELECT pg_advisory_xact_lock(270011)");
+     const {rows}=await client.query("SELECT value FROM kiosk_data WHERE name='leads'");
+     const result=await work(rows[0]?.value??{},leads=>client.query(
+       "INSERT INTO kiosk_data(name,value) VALUES('leads',$1::jsonb) ON CONFLICT(name) DO UPDATE SET value=EXCLUDED.value",[JSON.stringify(leads)]));
+     await client.query("COMMIT");
+     return result;
+   }catch(error){await client.query("ROLLBACK");throw error;}
+   finally{client.release();}
+ })();
+ const queued=leadWrites.then(async()=>work(await getData("leads"),leads=>putData("leads",leads)));
+ leadWrites=queued.catch(()=>{});
+ return queued;
+}
+app.post("/api/operations/lead",asyncRoute(async(q,s)=>{
+ const operator=await operationsRole(q,s);
+ if(!operator)return;
+ if(operator.role==="owner")return s.sendStatus(403);
+ const input=q.body?.lead;
+ if(!input||!kioskId(input.id))return s.status(400).json({code:"invalid_lead"});
+ const work=withLeadLock(async(all,write)=>{
+   const previous=Object.hasOwn(all,input.id)?all[input.id]:undefined;
+   if(input.paymentReference&&operator.role!=="hq")throw Error("forbidden");
+   if(input.paymentReference&&Object.values(all).some(lead=>lead.id!==input.id&&lead.commissionPayment?.reference===input.paymentReference))
+     throw Error("invalid_state");
+   const now=new Date().toISOString();
+   const lead=input.paymentReference?commissionPayment(previous,input.paymentReference,now):updateLead(previous,input,operator,now);
+   await write({...all,[lead.id]:lead});
+   return lead;
+ });
+ try{s.json(await work);}
+ catch(error){
+   if(error.message==="forbidden")return s.sendStatus(403);
+   if(error.message==="invalid_lead")return s.status(400).json({code:"invalid_lead"});
+   if(error.message==="invalid_state")return s.status(409).json({code:"invalid_state"});
+   throw error;
+ }
+}));
+function paymentFields(body){
+ const {productKey,orderId,amount,reportProof}=body??{};
+ if(typeof productKey!=="string"||!Object.hasOwn(defaultSettings.prices,productKey)||typeof orderId!=="string"||!/^K[0-9]{8,24}$/.test(orderId)||
+    typeof reportProof!=="string"||!/^[a-f0-9]{64}$/.test(reportProof)||!Number.isSafeInteger(amount)||amount<=0)return null;
+ return {productKey,orderId,amount,reportProof};
+}
+app.post("/api/payment/status",asyncRoute(async(q,s)=>{
+ s.set("Cache-Control","no-store");
+ const fields=paymentFields(q.body);
+ if(!fields)return s.sendStatus(400);
+ const row=(await readSales()).find(row=>row.orderId===fields.orderId&&row.productKey===fields.productKey&&
+   row.amount===fields.amount&&row.reportProofHash===proofHash(fields.reportProof));
+ // Absence from the local journal does not establish that a terminal declined the transaction.
+ const status=!row?"UNCONFIRMED":row.refund||row.cancellation?"CLOSED":"PAID";
+ s.json({status});
+}));
+app.post("/api/payment/confirm",asyncRoute(async(q,s)=>{
+ if(localReports||publicPrelaunch)return s.status(403).json({ok:false,message:"점검판에서는 결제를 승인하지 않습니다."});
+ s.set("Cache-Control","no-store");
+ const fields=paymentFields(q.body);
+ if(!fields){
+   return s.status(400).json({ok:false,message:"선택 서비스 또는 주문 정보를 확인해 주세요."});
+ }
+ const {productKey,orderId,amount,reportProof}=fields;
+ const cfg=await readSettings();
+ const response=await withSalesLock(async(sales,write)=>{
+   const hash=proofHash(reportProof);
+   const existing=sales.find(row=>row.orderId===orderId);
+   if(existing){
+     if(existing.reportProofHash!==hash||existing.productKey!==productKey||existing.amount!==amount)
+       return {status:409,body:{ok:false,message:"기존 주문 정보와 일치하지 않습니다. 접수 번호를 직원에게 알려 주세요."}};
+     if(existing.refund||existing.cancellation)return {status:409,body:{ok:false,status:"CLOSED",message:"이미 취소 또는 환불된 접수입니다."}};
+     return {status:200,body:{ok:true,status:"PAID",orderId,amount,provider:existing.provider,reused:true}};
+   }
+   const day=saleDay();
+   const offer=catalogFor(cfg,configuredStore,day,false,configuredDevice).find(item=>item.key===productKey);
+   // Keep new camera sales blocked until the physical workflow and image cost ceiling are verified.
+   if(!offer||isPhotoProduct(productKey))
+     return {status:403,body:{ok:false,status:"SALE_UNAVAILABLE",message:"현재 선택하신 상담의 판매가 중지되었습니다."}};
+   if(amount!==offer.price)
+     return {status:400,body:{ok:false,status:"PRICE_CHANGED",message:"판매 가격이 변경되었습니다. 직원에게 문의해 주세요."}};
+   const provider=cfg.paymentProvider||"mock";
+   if(paymentReadiness(provider,mockPayments)==="unavailable")
+     return {status:503,body:{ok:false,status:"NOT_CONFIGURED",message:"결제 단말기가 연결되어 있지 않습니다."}};
+   if(provider==="mock"&&!["127.0.0.1","::1","::ffff:127.0.0.1"].includes(q.socket.remoteAddress))
+     return {status:403,body:{ok:false,status:"TEST_NOT_ALLOWED",message:"모의 결제는 이 키오스크에서만 사용할 수 있습니다."}};
+   const result=await confirmPayment({amount,orderId,provider});
+   if(!result.ok)return {status:503,body:result};
+   sales.push({orderId,amount,provider,product:productKey,productKey,reportProofHash:hash,createdAt:new Date().toISOString(),
+     storeId:configuredStore,deviceId:configuredDevice,offerName:offer.name,businessDate:day,
+     reportModelAtPayment:reportModel(cfg,productKey),
+     annualYear:productKey==="annual"?annualSaleYear(day,offer.annualMode):undefined,
+     settlement:settlementSnapshot(amount,cfg.stores?.[configuredStore]?.contract,cfg.exchangeRate??null),
+     refund:null,cancellation:null});
+   await write(sales);
+   return {status:200,body:result};
+ });
+ s.status(response.status).json(response.body);
+}));
+const mockPayments=!publicPrelaunch&&process.env.FORTUNE_ENABLE_MOCK_PAYMENTS==="1";
+let saleWrites=Promise.resolve();
+function withSalesLock(work){
+ if(pool)return (async()=>{
+   const client=await pool.connect();
+   try{
+     await client.query("BEGIN");
+     await client.query("SELECT pg_advisory_xact_lock(270010)");
+     const {rows}=await client.query("SELECT value FROM kiosk_data WHERE name='sales'");
+     const response=await work(rows[0]?.value??[],sales=>client.query(
+       "INSERT INTO kiosk_data(name,value) VALUES('sales',$1::jsonb) ON CONFLICT(name) DO UPDATE SET value=EXCLUDED.value",
+       [JSON.stringify(sales)]));
+     await client.query("COMMIT");
+     return response;
+   }catch(error){await client.query("ROLLBACK");throw error;}
+   finally{client.release();}
+ })();
+ const next=saleWrites.then(async()=>work(await readSales(),writeSales));
+ saleWrites=next.catch(()=>{});
+ return next;
+}
+async function recordReportAudit(orderId,code,usage,modelSelection){
+ try{
+   await withSalesLock(async(sales,write)=>{
+     const order=sales.find(row=>row.orderId===orderId);
+     if(!order)return;
+     if(code)order.lastReportFailure={code,at:new Date().toISOString()};
+     order.reportAttempts??=[];
+     const exchangeRate=order.settlement?.exchangeRate;
+     order.reportAttempts.push({code:code??null,at:new Date().toISOString(),usage:usage??null,
+       ...(modelSelection?{modelSelection}:{}),
+       aiKrw:Number.isFinite(exchangeRate)&&Number.isFinite(usage?.estimatedUsd)?Math.round(exchangeRate*usage.estimatedUsd):null,
+       costBasis:Number.isFinite(usage?.estimatedUsd)?"usage_times_rate":"unavailable",providerBilledUsd:null,
+       voiceCost:null,otherServiceCost:null});
+     await write(sales);
+   });
+ }catch{console.error("[REPORT] order audit write failed");}
+}
+const proofHash = proof => createHash("sha256").update(proof).digest("hex");
+const inFlightReports=new Set();
+async function persistReport(id,data){
+ const days=reportRetentionDays(await readSettings());
+ return resultStore.change(stored=>{
+  const previous=stored[id];
+  const anchor=previous&&!previous.draftVersion?stampResult(previous,days):data;
+  const finished=withoutPhotoOriginal(stampResult({...data,expiresAt:anchor.expiresAt},days));
+  stored[id]=finished;
+  data.expiresAt=finished.expiresAt;
+ });
+}
+app.post("/api/admin/report-model",asyncRoute(async(q,s)=>{
+ if(!validPin(q.body.pin))return s.sendStatus(401);
+ let available=null, connection=ai?"unavailable":"missing";
+ if(ai){
+  try{
+   const accessible=new Set();
+   for await(const {id} of ai.models.list({timeout:5000,maxRetries:0}))accessible.add(id);
+   available=reportModels.filter(id=>accessible.has(id));connection="connected";
+  }
+  catch(e){console.error("[REPORT MODELS]",e.status||e.name);}
+ }
+ const settings=await readSettings();
+ s.json({configured:!!ai,connection,selected:reportModel(settings),choices:reportModels,available,rates:reportModelRates,
+   localDefaults:localReports?localProductModels:undefined,
+   byProduct:Object.fromEntries(reportProductKeys.map(kind=>[kind,reportModel(settings,kind)])),
+   resultVoiceAvailable:Boolean(!localReports&&resultVoice(settings)),
+   paymentStatus:localReports?"preview":mockPayments&&(settings.paymentProvider??"mock")==="mock"?"mock":"unavailable"});
+}));
+const reserveLocalFacePortrait=makeLocalPortraitReservations();
+async function reserveFacePortraitForOrder({dev,orderId,config}){
+  if((await getData("aiBudget")).frozen)return false;
+  if(dev)return reserveLocalFacePortrait(orderId,config.cap);
+  return withSalesLock(async(sales,write)=>{
+    if(!portraitSaleReservation(sales,orderId,config.cap))return false;
+    await write(sales);
+    return true;
+  });
+}
+async function noteFacePortraitForOrder(orderId,data){
+  try{
+    await withSalesLock(async(sales,write)=>{
+      const row=sales.find(item=>item.orderId===orderId);
+      if(!row?.[PORTRAIT_ATTEMPT])return;
+      row[PORTRAIT_ATTEMPT]={...row[PORTRAIT_ATTEMPT],...data,state:data.status,
+        estimatedImageOutputUsd:data.status==="ready"?portraitOutputEstimateUsd:null};
+      await write(sales);
+    });
+  }catch{console.warn("[FACE PORTRAIT] audit unavailable");}
+}
+app.post("/api/report",asyncRoute(async(q,s)=>{
+ s.setHeader("Cache-Control","no-store");
+ const {orderId,reportProof,kind,mode="live",reportDate,reportReferenceTime,progressive}=q.body||{};
+ let input=q.body?.input;
+ if(isPhotoProduct(kind)&&q.body)delete q.body.input;
+ const dev=localReports&&["::1","127.0.0.1","::ffff:127.0.0.1"].includes(q.socket.remoteAddress)&&/^TEST-K[0-9]{8,24}$/.test(orderId||"");
+ const rejectPhoto=(status,code,reason=code)=>{
+  console.warn("[PHOTO REQUEST]",{version,kind,code,reason,status});
+  return s.status(status).json({code,...(fieldCheck&&dev&&reason!==code?{checkDetail:reason}:{})});
+ };
+ let sale;
+ if(dev){
+  if(!["demo","live"].includes(mode))return s.status(400).json({code:"invalid_mode"});
+  if(operationsFixture&&mode==="live"&&!isPhotoProduct(kind))return s.status(403).json({code:"fixture_live_unavailable"});
+  if(isPhotoProduct(kind)&&mode==="live"){
+    if(!photoLiveEnabled())return rejectPhoto(403,"camera_analysis_unavailable","manual_analysis_disabled");
+    if(q.get("x-fortune-photo-consent")!=="manual")return rejectPhoto(403,"camera_analysis_unavailable","manual_consent_missing");
+    if(!["same-origin","none"].includes(q.get("sec-fetch-site")))return rejectPhoto(403,"camera_analysis_unavailable","request_origin_rejected");
+  }
+ } else {
+  if(mode!=="live")return s.status(400).json({code:"invalid_mode"});
+  sale=/^K[0-9]{8,24}$/.test(orderId||"")&&typeof reportProof==="string"&&/^[a-f0-9]{64}$/.test(reportProof)&&
+   (await readSales()).find(row=>row.orderId===orderId&&row.productKey===kind&&row.reportProofHash===proofHash(reportProof));
+   if(!sale)return s.status(403).json({code:"approval_required"});
+   if(sale.refund||sale.cancellation)return s.status(409).json({code:"order_closed"});
+ }
+ if(inFlightReports.has(orderId))return isPhotoProduct(kind)?rejectPhoto(409,"reading_in_progress"):s.status(409).json({code:"reading_in_progress"});
+ inFlightReports.add(orderId);
+ let modelSelection;
+ try{
+  let saved;
+  if(mode==="live"){
+    saved=(await read())[orderId];
+    if(saved&&resultExpiry(saved,reportRetentionDays(await readSettings()))<=Date.now())return s.status(410).json({code:"result_expired"});
+    if(saved?.report?.mode==="ai"&&saved.type===kind){
+      if(kind==="couple"&&!saved.detailToken){
+        saved={...saved,detailToken:randomBytes(24).toString("hex")};
+        await persistReport(orderId,saved);
+      }
+      return s.json(saved);
+    }
+    if(input===undefined)return s.status(404).json({code:"report_not_ready"});
+    if(!saved&&sale?.reportAttempts?.some(attempt=>attempt.code===null&&attempt.usage))
+      return s.status(410).json({code:"result_expired"});
+  }
+  if(isPhotoProduct(kind)){
+    if(dev&&mode==="demo"){
+      const result={type:kind,id:orderId,title:products.find(item=>item.key===kind).name,charts:[],
+        viewToken:randomBytes(24).toString("hex"),createdAt:new Date().toISOString(),
+        report:{mode:"demo",sections:[{key:"summary",title:"보고서 화면 검증",body:"화면·QR·PDF 확인용입니다. 사진을 분석하지 않았습니다."}]}};
+      localResultCache.store(result,reportRetentionDays(await readSettings()));
+      noteAi(kind,"demo");
+      return s.json(result);
+    }
+    const config=photoVisionConfig();
+    if(mode!=="live"||!config){
+      noteAi(kind,mode,"camera_analysis_unavailable");
+      return rejectPhoto(503,"camera_analysis_unavailable","vision_configuration_invalid");
+    }
+    const {model:vision,maxImageTokens,rates}=config;
+    const {width,height}=photoImageMetrics(photoInput(input,kind));
+    const maxDimension=photoImageBounds[kind];
+    if(!width||!height||Math.max(width,height)>maxDimension)throw Error("invalid_input");
+    modelSelection={atPayment:null,atReading:vision,requested:vision};
+    const policy=reportPolicy(await readSettings(),kind,orderId,dev);
+    const provider=guardedProvider(ai,budgetTransaction,{...policy,verifiedImage:{model:vision,maxImageTokens}});
+    const photoAbort=new AbortController();
+    const premiumPalmWriter=kind==="palm"&&(dev?fieldCheck&&process.env.FORTUNE_PALM_WRITER!=="0":process.env.FORTUNE_PALM_WRITER==="1");
+    const photoWriterDeadline=Date.now()+74000;
+    s.once("close",()=>{if(!s.writableFinished)photoAbort.abort();});
+    const portraitAccess=kind==="face"&&q.get("x-fortune-face-portrait")==="1"&&
+      ["same-origin","none"].includes(q.get("sec-fetch-site"))&&input?.portraitConsent===true?portraitConfig():null;
+    const portraitJob=portraitAccess?startKioskPortrait(input,portraitAccess,{
+      signal:photoAbort.signal,reserve:()=>reserveFacePortraitForOrder({dev,orderId,config:portraitAccess}),
+      done:data=>{if(!dev)void noteFacePortraitForOrder(orderId,data);}
+    }):null;
+    if(input&&typeof input==="object"){delete input.portraitImage;delete input.portraitConsent;}
+    let report,sessionPalmTraces;
+    try{({report,sessionPalmTraces}=await createPhotoReport(provider,vision,kind,input,rates,photoAbort.signal,
+      {premium:true,locatablePalm:kind==="palm",faceConsultation:kind==="face"}));}
+    catch(error){portraitJob?.cancel();throw error;}
+    finally{input=undefined;}
+    if(premiumPalmWriter){
+      const remaining=photoWriterDeadline-Date.now();
+      const writer=remaining>=12000&&!photoAbort.signal.aborted
+        ?await writePalmConsultation(guardedProvider(ai,budgetTransaction,policy),report.sections,
+          AbortSignal.any([photoAbort.signal,AbortSignal.timeout(remaining)]))
+        :{status:"unavailable"};
+      if(writer.reading)report.palmReading=writer.reading;
+      report.palmWriter={model:palmWriterModel,status:writer.status,...(writer.keys?{keys:writer.keys}:{})};
+      if(writer.usage)report.usage.palmWriter={model:palmWriterModel,...writer.usage};
+    }
+    if(kind!=="face")report.consultation??=composePhotoConsultation(kind,report.sections,orderId);
+    const result={type:kind,id:orderId,title:products.find(item=>item.key===kind).name,
+      viewToken:randomBytes(24).toString("hex"),createdAt:new Date().toISOString(),charts:[],report};
+    await persistReport(orderId,result);
+    noteAi(kind,mode,null,report.usage);
+    if(dev)await auditPhoto(orderId,kind,report.usage,null);
+    if(!dev)await recordReportAudit(orderId,null,report.usage,modelSelection);
+    const generatedPortrait=await portraitWithoutHoldingReport(portraitJob);
+    // This response-only field is not part of stored, shared, or printable-PDF report data.
+    return s.json(sessionPalmTraces?{...result,sessionPalmTraces}:generatedPortrait?{...result,sessionFacePortrait:generatedPortrait}:portraitAccess?{...result,sessionFacePortraitStatus:"unavailable"}:result);
+  }
+  let prepared;
+  const policy=dev?validationComparison():null;
+  const comparison=policy?.kind===kind?policy.model:null;
+  const resume=saved?.draftVersion===18&&saved.draftKind===kind||
+    kind==="premium"&&(saved?.draftVersion===15||saved?.draftVersion===19&&saved.draftKind===kind);
+  const review=paidSajuReview({kind,enabled:process.env.FORTUNE_SAJU_PLAIN_LANGUAGE!=="0",saved,paid:Boolean(sale)&&!dev});
+  try{prepared=prepareReport(kind,kind==="annual"&&sale?{...input,annualYear:sale.annualYear}:input,
+    resume?saved.readingDate:kind==="annual"&&sale?sale.businessDate??sale.createdAt.slice(0,10):dev?reportDate:undefined,
+    resume?saved.referenceTime:comparison&&typeof reportReferenceTime==="string"&&/^\d{2}:\d{2}:\d{2}$/u.test(reportReferenceTime)?reportReferenceTime:undefined);
+    if(review)prepared.readingReview=review;
+    if(comparison&&kind==="premium")prepared.validationBaseline=true;
+    if(kind==="premium"&&mode==="live")prepared.compactPremium=!saved?.draftVersion||saved.draftVersion===19;
+  }catch{return s.status(400).json({code:"invalid_input"});}
+  const reportSettings=await readSettings();
+  const configured=reportModel(reportSettings,kind);
+  const selected=orderReportModel(configured,{paidModel:sale?.reportModelAtPayment,comparison});
+  modelSelection={atPayment:sale?.reportModelAtPayment??null,atReading:configured,requested:selected};
+  if(!(dev&&mode==="demo")&&!ai){
+    noteAi(kind,mode,"ai_key_missing");
+    console.warn("[REPORT]",{version,port:PORT,orderId,kind,code:"ai_key_missing"});
+    if(!dev)await recordReportAudit(orderId,"ai_key_missing",null,modelSelection);
+    return s.status(503).json({code:"ai_key_missing"});
+  }
+  const viewToken=saved?.viewToken??randomBytes(24).toString("hex");
+  const context={id:orderId,type:kind,title:prepared.config.title,cards:prepared.cards,charts:prepared.charts,topic:prepared.topic,
+   ...(prepared.displayName?{displayName:prepared.displayName}:{}),
+   ...(["saju","premium","annual"].includes(kind)?{readingDate:prepared.today,lifeStage:prepared.adaptation?.people[0]?.stage}:{}),
+   ...(kind==="annual"?{annualYear:prepared.evidence.annualYear,annualBasis:prepared.evidence.timing.basis}:{}),
+   ...(kind==="premium"?{timing:prepared.evidence.timing,focusYears:prepared.adaptation?.people[0]?.horizon,
+     talentFocus:prepared.adaptation?.minor?prepared.adaptation.people[0].talent.domains
+       .filter(domain=>prepared.adaptation.people[0].talent.highlights.includes(domain.id)).map(({title,subjects})=>[title,subjects]):undefined}:{}),createdAt:new Date().toISOString()};
+  const stream=progressive===true&&kind==="premium"&&mode==="live";
+  const draftKey=mode==="live"?proofHash(JSON.stringify(kind==="premium"?(review?{evidence:prepared.evidence,review}:prepared.evidence):{kind,evidence:prepared.evidence,displayName:prepared.displayName,...(review?{review}:{})},
+    (key,value)=>key==="unknownLuck"?undefined:value)):null;
+  if(draftKey&&saved?.draftVersion&&(!resume||saved.draftKey!==draftKey))return s.status(400).json({code:"report_input_changed"});
+  const onCheckpoint=draftKey?async(draft,sections,readyAreas,partialReport)=>{
+    await persistReport(orderId,{draftVersion:prepared.compactPremium?19:18,draftKind:kind,draftKey,readingDate:prepared.today,referenceTime:prepared.evidence.timing?.referenceTime,
+      createdAt:context.createdAt,draft,...(review?{sajuWording:sajuWordingVersion}:{}),...(stream?{viewToken}: {})});
+    if(!stream||s.destroyed||!sections.length)return;
+    if(!s.headersSent)s.set({"Content-Type":"application/x-ndjson","X-Accel-Buffering":"no"});
+    s.write(JSON.stringify({chapter:{...context,viewToken,partial:true,readyAreas,report:partialReport??{mode:"ai",sections}}})+"\n");
+  }:undefined;
+  const report=dev&&mode==="demo"?demoReport(prepared):await createReport(
+    guardedProvider(ai,budgetTransaction,reportPolicy(reportSettings,kind,orderId,dev)),selected,prepared,
+    {onCheckpoint,checkpoint:resume?saved.draft:undefined});
+  const result={...context,report,createdAt:new Date().toISOString()};
+  result.viewToken=viewToken;
+  if(kind==="couple"){
+   result.certificate=createCertificate(prepared,input);
+   if(mode==="live")result.detailToken=randomBytes(24).toString("hex");
+   result.comparison=prepared.evidence.comparison;
+    result.relationshipType=prepared.evidence.relationshipType;
+   result.charts=prepared.charts.map(({counts,pillars,dayElement,timeUnknown})=>({counts,pillars,dayElement,timeUnknown:Boolean(timeUnknown)}));
+  }
+  if(mode==="live")await persistReport(orderId,result);
+  else localResultCache.store(result,reportRetentionDays(await readSettings()));
+  noteAi(kind,mode,null,report.usage);
+  if(report.usage)console.info("[REPORT USAGE]",{version,port:PORT,orderId,kind,...report.usage});
+  if(!dev)await recordReportAudit(orderId,null,report.usage,modelSelection);
+  if(s.headersSent)return s.end(JSON.stringify({result})+"\n");
+  if(!s.destroyed)return s.json(result);
+ }catch(e){
+  const reason=["photo_retake","palm_more_detail","invalid_input"].includes(e.message)?e.message:reportFailure(e);
+  noteAi(kind,mode,reason,e.reportUsage);
+  if(dev&&isPhotoProduct(kind))await auditPhoto(orderId,kind,e.reportUsage,reason);
+  console.error("[REPORT]",{version,port:PORT,orderId,kind,code:reason,areas:e.areaFailures,errorType:e.name,storageCode:typeof e.code==="string"&&/^E[A-Z]+$/.test(e.code)?e.code:undefined,...e.reportUsage});
+  if(!dev)await recordReportAudit(orderId,reason,e.reportUsage,modelSelection);
+  const diagnostic=dev&&localReports&&e.reportUsage?{usage:e.reportUsage}:undefined;
+  if(s.headersSent)return s.end(JSON.stringify({code:reason,...diagnostic})+"\n");
+  if(!s.destroyed)return s.status(["photo_retake","palm_more_detail","invalid_input"].includes(reason)?422:502).json({code:reason,...diagnostic});
+ }finally{inFlightReports.delete(orderId);}
+}));
+const paidFaceVoice=createFaceVoiceService({transaction:work=>budgetTransaction(work)});
+app.post("/api/face-voice",asyncRoute(async(q,s)=>{
+ s.set({"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"});
+ const {orderId,reportProof}=q.body??{};
+ if(localReports||!["same-origin",undefined].includes(q.get("sec-fetch-site"))||
+   typeof orderId!=="string"||!/^K[0-9]{8,24}$/u.test(orderId)||
+   typeof reportProof!=="string"||!/^[0-9a-f]{64}$/u.test(reportProof))return s.sendStatus(403);
+ const sale=(await readSales()).find(row=>row.orderId===orderId&&row.productKey==="face"&&
+   row.reportProofHash===proofHash(reportProof)&&!row.refund&&!row.cancellation);
+ if(!sale)return s.sendStatus(403);
+ const result=(await read())[orderId];
+ const created=Date.parse(result?.createdAt);
+ if(result?.type!=="face"||!Number.isFinite(created)||created+30*60000<=Date.now()||
+   resultExpiry(result,reportRetentionDays(await readSettings()))<=Date.now())return s.sendStatus(404);
+ try{s.json(await paidFaceVoice.get("paid:"+orderId,result));}catch(err){sendFaceVoiceError(s,err);}
+}));
+app.post("/api/report-narration",asyncRoute(async(q,s)=>{
+ s.set("Cache-Control","private, no-store");
+ const {orderId,reportProof}=q.body||{};
+ if(localReports||typeof orderId!=="string"||!/^K[0-9]{8,24}$/.test(orderId)||
+   typeof reportProof!=="string"||!/^[0-9a-f]{64}$/.test(reportProof))return s.sendStatus(403);
+ const authorized=order=>order.orderId===orderId&&order.reportProofHash===proofHash(reportProof);
+ const sale=(await readSales()).find(authorized);
+ if(!sale)return s.sendStatus(403);
+ const result=(await read())[orderId];
+ const settings=await readSettings();
+ if(result?.report?.mode!=="ai"||resultExpiry(result,reportRetentionDays(settings))<=Date.now())return s.sendStatus(404);
+ const voice=resultVoice(settings);
+ const script=narrationScript(result);
+ if(settings.consultantVoiceEnabled===false||!voice||!script)return s.sendStatus(503);
+ // No verified Runway billing ceiling is configured. The client retains local TTS.
+ if(!verifiedNarrationCeiling())return s.status(503).json({code:"ai_price_unverified"});
+ const accepted=await withSalesLock(async(sales,write)=>{
+   const order=sales.find(authorized);
+   if(!order||order.narrationRequestedAt)return false;
+   order.narrationRequestedAt=new Date().toISOString();
+   await write(sales);
+   return true;
+ });
+ if(!accepted)return s.sendStatus(409);
+ const aborted=new AbortController();
+ const cancel=()=>aborted.abort();
+ s.once("close",cancel);
+ let usage=null;
+ try{
+   const signal=AbortSignal.any([aborted.signal,AbortSignal.timeout(45000)]);
+   const generated=await synthesizeNarration({voice,text:script,signal});
+   const {bytes}=generated;
+   usage=generated.usage;
+   console.info("[NARRATION USAGE]",result.type,usage);
+   s.type("audio/mpeg").send(bytes);
+ }catch{
+   if(!aborted.signal.aborted)s.sendStatus(502);
+ }finally{
+   s.off("close",cancel);
+   await withSalesLock(async(sales,write)=>{
+     const order=sales.find(authorized);
+     if(!order)return;
+     const creditRate=process.env.FORTUNE_VOICE_CREDIT_KRW?.trim();
+     const estimatedKrw=usage&&creditRate&&Number.isFinite(Number(creditRate))&&Number(creditRate)>0?
+       Math.round(usage.estimatedCredits*Number(creditRate)):null;
+     order.voiceAudit={at:new Date().toISOString(),status:usage?"completed":"failed",estimated:usage,estimatedKrw,providerBilledUsd:null};
+     await write(sales);
+   }).catch(()=>console.error("[NARRATION] order audit write failed"));
+ }
 }));
 app.post("/api/admin/stats",asyncRoute(async(q,s)=>{
  if(!validPin(q.body.pin))return s.status(401).json({ok:false});
- const sales=await readSales(),now=new Date();
+ const [sales,results]=await Promise.all([readSales(),read()]);
+ const now=new Date();
  const day=sales.filter(x=>new Date(x.createdAt).toDateString()===now.toDateString());
  const month=sales.filter(x=>{const d=new Date(x.createdAt);return d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth()});
- s.json({ok:true,totalCount:sales.length,totalRevenue:sales.reduce((a,x)=>a+x.amount,0),dayCount:day.length,dayRevenue:day.reduce((a,x)=>a+x.amount,0),monthCount:month.length,monthRevenue:month.reduce((a,x)=>a+x.amount,0),recent:sales.slice(-20).reverse()});
+ const recent=sales.slice(-20).reverse().map(({orderId,product,productKey,amount,createdAt,provider,lastReportFailure,storeId,deviceId,settlement,reportAttempts})=>(
+   {orderId,product,productKey,amount,createdAt,provider,storeId,deviceId,settlement,reportAttempts,
+     reportReady:Boolean(results[orderId]&&!results[orderId].draftVersion),lastReportFailure}));
+ const totals={};
+ for(const order of sales){
+   const key=[order.storeId??"default",order.deviceId??"default",order.productKey??"legacy"].join("/");
+   const group=totals[key]??={count:0,amount:0};
+   group.count++;group.amount+=order.amount;
+ }
+ s.json({ok:true,totalCount:sales.length,totalRevenue:sales.reduce((a,x)=>a+x.amount,0),dayCount:day.length,dayRevenue:day.reduce((a,x)=>a+x.amount,0),monthCount:month.length,monthRevenue:month.reduce((a,x)=>a+x.amount,0),recent,totals});
 }));
 app.post("/api/saju",(q,s)=>{try{s.json({ok:true,...calculateSaju(q.body)})}catch(e){s.status(400).json({ok:false,error:"생년월일/시간을 확인하세요."})}});
 
@@ -149,90 +1077,199 @@ function agePrompt(p){
  return common;
 }
 
-app.post("/api/ai-reading",async(req,res)=>{
- const {kind,name,birth,time,card,reversed,saju,tier,person1,person2,dailyMetrics}=req.body;
- const ageProfile=ageProfileFromBirth(birth);
- const ageGuide=agePrompt(ageProfile)+" "+sceneGuide(ageProfile);
- const fallback=kind==="tarot"?`${card}의 상징을 오늘의 상황에 비추어 차분히 살펴보세요.`:`${name||"고객"}님의 운세입니다. 중요한 선택은 실제 조건과 함께 살펴보세요.`;
- if(!ai)return res.status(503).json({ok:false,error:"OPENAI_API_KEY 설정이 없습니다."});
- try{
-  if(kind==="tarot"){
-   const {question,meaning,cardContext}=req.body;
-   const q=(question||"지금 나에게 필요한 메시지").trim();
-   const input=`고객 질문: ${q}
-선택 카드: ${card} / ${reversed?"역방향":"정방향"}
-카드 기본 의미: ${meaning||""}
-카드 참고 데이터: ${JSON.stringify(cardContext||{})}
-해석 엔진 V2 카드 고유 근거: ${tarotEvidence(card,reversed)}
-
-고객 질문을 먼저 연애·재회·직장·이직·사업·금전·관계·선택 등으로 파악하되, 질문에 없는 사정은 만들어내지 않는다. 질문이 모호하면 질문의 한계를 밝히고 확인할 점을 제시한다. 카드명과 정역방향, 카드 기본 의미와 참고 데이터를 서로 대조하고 충돌하면 카드 고유 상징을 우선한다. 한 장 카드가 나타내는 관점과 실제 사실·미래 확정을 구분한다. 먼저 질문의 핵심 주제와 고객이 실제로 알고 싶은 판단 포인트를 파악한 뒤, 카드의 상징을 그 질문에 직접 연결해 해석한다. 카드 사전 뜻을 길게 설명한 뒤 질문을 덧붙이는 방식은 금지한다. 질문과 무관한 전체운·재물운·직업운을 억지로 추가하지 않는다. 상대방의 속마음이나 미래를 사실처럼 단정하지 않는다. 카드가 보여주는 관점과 현실에서 확인할 신호를 구분한다. 한줄답변은 질문에 바로 답하는 1~2문장으로 작성한다. 먼저 지금 행동해도 되는 조건과 조금 더 확인할 조건을 분명히 나눠 말하고, 카드 설명보다 고객 질문에 대한 직접 답을 우선한다. 목표는 고객이 “일반적인 말”이 아니라 “내가 실제로 하는 행동을 짚었다”라고 느끼는 밀도 높은 리딩이다. 질문형 문장을 남발하지 말고 관찰형 문장을 우선한다. “여러 생각이 들 수 있다, 부담이 있을 수 있다, 신중할 수 있다”처럼 누구에게나 적용되는 문장은 단독으로 쓰지 않는다. 반드시 질문의 단어와 카드의 고유 상징을 연결해 연락 방식, 답장을 확인하는 습관, 말하기 전 머릿속 리허설, 상대 반응을 살피는 방식, 돈을 쓸 때의 확인 습관, 일에서 미루거나 몰아붙이는 방식처럼 눈앞에 그려지는 생활 장면으로 번역한다. 단, 고객이 말하지 않은 실제 과거 사건·상대의 속마음·미래 결과를 알고 있다고 주장하지 않는다. questionFocus는 “연애-고백 타이밍” 같은 보고서식 분류명이 아니라 “당신이 정말 궁금한 건 고백할 용기보다 지금이 그 타이밍인지입니다.”처럼 고객에게 직접 말하는 1~2문장으로 쓴다. patternMirror는 4~6문장으로 행동 장면 2~3개를 구체화하고, 최소 2문장은 관찰형 문장으로 쓴다. 필요할 때만 “~일 가능성이 있습니다/~하기 쉽습니다”를 사용한다. sharpLine은 카드 고유 상징과 질문을 함께 압축한, 다른 카드에 그대로 붙일 수 없는 한 문장으로 작성한다. connection은 '왜 이 카드가 이 질문에서 이런 뜻이 되는지'가 느껴지도록 구체적인 3~4문장. 상황흐름에는 고객이 확인할 수 있는 징후와 다른 가능성을 구분하여 3~4문장. 주의점은 질문과 연결되는 실제 점검 사항 2~3문장. 행동조언 3개는 각각 서로 다른 실행 가능한 행동으로 작성하고 뜬구름 잡는 격려를 반복하지 않는다. 답변과 연결해석, 상황흐름, 주의점에 동일 문장이나 같은 뜻의 반복을 피한다. 호기심을 끄는 소제목 같은 표현을 쓰되 불안·긴급성·재회 확정 등을 조작하지 않는다. JSON 외 텍스트 금지.`;
-   const schema={type:"object",properties:{answer:{type:"string"},questionFocus:{type:"string"},patternMirror:{type:"string"},sharpLine:{type:"string"},connection:{type:"string"},flow:{type:"string"},caution:{type:"string"},advice:{type:"array",items:{type:"string"},minItems:3,maxItems:3},basis:{type:"string"}},required:["answer","questionFocus","patternMirror","sharpLine","connection","flow","caution","advice","basis"],additionalProperties:false};
-   const r=await ai.responses.create({model:process.env.OPENAI_MODEL||"gpt-4.1-mini",instructions:"상업용 타로 키오스크의 참고·오락용 리딩을 작성한다. 최우선 기준은 '고객의 질문에 답하는 것'이다. 카드의 일반론을 나열하지 말고 질문의 맥락에 카드 상징을 적용한다. 결정론적 예언, 공포 조장, 타인의 감정·의도를 사실로 단정하는 표현을 피한다. 의료·법률·투자 판단을 대신하지 않는다. 반드시 JSON 객체 하나만 출력한다.",input,text:{format:{type:"json_schema",name:"tarot_question_reading_v25_9_21",strict:true,schema}}});
-   return res.json({ok:true,mode:"ai",sections:JSON.parse(r.output_text)});
-  }
-  const year=new Date().getFullYear();
-  if(kind==="couple"){
-   const age1=ageProfileFromBirth(person1?.birth), age2=ageProfileFromBirth(person2?.birth);
-   const coupleAgeGuide=`첫 번째 사람: ${agePrompt(age1)} ${sceneGuide(age1)} 두 번째 사람: ${agePrompt(age2)} ${sceneGuide(age2)} 두 사람 중 한 명이라도 미성년 연령대면 결혼·배우자·공동재정·성적 친밀감 중심으로 해석하지 말고 친구/호감/소통/학교생활 중심의 건전한 관계 해석으로 바꾼다.`;
-   const input=`첫 번째 사람 이름은 ${person1.name||"첫 번째 사람"}, 계산값 ${JSON.stringify(person1.saju)}. 두 번째 사람 이름은 ${person2.name||"두 번째 사람"}, 계산값 ${JSON.stringify(person2.saju)}. 첫 번째 사람 V2 행동근거: ${sajuEvidence(person1.saju)}. 두 번째 사람 V2 행동근거: ${sajuEvidence(person2.saju)}. 제공된 역법 계산값만 해석하고 임의로 사주를 재계산하지 말 것. 두 사람의 차이를 우열로 판단하지 말고 상호작용을 설명한다. ${coupleAgeGuide} 결과 문장에서는 A/B라는 호칭을 절대 쓰지 말고 반드시 실제 이름을 사용한다.
-품질 목표는 두 사람이 읽으면서 “우리 둘이 실제로 이러는데?”라고 느낄 정도로 구체적인 관계 패턴을 보여주는 것이다. 단, 실제 과거 사건이나 상대의 숨은 마음을 알고 있다고 주장하지 않는다. summary는 궁합 점수 같은 평가가 아니라 두 사람 사이에서 가장 두드러지는 상호작용을 고객에게 직접 말하는 2문장. uncannyPattern은 연락 빈도, 약속 정하는 방식, 서운함을 표현하는 방식, 다툰 뒤 풀어가는 방식, 소비·생활 리듬 중 계산값으로 설명 가능한 장면 2~3개를 4~6문장으로 묘사한다. contrast는 “한 사람은 이렇게 반응하고 다른 사람은 이렇게 받아들이기 쉬워 엇갈린다”처럼 두 사람의 차이가 실제 생활에서 어떻게 보일지 3~4문장으로 쓴다. sharpLine은 이 커플만의 핵심 상호작용을 기억에 남게 압축한 한 문장. 키워드 3개, 잘 맞는 점 3개는 서로 다른 구체적 관점. 끌림/연애스타일/대화갈등/친밀감/생활/재물/장기관계는 각각 3~4문장으로, 두 사람 각각의 관점과 생활 속 사례를 포함한다. “서로 배려하세요/대화가 중요합니다” 같은 범용 조언만으로 문단을 채우지 않는다. 각 항목에서 같은 칭찬과 경고를 반복하지 않는다. V2.1에서는 uncannyPattern에서 쓴 장면을 다른 항목에서 되풀이하지 않고, attraction=끌리는 이유, loveStyle=애정 표현, communication=갈등과 회복, intimacy=정서적 가까움, lifestyle=일상 리듬, money=공동 지출 판단, longTerm=장기 운영 방식으로 역할을 분리한다. 계산값이 부족하면 추측을 사실처럼 꾸미지 않는다. ${year}년 커플 흐름은 기회/대화/생활/주의 4영역. 행동조언 3개는 오늘부터 실제로 해볼 수 있게 구체적으로 쓴다. 확정적 결혼·이별 예언, 공포 조장, 성적 능력 판단 금지. JSON 외 텍스트 금지.`;
-   const schema={type:"object",properties:{summary:{type:"string"},uncannyPattern:{type:"string"},contrast:{type:"string"},sharpLine:{type:"string"},keywords:{type:"array",items:{type:"string"},minItems:3,maxItems:3},strengths:{type:"array",items:{type:"string"},minItems:3,maxItems:3},attraction:{type:"string"},loveStyle:{type:"string"},communication:{type:"string"},intimacy:{type:"string"},lifestyle:{type:"string"},money:{type:"string"},longTerm:{type:"string"},annual:{type:"object",properties:{opportunity:{type:"string"},communication:{type:"string"},lifestyle:{type:"string"},caution:{type:"string"}},required:["opportunity","communication","lifestyle","caution"],additionalProperties:false},advice:{type:"array",items:{type:"string"},minItems:3,maxItems:3}},required:["summary","uncannyPattern","contrast","sharpLine","keywords","strengths","attraction","loveStyle","communication","intimacy","lifestyle","money","longTerm","annual","advice"],additionalProperties:false};
-   const r=await ai.responses.create({model:process.env.OPENAI_MODEL||"gpt-4.1-mini",instructions:"상업용 커플 사주 키오스크의 읽기 쉬운 참고·오락 콘텐츠를 작성한다. 계산값을 바탕으로 구체적이되 결정론적 표현은 피한다. 명리 전문용어(비견·겁재·식신·상관·편재·정재·편관·정관·편인·정인·천간·지지·일간·대운 등)를 고객 설명문에 사용할 때는 반드시 같은 문장 안에서 일상적인 쉬운 말로 뜻을 풀어 쓴다. 전문용어만 나열하지 않는다. 반드시 JSON 객체 하나만 출력한다.",input,text:{format:{type:"json_schema",name:"couple_reading_v25_9_21",strict:true,schema}}});
-   return res.json({ok:true,mode:"ai",sections:JSON.parse(r.output_text)});
-  }
-  const premium=tier==="premium";
-  if(!premium){
-   const today=new Date();
-   const dateLabel=`${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,"0")}-${String(today.getDate()).padStart(2,"0")}`;
-   const input=`오늘 날짜 ${dateLabel}. 고객 이름 ${name||"미입력"}, 생년월일 ${birth}, 출생시간 ${time}. 역법 엔진 계산 데이터: ${JSON.stringify(saju)}.
-해석 엔진 V2 행동근거: ${sajuEvidence(saju)}.
-프로그램이 고정 계산한 오늘의 지표: ${JSON.stringify(dailyMetrics||{})}. overallScore, scores의 숫자, biorhythm의 숫자는 반드시 이 프로그램 계산값을 그대로 사용하고 임의로 변경하지 않는다.
-${ageGuide}\n이 상품은 '오늘의 사주'이며 평생사주나 연간운세가 아니다. 사주 원국 데이터는 오늘의 분위기를 개인화하는 내부 참고 근거로만 사용한다. 대운, 올해 전체 운세, 평생 성향, 오행/십성 강의는 출력하지 않는다.
-summary는 오늘 하루의 핵심을 고객에게 직접 말하는 2문장으로 쓴다. “기운이 좋다/신중하라”만 쓰지 말고 오늘 특히 어디서 체감될지 한 장면을 포함한다. todayMirror는 "오늘 유독 드러나기 쉬운 나의 패턴"으로, 제공된 사주 원국과 오늘 지표를 근거로 연락·결정·일처리·감정반응 같은 생활 장면 3개를 4~6문장으로 구체적으로 묘사한다. 예를 들어 메시지를 쓰고 지웠다가 보내는지, 일을 여러 개 펼친 뒤 하나에 몰입하는지, 서운할 때 바로 말하기보다 혼자 정리하는지처럼 행동 단위로 내려간다. 계산값이 뒷받침하지 않는 장면은 만들지 않는다. 누구에게나 맞는 추상적인 문장과 질문형 나열을 피하고, 실제 사건을 안다고 주장하지 않으며 필요한 곳에만 "~하기 쉽습니다/~일 가능성이 있습니다"를 사용한다. 각 분야 설명도 오늘 실제로 할 법한 선택 하나와 연결한다.
-V2.1 규칙: summary, todayMirror, timeFlow, todayFortune, doToday, avoidToday 사이에서 같은 핵심어·조언·행동 장면을 반복하지 않는다. 이미 한 섹션에서 쓴 근거는 다른 섹션에서 표현만 바꿔 재사용하지 않는다. timeFlow는 오전·오후·저녁에 서로 다른 실제 장면을 배정한다. money/work/love/social은 위 연령별 생활장면 사전의 각 역할에 집중한다. condition은 실제 체력이나 건강 상태를 판단하지 말고 생활 리듬·휴식 배분·일정 강도만 다룬다. 추상어만 반복하지 말고 오늘 바로 눈에 보이는 행동으로 쓴다. overallScore는 프로그램이 제공한 0~100 참고 지수이며 운명이나 실제 성과의 확률이 아니다. scores는 energy/focus/emotion/social 각각 프로그램의 0~100 참고 지수와 1문장 설명.
-biorhythm은 사주와 별개의 생년월일 기반 참고 리듬으로 physical/emotional/intellectual 각각 -100~100 정수와 짧은 설명. 이 수치를 사주에서 도출했다고 말하지 않는다. 음수 또는 낮은 구간도 불운, 능력 저하, 건강 악화로 단정하지 않고 조절·회복의 리듬으로 부드럽게 설명한다.
-timeFlow는 morning/afternoon/evening 각각 그 시간대의 서로 다른 상황 예시와 도움이 되는 행동·주의점을 2문장. 특정 사건이 일어난다고 단정하지 않는다.
-todayFortune은 money/work/love/social/condition 각각 일상적인 선택 상황과 확인할 포인트를 포함한 2~3문장. 서로 같은 조언을 반복하지 않는다. 장기 미래가 아니라 오늘의 행동 선택에만 연결한다.
-doToday 3개, avoidToday 3개, lucky는 color/number/direction/keyword, closing은 오늘의 한마디 1문장.
-과장된 길흉 단정, 사고·질병 예언, 투자 수익 보장 금지. 쉬운 한국어. ${sceneGuide(ageProfile)} JSON 외 텍스트 금지.`;
-   const score={type:"object",properties:{value:{type:"integer",minimum:0,maximum:100},text:{type:"string"}},required:["value","text"],additionalProperties:false};
-   const bio={type:"object",properties:{value:{type:"integer",minimum:-100,maximum:100},text:{type:"string"}},required:["value","text"],additionalProperties:false};
-   const schema={type:"object",properties:{
-    summary:{type:"string"},todayMirror:{type:"string"},overallScore:{type:"integer",minimum:0,maximum:100},
-    scores:{type:"object",properties:{energy:score,focus:score,emotion:score,social:score},required:["energy","focus","emotion","social"],additionalProperties:false},
-    biorhythm:{type:"object",properties:{physical:bio,emotional:bio,intellectual:bio},required:["physical","emotional","intellectual"],additionalProperties:false},
-    timeFlow:{type:"object",properties:{morning:{type:"string"},afternoon:{type:"string"},evening:{type:"string"}},required:["morning","afternoon","evening"],additionalProperties:false},
-    todayFortune:{type:"object",properties:{money:{type:"string"},work:{type:"string"},love:{type:"string"},social:{type:"string"},condition:{type:"string"}},required:["money","work","love","social","condition"],additionalProperties:false},
-    doToday:{type:"array",items:{type:"string"},minItems:3,maxItems:3},avoidToday:{type:"array",items:{type:"string"},minItems:3,maxItems:3},
-    lucky:{type:"object",properties:{color:{type:"string"},number:{type:"string"},direction:{type:"string"},keyword:{type:"string"}},required:["color","number","direction","keyword"],additionalProperties:false},
-    closing:{type:"string"}
-   },required:["summary","todayMirror","overallScore","scores","biorhythm","timeFlow","todayFortune","doToday","avoidToday","lucky","closing"],additionalProperties:false};
-   const r=await ai.responses.create({model:process.env.OPENAI_MODEL||"gpt-4.1-mini",instructions:sajuPlainLanguageInstructions("daily","상업용 키오스크의 '오늘의 사주' 전용 데일리 리포트를 작성한다. 오직 오늘 하루의 컨디션과 행동에 집중한다. 연간운세·대운·평생성향을 출력하지 않는다. 바이오리듬은 사주와 별개의 참고·오락 지표임을 지킨다. 반드시 지정 JSON 객체 하나만 출력한다.",process.env.FORTUNE_SAJU_PLAIN_LANGUAGE!=="0"),input,text:{format:{type:"json_schema",name:"daily_saju_v25_9_21",strict:true,schema}}});
-   return res.json({ok:true,mode:"ai",sections:JSON.parse(r.output_text)});
-  }
-  const input=`고객 이름 ${name||"미입력"}, 생년월일 ${birth}, 시간 ${time}. 검증용 역법 엔진 계산 데이터: ${JSON.stringify(saju)}. 해석 엔진 V2 행동근거: ${sajuEvidence(saju)}. 제공값만 해석하고 팔자·십성·오행을 임의로 재계산하지 말 것. 오행 counts만으로 용신·희신·강약을 단정하지 말 것. 상품은 프리미엄 종합운세. ${ageGuide} 화면의 기존 JSON 키가 성인식 이름이어도 실제 본문은 연령대에 맞는 주제로 치환해 작성한다. 목표는 “성격이 좋다/책임감이 있다” 같은 범용 문구가 아니라 계산값이 실제 생활에서 어떻게 보이는지 장면으로 번역하는 고밀도 개인 보고서다. 핵심요약 1문장, 키워드 3개, 핵심포인트 3개. hiddenPattern은 "남들은 잘 모르는 나"로 겉으로 보이는 모습과 실제 속반응의 차이를 연락, 부탁, 관계 정리, 돈, 일 중 계산값으로 뒷받침되는 생활 장면 3개를 4~6문장으로 구체화한다. decisionStyle은 중요한 결정을 앞뒀을 때 자료를 반복 확인하는지, 주변 의견을 듣고도 이미 정한 답을 확인받는지, 오래 미루다가 한 번에 밀어붙이는지 등 계산값으로 설명 가능한 패턴을 4~6문장으로 쓴다. stressPattern은 압박받거나 서운할 때 말투가 짧아지는지, 연락을 줄이는지, 혼자 정리한 뒤 결론을 통보하는지 등 가능한 반응을 4~6문장으로 쓴다. 단, 계산값으로 뒷받침되지 않는 예시는 억지로 넣지 않는다. 각 항목은 실제 과거 사건을 안다고 주장하지 말고 관찰형 문장을 중심으로 쓰되 필요한 곳에만 조건부 표현을 쓴다. “그럴 수 있습니다”를 모든 문장 끝에 반복하지 않는다. 성향/강점/보완점/재물/돈관리/사업직업/직장흐름/연애배우자/대인관계/건강생활을 각 4~5문장으로 작성한다. 각 항목마다 최소 하나는 실제 생활 행동 장면을 포함하고, 다른 사람에게 이름만 바꿔 붙여도 되는 문장은 피한다. 각 항목은 제공된 명식 정보에 연결되는 전통적 해석의 근거, 일상에서 체감할 수 있는 구체적인 예시, 균형 잡힌 주의점 또는 행동 제안을 담는다. 근거가 부족하면 단정하지 않는다. 문장과 조언을 항목 간 반복하지 않는다. 동일 핵심어(예: 신중함·책임감·안정·혼자 생각함)를 세 개 이상의 섹션에서 재사용하지 않는다. 각 섹션은 서로 다른 근거 신호를 우선 배정한다. V2.1에서는 한 섹션에서 사용한 생활 장면과 핵심 조언을 다른 섹션에서 재사용하지 않는다. 재물은 실제 돈의 흐름과 판단, 사업직업은 문제 해결·추진 방식, 직장흐름은 조직 내 역할과 협업, 연애는 가까운 관계의 표현 방식, 대인관계는 일반 인간관계의 거리 조절처럼 영역을 분리한다. hiddenPattern은 관계/연락, decisionStyle은 판단 과정, stressPattern은 압박 반응, money는 현금흐름 판단, career는 문제 해결 방식처럼 역할을 분리한다. 제공된 계산값에 대운 정보가 있을 때만 현재 대운과 다음 대운을 구분하고, 올해 분기별 흐름(Q1~Q4)을 추가한다. 특정 시기에 사건·수익·건강 결과가 확정된다고 쓰지 않는다. 현재대운 키워드 3개. ${year}년 재물/일/관계/주의를 구체적으로 작성. 행동조언 3개. 확정적 예언 금지. 건강은 생활관리 수준. ${sceneGuide(ageProfile)} JSON 외 텍스트 금지.`;
-  const props={summary:{type:"string"},hiddenPattern:{type:"string"},decisionStyle:{type:"string"},stressPattern:{type:"string"},keywords:{type:"array",items:{type:"string"},minItems:3,maxItems:3},highlights:{type:"array",items:{type:"string"},minItems:3,maxItems:3},personality:{type:"string"},strengths:{type:"string"},weaknesses:{type:"string"},money:{type:"string"},moneyHabits:{type:"string"},career:{type:"string"},workplace:{type:"string"},love:{type:"string"},relationships:{type:"string"},health:{type:"string"},luckKeywords:{type:"array",items:{type:"string"},minItems:3,maxItems:3},luckFlow:{type:"string"},nextLuck:{type:"string"},annual:{type:"object",properties:{money:{type:"string"},work:{type:"string"},relationship:{type:"string"},caution:{type:"string"}},required:["money","work","relationship","caution"],additionalProperties:false},quarters:{type:"object",properties:{q1:{type:"string"},q2:{type:"string"},q3:{type:"string"},q4:{type:"string"}},required:["q1","q2","q3","q4"],additionalProperties:false},advice:{type:"array",items:{type:"string"},minItems:3,maxItems:3}};
-  const schema={type:"object",properties:props,required:Object.keys(props),additionalProperties:false};
-  const r=await ai.responses.create({model:process.env.OPENAI_MODEL||"gpt-4.1-mini",instructions:sajuPlainLanguageInstructions("premium","상업용 무인 사주 키오스크의 프리미엄 종합운세다. 계산 엔진 제공값만 해석한다. 장기·종합형 개인 보고서로 작성하고 쉬운 표현을 우선한다. 전문용어는 사용할 경우 바로 뜻을 풀어 쓴다. 반드시 JSON 객체 하나만 출력한다.",process.env.FORTUNE_SAJU_PLAIN_LANGUAGE!=="0"),input,text:{format:{type:"json_schema",name:"premium_saju_v25_9_21",strict:true,schema}}});
-  return res.json({ok:true,mode:"ai",sections:JSON.parse(r.output_text)});
- }catch(e){console.error("[AI-READING ERROR]",e);res.status(500).json({ok:false,error:e?.message||"AI reading failed"})}
+app.post("/api/ai-reading",(_q,s)=>s.status(410).json({ok:false,code:"approval_required"}));
+app.post("/api/result",asyncRoute(async(q,s)=>{
+ if(localReports||!validPin(q.body?.pin))return s.sendStatus(403);
+ const {pin,...body}=q.body;
+ const id=String(q.body.id||"");
+ if(!/^K[0-9]{8,24}$/.test(id))return s.status(400).json({ok:false,error:"invalid result id"});
+ const days=reportRetentionDays(await readSettings());
+ const outcome=await resultStore.change(results=>{
+   const prior=results[id]||{};
+   if(prior.report||body.report||isPhotoProduct(body.type))return null;
+   const viewToken=prior.viewToken||randomBytes(24).toString("hex");
+   results[id]=withoutPhotoOriginal(stampResult({...prior,...body,id,viewToken,
+     createdAt:prior.createdAt||new Date().toISOString(),expiresAt:prior.expiresAt},days));
+   return {ok:true,id,viewToken};
+ },true);
+ if(!outcome)return s.sendStatus(409);
+ s.json(outcome);
+}));
+const publicResultRoute=asyncRoute(async(q,s)=>{
+ s.set({"Cache-Control":"no-store","Referrer-Policy":"no-referrer"});
+ const token=String(q.params.token||"");
+ if(!/^[a-f0-9]{48}$/.test(token))return s.sendStatus(404);
+ const cached=localReports?localResultCache.get(token):renderFieldCache.get(token);
+ const [reportOrderId,saved]=cached?[]:Object.entries(await read()).find(([,value])=>value?.viewToken===token||
+   (value?.type==="couple"&&value?.detailToken===token))??[];
+ const x=cached??saved;
+ const days=reportRetentionDays(await readSettings());
+ const expiry=resultExpiry(x,days);
+ if(!x||expiry<=Date.now())return s.sendStatus(404);
+ const datesForView={createdAt:x.createdAt,expiresAt:new Date(expiry).toISOString()};
+ if(x.type==="couple"&&x.certificate){
+   const detail=x.detailToken===token&&x.report?.mode==="ai";
+   return s.json({...datesForView,type:x.type,title:x.title,certificate:x.certificate,
+     ...(detail?{report:{mode:"ai",sections:x.report.sections.map(({key,title,body})=>({key,title,
+       body:body.replace(/\b\d{4}[-./]\d{1,2}[-./]\d{1,2}\b|(?:\d{4}년\s*)?\d{1,2}월\s*\d{1,2}일|\b\d{1,2}:\d{2}\b/gu,"출생 정보 비공개")
+     }))}}:{})});
+ }
+ if(x.draftVersion&&!x.report)return s.status(inFlightReports.has(reportOrderId)?202:409).json({code:"reading_pending"});
+ if(isPhotoProduct(x.type)){
+   if(!Array.isArray(x.report?.sections))return s.sendStatus(404);
+   const modern=x.report.schemaVersion===photoReportVersion;
+   const sections=x.report.sections.map(({key,title,body,observation,glossary,visibility})=>({key,title,body,observation,glossary,visibility}));
+   return s.json({...datesForView,type:x.type,title:x.title,charts:[],report:{mode:x.report.mode,sections,
+     ...(modern&&x.report.consultation?{consultation:x.report.consultation}:{}),
+     ...(modern&&x.type==="palm"&&x.report.palmReading?.style==="feature_application_v2"?{palmReading:x.report.palmReading}:{}),
+     ...(modern?{schemaVersion:photoReportVersion,quality:x.report.quality,hand:x.report.hand}:{})}});
+ }
+ const {viewToken,detailToken,person1,person2,birth,time,id,report,...publicResult}=x;
+ const charts=x.charts??[person1?.saju,person2?.saju,x.saju].filter(Boolean);
+ const dates=[birth,...charts.flatMap(chart=>[chart.solarDate,chart.lunarDate])]
+   .filter(date=>typeof date==="string"&&date.length>=8);
+ if(report){
+   const {usage,...content}=report;
+   publicResult.report=JSON.parse(JSON.stringify(content,(_,value)=>
+     typeof value==="string"?dates.reduce((text,date)=>text.replaceAll(date,"출생일 비공개"),value):value));
+ }
+ const sharedChart=({solarDate,lunarDate,gender,calendar,leap,...chart})=>chart;
+ if(person1?.saju)publicResult.person1={saju:sharedChart(person1.saju)};
+ if(person2?.saju)publicResult.person2={saju:sharedChart(person2.saju)};
+ if(x.saju)publicResult.saju=sharedChart(x.saju);
+ if(publicResult.charts)publicResult.charts=publicResult.charts.map(sharedChart);
+ s.json({...withoutPhotoOriginal(publicResult),...datesForView});
 });
-app.post("/api/result",asyncRoute(async(q,s)=>{const id=String(q.body.id||"");if(!/^K[0-9]{8,24}$/.test(id))return s.status(400).json({ok:false,error:"invalid result id"});const d=await read();const prior=d[id]||{};const viewToken=prior.viewToken||randomBytes(24).toString("hex");d[id]={...prior,...q.body,id,viewToken,createdAt:prior.createdAt||new Date().toISOString()};await save(d);s.json({ok:true,id,viewToken})}));
-app.get("/api/public-result/:token",asyncRoute(async(q,s)=>{s.setHeader("Cache-Control","no-store");const token=String(q.params.token||"");if(!/^[a-f0-9]{48}$/.test(token))return s.status(404).json({error:"not found"});const x=Object.values(await read()).find(v=>v&&v.viewToken===token);if(!x)return s.status(404).json({error:"not found"});const {viewToken,...publicResult}=x;s.json(publicResult)}));
-app.get("/api/result/:id",asyncRoute(async(q,s)=>{const x=(await read())[q.params.id];x?s.json(x):s.status(404).json({error:"not found"})}));
+app.get("/api/public-result/:token",publicResultRoute);
 
-const distPath=path.resolve(process.cwd(),"dist");
+const retentionPreview=operationsFixture&&process.env.FORTUNE_RETENTION_PREVIEW==="1";
+if(retentionPreview)app.get("/dev88-samples",asyncRoute(async(_q,s)=>{
+ const records=await read();
+ const days=reportRetentionDays(await readSettings());
+ const links=products.flatMap(({key,name})=>{
+   const reading=records[key];
+   if(resultExpiry(reading,days)<=Date.now())return [];
+   const details=key==="couple"?[[reading.viewToken,name+" 기념 증서"],[reading.detailToken,name+" 상세"]]:[[reading.viewToken,name]];
+   return details.filter(([token])=>/^[a-f0-9]{48}$/.test(token??""));
+ });
+ s.set({"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}).type("html").send(
+   '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>FORTUNE 리포트 샘플</title>'+
+   '<main><h1>FORTUNE 모바일 리포트 샘플</h1><ul>'+
+   links.map(([token,label])=>'<li><a href="/view/'+token+'">'+label+'</a></li>').join("")+
+   '</ul><a href="/operations">본사 관리자</a></main></html>'
+ );
+}));
+const compactPreview=Boolean(isolatedDir&&!ai&&process.env.FORTUNE_PREMIUM_COMPACT_PREVIEW==="1");
+if(compactPreview)app.get("/dev91-premium",asyncRoute(async(_q,s)=>{
+ const readings=await read();
+ const paths=[["compact","신규 12항목"],["legacy","기존 46항목"]];
+ const links=paths.flatMap(([key,label])=>{
+   const token=readings[key]?.viewToken;
+   return /^[a-f0-9]{48}$/.test(token??"")?['<li><a href="/view/'+token+'">'+label+'</a></li>']:[];
+ });
+ s.set({"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}).type("html").send(
+   '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'+
+   '<title>FORTUNE 프리미엄 샘플</title><h1>FORTUNE 프리미엄 합성 리포트</h1><ul>'+links.join("")+'</ul>'
+ );
+}));
+const distPath=fileURLToPath(new URL(compactPreview?"../.dev41-validation/dev91-build/":
+ retentionPreview?"../.dev41-validation/dev88-build/":"../dist/",import.meta.url));
+const cloudField=attachRenderField(app,{version,ai,vision:photoVisionConfig,budget:work=>budgetTransaction(work,true),
+ budgetReady:Boolean(pool),cache:renderFieldCache,day:saleDay,assetReady:()=>
+   ["vision/face.task","vision/palm.task","vision/wasm/vision_wasm_internal.wasm","vision/wasm/vision_wasm_nosimd_internal.wasm"]
+     .every(file=>fs.existsSync(path.join(distPath,file)))});
+app.get(/^\/field-check(?:\/.*)?$/u,(req,res)=>{
+  const valid=/^\/field-check(?:\/(?:face|palm|saju|tarot|couple|premium|annual))?$/u.test(req.path);
+  const loopback=fieldCheck&&["127.0.0.1","localhost","[::1]"].includes(req.hostname)&&
+    ["127.0.0.1","::1","::ffff:127.0.0.1"].includes(req.socket.remoteAddress);
+  if(!valid||!(loopback||cloudField.enabled)||!fs.existsSync(path.join(distPath,"index.html")))return res.sendStatus(404);
+  res.set({"Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex, nofollow"});
+  return res.sendFile(path.join(distPath,"index.html"));
+});
+app.get("/kiosk-demo",(req,res)=>{
+  const local=localReports&&isolatedDir&&!ai&&["127.0.0.1","localhost","[::1]"].includes(req.hostname)&&
+    ["127.0.0.1","::1","::ffff:127.0.0.1"].includes(req.socket.remoteAddress);
+  if(!(local||cloudField.enabled||publicPrelaunch)||!fs.existsSync(path.join(distPath,"index.html")))return res.sendStatus(404);
+  res.set({"Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex, nofollow"});
+  return res.sendFile(path.join(distPath,"index.html"));
+});
+app.get("/kiosk-review",(req,res)=>{
+  if(!localReports||!isolatedDir||ai||!["127.0.0.1","localhost","[::1]"].includes(req.hostname)||
+     !["127.0.0.1","::1","::ffff:127.0.0.1"].includes(req.socket.remoteAddress)||
+     !fs.existsSync(path.join(distPath,"index.html")))return res.sendStatus(404);
+  res.set({"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow"});
+  return res.sendFile(path.join(distPath,"index.html"));
+});
 if(fs.existsSync(distPath)){
   app.use(express.static(distPath));
+  if(localReports)app.use(express.static(path.resolve(process.cwd(),"public")));
   app.get("*",(req,res,next)=>{
     if(req.path.startsWith("/api/")) return next();
     res.sendFile(path.join(distPath,"index.html"));
   });
 }
 const PORT=process.env.PORT||3001;
-app.use((err,req,res,next)=>{console.error("[STORAGE/ROUTE ERROR]",err);if(!res.headersSent)res.status(503).json({ok:false,error:"서버 저장소 오류. 관리자에게 문의하세요."})});
+function startLocalSharing(){
+ if(!localReports)return;
+ if(process.env.FORTUNE_SHARE_LISTEN==="0"||fieldCheck&&process.env.FORTUNE_SHARE_LISTEN!=="1"){shareStatus="share_disabled";return;}
+ const privateAddress=address=>isIP(address)===4&&/^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(address);
+ const addresses=[...new Set(Object.values(networkInterfaces()).flat().filter(item=>item&&!item.internal&&privateAddress(item.address)).map(item=>item.address))];
+ const explicit=process.env.FORTUNE_SHARE_ORIGIN;
+ if(!explicit&&addresses.length!==1){shareStatus=addresses.length?"share_lan_ambiguous":"share_no_lan";return;}
+ const candidate=shareOrigin(explicit||`http://${addresses[0]}:3010`);
+ if(!candidate){shareStatus="share_listener_failed";return;}
+ const url=new URL(candidate), host=url.hostname, port=Number(url.port);
+ if(url.protocol!=="http:"||!addresses.includes(host)||port<1024||port===Number(PORT)){shareStatus="share_listener_failed";return;}
+ const viewerDist=isolatedDir&&!ai&&process.env.FORTUNE_SYNTHETIC_SHARE==="1"?
+   path.resolve(".dev41-validation","dev85-build"):distPath;
+ if(!fs.existsSync(path.join(viewerDist,"index.html"))){shareStatus="share_not_built";return;}
+ const viewer=express();
+ viewer.get("/api/public-result/:token",publicResultRoute);
+ viewer.use("/assets",express.static(path.join(viewerDist,"assets")));
+ viewer.use("/fortune-art",express.static(path.join(viewerDist,"fortune-art")));
+ viewer.get("/view/:token",(req,res)=>{
+  if(!/^[a-f0-9]{48}$/.test(req.params.token))return res.sendStatus(404);
+  res.set({"Referrer-Policy":"no-referrer","Cache-Control":"no-store"});
+  res.sendFile(path.join(viewerDist,"index.html"));
+ });
+ return new Promise(resolve=>{
+  const bind=listenPort=>{
+   const listener=viewer.listen(listenPort,host,()=>{
+    url.port=String(listener.address().port);
+    configuredShareOrigin=url.origin;
+    shareStatus="ready";
+    console.info("[SHARE] Local viewer port",listener.address().port);
+    resolve();
+   });
+   listener.once("error",error=>{
+    if(listenPort!==0&&error.code==="EADDRINUSE"){bind(0);return;}
+    shareStatus="share_listener_failed";
+    console.warn("[SHARE]",error.code||"listen_error");
+    resolve();
+   });
+  };
+  bind(port);
+ });
+}
+app.use((err,req,res,next)=>{console.error("[STORAGE/ROUTE ERROR]",err.code||err.name||"route_error");if(!res.headersSent)res.status(503).json({ok:false,error:"서버 저장소 오류. 관리자에게 문의하세요."})});
 async function start(){
+ if(localReports&&pool)throw new Error("Local report server cannot use DATABASE_URL");
+ const reconcileOrder=process.env.FORTUNE_RECONCILE_PHOTO_ORDER;
+ if(reconcileOrder&&photoLiveEnabled()&&PORT==="3170"){
+   const audits=(await getData("photoAudits")).samples??[];
+   const audit=audits.find(item=>item.orderId===reconcileOrder);
+   const updated=await budgetTransaction(ledger=>reconcilePhotoAlias(ledger,audit));
+   console.info("[PHOTO BUDGET]",updated?"historic snapshot reservation settled":"no eligible historic reservation");
+ }
  if(pool){await pool.query("CREATE TABLE IF NOT EXISTS kiosk_data (name TEXT PRIMARY KEY, value JSONB NOT NULL)");await pool.query("SELECT 1");}
- app.listen(PORT,"0.0.0.0",()=>console.log(`V25.9.21 server running on port ${PORT}; storage=${usePg?"postgres":"local"}`));
+ const sweep=()=>cleanupResults().catch(error=>console.error("[RESULT RETENTION]",error.code??"cleanup_failed"));
+ if(!publicPrelaunch&&(!localReports||isolatedDir&&process.env.FORTUNE_ENABLE_RESULT_CLEANUP==="1")){
+   void sweep();
+   setInterval(sweep,15*60*1000).unref();
+ }else setInterval(()=>localResultCache.sweep(),15*60*1000).unref();
+ await startLocalSharing();
+ app.listen(PORT,localReports||mockPayments?"127.0.0.1":"0.0.0.0",()=>console.log(`V${version} server running on port ${PORT}; storage=${usePg?"postgres":"local"}; AI=${ai?"configured":"missing"}`));
 }
 start().catch(e=>{console.error("[DATABASE STARTUP ERROR]",e);process.exit(1)});
+import {products,catalogFor,kioskId,validCatalog,validContract,settlementSnapshot,annualSaleYear,isPhotoProduct} from "../src/product-catalog.js";
+import {isPublicPrelaunch} from "../src/kiosk-review.js";

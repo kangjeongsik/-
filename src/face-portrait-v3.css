@@ -1,0 +1,64 @@
+.fortune-face-lineart{display:block;width:min(100%,360px,45dvh);height:auto;margin:auto;overflow:visible}
+.fortune-face-ring,.fortune-face-ring-inner{fill:none;stroke:#ba935e;stroke-width:1;opacity:.38}
+.fortune-face-ring-inner{stroke-dasharray:1 6;opacity:.28}
+.fortune-face-emblem{fill:#c9a66d;opacity:.74}
+.fortune-face-reference{fill:none;stroke:#a28d76;stroke-width:1.1;opacity:.43}
+.fortune-face-reference+path{stroke-dasharray:2 6;opacity:.3}
+.fortune-face-lineart .fortune-face-line{fill:none;stroke:#d0ad80;stroke-width:1.3;opacity:.7;stroke-linecap:round;stroke-linejoin:round;transition:stroke .4s,opacity .4s}
+.fortune-face-lineart .fortune-face-line[data-active]{stroke:#ffdc9d;stroke-width:1.75;opacity:1;filter:drop-shadow(0 0 2px #edbe78)}
+.fortune-face-locator{fill:#eeca8d;stroke:#ffdfab;stroke-width:1.4}
+.photo-story-board>.fortune-face-lineart{width:min(100%,410px,51dvh)}
+.fortune-face-reading .fortune-face-answer{font-size:clamp(1rem,2.1vmin,1.35rem);color:#f7e5c7;margin:.5em 0 .6em;line-height:1.65}
+.fortune-face-reading .fortune-face-practice{margin:.35em 0 .7em;line-height:1.6}
+.fortune-face-reading .fortune-face-basis{font-size:.85em;line-height:1.55;color:#d9c4ad;border-top:1px solid #c79c6033;padding-top:.5em;margin:.25em 0 0}
+.fortune-face-reading .fortune-face-basis b{font-weight:600}
+@media(orientation:portrait){.fortune-face-lineart,.photo-story-board>.fortune-face-lineart{width:min(100%,340px,25dvh)}}
+@media(prefers-reduced-motion:reduce){.fortune-face-lineart .fortune-face-line{transition:none}}
+
+/* Warm line-and-wash portrait. Optional B&W proof is restricted to the local checker. */
+.fortune-editorial-portrait .fortune-portrait-halo{opacity:.9}
+.fortune-editorial-portrait .fortune-portrait-brass{fill:none;stroke:#b99166;stroke-width:.8;opacity:.58}
+.fortune-editorial-portrait .fortune-portrait-sparks{fill:#e0b879;opacity:.7}
+.fortune-editorial-portrait .fortune-portrait-plinth{fill:none;stroke:#d5ad7d;stroke-width:1;opacity:.55}
+.fortune-editorial-portrait .fortune-face-line{stroke:#dcc6ab;stroke-width:1.14;opacity:.74}
+.fortune-editorial-portrait .fortune-face-line[data-active]{stroke:#ffe1a8;stroke-width:1.6;opacity:.96;filter:drop-shadow(0 0 4px #50351f)}
+.fortune-editorial-portrait[data-proof="ink"]{background:#fdfbf7;border-radius:12px}
+.fortune-editorial-portrait[data-proof="ink"] .fortune-portrait-paint{filter:grayscale(1) contrast(1.26)}
+.fortune-editorial-portrait[data-proof="ink"] :is(.fortune-portrait-brass,.fortune-face-line,.fortune-portrait-plinth){stroke:#48413a;filter:none}
+.fortune-editorial-portrait[data-proof="ink"] .fortune-portrait-sparks{fill:#48413a}
+.fortune-portrait-proof-tabs{display:flex;gap:.5rem;flex-wrap:wrap;margin:0 0 .6rem}
+.photo-cinema .fortune-portrait-proof-tabs>.photo-secondary{min-height:36px;font-size:clamp(12px,1.45vw,16px);padding:.35em .75em;border-radius:8px}
+.photo-cinema .fortune-portrait-proof-tabs>.photo-secondary[aria-pressed="true"]{background:#e8caa1;color:#2a2017;border-color:#f4debf}
+
+/* Black engraving on light paper. Narrow width is a local proof only. */
+.fortune-woodcut-portrait .fortune-woodcut-paper{fill:#f8efdf}
+.fortune-woodcut-portrait .fortune-woodcut-trim{fill:none;stroke:#937350;stroke-width:1;opacity:.65}
+.fortune-woodcut-portrait .fortune-woodcut-line{fill:none;stroke:#292520;stroke-width:1.08;opacity:.74;stroke-linecap:round;stroke-linejoin:round}
+.fortune-woodcut-portrait[data-engraving] .fortune-woodcut-line:not([data-active]){stroke-width:.93;opacity:.5}
+.fortune-woodcut-portrait[data-engraving] .fortune-woodcut-line[data-woodcut-part^="brow"]:not([data-active]){opacity:.38}
+.fortune-woodcut-portrait .fortune-woodcut-line[data-active]{stroke:#89601f;stroke-width:2;opacity:1;filter:drop-shadow(0 0 2px #e9b7579e)}
+.fortune-woodcut-portrait .fortune-woodcut-reference{fill:none;stroke:#7d6c58;stroke-width:1;opacity:.6}
+.fortune-woodcut-portrait .fortune-woodcut-reference+path{stroke-dasharray:2 6;opacity:.35}
+.fortune-woodcut-portrait .fortune-woodcut-locator{fill:#90682a}
+.fortune-woodcut-portrait[data-proof="ink"]{width:min(100%,210px);background:#fff;border-radius:3px}
+.fortune-woodcut-portrait[data-proof="ink"] .fortune-woodcut-paper{fill:#fff}
+.fortune-woodcut-portrait[data-proof="ink"] .fortune-woodcut-line{stroke:#211f1b;filter:none}
+
+/* D2: render actual face features as smooth ink paths, not pixel edges. */
+.fortune-woodcut-d2 .fortune-d2-stroke,.fortune-woodcut-d2 .fortune-d2-neck{
+  fill:none;stroke:#1a1715;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.9;
+}
+.fortune-woodcut-d2 .fortune-d2-stroke[data-line="edge"]{stroke-width:2.55}
+.fortune-woodcut-d2 .fortune-d2-stroke[data-line="eyebrow"]{stroke-width:2.25}
+.fortune-woodcut-d2 .fortune-d2-stroke[data-line="lid-top"]{stroke-width:2.45}
+.fortune-woodcut-d2 .fortune-d2-stroke[data-line="fine"]{stroke-width:1;opacity:.82}
+.fortune-woodcut-d2 .fortune-d2-stroke[data-line="lid-lower"]{stroke-width:1.10;opacity:.74}
+.fortune-woodcut-d2 .fortune-d2-neck{stroke-width:1.55;opacity:.9}
+.fortune-woodcut-d2 .fortune-d2-iris{fill:#1a1715}
+.fortune-woodcut-d2 .fortune-d2-eye-light{fill:#fdf8eb}
+.fortune-woodcut-d2 .fortune-d2-garment{fill:#29241f;opacity:.97}
+.fortune-woodcut-d2[data-proof="ink"] .fortune-d2-garment{fill:none;stroke:#1a1715;stroke-width:1.8}
+.fortune-woodcut-d2[data-proof="ink"] .fortune-d2-eye-light{fill:#fff}
+.fortune-portrait-d2-pane{min-height:0;min-width:0;overflow:hidden}
+.fortune-portrait-d2-pane .fortune-woodcut-d2{max-height:100%;width:auto;max-width:100%;height:100%}
+.fortune-portrait-d2-pane .fortune-woodcut-d2[data-proof="ink"]{width:min(100%,210px);height:auto}

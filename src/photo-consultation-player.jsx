@@ -1,0 +1,106 @@
+import React,{useEffect,useMemo,useRef,useState} from "react";
+import {PhotoAtlas} from "./photo-atlas";
+import {PhotoConsultationTheater} from "./photo-consultation-theater";
+import {photoStoryCaptionSchedule,photoStoryPause,photoStoryPlayback} from "./photo-stage-cues";
+import {palmSpeech} from "./palm-speech.js";
+import {localPhotoVoices} from "./photo-narration-voice.js";
+import "./photo-consultation-player.css";
+
+export function PhotoConsultationPlayer({portrait,capturedPhoto,kind,report,consultation,speak,stop,sound,theater=false,onReport,sample,focusRef,advisor,faceNotice=""}){
+  const [index,setIndex]=useState(0),[playing,setPlaying]=useState(false),[audio,setAudio]=useState(false);
+  const [started,setStarted]=useState(!theater||Boolean(faceNotice)),[shown,setShown]=useState(faceNotice?0:null);
+  const [voices,setVoices]=useState([]),[chosen,setChosen]=useState(undefined);
+  const voice=useRef({speak,stop,onReport});
+  voice.current={speak,stop,onReport};
+  useEffect(()=>{
+    if(!theater||!window.speechSynthesis)return;
+    const synth=window.speechSynthesis;
+    const load=()=>setVoices(localPhotoVoices(synth.getVoices()));
+    load();
+    synth.addEventListener("voiceschanged",load);
+    return()=>synth.removeEventListener("voiceschanged",load);
+  },[theater]);
+  const playback=useMemo(()=>theater&&!faceNotice?photoStoryPlayback(kind,consultation):consultation,[kind,theater,consultation,faceNotice]);
+  const captionSchedule=useMemo(()=>theater?photoStoryCaptionSchedule(playback.scenes,playback.readingTargetMs):null,
+    [theater,playback]);
+  const scene=playback.scenes[index];
+  const last=index===playback.scenes.length-1;
+  useEffect(()=>{
+    if(!playing)return;
+    let active=true,waiting,guard,submitted=false,voiceStarted=false,settled=false;
+    const advance=delay=>{
+      if(!active||waiting!==undefined)return;
+      waiting=setTimeout(()=>{
+        if(last){setPlaying(false);if(theater&&!faceNotice)voice.current.onReport?.();}
+        else setIndex(index+1);
+      },delay);
+    };
+    const opening=index===0||scene.label!==playback.scenes[index-1].label;
+    const readingMs=Math.max(3200,Array.from(scene.text).length*230);
+    const finishSpeech=()=>{
+      if(!active||settled)return;
+      if(!voiceStarted){fallback();return;}
+      settled=true;
+      clearTimeout(guard);
+      advance(theater&&!scene.paragraph?photoStoryPause(scene,opening,true):scene.pause);
+    };
+    const fallback=()=>{
+      if(!active||settled)return;
+      settled=true;
+      clearTimeout(guard);
+      if(submitted)voice.current.stop?.();
+      setShown(index);setAudio(false);
+      advance(theater?(kind==="face"?captionSchedule?.[index]:undefined)??(scene.paragraph?Math.min(45000,Math.max(7500,Array.from(scene.text).length*150)):captionSchedule?.[index]??photoStoryPause(scene,opening,false)):readingMs);
+    };
+    const voiceBegan=()=>{
+      if(!active||settled)return;
+      voiceStarted=true;
+      setShown(index);setAudio(true);
+      clearTimeout(guard);
+      guard=setTimeout(fallback,readingMs+9000);
+    };
+    setAudio(false);
+    submitted=sound&&Boolean(voice.current.speak?.(kind==="palm"?palmSpeech(scene.text):scene.text,scene.rate,finishSpeech,{
+      ...(theater&&chosen!==undefined?{voiceURI:chosen}:{}),onStart:voiceBegan,onError:fallback
+    }));
+    if(!submitted)fallback();
+    else if(!voiceStarted&&!settled)guard=setTimeout(fallback,3200);
+    return()=>{
+      active=false;clearTimeout(waiting);clearTimeout(guard);
+      if(submitted)voice.current.stop?.();
+    };
+  },[index,last,playing,scene,sound,theater,playback,captionSchedule,chosen,kind,faceNotice]);
+  useEffect(()=>{
+    const hide=()=>{if(document.hidden)setPlaying(false);};
+    document.addEventListener("visibilitychange",hide);
+    return()=>document.removeEventListener("visibilitychange",hide);
+  },[]);
+  if(theater){
+    const visibleIndex=started?(shown??-1):-1;
+    const options=faceNotice?<p className="photo-face-verified-note" role="status">{faceNotice}</p>:!started&&<div className="photo-story-voice-options">
+      <label>본문 낭독 <select disabled={!sound} value={chosen??"automatic"} onChange={event=>setChosen(event.currentTarget.value==="automatic"?undefined:event.currentTarget.value)}>
+        <option value="automatic">기존 설정</option><option value="">자막만</option>
+        {voices.map(item=><option key={item.voiceURI} value={item.voiceURI}>{item.name}{/heami/i.test(item.name)?" · PC 기본 시험 음성":""}</option>)}
+      </select></label>
+      <small>{!sound?"음향이 꺼져 있어 자막으로 진행합니다.":voices.length?"인사 영상과 별개입니다. PC 시험 음성을 직접 고를 수 있습니다.":"이 브라우저에서 사용할 수 있는 한국어 로컬 음성이 없어 자막으로 진행합니다."}</small>
+    </div>;
+    return <PhotoConsultationTheater portrait={portrait} capturedPhoto={capturedPhoto} kind={kind} report={report} consultation={playback}
+    scene={visibleIndex>=0?playback.scenes[visibleIndex]:null} index={visibleIndex} playing={playing} audio={audio}
+    toggle={()=>{setStarted(true);if(playing)setShown(index);setPlaying(value=>!value);}}
+    go={next=>{setStarted(true);if(!playing)setShown(next);setIndex(next);}} onReport={onReport} sample={sample} focusRef={focusRef} advisor={advisor} voiceOptions={options}/>;
+  }
+  return <section aria-label="명인 상담" className="photo-consultation-player">
+    <header><div><small>FORTUNE 명인</small><h2>{consultation.title}</h2></div>
+      <span>{index+1} / {consultation.scenes.length}</span></header>
+    <PhotoAtlas kind={kind} report={report} activeKey={scene.anchor}/>
+    <div aria-live={playing?"off":"polite"} className="photo-consultation-caption">
+      <small>{scene.label}{playing&&!audio?" · 자막 안내":""}</small>
+      <p>{scene.text}</p>
+    </div>
+    <div className="photo-actions">
+      <button type="button" className="photo-primary" onClick={()=>setPlaying(!playing)}>{playing?"일시 정지":"상담 듣기"}</button>
+      <button type="button" className="photo-secondary" disabled={index===0} onClick={()=>setIndex(index-1)}>이전 장면</button>
+      <button type="button" className="photo-secondary" disabled={last} onClick={()=>setIndex(index+1)}>다음 장면</button>
+    </div>
+  </section>;
+}

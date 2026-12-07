@@ -1,0 +1,16 @@
+.field-check{min-height:100vh;background:#151019;color:#f4e8d7}
+.field-check>.field-check-bar{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.65rem clamp(.9rem,3vw,2.4rem);background:#201823;border-bottom:1px solid #624d43;color:#e9d6bd}
+.field-check-bar a{font-weight:700;text-decoration:none;color:#f2d3a5}
+.field-check-bar small{font-size:.7em;white-space:nowrap}
+.field-check-bar span{font-size:.9rem;text-align:right}
+.field-check-bar button{padding:.45rem .8rem;border:1px solid #8f714e;border-radius:.45rem;color:inherit;background:#2a2028}
+.field-check-panel{max-width:1040px;padding:clamp(1.3rem,4vw,3.5rem);margin:auto}
+.field-check-panel h1{font-size:clamp(1.8rem,4.5vw,3.2rem);margin:.5rem 0}
+.field-check-panel p{line-height:1.65}
+.field-check-status{padding:0;list-style:none;display:grid;gap:.35rem}
+.field-check-status li{padding:.55rem .85rem;background:#241a25;border-radius:.4rem}
+.field-check-status strong{margin-inline-start:.9rem;color:#ffddaa}
+.field-check-grid{margin:1.1rem 0 2rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:.7rem}
+.field-check-grid a{padding:1.1rem .9rem;background:#2d202b;border:1px solid #7d604e;border-radius:.6rem;text-decoration:none;color:#f5dfbc}
+.field-check-grid a:hover,.field-check-grid a:focus-visible{border-color:#ffce85;background:#453044}
+@media print{.field-check>.field-check-bar{display:none}}

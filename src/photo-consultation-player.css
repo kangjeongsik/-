@@ -1,0 +1,12 @@
+.photo-consultation-player{margin:1.2rem 0;border:1px solid #977343;border-radius:18px;padding:clamp(14px,3vw,26px);background:linear-gradient(140deg,#241a22,#15101a);color:#f8e8cf}
+.photo-consultation-player>header{height:auto;padding:0 0 .65rem;min-height:0;border:0;display:flex;justify-content:space-between;gap:.75rem;align-items:center}
+.photo-consultation-player header small,.photo-consultation-caption small{color:#e6ba70;font-weight:650}
+.photo-consultation-player h2{margin:.15em 0;color:#f3d397;font-size:clamp(1.2rem,3vw,2rem)}
+.photo-consultation-player .photo-atlas{margin:.7rem 0}
+.photo-consultation-caption{margin:.7rem 0;padding:.65rem 0;min-height:5.5rem;border-top:1px solid #98744866}
+.photo-consultation-caption p{margin:.3em 0;font-size:clamp(1.1rem,2.6vmin,1.55rem);line-height:1.52;color:#fff1d9}
+.photo-consultation-player .photo-actions{justify-content:flex-start}
+.photo-scenario-select{margin:.75rem 0;color:#ebcc96}.photo-scenario-select a{color:#f6d893;text-decoration:underline}
+.photo-knowledge-sources{font-size:.9em;color:#e8d1aa}.photo-knowledge-sources a{color:inherit}
+
+.photo-face-verified-note{margin:.45rem 0;color:#f1d49f;font-size:clamp(.85rem,1.7vmin,1.02rem);line-height:1.5;word-break:keep-all}

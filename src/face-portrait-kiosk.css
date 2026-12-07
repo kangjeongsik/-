@@ -1,0 +1,21 @@
+.fortune-ai-portrait{width:min(100%,43dvh,420px);margin-inline:auto;text-align:center}
+.fortune-ai-portrait-image{position:relative;aspect-ratio:1;overflow:hidden;background:#fff;border:1px solid #987b53;border-radius:12px}
+.fortune-ai-portrait-image>img{display:block;width:100%;height:100%;object-fit:contain}
+.fortune-ai-portrait-mark{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.fortune-ai-portrait-mark polyline{fill:none;stroke:#dca936;stroke-width:8;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 7px #ebbd61);opacity:.9}
+.fortune-ai-portrait small{display:block;color:#cbb699;font-size:.8rem;margin-top:.5rem}
+.fortune-kiosk-portrait-receipt{display:flex;align-items:center;flex-wrap:wrap;gap:.4rem .7rem}
+.fortune-kiosk-portrait-receipt label{color:#dfc5a2;font-size:.92rem}
+.fortune-kiosk-portrait-receipt select{margin-left:.55rem}
+#fortune-portrait-receipt{display:none}
+@media print{
+  body[data-fortune-portrait-print="1"]{background:white!important;color:#000!important;margin:0!important;padding:0!important}
+  body[data-fortune-portrait-print="1"]>:not(#fortune-portrait-receipt){display:none!important}
+  body[data-fortune-portrait-print="1"] #fortune-portrait-receipt{page:fortuneThermal;display:block!important;width:var(--fortune-receipt-width,72mm);max-width:100%;margin:0 auto;padding:2mm 0 4mm;text-align:center;color:black;background:white;font:9pt/1.42 system-ui,"Malgun Gothic",sans-serif}
+  body[data-fortune-portrait-print="1"] #fortune-portrait-receipt img{display:block;width:100%;height:auto;image-rendering:pixelated}
+  body[data-fortune-portrait-print="1"] #fortune-portrait-receipt h1{font-size:14pt;line-height:1.15;margin:1mm 0}
+  body[data-fortune-portrait-print="1"] #fortune-portrait-receipt h2{font-size:10pt;line-height:1.3;margin:0}
+  body[data-fortune-portrait-print="1"] #fortune-portrait-receipt p{margin:.7mm 0 1.6mm}
+  body[data-fortune-portrait-print="1"] #fortune-portrait-receipt section{border-top:1px dashed #000;margin:1.5mm 0;padding-top:1mm;text-align:left;break-inside:avoid}
+  @page fortuneThermal{margin:0}
+}

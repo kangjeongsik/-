@@ -1,0 +1,32 @@
+.photo-cinema[data-face-wait="true"]:has(.face-wait-motion){background:radial-gradient(ellipse at 45% 32%,#12263c,#081521 68%,#061019);color:#edfaff}
+.face-analysis-wait:has(.face-wait-motion){width:min(100%,970px);color:#edfaff;gap:clamp(.45rem,1.85dvh,1.15rem)}
+.face-analysis-wait:has(.face-wait-motion) .face-analysis-header [role=status],.face-wait-disclaimer{color:#a5bdca}
+.face-analysis-wait:has(.face-wait-motion) .face-analysis-dot{background:#57f3ff}
+.face-wait-motion{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);column-gap:.75rem;align-items:stretch;max-width:min(100%,86dvh);margin-inline:auto;width:100%}
+.face-analysis-wait .face-wait-photo{display:block;position:relative;margin:0;min-width:0;width:100%;overflow:hidden;border:1px solid #368297;border-radius:14px;background:#101a2b;isolation:isolate}
+.face-wait-image-plane,.face-wait-image-plane img,.face-wait-guides{position:absolute;display:block}
+.face-wait-image-plane img{width:100%;height:100%;inset:0;object-fit:fill}
+.face-wait-guides{inset:0;width:100%;height:100%;overflow:hidden;pointer-events:none}
+.face-wait-camera-ticks{position:absolute;inset:12px;pointer-events:none;background:linear-gradient(#74ecf0,#74ecf0) top left/17px 1px no-repeat,linear-gradient(#74ecf0,#74ecf0) top left/1px 17px no-repeat,linear-gradient(#74ecf0,#74ecf0) bottom right/17px 1px no-repeat,linear-gradient(#74ecf0,#74ecf0) bottom right/1px 17px no-repeat;opacity:.63}
+.face-wait-laser-glow,.face-wait-laser-core,.face-wait-guide,.face-wait-trace,.face-wait-leader path,.face-wait-leader circle{vector-effect:non-scaling-stroke}
+.face-wait-laser-glow{stroke:#23e7fb;stroke-width:5px;filter:drop-shadow(0 0 8px #25ddf8)}
+.face-wait-laser-core{stroke:#deffff;stroke-width:1.65px;filter:drop-shadow(0 0 2px #36f8ff)}
+.face-wait-trace{fill:none;stroke:#55d4e3;stroke-width:1.15px;stroke-opacity:.52;animation:face-wait-draw .5s ease both}
+.face-wait-trace[data-active="true"]{stroke:#b7feff;stroke-opacity:1;stroke-width:1.9px;filter:drop-shadow(0 0 4px #25ddec)}
+@keyframes face-wait-draw{from{stroke-dasharray:1 1;stroke-dashoffset:1}to{stroke-dasharray:1 1;stroke-dashoffset:0}}
+.face-wait-leader path,.face-wait-leader circle{fill:none;stroke:#a4f8ff;stroke-width:1.4px}
+.face-wait-leader circle.face-wait-end{fill:#e8ffff;stroke:#e8ffff}
+.face-wait-notes{position:relative;min-width:0;--bridge-length:.75rem}
+.face-wait-annotation{position:absolute;inset-inline:0;top:50%;transform:translateY(-50%);z-index:1;border:1px solid #386778;border-radius:12px;background:#102539;padding:clamp(.5rem,1.55vmin,1rem);overflow-wrap:anywhere;word-break:keep-all}
+.face-wait-annotation[data-linked="true"]{top:var(--face-wait-focus-y)}
+.face-wait-annotation[data-linked="true"]::before{content:"";display:block;position:absolute;left:calc(-1 * var(--bridge-length));width:var(--bridge-length);top:50%;border-top:1.4px solid #a4f8ff}
+.face-wait-annotation small{font-size:clamp(10px,1.4vmin,14px);color:#8fedea}
+.face-wait-annotation h2{font-size:clamp(15px,2.6vmin,27px);margin:.22rem 0 .12rem;line-height:1.2;color:#eafbff}
+.face-wait-annotation p{font-size:clamp(12px,1.85vmin,19px);line-height:1.4;margin:.45rem 0 0;color:#c5e3ee}
+.face-wait-stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem;width:min(100%,86dvh);margin-inline:auto}
+.face-wait-stages span{border:1px solid #20465a;border-radius:6px;padding:.35rem;text-align:center;font-size:clamp(10px,1.45vmin,14px);color:#9abbcb}
+.face-wait-stages span[data-active="true"]{background:#184252;color:#e0ffff;border-color:#6599a6}
+.face-wait-disclaimer{font-size:clamp(11px,1.45vmin,14px);margin:0;text-align:center}
+@media (max-height:950px){.face-wait-motion{max-width:min(100%,68dvh)}.face-wait-stages{width:min(100%,68dvh)}}
+@media (max-width:500px){.face-wait-motion{grid-template-columns:minmax(0,1.3fr) minmax(117px,1fr);column-gap:.45rem}.face-wait-notes{--bridge-length:.45rem}.face-wait-annotation p{line-height:1.36}}
+@media (prefers-reduced-motion:reduce){.face-wait-trace{animation:none}.face-wait-laser-glow,.face-wait-laser-core{display:none}}

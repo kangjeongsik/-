@@ -1,0 +1,100 @@
+import React,{useEffect,useRef,useState} from "react";
+import {annualTheaterProgram, seasons,theaterMediaFor} from "./annual-theater.js";
+import {ReportQrDialog} from "./report-qr";
+import "./annual-theater.css";
+import {AnnualMedia} from "./annual-theater-media.jsx";
+import {useAnnualScore} from "./use-annual-score.jsx";
+
+function Set({season="prologue",scene,month}) {
+  const colors=[0,1,2];
+  return <div className="time-set" data-season={season} aria-hidden="true">
+    <div className="time-matte"/>
+    <div className="time-stage">
+      <div className="time-orbit"/>
+      <div className="time-scenery">
+        <div className="time-moon"/>
+        <svg viewBox="0 0 640 520" preserveAspectRatio="xMidYMid slice">
+          <path className="time-hill time-far" d="M0 324 87 226l64 48 84-100 85 82 72-57 103 111 60-80 85 66v224H0Z"/>
+          <path className="time-hill time-mid" d="M0 375q77-123 182-30t166 5q120-111 292-33v203H0Z"/>
+          <path className="time-hill time-near" d="M0 415q103-56 205 3t202-6q106-73 233-37v145H0Z"/>
+          <path className="time-water" d="M0 425q123-63 260 3t380-43M76 463q106-39 172 0t266-29"/>
+        </svg>
+        {Array.from({length:16},(_,i)=><i key={i} style={{"--x":((i*37+9)%90)+"%","--y":((i*29+12)%81)+"%","--delay":(-i*.79)+"s","--dot":(i%3+2)+"px"}}/>)}
+      </div>
+      {colors.map(i=><div className="time-arch" style={{"--ring":i}} key={i}/>)}
+      <div className="time-plinth"/>
+    </div>
+    <AnnualMedia scene={scene} month={month}/>
+  </div>;
+}
+
+export function AnnualWaiting({ready,onReady}) {
+  const done=useRef(onReady);
+  done.current=onReady;
+  useEffect(()=>{if(ready){const timer=setTimeout(()=>done.current(),550);return ()=>clearTimeout(timer);}},[ready]);
+  return <main className="time-theater time-wait">
+    <Set/><section className="time-copy"><p className="time-kicker">FORTUNE · 시간의 극장</p>
+      <h1>새해의 무대를<br/>준비하고 있어요.</h1>
+      <p role="status">{ready?"준비가 끝났어요.":"사계절의 흐름과 올해의 이야기를 정리하고 있어요."}</p>
+    </section>
+  </main>;
+}
+
+export function AnnualTheater({result,allowLan,finish,narration,soundOn,music=false,volume=.78,demoExit,legacy}) {
+  const program=annualTheaterProgram(result);
+  const [step,setStep]=useState(0),[door,setDoor]=useState(null),[qr,setQr]=useState(false),[voice,setVoice]=useState(Boolean(soundOn)),[more,setMore]=useState(false),[month,setMonth]=useState(null);
+  const heading=useRef(null), voiceApi=useRef(narration);
+  const [musicOff,setMusicOff]=useState(false),lastScore=useRef(null);
+  voiceApi.current=narration;
+  const scene=step===5 ? program?.branches.find(x=>x.id===door) : program?.script[step===6?5:step];
+  const score=theaterMediaFor(scene,month);
+  if(score)lastScore.current=score;
+  useAnnualScore({id:program?(score??lastScore.current):null,music:music&&!musicOff,volume,narrationState:narration?.state});
+  useEffect(()=>{setMore(false);setMonth(null);heading.current?.focus({preventScroll:true});},[step,door]);
+  useEffect(()=>{
+    const api=voiceApi.current;
+    if(!voice||!scene||qr||!api)return;
+    const timer=setTimeout(()=>api.playScene([scene.headline,scene.body].filter(Boolean).join(" ")),360);
+    return ()=>{clearTimeout(timer);api.stop();};
+  },[scene?.id,scene?.body,voice,qr]);
+  if(!program)return legacy??null;
+  const next=()=>setStep(n=>Math.min(6,n+1));
+  const previous=()=>setStep(n=>Math.max(0,n-1));
+  const sceneTitle=scene?.title??"어느 문을 열어볼까요?";
+  return <main className="time-theater">
+    <Set key={scene?.id??"choice"} season={scene?.id??"choice"} scene={scene} month={month}/>
+    <header className="time-header"><span>FORTUNE <b>시간의 극장</b></span>{program.sample&&<span className="time-sample">개발용 예시 · 실제 풀이 아님</span>}
+      {music&&<button className="time-quiet" type="button" aria-pressed={!musicOff} onClick={()=>setMusicOff(v=>!v)}>배경음 {!musicOff?"켜짐":"꺼짐"}</button>}
+      {narration&&<button className="time-quiet" type="button" aria-pressed={voice} onClick={()=>setVoice(v=>!v)}>음성 {voice?"켜짐":"꺼짐"}</button>}
+    </header>
+    <section className="time-copy" aria-label="신년운세 이야기">
+      <p className="time-kicker">{step===0?"당신의 새해를 여는 무대":step===5?"지금 가장 궁금한 것":step===6?"당신의 한 해에 남길 이야기":scene?.label+" · "+scene?.mark}</p>
+      <h1 ref={heading} tabIndex={-1}>{sceneTitle}</h1>
+      {scene&&<div className="time-reading">
+        {scene.headline&&<h2>{scene.headline}</h2>}
+        <p>{more?scene.full:scene.body}</p>
+        {scene.full!==scene.body&&<button type="button" className="time-quiet" aria-expanded={more} onClick={()=>setMore(v=>!v)}>{more?"접기":"이 장의 풀이 더 보기"}</button>}
+      </div>}
+      {Boolean(scene?.months.length)&&<div className="time-months" aria-label="눈여겨볼 달">
+        {scene.months.map(x=><button key={x.id} className="time-quiet" type="button" aria-pressed={month===x.id} onClick={()=>setMonth(v=>v===x.id?null:x.id)}>{x.title} 풀이</button>)}
+        {scene.months.find(x=>x.id===month)&&<p className="time-month-copy">{scene.months.find(x=>x.id===month).body}</p>}
+      </div>}
+      {step===5&&!door&&<div className="time-doors" aria-label="궁금한 주제 하나 고르기">
+        {program.branches.map(x=><button key={x.id} type="button" onClick={()=>setDoor(x.id)}><span>{x.mark} · {x.label}</span><strong>{x.title}</strong></button>)}
+      </div>}
+      {step===6&&<p className="time-foot">열두 달 풀이와 다른 주제의 답은 결과 리포트에 담았어요. 전통 명리의 관점에서 보는 참고용 체험입니다.</p>}
+      <nav className="time-actions" aria-label="체험 이동">
+        {step>0&&<button type="button" className="time-quiet" onClick={step===5&&door?()=>setDoor(null):previous}>{step===5&&door?"다른 문 고르기":"이전"}</button>}
+        {step<5&&<button type="button" className="time-primary" onClick={next}>{step===0?"첫 번째 막 열기":step===4?"궁금한 분야 고르기":"다음 막"}</button>}
+        {step===5&&door&&<button type="button" className="time-primary" onClick={next}>올해의 메시지 받기</button>}
+        {step===6&&<>{(result.viewToken||result.previewUrl)&&<button type="button" className="time-primary" onClick={()=>setQr(true)}>휴대폰으로 리포트 받기</button>}
+          {result.previewReportUrl&&<a className="time-primary" href={result.previewReportUrl}>예시 리포트 보기</a>}
+          <button type="button" className="time-quiet" onClick={demoExit??finish}>체험 마치기</button></>}
+      </nav>
+    </section>
+    <footer className="time-timeline" aria-label="사계절 진행 상태">
+      {seasons.map((x,i)=><span key={x.id} aria-current={step===i+1?"step":undefined} data-visited={step>i+1||undefined}><small>{x.mark}</small> {x.label}</span>)}
+    </footer>
+    {qr&&<ReportQrDialog result={result} allowLan={allowLan} close={()=>setQr(false)}/>}
+  </main>;
+}

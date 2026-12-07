@@ -1,0 +1,10 @@
+import {copyFile,mkdir,readdir} from "node:fs/promises";
+import {createRequire} from "node:module";
+import {dirname,join} from "node:path";
+const req=createRequire(import.meta.url);
+const source=join(dirname(req.resolve("@mediapipe/tasks-vision")),"wasm");
+const dest=new URL("../public/vision/wasm/",import.meta.url);
+await mkdir(dest,{recursive:true});
+const paths=(await readdir(source)).filter(x=>/^vision_wasm_(?:nosimd_)?internal\.(?:js|wasm)$/.test(x));
+if(paths.length!==4)throw Error("MediaPipe distribution is incomplete");
+await Promise.all(paths.map(f=>copyFile(join(source,f),new URL(f,dest))));

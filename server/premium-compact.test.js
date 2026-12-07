@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {prepareReport,createReport,premiumOutputLimit} from "./report.js";
+import {destinyGroups} from "./destiny-evidence.js";
+import {compactGroups,premiumFocus} from "./premium-compact.js";
+import {compactPremium,compactTimeline} from "../src/premium-compact.js";
+import {consultationScenes,timingScenes} from "../src/consultation-scenes.js";
+
+const date="2026-11-30";
+const prepare=person=>({...prepareReport("premium",{person},date),compactPremium:true});
+const person={birth:"1985-04-17",gender:"female",time:"15:25"};
+const body=(id,length)=>Array.from({length:25},(_,i)=>
+  `${id} 단계 ${i}에서 일상의 선택 기준을 기록하고 현실의 반응을 확인해 보세요! `).join("").slice(0,length);
+const replies=[];
+const ai={responses:{create:async(request,options)=>{
+  assert.equal(options.maxRetries,0);
+  assert.equal(request.store,false);
+  assert.equal(request.text.format.name,"fortune_premium_12_v1");
+  replies.push(request);
+  const props=request.text.format.schema.properties.sections.properties;
+  const sections=Object.fromEntries(Object.entries(props).map(([key,section])=>{
+    const slots=Object.keys(section.properties.highlights?.properties??{});
+    return [key,{headline:key+" 선택을 살펴봅니다",body:body(key,slots.length?220:435),
+      ...(slots.length?{highlights:Object.fromEntries(slots.map(slot=>[slot,{
+        headline:slot+" 전환의 의미",body:body(slot,key==="decade"?350:172),...(key==="monthly"?{focus:"준비"}:{})
+      }]))}:{})}];
+  }));
+  return {model:request.model,status:"completed",output_text:JSON.stringify({sections}),
+    usage:{input_tokens:2000,output_tokens:1900,input_tokens_details:{cached_tokens:500}}};
+}}};
+
+test("compact premium uses three guarded-compatible requests and feeds the existing cinematic",async()=>{
+  const prepared=prepare(person);
+  const progress=[];
+  const result=await createReport(ai,"gpt-6.2-sol",prepared,{onCheckpoint:(draft,sections,areas,report)=>{
+    assert.equal(report.schemaVersion,"premium-12-v1");
+    progress.push({draft,sections,areas});
+  }});
+  assert.deepEqual(progress.map(item=>item.sections.length),[5,9,12]);
+  assert.deepEqual(replies.map(item=>item.max_output_tokens),compactGroups.map(group=>group.tokens));
+  const oldCaps=destinyGroups({...prepared,compactPremium:false}).reduce((total,group)=>total+premiumOutputLimit(group.keys),0);
+  assert.ok(oldCaps>2*replies.reduce((sum,item)=>sum+item.max_output_tokens,0));
+  assert.equal(result.usage.attempts.length,3);
+  assert.equal(result.usage.retries,0);
+  assert.equal(result.usage.input,6000);
+  assert.ok(result.usage.estimatedUsd>0);
+  const finished={type:"premium",charts:prepared.charts,readingDate:date,timing:prepared.evidence.timing,report:result};
+  assert.ok(compactPremium(finished));
+  assert.equal(compactTimeline(finished).years.length,4);
+  assert.equal(compactTimeline(finished).months.length,4);
+  assert.ok(timingScenes(finished,"present")[0]?.text);
+  assert.ok(timingScenes(finished,"turning").some(scene=>scene.key.startsWith("corridor-")&&scene.text));
+  assert.ok(consultationScenes(finished).some(scene=>scene.key.startsWith("arrival-")));
+  const resumed=await createReport(ai,"gpt-6.2-sol",prepared,{checkpoint:progress[1].draft});
+  assert.equal(resumed.usage.attempts.length,1);
+  assert.deepEqual(resumed.sections,result.sections);
+  console.log(`legacy maximum output ${oldCaps}; compact maximum output ${compactGroups.reduce((sum,group)=>sum+group.tokens,0)}`);
+});
+
+test("computed highlights vary across charts and preserve an unknown birth time",()=>{
+  const first=premiumFocus(prepare(person));
+  const other=premiumFocus(prepare({birth:"2009-02-02",gender:"male",timeUnknown:true}));
+  assert.deepEqual(other.months.length,4);
+  assert.notDeepEqual(first.months.map(item=>item.key),other.months.map(item=>item.key));
+  assert.equal(other.current,undefined);
+  assert.equal(other.next,undefined);
+});

@@ -1,0 +1,104 @@
+.fortune-input-saju .fortune-input-body { grid-template-columns:minmax(0,1.04fr) minmax(0,.96fr); gap:2cqw; }
+.fortune-input-saju .fortune-bottom { z-index:4; }
+.fortune-input-saju .fortune-bottom > .secondary { min-width:10cqw; }
+.fortune-input-saju .fortune-bottom .primary { min-width:19cqw; }
+.fortune-input-saju .fortune-touch-form { display:grid; align-content:center; padding:1.15cqw 1.6cqw; border-color:#d2ad6c70; box-shadow:0 12px 42px #07051080,inset 0 0 26px #e3bd4710; gap:.45cqw; }
+.fortune-input-saju .fortune-touch-form h2 { color:#f1d18b; font-size:clamp(22px,1.7cqw,34px); }
+.fortune-input-saju .fortune-touch-form small { font-size:clamp(13px,.95cqw,19px); }
+.fortune-input-saju .fortune-touch-form button { min-height:clamp(50px,4.1cqw,78px); font-size:clamp(18px,1.35cqw,27px); }
+.saju-cosmos { position:relative; isolation:isolate; display:grid; align-content:center; justify-items:center; min-width:0; min-height:0; overflow:hidden; border:1px solid #dac28440; border-radius:clamp(16px,1.5cqw,28px); background:radial-gradient(ellipse at 50% 45%,#39244dcc 0,#171020ef 58%,#110b18 100%); box-shadow:0 20px 65px #0505109c,inset 0 0 50px #d3a85914; }
+.saju-cosmos::after { content:""; position:absolute; inset:7%; border:1px solid #e4c77920; border-radius:50%; transform:scaleY(.72); box-shadow:0 0 24px #d4aa4526,inset 0 0 26px #9f6add18; pointer-events:none; }
+.saju-cosmos-canvas,.saju-cosmos-film,.saju-cosmos-shade,.saju-cosmos-fallback { position:absolute; inset:0; width:100%; height:100%; }
+.saju-cosmos-canvas { z-index:1; pointer-events:none; }
+.saju-cosmos-film { z-index:-2; object-fit:cover; opacity:.34; filter:saturate(.76) brightness(.72); }
+.saju-cosmos-shade { z-index:-1; background:radial-gradient(ellipse at center,#15102018 18%,#120c1ce8 100%),linear-gradient(180deg,#100a1a48 0%,transparent 40%,#100b19b8 100%); }
+.saju-cosmos-fallback { display:grid; place-items:center; z-index:0; pointer-events:none; }
+.saju-cosmos-fallback i { position:absolute; width:55%; aspect-ratio:1; border:1px solid #e9c77265; border-radius:50%; box-shadow:0 0 18px #deb55735,inset 0 0 18px #e8c16128; }
+.saju-cosmos-fallback i:nth-child(2) { transform:rotateX(66deg) rotateZ(25deg); }
+.saju-cosmos-fallback i:nth-child(3) { transform:rotateY(64deg) rotateZ(-25deg); }
+.saju-cosmos-fallback span { color:#ffe4a6; font-size:42px; text-shadow:0 0 24px #e6bd5a; }
+.saju-cosmos[data-live=true] .saju-cosmos-fallback { opacity:0; }
+.saju-cosmos-heading,.saju-cosmos-legend,.saju-cosmos-caption { position:relative; z-index:2; }
+.saju-cosmos-heading { position:absolute; inset:2% 0 auto; width:100%; padding:.6cqw 1.1cqw 0; text-align:center; pointer-events:none; }
+.saju-cosmos-heading small { display:block; color:#e3c47e; font-size:clamp(12px,.76cqw,16px); letter-spacing:.17em; }
+.saju-cosmos-heading strong { display:block; margin-top:.28rem; color:#fff0cf; font-size:clamp(20px,1.42cqw,30px); text-shadow:0 2px 18px #21152d; }
+.saju-cosmos-legend { position:absolute; inset:auto 0 1.2cqw; display:flex; flex-wrap:wrap; justify-content:center; gap:.5cqw; width:100%; margin:0; padding:0 1cqw; list-style:none; }
+.saju-cosmos-legend li { display:flex; align-items:center; gap:.35rem; min-height:clamp(34px,2.7cqw,50px); padding:.38rem .7rem; color:#f4e5c6; border:1px solid #dbc28047; border-radius:999px; background:#120d1bc9; font-size:clamp(13px,.9cqw,18px); box-shadow:0 6px 20px #05030a88; }
+.saju-cosmos-legend li i { width:.65rem; aspect-ratio:1; border-radius:50%; background:var(--element-color); box-shadow:0 0 10px var(--element-color); }
+.saju-cosmos-legend li b { color:#f7d88e; }
+.saju-cosmos-caption { position:absolute; inset:auto 1.4cqw 4.2cqw; color:#e5d8ee; text-align:center; font-size:clamp(12px,.82cqw,16px); line-height:1.4; text-wrap:balance; }
+.saju-cosmos-compact { height:100%; min-height:0; border-radius:14px; }
+.saju-cosmos-compact .saju-cosmos-heading { padding:8px 8px 0; }
+.saju-cosmos-compact .saju-cosmos-heading strong { font-size:clamp(15px,1cqw,20px); }
+.saju-cosmos-compact .saju-cosmos-legend { gap:3px; padding:0 5px 7px; }
+.saju-cosmos-compact .saju-cosmos-legend li { min-height:25px; padding:.2rem .35rem; font-size:11px; }
+.saju-cosmos-compact .saju-cosmos-caption { inset:auto 7px 52px; font-size:11px; }
+.fortune-book-saju .fortune-book-art { min-height:0; align-content:stretch; grid-template-rows:minmax(0,1fr); }
+.fortune-book-saju .fortune-book-art .saju-cosmos { height:auto; min-height:0; }
+.fortune-book-saju .fortune-book-paper { background:linear-gradient(135deg,#25182f,#17111e 72%); box-shadow:inset 0 0 32px #d8af4110,0 18px 46px #05030844; }
+.fortune-book-saju .fortune-book-status { border-bottom:1px solid #d9bc7850; margin-bottom:.55rem; }
+.fortune-book-saju .fortune-daily-page { display:flex; flex-direction:column; gap:.55rem; height:100%; overflow:auto; scrollbar-width:thin; scrollbar-color:#a78351 #21162f; }
+.fortune-book-saju .fortune-daily-guidance { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-content:start; gap:.55rem .7rem; }
+.fortune-book-saju .fortune-daily-guidance > .fortune-overview:first-child { grid-column:1/-1; }
+.fortune-book-saju .fortune-daily-advice-grid { display:contents; }
+.fortune-book-saju .fortune-daily-domains header { margin:.05rem 0; }
+.fortune-book-saju .fortune-daily-domains header h2 { margin:.18rem 0; }
+.fortune-book-saju .fortune-daily-domain-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.55rem; }
+.fortune-book-saju .fortune-daily-domain { padding:.65rem .8rem; border:1px solid #ca9e5e68; border-radius:12px; background:linear-gradient(145deg,#33243b,#21182a); }
+.fortune-book-saju .fortune-daily-domain > header { display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
+.fortune-book-saju .fortune-daily-domain h3 { margin:.05rem 0 .35rem; color:#f7d99a; font-size:clamp(16px,1.1cqw,23px); }
+.fortune-book-saju .fortune-daily-domain p { margin:.2rem 0; font-size:clamp(15px,1cqw,20px); line-height:1.48; }
+.fortune-book-saju .fortune-domain-pulse { color:#ffdf9e; }
+.fortune-book-saju .fortune-day-flow > div { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.45rem; }
+.fortune-book-saju .fortune-day-flow article { padding:.5rem .65rem; border:1px solid #d4b46956; border-radius:10px; background:#161020b8; }
+.fortune-book-saju .fortune-day-flow article small { color:#f1cf82; }
+.fortune-book-saju .fortune-day-flow article p { font-size:clamp(14px,.95cqw,19px); line-height:1.42; }
+.fortune-book-saju .fortune-daily-advice-grid { display:contents; }
+@media (max-width:760px) and (orientation:portrait) {
+  .fortune-input-saju .fortune-input-body { margin-top:27cqw; margin-bottom:29cqw; grid-template-columns:1fr; grid-template-rows:minmax(152px,22dvh) auto; gap:8px; }
+  .fortune-input-saju .saju-cosmos { min-height:152px; }
+  .fortune-input-saju .fortune-bottom { inset:auto 4cqw 5cqw; flex-wrap:wrap; gap:6px; }
+  .fortune-input-saju .fortune-bottom > b { margin-left:auto; font-size:5cqw; }
+  .fortune-input-saju .fortune-bottom .primary { width:100%; min-width:0; margin:0; }
+  .fortune-input-saju .fortune-bottom > .secondary { min-width:0; }
+  .fortune-input-saju .fortune-touch-form { padding:8px 12px; gap:3px; }
+  .fortune-input-saju .fortune-touch-form h2 { margin:0 0 3px; }
+  .fortune-input-saju .fortune-touch-form small { font-size:12px; }
+  .fortune-input-saju .fortune-touch-form button { min-height:39px; font-size:15px; padding:4px 8px; }
+  .fortune-book-frame-portrait .fortune-book-saju .fortune-book-layout { grid-template-rows:120px minmax(0,1fr); }
+  .fortune-book-frame-portrait .fortune-book-saju .fortune-book-art { grid-template-rows:minmax(0,1fr); }
+  .fortune-book-saju .fortune-daily-page { gap:.45rem; }
+  .fortune-book-saju .fortune-daily-domain-grid { gap:.35rem; }
+  .fortune-book-saju .fortune-daily-domain { padding:.45rem .5rem; }
+  .fortune-book-saju .fortune-daily-domain p { font-size:14px; }
+  .fortune-book-saju .fortune-book-art .saju-cosmos-legend li { font-size:9px; }
+}
+@media (min-width:761px) and (orientation:portrait) {
+  .fortune-kiosk:has(> .fortune-stage) { display:block; height:auto; min-height:100dvh; padding:0; overflow:visible; }
+  .fortune-kiosk > .fortune-stage { width:100vw; min-height:100dvh; height:auto; aspect-ratio:auto; overflow:hidden; }
+  .fortune-stage .fortune-brand { left:5vw; top:2.5rem; font-size:clamp(18px,2.2vw,27px); }
+  .fortune-stage .fortune-title { left:5vw; top:5.7rem; right:5vw; font-size:clamp(34px,5vw,60px); line-height:1.24; }
+  .fortune-stage .fortune-subtitle { left:5vw; right:5vw; top:10.1rem; font-size:clamp(18px,2vw,24px); }
+  .fortune-stage .fortune-disclaimer { left:5vw; right:5vw; bottom:1.8rem; font-size:clamp(14px,1.25vw,18px); }
+  .fortune-stage :is(.primary,.secondary) { min-height:62px; font-size:clamp(18px,1.65vw,25px); }
+  .fortune-input-body,.fortune-payment-body,.fortune-result-body,.fortune-result-premium .fortune-result-body { position:relative; inset:auto; margin:18rem 5vw 28px; grid-template-columns:repeat(2,minmax(0,1fr)); gap:2vw; min-height:44dvh; }
+  .fortune-input-saju .fortune-input-body { margin:15rem 4vw 28px; grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr); grid-template-rows:minmax(560px,56dvh); min-height:0; gap:2vw; }
+  .fortune-input-saju .saju-cosmos { min-height:560px; }
+  .fortune-input-saju .fortune-touch-form { min-height:560px; padding:22px; gap:10px; }
+  .fortune-input-saju .fortune-touch-form h2 { font-size:28px; }
+  .fortune-input-saju .fortune-touch-form small { font-size:17px; }
+  .fortune-input-saju .fortune-touch-form button { min-height:62px; font-size:21px; }
+  .fortune-input-saju .fortune-bottom { position:relative; inset:auto; flex-wrap:wrap; margin:18px 5vw 48px; }
+  .fortune-input-saju .fortune-bottom > b { margin-left:auto; font-size:30px; }
+  .fortune-input-saju .fortune-bottom .primary { width:min(44vw,500px); min-width:320px; margin-left:auto; }
+  .fortune-payment .fortune-payment-body { min-height:0; grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr); margin:17rem 5vw 20px; }
+  .fortune-payment .fortune-payment-disclaimer { margin:1rem 5vw; font-size:18px; }
+  .fortune-payment .fortune-bottom { position:relative; inset:auto; margin:20px 5vw 110px; }
+  .fortune-book .fortune-book-frame { position:relative; height:calc(100dvh - 300px); min-height:900px; margin-top:145px; }
+  .fortune-book .fortune-book-layout { inset:0 4vw 112px; }
+  .fortune-book .fortune-book-controls { bottom:26px; }
+  .fortune-book-frame-portrait .fortune-book-saju .fortune-book-layout { inset:13cqw 4cqw 15cqw; grid-template-rows:120px minmax(0,1fr); }
+  .fortune-book-frame-portrait .fortune-book-saju .fortune-daily-domain p { font-size:19px; }
+  .fortune-book-frame-portrait .fortune-book-saju .fortune-daily-domain h3 { font-size:22px; }
+}
+@media (prefers-reduced-motion:reduce) { .saju-cosmos * { animation-duration:.01ms!important; animation-iteration-count:1!important; } }

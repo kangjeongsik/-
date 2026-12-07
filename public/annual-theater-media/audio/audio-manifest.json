@@ -1,0 +1,91 @@
+{
+  "version": 2,
+  "crossfadeSeconds": 1.2,
+  "underNarrationGainMultiplier": 0.3,
+  "assets": {
+    "closing": {
+      "file": "closing.opus",
+      "seconds": 10.0,
+      "loop": false,
+      "seam_delta": 0.0
+    },
+    "m01": {
+      "file": "m01.opus",
+      "seconds": 36.0,
+      "loop": true,
+      "seam_delta": 0.0
+    },
+    "m02": {
+      "file": "m02.opus",
+      "seconds": 36.0,
+      "loop": true,
+      "seam_delta": 0.0
+    },
+    "m03": {
+      "file": "m03.opus",
+      "seconds": 34.0,
+      "loop": true,
+      "seam_delta": 0.0
+    },
+    "m04": {
+      "file": "m04.opus",
+      "seconds": 32.0,
+      "loop": true,
+      "seam_delta": 0.0
+    },
+    "m05": {
+      "file": "m05.opus",
+      "seconds": 32.0,
+      "loop": true,
+      "seam_delta": 0.0
+    },
+    "m06": {
+      "file": "m06.opus",
+      "seconds": 36.0,
+      "loop": true,
+      "seam_delta": 0.0
+    },
+    "m07": {
+      "file": "m07.opus",
+      "seconds": 32.0,
+      "loop": true,
+      "seam_delta": 0.0
+    },
+    "m08": {
+      "file": "m08.opus",
+      "seconds": 34.0,
+      "loop": true,
+      "seam_delta": 0.0
+    },
+    "m09": {
+      "file": "m09.opus",
+      "seconds": 34.0,
+      "loop": true,
+      "seam_delta": 0.0
+    },
+    "m10": {
+      "file": "m10.opus",
+      "seconds": 36.0,
+      "loop": true,
+      "seam_delta": 0.0
+    },
+    "m11": {
+      "file": "m11.opus",
+      "seconds": 36.0,
+      "loop": true,
+      "seam_delta": 0.0
+    },
+    "m12": {
+      "file": "m12.opus",
+      "seconds": 38.0,
+      "loop": true,
+      "seam_delta": 0.0
+    },
+    "opening": {
+      "file": "opening.opus",
+      "seconds": 7.0,
+      "loop": false,
+      "seam_delta": 0.0
+    }
+  }
+}

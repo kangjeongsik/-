@@ -1,0 +1,43 @@
+.fortune-page-section { display:flow-root; }
+.fortune-page-section + .fortune-page-section { border-top:1px solid #c69b5b55; margin-top:.55rem; padding-top:.65rem; }
+.fortune-page-section h2,.fortune-book-feature-title,.fortune-book-share h2 { margin:.16rem 0 .55rem; font-size:clamp(23px,1.7cqw,34px); color:#ffe1a5; line-height:1.22; }
+.fortune-page-section p { margin:0 0 .68rem; font-size:clamp(18px,1.22cqw,25px); line-height:1.62; white-space:pre-wrap; }
+.fortune-page-section p:last-child { margin-bottom:.14rem; }
+.fortune-share-image { display:block; width:clamp(135px,16cqw,276px); aspect-ratio:1; margin:12px auto; }
+.fortune-qr .fortune-share-image { width:min(260px,100%); }
+.fortune-share-feedback { max-width:32rem; margin:0 auto .75rem; }
+.fortune-mobile-report.fortune-continuous .fortune-report-cards img { width:min(100%,82px); }
+.fortune-daily-reader {
+  min-height: 100dvh;
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: clamp(12px, 2vh, 24px);
+  padding: clamp(16px, 3vw, 54px);
+  color: #f5e9de;
+  background: radial-gradient(ellipse at top left, #382342, #130e20 70%);
+}
+.fortune-kiosk:has(> .fortune-daily-reader) { padding:0; }
+.fortune-daily-reader > header { height:auto; display:block; padding:0; border:0; background:none; }
+.fortune-daily-reader > header p { color:#e6bd80; margin:0; letter-spacing:.13em; }
+.fortune-daily-reader h1 { margin:.1em 0; font-size:clamp(32px,4vw,58px); }
+.fortune-daily-layout { min-height:0; display:grid; grid-template-columns:minmax(150px,19%) minmax(0,1fr); gap:clamp(14px,3vw,50px); }
+.fortune-daily-side { min-height:0; overflow:hidden; }
+.fortune-daily-side .saju-cosmos-heading { display:grid; gap:4px; }
+.fortune-daily-side .saju-cosmos-caption { bottom:75px; }
+.fortune-daily-scroll { overflow:auto; overscroll-behavior:contain; scrollbar-color:#bd966b #21172a; padding:1px clamp(12px,2vw,32px) 16px 0; overflow-wrap:anywhere; }
+.fortune-daily-scroll .fortune-daily-page { margin:0 0 24px; }
+.fortune-daily-scroll .fortune-daily-domain-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 24px; }
+.fortune-daily-scroll .fortune-daily-domain { border:0; border-top:1px solid #b88b6470; background:none; padding-inline:0; }
+.fortune-daily-scroll .fortune-daily-page header { height:auto; padding:0; gap:8px; }
+.fortune-daily-scroll .fortune-daily-domains > header { display:block; border:0; margin-bottom:16px; }
+.fortune-daily-scroll :is(.fortune-daily-domain h3,.fortune-daily-domains h2) { color:#ffe1a5; }
+.fortune-daily-scroll :is(.fortune-page-section,.fortune-daily-domain) p { line-height:1.65; font-size:clamp(18px,1.6vw,24px); }
+.fortune-daily-actions { display:flex; flex-wrap:wrap; gap:10px; justify-content:flex-end; }
+.fortune-daily-actions button { width:auto; min-height:46px; margin:0; padding-inline:16px; }
+.fortune-daily-actions .primary { background:linear-gradient(110deg,#f2d69c,#b68750); color:#25172c; }
+@media (orientation:portrait) {
+  .fortune-daily-layout { grid-template-columns:minmax(0,1fr); }
+  .fortune-daily-side { display:none; }
+  .fortune-daily-scroll { padding-inline:2px 12px; }
+}

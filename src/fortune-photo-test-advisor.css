@@ -1,0 +1,106 @@
+.photo-test-advisor-opening {
+  --photo-test-advisor-gold:#e8c88e;--photo-test-advisor-line:#dcb7764a;--photo-test-advisor-muted:#c0aca0;
+  width:100%;min-height:100dvh;box-sizing:border-box;padding:clamp(16px,2.5vw,39px) clamp(21px,5vw,78px);
+  display:grid;align-content:start;grid-template-rows:auto auto 1fr auto;gap:clamp(12px,2.4vmin,26px);
+  color:#f5e8d6;background:radial-gradient(ellipse at 50% 17%,#2d251f,#151319 42%,#0b0c10 88%);
+  font-family:system-ui,"Malgun Gothic",sans-serif;
+}
+.customer-preview-pc .photo-test-advisor-opening {padding-bottom:45px}
+.photo-test-advisor-opening .photo-test-advisor-bar {
+  margin:0;padding:0 0 10px;border:0;border-bottom:1px solid var(--photo-test-advisor-line);background:none;min-height:0;height:auto;
+  width:min(100%,1350px);justify-self:center;display:flex;justify-content:space-between;align-items:center;gap:12px;
+}
+.photo-test-advisor-bar b {letter-spacing:.2em;color:var(--photo-test-advisor-gold);font:600 clamp(17px,2.6vmin,28px)/1 Georgia,serif}
+.photo-test-advisor-bar span,.photo-test-advisor-selection-heading p,.photo-test-advisor-arrival-copy p {color:var(--photo-test-advisor-muted)}
+.photo-test-advisor-selection-heading {text-align:center}
+.photo-test-advisor-selection-heading h1,.photo-test-advisor-arrival-copy h1 {color:#f3d9a9;margin:0;font-size:clamp(29px,5.35vmin,64px);letter-spacing:-.055em;line-height:1.16}
+.photo-test-advisor-selection-heading p {margin:.45em 0 0;font-size:clamp(13px,2.1vmin,23px)}
+.photo-test-advisor-cards {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(10px,2.3vw,32px);
+  width:min(100%,920px);justify-self:center;min-width:0;
+}
+.photo-test-advisor-opening button {font-family:inherit;cursor:pointer}
+.photo-test-advisor-opening button:focus-visible {outline:2px solid #ffdda3;outline-offset:4px}
+.photo-test-advisor-opening .photo-test-advisor-card {
+  display:grid;position:relative;isolation:isolate;min-width:0;text-align:left;padding:0;overflow:hidden;width:100%;
+  aspect-ratio:.93;max-height:62dvh;border:1px solid var(--photo-test-advisor-line);border-radius:15px;color:#fff2df;
+  background:#172029;box-shadow:none;transform:none;transition:border-color .2s;
+}
+.photo-test-advisor-opening .photo-test-advisor-card[data-tone="plum"] {background:#32252a}
+.photo-test-advisor-opening .photo-test-advisor-card:is(:hover,:focus-visible) {border-color:#ffdc9e}
+.photo-test-advisor-portrait {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 38%;pointer-events:none}
+.photo-test-advisor-portrait-pair {container-type:size;overflow:hidden;background-color:#162028}
+.photo-test-advisor-portrait-pair > span {
+  position:absolute;left:50%;top:38%;transform:translate(-50%,-38%);
+  width:max(100%,75cqh);height:max(100%,133.333cqw);
+  background-size:200% 100%;background-position:left center;background-repeat:no-repeat;
+}
+.photo-test-advisor-portrait-pair[data-id="female"] > span {background-position:right center}
+.photo-test-advisor-portrait-placeholder {display:grid;place-items:center;background:radial-gradient(ellipse,#5c5651,#282029 72%)}
+.photo-test-advisor-portrait-placeholder svg {width:min(58%,220px);stroke:#edc887;stroke-width:1;fill:none;opacity:.7}
+.photo-test-advisor-card-copy {
+  position:absolute;inset:auto 0 0;display:grid;gap:2px;padding:12% 5.5% 5%;
+  background:linear-gradient(0deg,#09090cf5 2%,#0b0b0dcf 60%,transparent);text-shadow:0 2px 10px #000;
+}
+.photo-test-advisor-card-copy small {font-size:clamp(11px,1.8vmin,18px);color:var(--photo-test-advisor-gold)}
+.photo-test-advisor-card-copy strong {font-size:clamp(19px,4.2vmin,44px);font-weight:720;letter-spacing:-.06em}
+.photo-test-advisor-card-copy > span {font-size:clamp(11px,1.7vmin,18px)}
+.photo-test-advisor-card-copy .photo-test-advisor-card-action {position:absolute;bottom:13%;right:5%;font-weight:700;color:#ffdfaa}
+.photo-test-advisor-card-action span {margin-left:.28em}
+.photo-test-advisor-opening .photo-test-advisor-bottom {margin-top:auto;border:0;border-top:1px solid var(--photo-test-advisor-line);padding:10px 0 0;justify-content:space-between}
+.photo-test-advisor-opening .photo-test-advisor-link {
+  padding:.56em .9em;color:#f4d6a5;background:#141215;border:1px solid var(--photo-test-advisor-line);border-radius:8px;
+  font-size:clamp(13px,1.9vmin,19px);font-weight:650;min-height:44px;box-shadow:none;transform:none;
+}
+.photo-test-advisor-opening .photo-test-advisor-continue {margin-left:auto;color:#22160f;background:#e6bb82}
+/* The staff bar consumes its own row. Fit the film to the space left after subtitles and buttons. */
+.field-check:has(> .photo-test-advisor-arrival) {
+  display:grid;height:100dvh;min-height:0;grid-template-rows:auto minmax(0,1fr);overflow:auto;
+}
+.photo-test-advisor-opening.photo-test-advisor-arrival {
+  height:100dvh;min-height:0;min-width:0;overflow:auto;
+  padding:clamp(8px,1.55dvh,16px) clamp(12px,2.4vw,36px);
+  align-content:stretch;grid-template-rows:auto minmax(0,1fr) auto;gap:clamp(6px,1.25dvh,13px);
+}
+.field-check > .photo-test-advisor-opening.photo-test-advisor-arrival {height:100%}
+.customer-preview-pc .photo-test-advisor-opening.photo-test-advisor-arrival {padding-bottom:clamp(8px,1.55dvh,16px)}
+.customer-preview-pc:has(.photo-test-advisor-arrival[data-greeting-mode="original"]) > .pc-preview-tools {display:none}
+.photo-test-advisor-arrival[data-tone="plum"] {background:radial-gradient(ellipse at 48% 44%,#32202b,#171319 57%,#0b0c10)}
+.photo-test-advisor-arrival-stage {
+  display:grid;gap:clamp(4px,.8dvh,10px);width:min(100%,1350px);min-height:0;
+  justify-self:center;justify-items:center;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;
+}
+.photo-test-advisor-arrival-media {
+  width:100%;height:100%;min-height:0;display:grid;place-items:center;container-type:size;
+}
+.photo-test-advisor-arrival-frame {
+  position:relative;box-sizing:border-box;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;background:#141215;
+  border:1px solid var(--photo-test-advisor-line);border-radius:clamp(8px,1.3vmin,16px);
+}
+@supports (width:1cqw) {
+  .photo-test-advisor-arrival-frame {width:min(100cqw,calc(100cqh * 16 / 9));height:auto;aspect-ratio:16/9}
+}
+.photo-test-advisor-opening.photo-test-advisor-arrival .photo-test-advisor-arrival-frame video {
+  position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none;max-height:none;
+  object-fit:contain;object-position:center;opacity:0;
+}
+.photo-test-advisor-opening.photo-test-advisor-arrival .photo-test-advisor-arrival-frame video[data-ready="true"] {opacity:1}
+.photo-test-advisor-arrival-copy {text-align:center;width:min(100%,1080px)}
+.photo-test-advisor-arrival-copy h1 {font-size:clamp(19px,3.2vmin,32px)}
+.photo-test-advisor-arrival-copy p {font-size:clamp(13px,1.9vmin,19px);margin:.25em 0;word-break:keep-all}
+.photo-test-advisor-arrival-copy p.photo-test-advisor-greeting{color:#fff2df;font-size:clamp(14px,2.1vmin,22px);line-height:1.45}
+.photo-test-advisor-arrival .photo-test-advisor-bottom {padding-top:6px;min-height:0}
+@media(max-height:420px){.photo-test-advisor-opening.photo-test-advisor-arrival{height:auto;min-height:100dvh;grid-template-rows:auto minmax(110px,1fr) auto}.field-check > .photo-test-advisor-opening.photo-test-advisor-arrival {height:auto;min-height:0}}
+@media (orientation:portrait) {
+  .photo-test-advisor-opening {align-content:center}
+  .photo-test-advisor-cards {width:min(100%,900px)}
+  .photo-test-advisor-opening .photo-test-advisor-card {aspect-ratio:.68;max-height:58dvh}
+}
+@media (max-width:570px) {
+  .photo-test-advisor-opening {padding-inline:13px}
+  .photo-test-advisor-opening .photo-test-advisor-card {aspect-ratio:.65}
+  .photo-test-advisor-card-copy .photo-test-advisor-card-action {position:static;margin-top:.45em}
+}
+@media (prefers-reduced-motion:reduce) {
+  .photo-test-advisor-opening button {transition:none}
+}

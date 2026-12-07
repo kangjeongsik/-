@@ -1,0 +1,506 @@
+{
+  "attract": {
+    "file": "attract.png",
+    "nodeId": "9:32",
+    "hash": "09f662412ffa9f3490d0419e8c88e043da8e57e0",
+    "name": "Flagship campaign art"
+  },
+  "saju": {
+    "file": "saju.png",
+    "nodeId": "11:39",
+    "hash": "6e227f730ed36748d23481ca3b7a2a2f448cf136",
+    "name": "Independent service artwork"
+  },
+  "tarot": {
+    "file": "tarot.png",
+    "nodeId": "11:45",
+    "hash": "2283254f3d10404c6ceba5c21688fb48ea207be4",
+    "name": "Independent service artwork"
+  },
+  "couple": {
+    "file": "couple.png",
+    "nodeId": "11:51",
+    "hash": "053e2e7baafa25f5ea48d0b1fbbb8d1cd4a9f914",
+    "name": "Independent service artwork"
+  },
+  "premium": {
+    "file": "premium.png",
+    "nodeId": "11:57",
+    "hash": "1f901cbfecf7d80be4ffd217cf88eb3b3f6e1716",
+    "name": "Independent service artwork"
+  },
+  "cards/back": {
+    "file": "cards/back.png",
+    "nodeId": "25:36",
+    "hash": "29eb157145a5c8395044e37424bdd62f7d1f9916",
+    "name": "Signature card back"
+  },
+  "cards/major-0": {
+    "file": "cards/major-0.png",
+    "nodeId": "23:33",
+    "hash": "7aa2d0a7ebdbc2cd4bbb3711bada90c3c21cc91b",
+    "name": "00 · 바보"
+  },
+  "cards/major-1": {
+    "file": "cards/major-1.png",
+    "nodeId": "23:35",
+    "hash": "0e1def6f3956b92aba6af07efae70a9acbc0a0db",
+    "name": "01 · 마법사"
+  },
+  "cards/major-2": {
+    "file": "cards/major-2.png",
+    "nodeId": "23:37",
+    "hash": "70f56e9a2f7d6afc3365e600dd4deaa80fca050f",
+    "name": "02 · 여사제"
+  },
+  "cards/major-3": {
+    "file": "cards/major-3.png",
+    "nodeId": "23:39",
+    "hash": "96cad234208307a64b52e0c23d31dfabb62e6645",
+    "name": "03 · 여황제"
+  },
+  "cards/major-4": {
+    "file": "cards/major-4.png",
+    "nodeId": "23:41",
+    "hash": "70abaf9fe75be2522cf5d77d075e51036ddc9805",
+    "name": "04 · 황제"
+  },
+  "cards/major-5": {
+    "file": "cards/major-5.png",
+    "nodeId": "23:43",
+    "hash": "acff014caab60434b7299944826065f0bded0719",
+    "name": "05 · 교황"
+  },
+  "cards/major-6": {
+    "file": "cards/major-6.png",
+    "nodeId": "23:45",
+    "hash": "6805cacbddd82b83878934ad75a87d9ede2049e3",
+    "name": "06 · 연인"
+  },
+  "cards/major-7": {
+    "file": "cards/major-7.png",
+    "nodeId": "23:47",
+    "hash": "b41dbd83498d051c9e0a607d636ce4dd4d05bdc5",
+    "name": "07 · 전차"
+  },
+  "cards/major-8": {
+    "file": "cards/major-8.png",
+    "nodeId": "23:49",
+    "hash": "102ad7648f5cbea31d219add255c1aef25287761",
+    "name": "08 · 힘"
+  },
+  "cards/major-9": {
+    "file": "cards/major-9.png",
+    "nodeId": "23:51",
+    "hash": "f84418809e476480769bddaccff62782e04f1e50",
+    "name": "09 · 은둔자"
+  },
+  "cards/major-10": {
+    "file": "cards/major-10.png",
+    "nodeId": "23:53",
+    "hash": "cd9966f759301d47833fa16a11c7aaef3159ec7c",
+    "name": "10 · 운명의 수레바퀴"
+  },
+  "cards/major-11": {
+    "file": "cards/major-11.png",
+    "nodeId": "23:55",
+    "hash": "dab0791b999fdfc7040b52dde3505e19d835e472",
+    "name": "11 · 정의"
+  },
+  "cards/major-12": {
+    "file": "cards/major-12.png",
+    "nodeId": "23:57",
+    "hash": "6f1fb60d7aea77eb7aba935d2e724514f8e0b29e",
+    "name": "12 · 매달린 사람"
+  },
+  "cards/major-13": {
+    "file": "cards/major-13.png",
+    "nodeId": "23:59",
+    "hash": "406a30d31566228759f8007ac3a7fb019377d31c",
+    "name": "13 · 죽음"
+  },
+  "cards/major-14": {
+    "file": "cards/major-14.png",
+    "nodeId": "23:61",
+    "hash": "1a5052d81816695723e17bbc6046cae4a77e1de8",
+    "name": "14 · 절제"
+  },
+  "cards/major-15": {
+    "file": "cards/major-15.png",
+    "nodeId": "23:63",
+    "hash": "69b6216a0b196abcc9fbeb62240a1ea6ab89d745",
+    "name": "15 · 악마"
+  },
+  "cards/major-16": {
+    "file": "cards/major-16.png",
+    "nodeId": "23:65",
+    "hash": "68e4a01878715c47255d668e729cb2bedfe43872",
+    "name": "16 · 탑"
+  },
+  "cards/major-17": {
+    "file": "cards/major-17.png",
+    "nodeId": "23:67",
+    "hash": "16bbafe8222772ee7fd8018c6ba9eadf0d7d4e52",
+    "name": "17 · 별"
+  },
+  "cards/major-18": {
+    "file": "cards/major-18.png",
+    "nodeId": "23:69",
+    "hash": "b030272a4843c370f5b9a0b9536eafc867fb6513",
+    "name": "18 · 달"
+  },
+  "cards/major-19": {
+    "file": "cards/major-19.png",
+    "nodeId": "23:71",
+    "hash": "06f47ecef073a46d7dc2e3ed79b5790ad5dc4823",
+    "name": "19 · 태양"
+  },
+  "cards/major-20": {
+    "file": "cards/major-20.png",
+    "nodeId": "23:73",
+    "hash": "6abc69ab6a4c3cae2faddf1d005e66b7b1df064a",
+    "name": "20 · 심판"
+  },
+  "cards/major-21": {
+    "file": "cards/major-21.png",
+    "nodeId": "23:75",
+    "hash": "e8c6c382e29fa3dbc71c228665956096f0f7e059",
+    "name": "21 · 세계"
+  },
+  "cards/wands-0": {
+    "file": "cards/wands-0.png",
+    "nodeId": "23:80",
+    "hash": "08cfcede70df00ad40dca80423749d05338b9038",
+    "name": "Ace · Wands"
+  },
+  "cards/wands-1": {
+    "file": "cards/wands-1.png",
+    "nodeId": "23:82",
+    "hash": "92ac26cae3ff4e987ba09492699fa4be06c0f3a4",
+    "name": "2 · Wands"
+  },
+  "cards/wands-2": {
+    "file": "cards/wands-2.png",
+    "nodeId": "23:84",
+    "hash": "3df4ed8d761b33f63d360ebf2228120b72dcd4ee",
+    "name": "3 · Wands"
+  },
+  "cards/wands-3": {
+    "file": "cards/wands-3.png",
+    "nodeId": "23:86",
+    "hash": "112a93ffebcc6c3bf3789cda43acbede695ca974",
+    "name": "4 · Wands"
+  },
+  "cards/wands-4": {
+    "file": "cards/wands-4.png",
+    "nodeId": "23:88",
+    "hash": "62864ca1e42e5ff25e8f6ef8be09f778b0f84d9c",
+    "name": "5 · Wands"
+  },
+  "cards/wands-5": {
+    "file": "cards/wands-5.png",
+    "nodeId": "23:90",
+    "hash": "ed69ea2966118d800d72d37c310ff0d6421fc468",
+    "name": "6 · Wands"
+  },
+  "cards/wands-6": {
+    "file": "cards/wands-6.png",
+    "nodeId": "23:92",
+    "hash": "593d50c5d52e16d5349dae14a4d83465685bc191",
+    "name": "7 · Wands"
+  },
+  "cards/wands-7": {
+    "file": "cards/wands-7.png",
+    "nodeId": "23:94",
+    "hash": "063b4fba7c18caabd7c3d7924cafa5d29992d267",
+    "name": "8 · Wands"
+  },
+  "cards/wands-8": {
+    "file": "cards/wands-8.png",
+    "nodeId": "23:96",
+    "hash": "b77c89a3d8e30c579c6683d95e214cd51f4c591f",
+    "name": "9 · Wands"
+  },
+  "cards/wands-9": {
+    "file": "cards/wands-9.png",
+    "nodeId": "23:98",
+    "hash": "de03a9d5414fded2a64f949a861cee6a9711d2f6",
+    "name": "10 · Wands"
+  },
+  "cards/wands-10": {
+    "file": "cards/wands-10.png",
+    "nodeId": "23:100",
+    "hash": "a8185cfc9537ee18260ab81eb5bb6b0ea359e0fa",
+    "name": "Page · Wands"
+  },
+  "cards/wands-11": {
+    "file": "cards/wands-11.png",
+    "nodeId": "23:102",
+    "hash": "4eaaf1d28efe5e118bd76ca13e5ddfbe467452f8",
+    "name": "Knight · Wands"
+  },
+  "cards/wands-12": {
+    "file": "cards/wands-12.png",
+    "nodeId": "23:104",
+    "hash": "68981731fe2ec4d98609e68059a6d5e1e51c376f",
+    "name": "Queen · Wands"
+  },
+  "cards/wands-13": {
+    "file": "cards/wands-13.png",
+    "nodeId": "23:106",
+    "hash": "16ca234115bbb7653625d9f056130c97aea2377d",
+    "name": "King · Wands"
+  },
+  "cards/cups-0": {
+    "file": "cards/cups-0.png",
+    "nodeId": "23:111",
+    "hash": "c3069329c61395ed45b844fd4ee57977ca0176e4",
+    "name": "Ace · Cups"
+  },
+  "cards/cups-1": {
+    "file": "cards/cups-1.png",
+    "nodeId": "23:113",
+    "hash": "2e7b9ab19a3502272c0905976a2f14ea84fe70e6",
+    "name": "2 · Cups"
+  },
+  "cards/cups-2": {
+    "file": "cards/cups-2.png",
+    "nodeId": "23:115",
+    "hash": "fbcba296cddd848051a2d5a2dab20bc7c31c3a2d",
+    "name": "3 · Cups"
+  },
+  "cards/cups-3": {
+    "file": "cards/cups-3.png",
+    "nodeId": "23:117",
+    "hash": "7d8c431277acd41a94a0aaecf6727a4b48420a16",
+    "name": "4 · Cups"
+  },
+  "cards/cups-4": {
+    "file": "cards/cups-4.png",
+    "nodeId": "23:119",
+    "hash": "63adc6d41f47698da5be4f04712f7922796e22e8",
+    "name": "5 · Cups"
+  },
+  "cards/cups-5": {
+    "file": "cards/cups-5.png",
+    "nodeId": "23:121",
+    "hash": "56e508289423a1ef31aa3cab853956346680fe13",
+    "name": "6 · Cups"
+  },
+  "cards/cups-6": {
+    "file": "cards/cups-6.png",
+    "nodeId": "23:123",
+    "hash": "7e90adbc996aa01facc01c7c643e0fe38cd58760",
+    "name": "7 · Cups"
+  },
+  "cards/cups-7": {
+    "file": "cards/cups-7.png",
+    "nodeId": "23:125",
+    "hash": "c8ba129e175829043b3a1957b7991e7c3650801d",
+    "name": "8 · Cups"
+  },
+  "cards/cups-8": {
+    "file": "cards/cups-8.png",
+    "nodeId": "23:127",
+    "hash": "f7568630f62d1f65957b9c582e6a8fc73a4f1c8d",
+    "name": "9 · Cups"
+  },
+  "cards/cups-9": {
+    "file": "cards/cups-9.png",
+    "nodeId": "23:129",
+    "hash": "bcc6056af74c982154c11594c4a4fb8b84e27091",
+    "name": "10 · Cups"
+  },
+  "cards/cups-10": {
+    "file": "cards/cups-10.png",
+    "nodeId": "23:131",
+    "hash": "aecd13b60f4c99dbc562a1748a03da476bf659a9",
+    "name": "Page · Cups"
+  },
+  "cards/cups-11": {
+    "file": "cards/cups-11.png",
+    "nodeId": "23:133",
+    "hash": "f8d4154128c1dcc8db4d81c6b6dd7e76749b8562",
+    "name": "Knight · Cups"
+  },
+  "cards/cups-12": {
+    "file": "cards/cups-12.png",
+    "nodeId": "23:135",
+    "hash": "6ed84c36d691129474044effb8de84ad874ef509",
+    "name": "Queen · Cups"
+  },
+  "cards/cups-13": {
+    "file": "cards/cups-13.png",
+    "nodeId": "23:137",
+    "hash": "0f029bdbf9de86e00436e42223c16c102c6f4a08",
+    "name": "King · Cups"
+  },
+  "cards/swords-0": {
+    "file": "cards/swords-0.png",
+    "nodeId": "23:142",
+    "hash": "e8856128314eda07babf608b825902cda4b3beea",
+    "name": "Ace · Swords"
+  },
+  "cards/swords-1": {
+    "file": "cards/swords-1.png",
+    "nodeId": "23:144",
+    "hash": "020c7ed3a68966d92f37d0520a1922dcd1692a0e",
+    "name": "2 · Swords"
+  },
+  "cards/swords-2": {
+    "file": "cards/swords-2.png",
+    "nodeId": "23:146",
+    "hash": "16cf91691ed02128c6c1a96778e09569f663cdf9",
+    "name": "3 · Swords"
+  },
+  "cards/swords-3": {
+    "file": "cards/swords-3.png",
+    "nodeId": "23:148",
+    "hash": "851ba0688ed3d8b3563778be4a090a72ede5ce68",
+    "name": "4 · Swords"
+  },
+  "cards/swords-4": {
+    "file": "cards/swords-4.png",
+    "nodeId": "23:150",
+    "hash": "4ff96ef3ff26aad693de5919089b240d4b19e8fd",
+    "name": "5 · Swords"
+  },
+  "cards/swords-5": {
+    "file": "cards/swords-5.png",
+    "nodeId": "23:152",
+    "hash": "9c942def3326a13ce4d7fbc59d1d5d5fd423aea0",
+    "name": "6 · Swords"
+  },
+  "cards/swords-6": {
+    "file": "cards/swords-6.png",
+    "nodeId": "23:154",
+    "hash": "95b28932efb7bc6271bce8d2d22838dc3d81a3fc",
+    "name": "7 · Swords"
+  },
+  "cards/swords-7": {
+    "file": "cards/swords-7.png",
+    "nodeId": "23:156",
+    "hash": "5399490c15001b96e6c432b5227d1f24a5e896e0",
+    "name": "8 · Swords"
+  },
+  "cards/swords-8": {
+    "file": "cards/swords-8.png",
+    "nodeId": "23:158",
+    "hash": "7ed30520d4a3f22fb180ca15b077f553c2e9472b",
+    "name": "9 · Swords"
+  },
+  "cards/swords-9": {
+    "file": "cards/swords-9.png",
+    "nodeId": "23:160",
+    "hash": "009286ce0651a105c34ae18647c0293eec420089",
+    "name": "10 · Swords"
+  },
+  "cards/swords-10": {
+    "file": "cards/swords-10.png",
+    "nodeId": "23:162",
+    "hash": "89267f0bbaa188b7551716cbc552ea37575ccc8e",
+    "name": "Page · Swords"
+  },
+  "cards/swords-11": {
+    "file": "cards/swords-11.png",
+    "nodeId": "23:164",
+    "hash": "74a995f5757599cc602c34cd182243f54dfbf32b",
+    "name": "Knight · Swords"
+  },
+  "cards/swords-12": {
+    "file": "cards/swords-12.png",
+    "nodeId": "23:166",
+    "hash": "f323feaa2c4182ffa2a03eed51aeb68a2c98f14a",
+    "name": "Queen · Swords"
+  },
+  "cards/swords-13": {
+    "file": "cards/swords-13.png",
+    "nodeId": "23:168",
+    "hash": "9098a6fa25a641096f6f1f80bd7e038082348a85",
+    "name": "King · Swords"
+  },
+  "cards/pentacles-0": {
+    "file": "cards/pentacles-0.png",
+    "nodeId": "23:173",
+    "hash": "5ef7c2736c9beb48f7af16ecfef5e528f3336028",
+    "name": "Ace · Pentacles"
+  },
+  "cards/pentacles-1": {
+    "file": "cards/pentacles-1.png",
+    "nodeId": "23:175",
+    "hash": "23d6fa01d13c86ae47886f527c237d5ae4ddf06c",
+    "name": "2 · Pentacles"
+  },
+  "cards/pentacles-2": {
+    "file": "cards/pentacles-2.png",
+    "nodeId": "23:177",
+    "hash": "1a156a79d6d542f110e9a792d3293230af2c46ee",
+    "name": "3 · Pentacles"
+  },
+  "cards/pentacles-3": {
+    "file": "cards/pentacles-3.png",
+    "nodeId": "23:179",
+    "hash": "680a9aae8dbdc815bc29dc0a471744c34ebe6f25",
+    "name": "4 · Pentacles"
+  },
+  "cards/pentacles-4": {
+    "file": "cards/pentacles-4.png",
+    "nodeId": "23:181",
+    "hash": "c90dd8e10f22c35a3ccadff08b5c271a87c4bcf8",
+    "name": "5 · Pentacles"
+  },
+  "cards/pentacles-5": {
+    "file": "cards/pentacles-5.png",
+    "nodeId": "23:183",
+    "hash": "f23ebeebd64244e35fb31c340e1f2d7962b69cb4",
+    "name": "6 · Pentacles"
+  },
+  "cards/pentacles-6": {
+    "file": "cards/pentacles-6.png",
+    "nodeId": "23:185",
+    "hash": "9f1757acbcf86a87ba0e4fd340ae4d394ac60875",
+    "name": "7 · Pentacles"
+  },
+  "cards/pentacles-7": {
+    "file": "cards/pentacles-7.png",
+    "nodeId": "23:187",
+    "hash": "f88f99bd95c2ce10c7b9e8f11d92313141229280",
+    "name": "8 · Pentacles"
+  },
+  "cards/pentacles-8": {
+    "file": "cards/pentacles-8.png",
+    "nodeId": "23:189",
+    "hash": "3ff4607cd0cb3bd5ae14a2e1b1d32ccb37218810",
+    "name": "9 · Pentacles"
+  },
+  "cards/pentacles-9": {
+    "file": "cards/pentacles-9.png",
+    "nodeId": "23:191",
+    "hash": "d942f5aeff65f2ba45035ad9eb075165ffbda7f8",
+    "name": "10 · Pentacles"
+  },
+  "cards/pentacles-10": {
+    "file": "cards/pentacles-10.png",
+    "nodeId": "23:193",
+    "hash": "a6eb784ffed291d3024eb5a6fa87295cef74ad87",
+    "name": "Page · Pentacles"
+  },
+  "cards/pentacles-11": {
+    "file": "cards/pentacles-11.png",
+    "nodeId": "23:195",
+    "hash": "da1c5d3df2aa1f939069321ccbd8efefcb0e19e7",
+    "name": "Knight · Pentacles"
+  },
+  "cards/pentacles-12": {
+    "file": "cards/pentacles-12.png",
+    "nodeId": "23:197",
+    "hash": "0416636ab38b0498097a463308f370a00ba80b56",
+    "name": "Queen · Pentacles"
+  },
+  "cards/pentacles-13": {
+    "file": "cards/pentacles-13.png",
+    "nodeId": "23:199",
+    "hash": "fa5e5e7e3d00e3eb8bdff70b221cd2f33388c8fe",
+    "name": "King · Pentacles"
+  }
+}

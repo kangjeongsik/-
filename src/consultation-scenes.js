@@ -1,0 +1,295 @@
+import {chronicleChapters} from "./destiny-chronicle.js";
+import {readingBlocks} from "./premium-chapter-state.js";
+import {journeyDoors,journeyLocations,journeyOrder} from "./journey-world.js";
+import {continuityMedia,explorerMedia,premiumCuts} from "./journey-continuity.js";
+
+const themes={
+  summary:"#bc915b",strength:"#acac68",prosperity:"#d4aa52",
+  bonds:"#bc747d",seasons:"#b98d61",turning:"#e5b675",
+  present:"#9dadba",monthly:"#9b92c2",closing:"#ddbc83"
+};
+const programs={
+  saju:[["summary","오늘의 기운","today"],["strength","오늘과 나의 오행","personality"],["prosperity","돈과 일","money","work","business"],["bonds","오늘 만나는 인연","love","people"],["closing","하루를 여는 열쇠","advice"]],
+  tarot:[["summary","운명의 카드","summary"],["seasons","과거","past"],["present","현재","present"],["turning","미래","direction"],["strength","세 장이 잇는 이야기","connection"],["closing","카드가 남기는 질문","caution","advice"]],
+  couple:[["summary","서로 다른 두 사람의 길","summary"],["strength","두 사람의 별과 오행","first","second","elements"],["turning","서로에게 끌리는 이유","attraction"],["present","마음을 전하는 방식","emotion","communication"],["bonds","조화와 갈등","strengths","conflict","recovery"],["seasons","함께 그리는 미래","story","marriage"],["closing","두 사람에게 전하는 말","advice"]],
+  annual:[["summary","시간의 문","summary"],["strength","봄 · 시작과 성장","spring"],["prosperity","여름 · 활동과 도전","summer"],["seasons","가을 · 결실과 선택","autumn"],["present","겨울 · 정리와 준비","winter"],["bonds","한 해의 재물과 일, 인연","wealth","career","love"],["closing","기회와 주의할 흐름","closing"]]
+};
+const discoveryClips={saju:"daily",tarot:"tarot",couple:"couple",annual:"annual"};
+const youthDaily=[
+  ["summary","오늘의 흐름","today"],["prosperity","배움과 관심사","work","business"],
+  ["bonds","친구와 마음 표현","people","love"],["closing","오늘의 작은 도전","advice"]
+];
+
+const sentenceBreak=new Intl.Segmenter("ko",{granularity:"sentence"});
+const category={
+  summary:"타고난 사주 · 기본 성향",blessings:"오행 · 타고난 재능",career:"사업운 · 직업운",wealth:"재물운 · 성공운",
+  love:"애정운 · 배우자운",family:"가족과 인간관계",benefactors:"귀인운",past:"과거운",
+  decade:"재물의 흐름 · 성취운 · 귀인운",annual:"올해 운세 · 내년 운세",monthly:"월별 운세",closing:"종합운 · 개운 방향"
+};
+const youthCategory={wealth:"재능과 자원 활용",career:"학업운 · 진로운",love:"친구운 · 마음 표현",benefactors:"협업 · 성장을 돕는 인연"};
+const everydayCategories={summary:"나의 기본 모습",blessings:"타고난 힘과 재능",benefactors:"나를 도와주는 사람",
+  decade:"지금과 다음 시기의 변화",closing:"앞으로 이어갈 것"};
+const laterCategories={
+  young:{career:"진로 탐색 · 직업운"},mid:{career:"전문성 · 경력 전환"},
+  mature:{career:"경험 활용 · 새로운 활동",closing:"삶의 전환 · 앞으로의 흐름"},
+  older:{career:"배움 · 창작 · 경험 전수",love:"교류와 가까운 인연",closing:"배움과 교류 · 앞으로의 흐름"}
+};
+const normalized=text=>text.normalize("NFKC").replace(/[^\p{L}\p{N}]/gu,"");
+function similar(first,second){
+  if(first===second)return true;
+  if(Math.min(first.length,second.length)<24||Math.min(first.length,second.length)/Math.max(first.length,second.length)<.84)return false;
+  const grams=s=>new Set(Array.from({length:s.length-3},(_,i)=>s.slice(i,i+4)));
+  const a=grams(first),b=grams(second);
+  const intersection=[...a].filter(item=>b.has(item)).length;
+  return intersection/(a.size+b.size-intersection)>.87;
+}
+// Sentence breaks produced by Intl can fall inside quotes or before the words
+// that explain a quote. Treat the quote and that explanation as one spoken unit.
+export function narrationUnits(body){
+  const result=[];
+  for(const block of readingBlocks(body??"")){
+    let buffer="",depth=0;
+    const lines=Array.from(sentenceBreak.segment(block.body),({segment})=>segment.replace(/\s+/gu," ").trim()).filter(Boolean);
+    for(let i=0;i<lines.length;i++){
+      const line=lines[i];
+      buffer=buffer?buffer+" "+line:line;
+      for(const char of line){
+        if(/[“‘「『]/u.test(char))depth++;
+        else if(/[”’」』]/u.test(char))depth=Math.max(0,depth-1);
+        else if(char==='"')depth=depth?depth-1:depth+1;
+      }
+      const quoteContinues=/[”’」』"]$/u.test(line)&&/^(?:하고|라며|라고|라는|라면|라니|라던|면서|며)(?:\s|[가-힣])/u.test(lines[i+1]??"");
+      if(!depth&&!quoteContinues){result.push(buffer);buffer="";}
+    }
+    // Do not speak text with an unclosed quote left by a broken source draft.
+    if(buffer&&!depth)result.push(buffer);
+  }
+  return result;
+}
+function excerpts(body,limit,maxLength=170,used=[],completeQuotes=true){
+  const sentences=completeQuotes?narrationUnits(body):readingBlocks(body??"").flatMap(({body})=>Array.from(sentenceBreak.segment(body),({segment})=>segment))
+    .map(text=>text.replace(/\s+/gu," ").trim()).filter(Boolean);
+  const pages=[];
+  for(const line of sentences){
+    const key=normalized(line);
+    if(!key||used.some(other=>similar(key,other)))continue;
+    const last=pages.at(-1);
+    if(last&&last.length+line.length+1<=maxLength)pages[pages.length-1]=last+" "+line;
+    else if(pages.length<limit)pages.push(line);
+    else break;
+    used.push(key);
+  }
+  return pages;
+}
+export function sceneNarrationText(scene){
+  const seen=new Set();
+  return [scene?.bridge,scene?.text].filter(Boolean).flatMap(narrationUnits).filter(line=>{
+    const key=normalized(line);
+    if(!key||seen.has(key))return false;
+    seen.add(key);return true;
+  }).join(" ");
+}
+export function sceneDuration(scene,speed=1){
+  const characters=Array.from(scene.text??"").length+(scene.facts??[]).reduce((sum,[,value])=>sum+Array.from(value??"").length*.55,0);
+  const sentences=Array.from(sentenceBreak.segment(scene.text??"")).length;
+  return Math.max(10,(characters/7.5+2.5+sentences*.5+(scene.facts?.length??0)*1.2)/Math.min(1.5,Math.max(.65,speed||1)))*1000;
+}
+
+const timestamp=value=>value?Date.parse(value.replace(" ","T")+"+09:00"):NaN;
+const day=value=>value?.slice(0,10);
+const range=period=>period?.starts&&period?.endsAt?`${day(period.starts)} ~ ${day(period.endsAt)}`:undefined;
+
+function timedReading(section){
+  const blocks=readingBlocks(section?.body??"");
+  const topic=section?.headline??blocks.find(block=>block.heading)?.heading;
+  const used=topic?[normalized(topic)]:[];
+  const lines=excerpts(section?.body,4,1,used);
+  if(!lines.length)return topic?{topic}:{};
+  const flow=lines[0];
+  const next=lines[1];
+  const advice=next&&next.length<=110&&/(?:보세요|좋습니다|도움|권합니다|준비|살펴|조언)/u.test(next)?next:undefined;
+  return {topic,flow:[flow,next&&!advice&&flow.length+next.length<=215?next:null].filter(Boolean).join(" "),advice};
+}
+
+function timedSpeech(focus,plainLanguage){
+  const {topic,flow,advice}=focus;
+  const opening=plainLanguage&&topic&&!/[.!?。！？…][”’」』"]?$/u.test(topic.trim())?topic.trim()+".":topic;
+  return [opening,flow,advice].filter(Boolean).join(" ");
+}
+
+export function timingScenes(result,id){
+  const {timing,report}=result;
+  const period=timing?.periods??[];
+  const active=period.find(item=>item.key===timing?.current);
+  const next=period.find(item=>item.key===timing?.next);
+  const year=Number(result.readingDate?.slice(0,4));
+  const readingAt=timestamp(result.readingDate&&`${result.readingDate} ${timing?.referenceTime??"00:00:00"}`);
+  const progress=active?(readingAt-timestamp(active.starts))/(timestamp(active.endsAt)-timestamp(active.starts)):NaN;
+  const section=key=>{
+    const note=report.timingNotes?.[key];
+    return note??report.sections.find(item=>item.key===key);
+  };
+  if(id==="seasons"){
+    const past=period.filter(item=>timestamp(item.endsAt)<=readingAt).at(-1);
+    return past?[{key:"past-daeun",category:"지나온 대운",facts:[[past.ganZhi,range(past)]]}]:[];
+  }
+  if(id==="turning"){
+    const horizon=result.focusYears&&result.readingDate?Number(result.readingDate.slice(0,4))+result.focusYears:Infinity;
+    const later=next?.starts&&Number(next.starts.slice(0,4))>horizon;
+    const focus=later&&!report.timingNotes?.[next?.key]?{flow:"먼 시기의 자세한 흐름은 운명서에서 만나보실 수 있습니다."}:timedReading(section(next?.key));
+    const transition=next?.starts?[{key:"turning-clock",category:"새로운 대운의 시작",timeReading:focus,
+      text:timedSpeech(focus,report.plainLanguage),clock:{
+        year:next.starts.slice(0,4),age:next.fullAgeAtStart,current:active?.ganZhi,next:next.ganZhi,...(range(next)?{range:range(next)}:{})
+      }}]:[];
+    const remaining=(timing?.years??[]).filter(item=>item.year>=year&&section(item.key));
+    const boundary=remaining.find(item=>item.year===Number(next?.starts?.slice(0,4))&&item.year<=horizon);
+    const years=[...new Set([...remaining.slice(0,3),...(boundary?[boundary]:[])])].map(item=>{
+      const focus=timedReading(section(item.key));
+      return {key:`corridor-${item.key}`,year:item.year,category:item.year===year?"올해의 흐름":item===boundary?"대운이 바뀌는 해":"다가올 해의 흐름",
+        boundary:item===boundary&&day(next.starts),timeReading:focus,
+        text:timedSpeech(focus,report.plainLanguage),heading:item.interaction.ganZhi};
+    });
+    const facts=Object.entries({wealth:"재물",career:"일과 성취",relationship:"인연"}).flatMap(([kind,label])=>{
+      const candidate=timing?.candidates?.[kind]?.find(entry=>Number(entry.starts.slice(0,4))<=horizon);
+      if(!candidate)return [];
+      const from=candidate.starts.slice(0,4),to=candidate.endsAt.slice(0,4);
+      return [[label,from===to?from+"년":from+"–"+to+"년"]];
+    });
+    return [...years,...transition,...(facts.length?[{key:"focus-periods",heading:"분야별로 눈여겨볼 때",facts}]:[])];
+  }
+  if(id==="present"){
+    const currentText=excerpts(section(active?.key)?.body,12,1);
+    return active?.starts?[{key:"current-daeun",year:Number.isFinite(year)?year:undefined,category:"현재 대운 속 나의 위치",heading:active.ganZhi,
+      period:{range:range(active),remaining:active.endsAt?.slice(0,16),progress:Number.isFinite(progress)?Math.max(0,Math.min(1,progress)):null},
+      text:currentText.find(line=>/(?:지금|현재|남은|앞으로)/u.test(line))??currentText[0]}]:[];
+  }
+  return [];
+}
+
+const journeyBridges={
+  strength:"탄생의 기운을 살폈습니다. 이제 그 기운이 이루는 오행의 균형을 만나봅니다.",
+  seasons:"기운의 균형을 단서로, 지나온 시간의 흐름을 돌아봅니다.",
+  present:"지나온 흐름을 떠올리며, 지금 어느 대운에 서 있는지 살펴봅니다.",
+  prosperity:"지금의 흐름 속에서 재물을 모으고 쓰는 성향을 살펴봅니다.",
+  career:"이번에는 일에서 힘을 쓰는 방식과 선택의 방향을 살펴봅니다.",
+  bonds:"일과 생활의 선택에 이어, 가까운 관계에서 드러나는 마음의 방향을 살펴봅니다.",
+  turning:"재물과 일, 인연의 단서를 모아 지금부터 이어질 시간의 흐름을 살펴봅니다.",
+  closing:"다가오는 변화의 단서를 바탕으로, 지금 준비할 방향을 정리합니다."
+};
+
+export function consultationScenes(result,firstDoor){
+  const {type,report}=result;
+  const premium=type==="premium";
+  const completeQuotes=["premium","saju","annual"].includes(type);
+  const photo=type==="face"||type==="palm";
+  const youth=["child","teen"].includes(result.lifeStage);
+  const adaptedCategories=youth?youthCategory:(Object.hasOwn(laterCategories,result.lifeStage)?laterCategories[result.lifeStage]:{});
+  const actor=premium?explorerMedia(result.charts?.[0]?.gender):null;
+  const chapters=premium?journeyOrder(firstDoor).map(id=>id==="career"?{id,sections:["career"],art:"reveal/major-7.webp"}:
+    id==="prosperity"?{...chronicleChapters.find(chapter=>chapter.id===id),sections:["wealth"]}:
+    chronicleChapters.find(chapter=>chapter.id===id)):
+    (type==="saju"&&youth?youthDaily:photo?[["summary",type==="face"?"관상의 신전":"손금의 회랑",
+      ...report.sections.map(({key})=>key)]]:programs[type]??report.sections.map(({key,title})=>["summary",title,key]))
+      .map(([theme,title,...sections],i)=>({id:theme,title,sections,index:i}));
+  const used=new Set();
+  const shown=[];
+  const groups=chapters.map(({id,title,sections,art,index},chapter)=>{
+    const color=themes[id]??themes.summary;
+    const location=premium?journeyLocations[id]:null;
+    const base={color,theme:id,art:art??(type==="tarot"?"reveal/major-17.webp":`lobby/${["annual","face","palm"].includes(type)?"premium":type}.webp`),title:location??title,chapter};
+    const selected=sections.flatMap(key=>report.sections.filter(section=>section.key===key));
+    selected.forEach(section=>used.add(section.key));
+    if(photo&&selected.length){
+      return {id,base,available:true,opening:[{...base,key:"photo-observations",
+        text:report.mode==="demo"?"관찰 결과가 표시되는 화면입니다.":"촬영에서 확인한 특징과 전통문화의 해설을 함께 살펴보세요.",
+        facts:selected.map(({title,body})=>[title,body])}]};
+    }
+    const card=type==="tarot"&&index>=1&&index<=3?result.cards?.[index-1]:null;
+    const focused=premium&&id==="present"?[]:
+      premium&&id==="bonds"?selected.filter(section=>section.key==="love"||section.key==="benefactors"):selected;
+    const opening=focused.slice(0,premium&&id!=="bonds"?1:type==="annual"||type==="couple"?3:2).flatMap(section=>excerpts(section.body,premium?1:2,
+      type==="saju"?94:premium?(section.key==="love"?275:id==="present"?85:125):170,shown,completeQuotes)
+      .map((text,j)=>({...base,key:`${section.key}-${j}`,category:premium?adaptedCategories[section.key]??category[section.key]:undefined,
+        heading:j===0&&section.headline&&!normalized(text).includes(normalized(section.headline))&&!text.startsWith(title)?section.headline:undefined,text,
+        ...(card?{card}:{})})));
+    if(type==="saju"&&selected.length>1&&opening[0]){
+      opening[0].facts=selected.slice(1).map(section=>[section.title,excerpts(section.body,1,62)[0]]);
+    }
+    if(premium&&youth&&id==="prosperity"&&opening[0]&&result.talentFocus?.length){
+      opening[0].category="재능 발견 · 잠재력";
+      opening[0].facts=result.talentFocus;
+    }
+    const chart=result.charts?.[0];
+    if(opening.length&&premium&&id==="summary"&&chart?.pillars)opening[0].pillars=chart.pillars;
+    if(opening.length&&premium&&id==="strength"&&chart?.counts)opening[0].elements=chart.counts;
+    if(opening.length&&type==="saju"&&id==="strength"&&chart?.counts)opening[0].elements=chart.counts;
+    if(opening.length&&type==="annual"&&id==="summary")opening[0].heading=`${result.annualYear}년의 사계절`;
+    return {id,base,opening,available:selected.length>0};
+  });
+  if(!premium){
+    const remaining=report.sections.filter(({key})=>!used.has(key));
+    for(const group of groups.filter(group=>!group.opening.length)){
+      const section=remaining.shift();
+      const text=excerpts(section?.body,1,170,[],completeQuotes)[0];
+      if(text)group.opening.push({...group.base,key:section.key,heading:section.headline??section.title,text});
+    }
+  }
+  const scenes=[];
+  if(discoveryClips[type])scenes.push({key:"universe-opening",clip:"universe/"+discoveryClips[type],phase:"arrival",
+    title:groups[0].base.title,art:groups[0].base.art});
+  for(const {id,base,opening,available} of groups){
+    if(result.partial&&!available)break;
+    const cuts=premium?premiumCuts(id,actor):[];
+    if(cuts.length){
+      const door=journeyDoors.find(door=>door.id===id);
+      if(door&&(!firstDoor?door.id==="prosperity":firstDoor===door.id)){
+        scenes.push({...base,key:`travel-${id}`,clip:actor.paths[id],phase:"travel",cue:"footsteps",poster:actor.portrait});
+      }
+      scenes.push(...cuts.map((cut,index)=>({...base,...cut,key:index===0?`arrival-${id}`:`cut-${cut.name}`})));
+    }
+    const heldScene={seasons:"lake",prosperity:"treasure",career:"palace-inside",bonds:"red-thread",closing:"clouds"}[id];
+    const entry=scenes.length;
+    scenes.push(...opening.map(scene=>heldScene?{...scene,still:continuityMedia+heldScene+"-hold.jpg"}:scene));
+    if(premium){
+      const timingCategory={seasons:"이전 · 현재 · 다음 대운",turning:"재물운 · 성취운 · 인연운",present:"올해 운세 · 내년 운세"};
+      const timing=timingScenes(result,id);
+      if(id==="seasons"&&scenes[entry]&&timing[0])scenes[entry]={...scenes[entry],facts:timing[0].facts};
+      else scenes.push(...timing.map(scene=>({...base,category:timingCategory[id],...scene})));
+      if(journeyBridges[id]&&scenes[entry])scenes[entry]={...scenes[entry],bridge:journeyBridges[id]};
+      if(id==="present")scenes.push({...base,key:"fork",fork:true,poster:actor.portrait,category:"먼저 걸어갈 길을 선택하세요"});
+    }
+  }
+  if(!result.partial||premium&&result.viewToken&&groups.every(group=>group.available)){
+    if(premium)scenes.push(...premiumCuts("final",actor).map((cut,index)=>({
+      key:index?"cut-book-lights":"arrival-final",title:"운명의 서",...cut,art:"lobby/premium.webp"
+    })));
+    scenes.push({key:"final",title:premium?"운명의 서":"당신의 이야기는 계속됩니다.",
+    text:premium?"당신이 걸어온 길, 그리고 앞으로 걸어갈 길. 오늘의 모든 이야기를 이곳에 담았습니다.":undefined,
+    heading:result.certificate?.names?.join(" · ")||(result.displayName?`${result.displayName}님의 ${premium?"운명 연대기":"이야기"}`:premium?"나의 운명 연대기":undefined),
+    finale:true,still:premium?continuityMedia+"book-lights-hold.jpg":undefined,color:"#e1b974",
+    art:type==="tarot"?"reveal/major-21.webp":`lobby/${["annual","face","palm"].includes(type)?"premium":type}.webp`});
+  }
+  if(!premium||!report.plainLanguage)return scenes;
+  return scenes.map(scene=>{
+    const {pillars,elements,...view}=scene;
+    const section=report.sections.find(s=>scene.key?.startsWith(s.key+"-"));
+    if(section&&everydayCategories[section.key])view.category=everydayCategories[section.key];
+    if(view.text?.trim())delete view.bridge;
+    if(view.key?.startsWith("past-")&&view.text)view.text=view.text.replace(/^(\d{4})-(\d{2})-(\d{2})(?=\s|부터|무렵|쯤)/u,(_,y,m,d)=>y+"년 "+Number(m)+"월 "+Number(d)+"일"); // Plain-language speech starts with the reading itself.
+    if(view.bridge&&view.theme==="strength")view.bridge="이제 어떤 상황에서 당신의 장점이 더 잘 드러나는지 살펴봅니다.";
+    if(view.bridge&&view.theme==="present")view.bridge="지나온 시간을 떠올리며, 지금 가장 눈여겨볼 변화를 살펴봅니다.";
+    if(view.key==="seasons-0"||view.category==="이전 · 현재 · 다음 대운")view.category="지나온 때와 앞으로의 변화";
+    if(view.key==="current-daeun"){view.category="지금의 흐름";delete view.heading;}
+    if(view.key==="turning-clock"){view.category="다음 시기의 시작";if(view.clock){
+      const {current,next,...simple}=view.clock;view.clock={...simple,plainLanguage:true};
+    }}
+    if(view.key?.startsWith("corridor-")){
+      if(view.category==="대운이 바뀌는 해")view.category="흐름이 바뀌는 해";
+      delete view.heading;
+    }
+    // The overview card imported a bare calendar code as its first column.
+    if(view.facts&&view.phase===undefined&&scene.facts===view.facts&&
+      scene.theme==="seasons"&&view.facts.length===1)view.facts=view.facts.map(([,dates])=>["지나온 시기",dates]);
+    return view;
+  });
+}

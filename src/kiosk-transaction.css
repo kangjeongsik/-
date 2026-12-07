@@ -1,0 +1,84 @@
+.fortune-kiosk > .fortune-stage.fortune-payment {
+  display:grid;
+  grid-template-rows:auto auto auto minmax(0,1fr) auto auto;
+  gap:clamp(7px,1.25dvh,17px);
+  width:min(100%,1440px);
+  min-height:0;
+  height:calc(100dvh - 56px);
+  margin:0 auto;
+  padding:clamp(14px,3dvh,42px) clamp(14px,4vw,58px);
+  aspect-ratio:auto;
+}
+.fortune-payment > :is(.fortune-brand,.fortune-title,.fortune-subtitle,.fortune-payment-body,.fortune-bottom,.fortune-disclaimer) {
+  position:static;
+  inset:auto;
+  width:auto;
+  max-width:none;
+  margin:0;
+}
+.fortune-payment > .fortune-title { font-size:clamp(25px,4.6dvh,52px); }
+.fortune-payment > .fortune-subtitle { font-size:clamp(15px,2.3dvh,22px); }
+.fortune-payment > .fortune-disclaimer { font-size:clamp(11px,1.2vw,15px); }
+.fortune-payment > .fortune-payment-body {
+  min-height:0;
+  grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);
+  gap:clamp(12px,2vw,24px);
+}
+.fortune-payment .fortune-payment-body > section { min-height:0; padding:clamp(12px,2dvh,24px); }
+.fortune-payment :is(.fortune-payment-body h2,.fortune-payment-body strong) { font-size:clamp(20px,3.5dvh,40px); }
+.fortune-payment .fortune-payment-body :is(p,small) { font-size:clamp(14px,2dvh,20px); margin-block:4px; }
+.fortune-payment .fortune-payment-product {
+  display:grid;
+  grid-template-columns:minmax(0,.75fr) minmax(0,1.25fr);
+  align-items:center;
+  gap:clamp(10px,1.5vw,24px);
+  overflow:hidden;
+}
+.fortune-payment .fortune-payment-product img {
+  display:block;
+  width:100%;
+  height:clamp(120px,30dvh,390px);
+  margin:0;
+  object-fit:contain;
+}
+.fortune-payment .premium-birth-confirm { padding:8px 0; margin-top:5px; }
+.fortune-payment .fortune-payment-body > section:last-child {
+  display:grid;
+  align-content:center;
+  gap:clamp(6px,1.4dvh,16px);
+}
+.fortune-payment :is(.primary,.secondary) { min-height:43px; margin-block:0; padding:8px 14px; font-size:clamp(15px,2dvh,20px); }
+.fortune-payment .fortune-bottom { justify-content:flex-start; }
+.fortune-kiosk .fortune-touch-form .fortune-name-entry {
+  min-height:clamp(64px,8dvh,80px);
+  font-size:clamp(30px,3.4dvh,40px);
+  line-height:1.1;
+}
+.fortune-keyboard.fortune-editor-name input { min-height:66px; font-size:clamp(26px,4dvh,38px); }
+.fortune-keyboard :is(.fortune-editor-actions button,.fortune-hangul-pad button) { min-height:48px; }
+.fortune-time-fields { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.fortune-time-fields label { display:grid; gap:5px; color:#f5d7a7; }
+.fortune-time-fields select { min-width:0; min-height:58px; background:#281b34; color:#fff2df; font:inherit; border:1px solid #b79360; border-radius:8px; }
+.couple-relationships { margin:10px auto; padding:6px 12px; max-width:1200px; border:1px solid #e7be985c; border-radius:10px; }
+.couple-relationships button { margin:3px 6px 3px 0; }
+.couple-relationships [aria-pressed=true] { background:#853e59; border-color:#e7ad86; }
+.fortune-kiosk > .couple-checkout { display:grid; justify-items:center; align-content:center; gap:clamp(8px,2dvh,28px); padding-block:12px; }
+.couple-checkout .couple-result-header { width:100%; padding-bottom:6px; }
+.couple-checkout .couple-result-header h1 { font-size:clamp(27px,4.5dvh,49px); }
+.couple-checkout-art { display:block; width:auto; max-width:100%; height:clamp(72px,15dvh,182px); object-fit:contain; border-radius:8px; }
+.fortune-kiosk .couple-checkout .couple-pair { width:min(100%,1050px); grid-template-columns:repeat(2,minmax(0,1fr)); margin:0; }
+.couple-checkout .couple-confirmation article { padding:9px; }
+.couple-checkout .couple-confirmation :is(h2,p),.couple-checkout .couple-consent p { margin:4px 0; }
+.couple-checkout .couple-actions { margin-top:3px; }
+.couple-stage.couple-result .couple-result-header h1 { font-size:clamp(28px,5.3dvh,61px); overflow-wrap:anywhere; }
+@media (orientation:portrait) {
+  .fortune-payment > .fortune-payment-body {
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:auto auto;
+    align-content:center;
+  }
+  .fortune-payment .fortune-payment-product img { height:clamp(105px,20dvh,320px); }
+  .couple-checkout-art { height:clamp(150px,24dvh,320px); }
+}
+
+.analysis-request-status { position:fixed; z-index:20; inset:auto 1rem max(1rem,env(safe-area-inset-bottom)); margin:0 auto; width:max-content; max-width:calc(100vw - 2rem); padding:.65rem 1rem; background:#140e21df; color:#fbe7ba; border:1px solid #d7b36e66; border-radius:2rem; pointer-events:none; text-align:center; }
