@@ -2,6 +2,7 @@ import { chronicleChapters, chronicleTitle } from "./destiny-chronicle.js";
 import { chapterSections, preserveChapterSelection, readyChapterIds, readingBlocks } from "./premium-chapter-state.js";
 import { flushSync } from "react-dom";
 import { ResultNarrationControls } from "./result-narration";
+import { createLocalNarration } from "./result-narration-local.js";
 import React, {useEffect, useRef, useState} from "react";
 import {Canvas, useFrame} from "@react-three/fiber";
 import {ReportQrDialog} from "./report-qr";
@@ -63,7 +64,22 @@ function useMotion() {
   return motion;
 }
 
-export function PremiumCinema({ready,chart,person,enabled,music,volume,duck=1,onReady}){
+export function PremiumCinema({ready,preparedCount,previewHeadline,previewVoice,previewVolume,onPreviewPlaying,chart,person,enabled,music,volume,duck=1,onReady}){
+  const previewSpeech=useRef(null);
+  const [previewState,setPreviewState]=useState("idle");
+  useEffect(()=>{
+    const onHidden=()=>{if(document.hidden)previewSpeech.current?.stop();};
+    document.addEventListener("visibilitychange",onHidden);
+    return ()=>{document.removeEventListener("visibilitychange",onHidden);previewSpeech.current?.stop();};
+  },[]);
+  useEffect(()=>{if(!previewVoice)previewSpeech.current?.stop();},[previewVoice]);
+  const playPreview=()=>{
+    if(!previewHeadline||!previewVoice||document.hidden)return;
+    previewSpeech.current?.stop();
+    previewSpeech.current=createLocalNarration({text:previewHeadline,kind:"premium",rate:.94,volume:previewVolume,
+      synth:window.speechSynthesis,Utterance:window.SpeechSynthesisUtterance,onState:state=>{setPreviewState(state);if(state==="playing")onPreviewPlaying?.();},onActive:()=>{}});
+    previewSpeech.current.start();
+  };
   const [preview,setPreview]=useState(null);
   const audio=useRef(null);
   const motion=useMotion();
@@ -92,7 +108,13 @@ export function PremiumCinema({ready,chart,person,enabled,music,volume,duck=1,on
     <div className="premium-cinema-copy">
       <p className="premium-brand">FORTUNE · 운명의 문</p>
       <h1>당신의 흐름을 살펴보고 있습니다</h1>
-      <p role="status">{ready?"상담이 준비되었습니다.":"출생 정보와 운의 흐름을 바탕으로 상담을 작성하고 있습니다."}</p>
+      <p role="status">{ready?"상담이 준비되었습니다.":preparedCount?`풀이는 ${preparedCount}개까지 준비됐어요. 끊김 없이 들으실 수 있도록 나머지 이야기도 준비하고 있어요.`:"출생 정보를 바탕으로 첫 이야기를 준비하고 있어요."}</p>
+      {!ready&&previewHeadline&&<aside aria-label="Premium preview">
+        <p>{"\uBA3C\uC800 \uBCF4\uB294 \uD480\uC774"}</p><p>{previewHeadline}</p>
+        {previewVoice&&previewState!=="unavailable"&&<button type="button" className="secondary"
+          onClick={()=>previewState==="playing"?previewSpeech.current?.stop():playPreview()}>
+          {previewState==="playing"?"\uBBF8\uB9AC \uB4E3\uAE30 \uC911\uC9C0":"\uCCAB \uD480\uC774 \uBBF8\uB9AC \uB4E3\uAE30"}</button>}
+      </aside>}
       {ready&&<button className="primary" onClick={onReady}>상담 결과 보기</button>}
     </div>
   </main>;

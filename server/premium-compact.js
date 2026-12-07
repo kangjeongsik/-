@@ -41,7 +41,7 @@ const technicalWords=/(?:[\p{Script=Han}]|천간|지장간|십성|명리|일간|
 const premiumJargonHit=text=>typeof text==="string"?text.match(technicalWords)?.[0]:undefined;
 export const hasPremiumJargon=text=>Boolean(premiumJargonHit(text));
 export const compactGroups=[
-  {id:"identity",keys:["summary","blessings","wealth","career","past"],tokens:3100},
+  {id:"identity",keys:["summary","blessings","past","wealth","career"],tokens:3100},
   {id:"relationships",keys:["love","family","benefactors","closing"],tokens:2500},
   {id:"timing",keys:["decade","annual","monthly"],tokens:5300}
 ];
@@ -91,7 +91,11 @@ const record=properties=>({type:"object",properties,required:Object.keys(propert
 const string={type:"string"};
 
 export function compactRequest(prepared,group,focus){
-  const {timing,...evidence}=prepared.evidence;
+  const {timing,charts,...evidence}=prepared.evidence;
+  // Role-sized input: timing windows are already selected below; never send all luck periods twice.
+  const natalCharts=charts.map(({luck,...chart})=>chart);
+  const {talent,...context}=prepared.adaptation?.people?.[0]??{};
+  const life=group.id==="identity"?prepared.adaptation?.people?.[0]:context;
   const stage=prepared.adaptation?.people?.[0]?.stage;
   const sectionTitles=compactTitlesFor(stage,prepared.readingReview?.plainLanguage);
   const youth=prepared.adaptation?.minor;
@@ -157,8 +161,8 @@ ${template}`;
     +(prepared.plainJargon?"\n고객에게 보이면 안 되는 직전 답변 속 표현: "+prepared.plainJargon+". 그대로 쓰거나 인용하지 않는다.":"");
   return {schema,instructions:instructions+guidance+customerEditorial(prepared)+reviewBudget+(timingRetry?
     "\n직전 시도 분량에 적용할 교정: "+timingRetry+". 길게 나온 편은 도입과 반복되는 문장을 덜고 모든 세부 키와 각 핵심 근거·행동은 남긴다. 잰 분량과 목표는 참고이며, 날짜·월 라벨·조판을 본문에 쓰지 않는다."
-    :"")+(retryGuide?"\n"+retryGuide:""),input:{...evidence,
-    ...(yearOpening?{currentYearForOpening:yearOpening,monthlyBridge:premiumMonthlyBridge(timing,focus.months)}:{}),life:prepared.adaptation?.people?.[0],today:prepared.today,
+    :"")+(retryGuide?"\n"+retryGuide:""),input:{...evidence,charts:natalCharts,
+    ...(yearOpening?{currentYearForOpening:yearOpening,monthlyBridge:premiumMonthlyBridge(timing,focus.months)}:{}),life,today:prepared.today,
     ...(relevant.length?{targetLife}:{}),
     ...(group.id==="identity"?{past:focus.past}:{}),
     ...(group.id==="timing"?{...windows,candidates:focus.candidates,transitionDays:timing.transitionDays,

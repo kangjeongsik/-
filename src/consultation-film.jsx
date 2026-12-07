@@ -254,8 +254,19 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
     if(scene?.clip?arrived===scene.key:finishedReading)move(next);
   },[playing,finishedReading,next?.key,arrived,scene?.key,routeSelectionPending]);
   useEffect(()=>{
+    if(!premium||result.partial||!playing||!voice||!narration.enabled)return;
+    if(!scene?.clip&&!scene?.fork&&!scene?.finale&&script)callbacks.current.prepareScene(script);
+  },[premium,result.partial,playing,voice,narration.enabled,scene?.key,script]);
+  useEffect(()=>{
+    if(!premium||result.partial||!playing||!voice||!narration.enabled||scene?.fork||!next||next.clip||next.fork||next.finale)return;
+    const candidate=sceneNarrationText(next);
+    if(!candidate)return;
+    const timer=setTimeout(()=>{if(!document.hidden&&canNarrate.current)callbacks.current.prepareScene(candidate);},scene?.clock?4000:1600);
+    return ()=>clearTimeout(timer);
+  },[premium,result.partial,playing,voice,narration.enabled,scene?.key,next?.key]);
+  useEffect(()=>{
     if(!playing||!script||!voice||scene?.clip||scene.finale||!narration.enabled)return;
-    const timer=setTimeout(()=>{if(!document.hidden&&canNarrate.current)callbacks.current.playScene(script);},scene.clock?3250:900);
+    const timer=setTimeout(()=>{if(!document.hidden&&canNarrate.current)callbacks.current.playScene(script,{readyOnly:premium});},scene.clock?3250:900);
     return ()=>{clearTimeout(timer);callbacks.current.stop();};
   },[scene?.key,voice,narration.enabled,playing]);
   useEffect(()=>{

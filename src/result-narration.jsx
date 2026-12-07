@@ -9,6 +9,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
   const sceneObjectUrl=useRef(null);
   const sceneCache=useRef(new Map());
   const request=useRef(null);
+  const warmVoice=useRef(null);
   const local=useRef(null);
   const currentMode=useRef(null);
   const token=useRef(0);
@@ -34,6 +35,8 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
     audio.current?.removeAttribute("src");
     if(objectUrl.current)URL.revokeObjectURL(objectUrl.current);
     objectUrl.current=null;
+    warmVoice.current?.controller.abort();
+    warmVoice.current=null;
     sceneCache.current.clear();
     audio.current=null;
     setFallback(false);
@@ -74,30 +77,50 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
     player.onended=()=>{if(id===token.current){onActive(false);setState("ended");}};
     await player.play();
   }
-  async function brandedSpeech(id,text){
-    if(!useBomisori||typeof text!=="string"||!text.trim()||Array.from(text).length>700||!globalThis.crypto?.subtle){
+  const sceneHash=async text=>Array.from(new Uint8Array(await crypto.subtle.digest(
+    "SHA-256",new TextEncoder().encode(text))),byte=>byte.toString(16).padStart(2,"0")).join("");
+  const canUseBrand=text=>useBomisori&&typeof text==="string"&&text.trim()&&Array.from(text).length<=700&&globalThis.crypto?.subtle;
+  async function fetchScene(hash,signal){
+    const response=await fetch("/api/bomisori-voice",{method:"POST",credentials:"same-origin",
+      headers:{"Content-Type":"application/json"},body:JSON.stringify({orderId:order.id,
+        ...(order.rehearsalLive?{}:{reportProof:order.proof}),scriptHash:hash}),
+      signal:AbortSignal.any([signal,AbortSignal.timeout(14000)])});
+    if(!response.ok||!response.headers.get("content-type")?.startsWith("audio/mpeg"))throw Error("bomisori_unavailable");
+    const blob=await response.blob();
+    if(blob.size<512||blob.size>768*1024)throw Error("bomisori_unavailable");
+    if(!signal.aborted){
+      if(sceneCache.current.size>=18)sceneCache.current.delete(sceneCache.current.keys().next().value);
+      sceneCache.current.set(hash,blob);
+    }
+    return blob;
+  }
+  function prepareScene(text){
+    if(!enabled||!canUseBrand(text)||warmVoice.current?.busy)return;
+    const controller=new AbortController();
+    warmVoice.current?.controller.abort();
+    warmVoice.current={text,controller,busy:true};
+    void sceneHash(text).then(hash=>{
+      if(!controller.signal.aborted&&!sceneCache.current.has(hash))return fetchScene(hash,controller.signal);
+    }).catch(()=>{}).finally(()=>{
+      if(warmVoice.current?.controller===controller)warmVoice.current.busy=false;
+    });
+  }
+  async function brandedSpeech(id,text,readyOnly=false){
+    if(!canUseBrand(text)){
       localSpeech(id,text);return;
     }
-    setState("loading");
+    if(!readyOnly)setState("loading");
     setFallback(false);
     const controller=new AbortController();
     request.current=controller;
     try{
-      const raw=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text));
-      const scriptHash=Array.from(new Uint8Array(raw),byte=>byte.toString(16).padStart(2,"0")).join("");
+      const scriptHash=await sceneHash(text);
       if(id!==token.current)return;
       let blob=sceneCache.current.get(scriptHash);
       if(!blob){
-        const response=await fetch("/api/bomisori-voice",{method:"POST",credentials:"same-origin",
-          headers:{"Content-Type":"application/json"},body:JSON.stringify({orderId:order.id,
-            ...(order.rehearsalLive?{}:{reportProof:order.proof}),scriptHash}),
-          signal:AbortSignal.any([controller.signal,AbortSignal.timeout(14000)])});
-        if(!response.ok||!response.headers.get("content-type")?.startsWith("audio/mpeg"))throw Error("bomisori_unavailable");
-        blob=await response.blob();
+        if(readyOnly){setFallback(true);localSpeech(id,text);return;}
+        blob=await fetchScene(scriptHash,controller.signal);
         if(id!==token.current)return;
-        if(blob.size<512||blob.size>768*1024)throw Error("bomisori_unavailable");
-        if(sceneCache.current.size>=18)sceneCache.current.delete(sceneCache.current.keys().next().value);
-        sceneCache.current.set(scriptHash,blob);
       }
       sceneObjectUrl.current=URL.createObjectURL(blob);
       // v4 speed control is not available via the provider; match the audition on playback.
@@ -150,11 +173,11 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
     onActive(false);
     setState("paused");
   }
-  function playScene(text){
+  function playScene(text,{readyOnly=false}={}){
     if(!enabled||!text)return;
-    stop();beforePlay();void brandedSpeech(token.current,text);
+    stop();beforePlay();void brandedSpeech(token.current,text,readyOnly);
   }
-  return {state,enabled,play,pause,stop,playScene,fallback};
+  return {state,enabled,play,pause,stop,playScene,prepareScene,fallback};
 }
 
 export function ResultNarrationControls({narration}){
