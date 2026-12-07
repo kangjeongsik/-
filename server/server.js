@@ -15,6 +15,7 @@ import {photoOutputLimit,photoImageBounds,photoReportVersion} from "../src/photo
 import {composePhotoConsultation} from "../src/photo-consultation.js";
 import {createPhotoReport,photoInput,photoImageMetrics} from "./photo-report.js";
 import {createFaceVoiceService,sendFaceVoiceError} from "./face-voice.js";
+import {rehearsalSessions,rehearsalOrder,rehearsalTrialMs,rehearsalBudget} from "./rehearsal-live.js";
 import {attachRenderField} from "./render-field.js";
 import {palmWriterModel,writePalmConsultation} from "./palm-writer.js";
 import {portraitConfig,portraitSaleReservation,makeLocalPortraitReservations,startKioskPortrait,portraitWithoutHoldingReport,PORTRAIT_ATTEMPT,portraitOutputEstimateUsd} from "./face-portrait-live.js";
@@ -29,7 +30,7 @@ import {shareOrigin, reportRetentionDays, resultExpiry, stampResult, cleanResult
 const {version}=JSON.parse(fs.readFileSync(new URL("../package.json",import.meta.url),"utf8"));
 const app=express();
 const standardJson=express.json(),facePortraitJson=express.json({limit:"640kb"});
-app.use((q,s,next)=>((q.method==="POST"&&q.path==="/api/report"&&q.get("x-fortune-face-portrait")==="1")?facePortraitJson:standardJson)(q,s,next));
+app.use((q,s,next)=>((q.method==="POST"&&q.path==="/api/report"&&(q.get("x-fortune-face-portrait")==="1"||q.get("x-fortune-photo-consent")==="manual"&&publicPrelaunch&&rehearsalSessionsActive.get(q)&&rehearsalOrigin(q)))?facePortraitJson:standardJson)(q,s,next));
 app.use((req,res,next)=>{res.setHeader("Access-Control-Allow-Origin","*");res.setHeader("Access-Control-Allow-Headers","Content-Type, X-Fortune-Face-Portrait");res.setHeader("Access-Control-Allow-Methods","GET,POST,OPTIONS");if(req.method==="OPTIONS")return res.sendStatus(204);next()});
 const ai=process.env.OPENAI_API_KEY?new OpenAI({apiKey:process.env.OPENAI_API_KEY}):null;
 const localReports=process.argv.includes("--local-reports");
@@ -140,8 +141,8 @@ function budgetTransaction(work,field=false){
    const client=await pool.connect();
    try{
      await client.query("BEGIN");
-     await client.query("SELECT pg_advisory_xact_lock($1)",[field?270027:270014]);
-     const name=field?"renderFieldAiBudget":"aiBudget";
+     await client.query("SELECT pg_advisory_xact_lock($1)",[field==="rehearsal"?270034:field?270027:270014]);
+     const name=field==="rehearsal"?"rehearsalAiBudget":field?"renderFieldAiBudget":"aiBudget";
      const {rows}=await client.query("SELECT value FROM kiosk_data WHERE name=$1",[name]);
      const ledger=rows[0]?.value??{};
      const result=work(ledger);
@@ -276,6 +277,19 @@ app.get("/api/settings",asyncRoute(async(q,s)=>{
    resultVoiceAvailable:Boolean(!localReports&&resultVoice(settings))});
 }));
 const rehearsalPinAttempts=new Map();
+const rehearsalSessionsActive=rehearsalSessions(), rehearsalResults=new Map();
+const sweepRehearsalResults=()=>{for(const [key,value] of rehearsalResults)if(Date.parse(value.expiresAt)<=Date.now())rehearsalResults.delete(key);};
+if(publicPrelaunch)setInterval(()=>{sweepRehearsalResults();renderFieldCache.sweep();},60000).unref();
+const rehearsalOrigin=q=>q.get("origin")==="https://"+process.env.RENDER_EXTERNAL_HOSTNAME&&
+ ["same-origin",undefined].includes(q.get("sec-fetch-site"));
+const rehearsalLiveReady=()=>Boolean(ai&&pool);
+app.get("/api/rehearsal/session",(q,s)=>{
+ if(!publicPrelaunch)return s.sendStatus(404);
+ s.set({"Cache-Control":"no-store","Referrer-Policy":"no-referrer"});
+ const enabled=Boolean(rehearsalSessionsActive.get(q));
+ s.json({enabled,ready:rehearsalLiveReady(),photoReady:enabled&&Boolean(photoVisionConfig())});
+});
+
 app.post("/api/admin/rehearsal-menu",asyncRoute(async(q,s)=>{
  if(!publicPrelaunch)return s.sendStatus(404);
  s.set("Cache-Control","no-store");
@@ -292,6 +306,12 @@ app.post("/api/admin/rehearsal-menu",asyncRoute(async(q,s)=>{
    return s.sendStatus(401);
  }
  rehearsalPinAttempts.delete(client);
+ if(Object.hasOwn(q.body,"live")){
+   if(typeof q.body.live!=="boolean"||!rehearsalOrigin(q)||Object.hasOwn(q.body,"selection"))return s.sendStatus(403);
+   if(q.body.live&&!rehearsalLiveReady())return s.status(503).json({code:"ai_budget_unconfigured"});
+   if(q.body.live)rehearsalSessionsActive.start(q,s);else rehearsalSessionsActive.stop(q,s);
+   return s.json({enabled:q.body.live,ready:rehearsalLiveReady(),photoReady:q.body.live&&Boolean(photoVisionConfig())});
+ }
  if(Object.hasOwn(q.body,"selection")){
    if(!isRehearsalSelection(q.body.selection))return s.sendStatus(400);
    await putData("rehearsalMenu",rehearsalKeys.filter(key=>q.body.selection.includes(key)));
@@ -815,7 +835,36 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
   console.warn("[PHOTO REQUEST]",{version,kind,code,reason,status});
   return s.status(status).json({code,...(fieldCheck&&dev&&reason!==code?{checkDetail:reason}:{})});
  };
- let sale;
+  const rehearsal=publicPrelaunch&&typeof orderId==="string"&&rehearsalOrder.test(orderId);
+  let id=orderId, trialSale, budget=budgetTransaction;
+  if(rehearsal){
+    const session=rehearsalSessionsActive.get(q);
+    if(!session||!rehearsalOrigin(q))return s.status(403).json({code:"rehearsal_login_required"});
+    if(!rehearsalLiveReady())return s.status(503).json({code:"ai_budget_unconfigured"});
+    if(mode!=="live")return s.status(400).json({code:"invalid_mode"});
+    if(!rehearsalKeys.includes(kind))return s.status(400).json({code:"invalid_input"});
+    if(!(await getData("rehearsalMenu")??rehearsalKeys).includes(kind))
+      return s.status(403).json({code:"rehearsal_product_disabled"});
+    if(isPhotoProduct(kind)&&q.get("x-fortune-photo-consent")!=="manual")
+      return s.status(403).json({code:"camera_analysis_unavailable"});
+    id="rehearsal:"+proofHash(session)+":"+orderId;
+    const day=saleDay();
+    trialSale={businessDate:day,annualYear:annualSaleYear(day,"seasonal")};
+    budget=work=>budgetTransaction(work,"rehearsal");
+  }
+  const policyFor=(settings)=>rehearsal?rehearsalBudget(reportPolicy(settings,kind,id,false),kind,id,seoulDay()):reportPolicy(settings,kind,id,dev);
+  const saveReport=async(data)=>{
+    if(!rehearsal)return persistReport(orderId,data);
+    const expiresAt=new Date(Date.now()+rehearsalTrialMs).toISOString();
+    data.expiresAt=expiresAt;
+    sweepRehearsalResults();
+    if(!rehearsalResults.has(id)&&rehearsalResults.size>=80)rehearsalResults.delete(rehearsalResults.keys().next().value);
+    const safe=withoutPhotoOriginal(data);
+    rehearsalResults.set(id,safe);
+    if(!safe.draftVersion&&safe.viewToken)renderFieldCache.store(safe,1);
+    if(!safe.draftVersion&&safe.detailToken)renderFieldCache.store({...safe,viewToken:safe.detailToken},1);
+  };
+  let sale;
  if(dev){
   if(!["demo","live"].includes(mode))return s.status(400).json({code:"invalid_mode"});
   if(operationsFixture&&mode==="live"&&!isPhotoProduct(kind))return s.status(403).json({code:"fixture_live_unavailable"});
@@ -824,25 +873,27 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     if(q.get("x-fortune-photo-consent")!=="manual")return rejectPhoto(403,"camera_analysis_unavailable","manual_consent_missing");
     if(!["same-origin","none"].includes(q.get("sec-fetch-site")))return rejectPhoto(403,"camera_analysis_unavailable","request_origin_rejected");
   }
- } else {
+ } else if(!rehearsal) {
   if(mode!=="live")return s.status(400).json({code:"invalid_mode"});
   sale=/^K[0-9]{8,24}$/.test(orderId||"")&&typeof reportProof==="string"&&/^[a-f0-9]{64}$/.test(reportProof)&&
    (await readSales()).find(row=>row.orderId===orderId&&row.productKey===kind&&row.reportProofHash===proofHash(reportProof));
    if(!sale)return s.status(403).json({code:"approval_required"});
    if(sale.refund||sale.cancellation)return s.status(409).json({code:"order_closed"});
  }
- if(inFlightReports.has(orderId))return isPhotoProduct(kind)?rejectPhoto(409,"reading_in_progress"):s.status(409).json({code:"reading_in_progress"});
- inFlightReports.add(orderId);
+ if(inFlightReports.has(id))return isPhotoProduct(kind)?rejectPhoto(409,"reading_in_progress"):s.status(409).json({code:"reading_in_progress"});
+ inFlightReports.add(id);
  let modelSelection;
  try{
   let saved;
   if(mode==="live"){
-    saved=(await read())[orderId];
+    saved=rehearsal?rehearsalResults.get(id):(await read())[orderId];
+    if(rehearsal&&saved?.draftVersion&&Date.parse(saved.expiresAt)<=Date.now())saved=undefined;
     if(saved&&resultExpiry(saved,reportRetentionDays(await readSettings()))<=Date.now())return s.status(410).json({code:"result_expired"});
+    if(rehearsal&&saved&&(saved.type??saved.draftKind)!==kind)return s.status(409).json({code:"report_input_changed"});
     if(saved?.report?.mode==="ai"&&saved.type===kind){
       if(kind==="couple"&&!saved.detailToken){
         saved={...saved,detailToken:randomBytes(24).toString("hex")};
-        await persistReport(orderId,saved);
+        await saveReport(saved);
       }
       return s.json(saved);
     }
@@ -869,13 +920,13 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     const maxDimension=photoImageBounds[kind];
     if(!width||!height||Math.max(width,height)>maxDimension)throw Error("invalid_input");
     modelSelection={atPayment:null,atReading:vision,requested:vision};
-    const policy=reportPolicy(await readSettings(),kind,orderId,dev);
-    const provider=guardedProvider(ai,budgetTransaction,{...policy,verifiedImage:{model:vision,maxImageTokens}});
+    const policy=policyFor(await readSettings());
+    const provider=guardedProvider(ai,budget,{...policy,verifiedImage:{model:vision,maxImageTokens}});
     const photoAbort=new AbortController();
     const premiumPalmWriter=kind==="palm"&&(dev?fieldCheck&&process.env.FORTUNE_PALM_WRITER!=="0":process.env.FORTUNE_PALM_WRITER==="1");
     const photoWriterDeadline=Date.now()+74000;
     s.once("close",()=>{if(!s.writableFinished)photoAbort.abort();});
-    const portraitAccess=kind==="face"&&q.get("x-fortune-face-portrait")==="1"&&
+    const portraitAccess=!rehearsal&&kind==="face"&&q.get("x-fortune-face-portrait")==="1"&&
       ["same-origin","none"].includes(q.get("sec-fetch-site"))&&input?.portraitConsent===true?portraitConfig():null;
     const portraitJob=portraitAccess?startKioskPortrait(input,portraitAccess,{
       signal:photoAbort.signal,reserve:()=>reserveFacePortraitForOrder({dev,orderId,config:portraitAccess}),
@@ -890,7 +941,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     if(premiumPalmWriter){
       const remaining=photoWriterDeadline-Date.now();
       const writer=remaining>=12000&&!photoAbort.signal.aborted
-        ?await writePalmConsultation(guardedProvider(ai,budgetTransaction,policy),report.sections,
+        ?await writePalmConsultation(guardedProvider(ai,budget,policy),report.sections,
           AbortSignal.any([photoAbort.signal,AbortSignal.timeout(remaining)]))
         :{status:"unavailable"};
       if(writer.reading)report.palmReading=writer.reading;
@@ -900,10 +951,10 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     if(kind!=="face")report.consultation??=composePhotoConsultation(kind,report.sections,orderId);
     const result={type:kind,id:orderId,title:products.find(item=>item.key===kind).name,
       viewToken:randomBytes(24).toString("hex"),createdAt:new Date().toISOString(),charts:[],report};
-    await persistReport(orderId,result);
+    await saveReport(result);
     noteAi(kind,mode,null,report.usage);
     if(dev)await auditPhoto(orderId,kind,report.usage,null);
-    if(!dev)await recordReportAudit(orderId,null,report.usage,modelSelection);
+    if(!dev&&!rehearsal)await recordReportAudit(orderId,null,report.usage,modelSelection);
     const generatedPortrait=await portraitWithoutHoldingReport(portraitJob);
     // This response-only field is not part of stored, shared, or printable-PDF report data.
     return s.json(sessionPalmTraces?{...result,sessionPalmTraces}:generatedPortrait?{...result,sessionFacePortrait:generatedPortrait}:portraitAccess?{...result,sessionFacePortraitStatus:"unavailable"}:result);
@@ -913,22 +964,23 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
   const comparison=policy?.kind===kind?policy.model:null;
   const resume=saved?.draftVersion===18&&saved.draftKind===kind||
     kind==="premium"&&(saved?.draftVersion===15||saved?.draftVersion===19&&saved.draftKind===kind);
-  const review=paidSajuReview({kind,enabled:process.env.FORTUNE_SAJU_PLAIN_LANGUAGE!=="0",saved,paid:Boolean(sale)&&!dev});
-  try{prepared=prepareReport(kind,kind==="annual"&&sale?{...input,annualYear:sale.annualYear}:input,
-    resume?saved.readingDate:kind==="annual"&&sale?sale.businessDate??sale.createdAt.slice(0,10):dev?reportDate:undefined,
+  const review=paidSajuReview({kind,enabled:process.env.FORTUNE_SAJU_PLAIN_LANGUAGE!=="0",saved,paid:Boolean(sale||trialSale)&&!dev});
+  const timingSale=sale||trialSale;
+  try{prepared=prepareReport(kind,kind==="annual"&&timingSale?{...input,annualYear:timingSale.annualYear}:input,
+    resume?saved.readingDate:kind==="annual"&&timingSale?timingSale.businessDate??timingSale.createdAt.slice(0,10):dev?reportDate:undefined,
     resume?saved.referenceTime:comparison&&typeof reportReferenceTime==="string"&&/^\d{2}:\d{2}:\d{2}$/u.test(reportReferenceTime)?reportReferenceTime:undefined);
     if(review)prepared.readingReview=review;
     if(comparison&&kind==="premium")prepared.validationBaseline=true;
     if(kind==="premium"&&mode==="live")prepared.compactPremium=!saved?.draftVersion||saved.draftVersion===19;
   }catch{return s.status(400).json({code:"invalid_input"});}
   const reportSettings=await readSettings();
-  const configured=reportModel(reportSettings,kind);
+  const configured=rehearsal?resolveReportModel(reportSettings,kind,{local:true,environment:process.env.OPENAI_MODEL}):reportModel(reportSettings,kind);
   const selected=orderReportModel(configured,{paidModel:sale?.reportModelAtPayment,comparison});
   modelSelection={atPayment:sale?.reportModelAtPayment??null,atReading:configured,requested:selected};
   if(!(dev&&mode==="demo")&&!ai){
     noteAi(kind,mode,"ai_key_missing");
     console.warn("[REPORT]",{version,port:PORT,orderId,kind,code:"ai_key_missing"});
-    if(!dev)await recordReportAudit(orderId,"ai_key_missing",null,modelSelection);
+    if(!dev&&!rehearsal)await recordReportAudit(orderId,"ai_key_missing",null,modelSelection);
     return s.status(503).json({code:"ai_key_missing"});
   }
   const viewToken=saved?.viewToken??randomBytes(24).toString("hex");
@@ -944,14 +996,14 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     (key,value)=>key==="unknownLuck"?undefined:value)):null;
   if(draftKey&&saved?.draftVersion&&(!resume||saved.draftKey!==draftKey))return s.status(400).json({code:"report_input_changed"});
   const onCheckpoint=draftKey?async(draft,sections,readyAreas,partialReport)=>{
-    await persistReport(orderId,{draftVersion:prepared.compactPremium?19:18,draftKind:kind,draftKey,readingDate:prepared.today,referenceTime:prepared.evidence.timing?.referenceTime,
+    await saveReport({draftVersion:prepared.compactPremium?19:18,draftKind:kind,draftKey,readingDate:prepared.today,referenceTime:prepared.evidence.timing?.referenceTime,
       createdAt:context.createdAt,draft,...(review?{sajuWording:sajuWordingVersion}:{}),...(stream?{viewToken}: {})});
     if(!stream||s.destroyed||!sections.length)return;
     if(!s.headersSent)s.set({"Content-Type":"application/x-ndjson","X-Accel-Buffering":"no"});
-    s.write(JSON.stringify({chapter:{...context,viewToken,partial:true,readyAreas,report:partialReport??{mode:"ai",sections}}})+"\n");
+    s.write(JSON.stringify({chapter:{...context,...(!rehearsal?{viewToken}:{}),partial:true,readyAreas,report:partialReport??{mode:"ai",sections}}})+"\n");
   }:undefined;
   const report=dev&&mode==="demo"?demoReport(prepared):await createReport(
-    guardedProvider(ai,budgetTransaction,reportPolicy(reportSettings,kind,orderId,dev)),selected,prepared,
+    guardedProvider(ai,budget,policyFor(reportSettings)),selected,prepared,
     {onCheckpoint,checkpoint:resume?saved.draft:undefined});
   const result={...context,report,createdAt:new Date().toISOString()};
   result.viewToken=viewToken;
@@ -962,11 +1014,11 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     result.relationshipType=prepared.evidence.relationshipType;
    result.charts=prepared.charts.map(({counts,pillars,dayElement,timeUnknown})=>({counts,pillars,dayElement,timeUnknown:Boolean(timeUnknown)}));
   }
-  if(mode==="live")await persistReport(orderId,result);
+  if(mode==="live")await saveReport(result);
   else localResultCache.store(result,reportRetentionDays(await readSettings()));
   noteAi(kind,mode,null,report.usage);
   if(report.usage)console.info("[REPORT USAGE]",{version,port:PORT,orderId,kind,...report.usage});
-  if(!dev)await recordReportAudit(orderId,null,report.usage,modelSelection);
+  if(!dev&&!rehearsal)await recordReportAudit(orderId,null,report.usage,modelSelection);
   if(s.headersSent)return s.end(JSON.stringify({result})+"\n");
   if(!s.destroyed)return s.json(result);
  }catch(e){
@@ -974,11 +1026,11 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
   noteAi(kind,mode,reason,e.reportUsage);
   if(dev&&isPhotoProduct(kind))await auditPhoto(orderId,kind,e.reportUsage,reason);
   console.error("[REPORT]",{version,port:PORT,orderId,kind,code:reason,areas:e.areaFailures,errorType:e.name,storageCode:typeof e.code==="string"&&/^E[A-Z]+$/.test(e.code)?e.code:undefined,...e.reportUsage});
-  if(!dev)await recordReportAudit(orderId,reason,e.reportUsage,modelSelection);
+  if(!dev&&!rehearsal)await recordReportAudit(orderId,reason,e.reportUsage,modelSelection);
   const diagnostic=dev&&localReports&&e.reportUsage?{usage:e.reportUsage}:undefined;
   if(s.headersSent)return s.end(JSON.stringify({code:reason,...diagnostic})+"\n");
   if(!s.destroyed)return s.status(["photo_retake","palm_more_detail","invalid_input"].includes(reason)?422:502).json({code:reason,...diagnostic});
- }finally{inFlightReports.delete(orderId);}
+ }finally{inFlightReports.delete(id);}
 }));
 const paidFaceVoice=createFaceVoiceService({transaction:work=>budgetTransaction(work)});
 app.post("/api/face-voice",asyncRoute(async(q,s)=>{
@@ -1296,5 +1348,5 @@ async function start(){
 }
 start().catch(e=>{console.error("[DATABASE STARTUP ERROR]",e);process.exit(1)});
 import {products,catalogFor,kioskId,validCatalog,validContract,settlementSnapshot,annualSaleYear,isPhotoProduct} from "../src/product-catalog.js";
-import {isPublicPrelaunch} from "../src/kiosk-review.js";
+import {isPublicPrelaunch,seoulDay} from "../src/kiosk-review.js";
 import {rehearsalKeys,isRehearsalSelection,rehearsalOffers} from "../src/rehearsal-menu.js";
