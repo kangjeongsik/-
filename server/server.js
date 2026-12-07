@@ -1032,6 +1032,22 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
   if(!s.destroyed)return s.status(["photo_retake","palm_more_detail","invalid_input"].includes(reason)?422:502).json({code:reason,...diagnostic});
  }finally{inFlightReports.delete(id);}
 }));
+const rehearsalFaceVoice=createFaceVoiceService({
+ env:{...process.env,FORTUNE_FACE_VOICE_ENABLED:process.env.FORTUNE_FACE_REHEARSAL_VOICE==="0"?"0":"1",FORTUNE_FACE_VOICE_DAILY_LIMIT:"2"},
+ transaction:work=>budgetTransaction(work,"rehearsal")
+});
+app.post("/api/rehearsal/face-voice",asyncRoute(async(q,s)=>{
+ s.set({"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"});
+ if(!publicPrelaunch)return s.sendStatus(404);
+ const session=rehearsalSessionsActive.get(q);
+ const {orderId}=q.body??{};
+ if(!session||!rehearsalOrigin(q)||typeof orderId!=="string"||!rehearsalOrder.test(orderId))
+  return s.sendStatus(403);
+ const id="rehearsal:"+proofHash(session)+":"+orderId;
+ const result=rehearsalResults.get(id);
+ if(result?.type!=="face"||!(Date.parse(result.expiresAt)>Date.now()))return s.sendStatus(404);
+ try{s.json(await rehearsalFaceVoice.get(id,result));}catch(err){sendFaceVoiceError(s,err);}
+}));
 const paidFaceVoice=createFaceVoiceService({transaction:work=>budgetTransaction(work)});
 app.post("/api/face-voice",asyncRoute(async(q,s)=>{
  s.set({"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"});

@@ -279,6 +279,8 @@ function faceVoiceRequest(result){
   if(result?.type!=="face"||result.report?.faceConsultationStatus!=="ready"||!faceAdvisorId(result.report.faceAdvisorId))return null;
   if(preview?.cloudField&&photoTestOrder.current?.id===result.id)
     return {endpoint:"/api/render-field/face-voice",orderId:result.id};
+  if(REHEARSAL&&paidOrder?.rehearsalLive&&paidOrder.id===result.id)
+    return {endpoint:API+"/api/rehearsal/face-voice",orderId:result.id};
   if(!REHEARSAL&&!preview&&paidOrder?.id===result.id)
     return {endpoint:API+"/api/face-voice",orderId:result.id,reportProof:paidOrder.proof};
   return null;
