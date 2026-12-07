@@ -253,7 +253,9 @@ export default function TarotDeck({ cards, selected, select, back, effects, shuf
   const motion = useRef({ position: middle, display: middle, tilt: 0, collapse: [] });
   const gesture = useRef(null);
   const tween = useRef(null);
+  const moveWatchdog = useRef(null);
   const flightTween = useRef(null);
+  const flightWatchdog = useRef(null);
   const stage = useRef(null);
   const surface = useRef(null);
   const slots = useRef([]);
@@ -265,7 +267,9 @@ export default function TarotDeck({ cards, selected, select, back, effects, shuf
 
   useEffect(() => () => {
     tween.current?.kill();
+    clearTimeout(moveWatchdog.current);
     flightTween.current?.kill();
+    clearTimeout(flightWatchdog.current);
     gsap.killTweensOf(motion.current.collapse);
   }, []);
   useEffect(() => {
@@ -278,6 +282,7 @@ export default function TarotDeck({ cards, selected, select, back, effects, shuf
     const loseContext = event => {
       event.preventDefault();
       tween.current?.kill();
+      clearTimeout(moveWatchdog.current);
       const position = Math.round(motion.current.position);
       Object.assign(motion.current, { position, display: position, tilt: 0 });
       setIndex(position);
@@ -305,12 +310,14 @@ export default function TarotDeck({ cards, selected, select, back, effects, shuf
     if (audible && next !== index) cue("move");
     setIndex(next);
     tween.current?.kill();
+    clearTimeout(moveWatchdog.current);
     if (effects && !lost && (Math.abs(motion.current.position - next) > .01 || motion.current.tilt)) {
       setSettled(false);
       tween.current = gsap.to(motion.current, {
         position: next, tilt: 0, duration: Math.min(.62, .36 + Math.abs(motion.current.position - next) * .033),
-        ease: "power3.out", onComplete: () => setSettled(true)
+        ease: "power3.out", onComplete: () => {clearTimeout(moveWatchdog.current);setSettled(true);}
       });
+      moveWatchdog.current=setTimeout(()=>{tween.current?.kill();Object.assign(motion.current,{position:next,display:next,tilt:0});setSettled(true);},900);
     } else {
       Object.assign(motion.current, { position: next, display: next, tilt: 0 });
       setSettled(true);
@@ -324,13 +331,17 @@ export default function TarotDeck({ cards, selected, select, back, effects, shuf
     motion.current.flight = flight;
     setFlying(index);
     function land() {
+      if(motion.current.flight!==flight)return;
+      motion.current.flight = null;
+      clearTimeout(flightWatchdog.current);
+      flightWatchdog.current = null;
+      flightTween.current?.kill();
+      setFlying(null);
       cue("land");
       const gap = { index, value: effects ? 0 : 1 };
       motion.current.collapse.push(gap);
       if(effects)gsap.to(gap,{value:1,duration:.57,ease:"power2.inOut"});
       select(card);
-      motion.current.flight = null;
-      setFlying(null);
       if (selected.length >= 2) return;
       const next = cards.findIndex((value, i) => i > index && !picked.has(value.id));
       if (next >= 0) goTo(next, false);
@@ -362,12 +373,14 @@ export default function TarotDeck({ cards, selected, select, back, effects, shuf
       element.style.height = `${height}px`;
       element.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-50%) rotate(${arc * -12}deg)`;
     }
+    flightWatchdog.current = setTimeout(land,1400);
     flightTween.current = gsap.to(flight, { progress:1, duration:.76, ease:"none", onUpdate:updateGhost, onComplete:land });
   }
 
   function start(event) {
     if (shuffling || motion.current.flight || selected.length === tarotPositions.length || !event.isPrimary || event.button !== 0) return;
     tween.current?.kill();
+    clearTimeout(moveWatchdog.current);
     gesture.current = { id: event.pointerId, x: event.clientX, position: motion.current.position, distance: 0, lastX: event.clientX, lastTime: event.timeStamp, velocity: 0 };
     event.currentTarget.setPointerCapture(event.pointerId);
   }
