@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {consultationScenes} from "../src/consultation-scenes.js";
-import {isTimedFilmScene,nextJourneyScene,vettedJourneyScene,journeyBranchDirections} from "../src/journey-continuity.js";
+import {isTimedFilmScene,nextJourneyScene,vettedJourneyScene,journeyBranchDirections,premiumCuts,premiumReadingStill,explorerMedia} from "../src/journey-continuity.js";
 import {journeyDoorsForStage} from "../src/journey-world.js";
 
 const keys=["summary","strengths","past","annual","wealth","career","love","decade","closing"];
@@ -49,15 +49,32 @@ test("a pending right or middle choice never falls back to default left while a 
     assert.equal(nextJourneyScene(later,forkOf(later),chosen).key,"travel-"+chosen);
   }
 });
-test("misleading videos become direction-only transitions, four clear videos are preserved",()=>{
-  for(const [g,id,direction] of [["male","bonds","right"],["female","prosperity","left"]]){
+test("verified directions replace misleading videos and have a direction-only fallback",()=>{
+  for(const [g,id,direction,filename] of [["male","bonds","right","male-bonds-path"],["female","prosperity","left","female-wealth-path"]]){
     const scenes=plan(g,id);const selected=nextJourneyScene(scenes,forkOf(scenes),id);
-    assert.equal(selected.clip,undefined);assert.equal(selected.branchDirection,direction);
-    assert.equal(isTimedFilmScene(selected),true);
+    assert.equal(selected.clip,`journey/continuity/${filename}-verified`);assert.equal(selected.fallbackDirection,direction);
+    assert.equal(isTimedFilmScene(selected),false);
+    const legacy=vettedJourneyScene({...selected,clip:`journey/continuity/${filename}`});
+    assert.equal(legacy.clip,undefined);assert.equal(legacy.branchDirection,direction);
   }
   for(const [g,id] of [["male","prosperity"],["male","career"],["female","career"],["female","bonds"]]){
     const scenes=plan(g,id);const selected=nextJourneyScene(scenes,forkOf(scenes),id);
     assert.match(selected.clip,/journey\/continuity\/.*-path$/u);assert.equal(selected.branchDirection,undefined);
     assert.equal(isTimedFilmScene(selected),false);
+  }
+});
+
+test("inconsistent continuation clips use a still from the retained establishing shot",()=>{
+  for(const gender of ["male","female"]){
+    const actor=explorerMedia(gender);
+    for(const [scene,still] of [
+      ["summary","temple-anchor"],["seasons",gender+"-forest-hold"],["prosperity","hall-anchor"],
+      ["turning","clock-anchor"],["closing",gender+"-summit-hold"]
+    ]){
+      assert.equal(premiumCuts(scene,actor).length,1);
+      assert.ok(premiumReadingStill(scene,actor).endsWith("/"+still+".jpg"));
+    }
+    assert.equal(premiumCuts("career",actor).length,2);
+    assert.equal(premiumCuts("bonds",actor).length,2);
   }
 });

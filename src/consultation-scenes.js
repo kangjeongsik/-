@@ -1,7 +1,7 @@
 import {chronicleChapters} from "./destiny-chronicle.js";
 import {readingBlocks} from "./premium-chapter-state.js";
 import {journeyDoors,journeyLocations,journeyOrder} from "./journey-world.js";
-import {continuityMedia,explorerMedia,premiumCuts} from "./journey-continuity.js";
+import {continuityMedia,explorerMedia,premiumCuts,premiumReadingStill} from "./journey-continuity.js";
 
 const themes={
   summary:"#bc915b",strength:"#acac68",prosperity:"#d4aa52",
@@ -270,9 +270,10 @@ export function consultationScenes(result,firstDoor){
       }
       scenes.push(...cuts.map((cut,index)=>({...base,...cut,key:index===0?`arrival-${id}`:`cut-${cut.name}`})));
     }
-    const heldScene=!["saju","tarot","couple"].includes(type)?{seasons:"lake",prosperity:"treasure",career:"palace-inside",bonds:"red-thread",closing:"clouds"}[id]:null;
+    const secondaryHeld=!["saju","tarot","couple"].includes(type)?{seasons:"lake",prosperity:"treasure",career:"palace-inside",bonds:"red-thread",closing:"clouds"}[id]:null;
+    const holdImage=premium?premiumReadingStill(id,actor):secondaryHeld?continuityMedia+secondaryHeld+"-hold.jpg":null;
     const entry=scenes.length;
-    scenes.push(...opening.map(scene=>heldScene?{...scene,still:continuityMedia+heldScene+"-hold.jpg"}:scene));
+    scenes.push(...opening.map(scene=>holdImage?{...scene,still:holdImage}:scene));
     if(premium){
       const timingCategory={seasons:"이전 · 현재 · 다음 대운",turning:"재물운 · 성취운 · 인연운",present:"올해 운세 · 내년 운세"};
       const timing=timingScenes(result,id);

@@ -107,6 +107,15 @@ function BirthDiagram({pillars,elements}){
   </div>;
 }
 
+function JourneyRouteTransition({scene,direction,title}){
+  const label={left:"왼쪽",center:"가운데",right:"오른쪽"}[direction];
+  return <main className="consultation-film journey-route-transition" data-phase="route-transition" data-scene={scene.key}
+    data-direction={direction} style={{"--route-art":`url("${scene.poster??crossroadsArt}")`,"--route-color":scene.color}}>
+    <div className="journey-route-lantern" aria-hidden="true"/>
+    <div className="journey-route-title" role="status"><small>{label} 길을 선택했습니다</small><h1>{title??scene.title}</h1></div>
+  </main>;
+}
+
 function Arrival({scene,complete,music,volume,premium,outgoing}){
   const [mediaState,setMediaState]=useState("loading");
   const [finished,setFinished]=useState(false);
@@ -133,6 +142,8 @@ function Arrival({scene,complete,music,volume,premium,outgoing}){
   },[started,music,scene.cue,volume]);
   const videoVisible=started&&mediaState!=="error";
   const poster=scene.poster??(scene.art?"/fortune-art/"+scene.art:outgoing);
+  if(mediaState==="error"&&scene.fallbackDirection)
+    return <JourneyRouteTransition scene={scene} direction={scene.fallbackDirection}/>;
   return <main className="consultation-film adventure-arrival" data-premium={premium||undefined} data-cinema-video-visible={videoVisible||undefined} data-phase={mediaState==="error"?"fallback":finished?"transition":scene.phase??"arrival"} aria-label={scene.title+" 진입"}>
     {!videoVisible&&poster&&<div className="adventure-poster" style={{backgroundImage:`url("${poster}")`}}/>}
     {mediaState!=="error"&&<video data-cinema-fit="cover" ref={player} src={scene.source??videoSource(scene.clip)} poster={poster} autoPlay playsInline muted preload="auto"
@@ -295,12 +306,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const share=Boolean(/^[a-f0-9]{48}$/u.test(result.viewToken??"")||result.previewUrl);
   if(scene?.branchDirection){
     const door=journeyDoorsForStage(result.lifeStage).find(item=>item.id===scene.theme);
-    const direction={left:"왼쪽",center:"가운데",right:"오른쪽"}[scene.branchDirection];
-    return <main className="consultation-film journey-route-transition" data-phase="route-transition" data-scene={scene.key}
-      data-direction={scene.branchDirection} style={{"--route-art":`url("${scene.poster??crossroadsArt}")`,"--route-color":scene.color}}>
-      <div className="journey-route-lantern" aria-hidden="true"/>
-      <div className="journey-route-title" role="status"><small>{direction} 길을 선택했습니다</small><h1>{door?.name??scene.title}</h1></div>
-    </main>;
+    return <JourneyRouteTransition scene={scene} direction={scene.branchDirection} title={door?.name}/>;
   }
   if(scene?.clip&&(arrived!==scene.key||next))return <Arrival key={scene.key} scene={scene} music={music} volume={volume} premium={premium} outgoing={outgoing} complete={()=>setArrived(scene.key)}/>;
   const visualization=Boolean(scene?.pillars||scene?.elements||scene?.clock||scene?.year||bridge);
