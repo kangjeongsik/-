@@ -5,12 +5,12 @@ export const lobbyProductNames={
   premium:"프리미엄 종합사주",annual:"올해의 운세",face:"관상 풀이",palm:"손금 풀이"
 };
 
-export function kioskCatalog(settings){
+export function kioskCatalog(settings,rehearsal=false){
   const saleOffers=Array.isArray(settings.offers)?settings.offers.filter(item=>
-    item&&!isPhotoProduct(item.key)&&Object.hasOwn(lobbyProductNames,item.key)&&item.sellable!==false):[];
+    item&&(rehearsal||!isPhotoProduct(item.key))&&Object.hasOwn(lobbyProductNames,item.key)&&item.sellable!==false):[];
   const menu=new Map([...(Array.isArray(settings.menuOffers)?settings.menuOffers:[]),...saleOffers]
     .filter(Boolean).map(item=>[item.key,item]));
-  const cards=products.map((base,index)=>({
+  const cards=products.filter(base=>!rehearsal||saleOffers.some(item=>item.key===base.key)).map((base,index)=>({
     ...base,price:settings.prices?.[base.key]??base.price,order:index,...menu.get(base.key)
   })).sort((a,b)=>a.order-b.order).map(item=>[item.key,item.name,item.price,item]);
   return {cards,available:new Set(saleOffers.map(({key})=>key)),saleOffers};

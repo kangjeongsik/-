@@ -37,6 +37,7 @@ import { FortuneStory } from "./fortune-story";
 import { nextStoryIndex } from "./fortune-stories";
 import { checkKioskPayment,createKioskOrder,readKioskOrder,writeKioskOrder } from "./kiosk-order";
 import {kioskCatalog,readKioskSettings} from "./kiosk-catalog.js";
+import RehearsalAdmin,{rehearsalMenuRequest} from "./rehearsal-admin.jsx";
 import {isKioskReview,isPublicPrelaunch,kioskAnnualYear,loopbackHost,reviewReportMode,terminalPending} from "./kiosk-review.js";
 import { useResultNarration } from "./result-narration";
 import { ReportModelSettings } from "./report-model-settings";
@@ -60,13 +61,14 @@ const MobileReader=lazy(()=>import("./mobile-report"));
 const productLoading=<p role="status">체험 화면을 준비하고 있습니다.</p>;
 const VERSION="V"+packageInfo.version;
 function kioskSignal(fault){
-  if(KIOSK_REVIEW)return Promise.resolve();
+  if(KIOSK_REVIEW||REHEARSAL)return Promise.resolve();
   return fetch("/api/kiosk/heartbeat",{method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({version:packageInfo.version,fault}),signal:AbortSignal.timeout(5000)}).catch(()=>{});
 }
 const KIOSK_REVIEW=isKioskReview(location.hostname,location.pathname);
 const PUBLIC_PRELAUNCH=isPublicPrelaunch(location.hostname);
-const PAYMENT_TEST_MODE=KIOSK_REVIEW||(import.meta.env.DEV&&loopbackHost(location.hostname));
+const REHEARSAL=PUBLIC_PRELAUNCH&&!location.pathname.startsWith("/view/");
+const PAYMENT_TEST_MODE=KIOSK_REVIEW||REHEARSAL||(import.meta.env.DEV&&loopbackHost(location.hostname));
 const API=import.meta.env.DEV ? "" : location.origin;
 const products=catalogProducts.map(item=>[item.key,item.name,item.price,item]);
 const deck=tarotDeck.map(card=>({...card,image:artwork(card.artKey)}));
@@ -103,7 +105,7 @@ function App({initialScreen="attract",posterOnly=false,preview,livePremium=false
 const [relationship,setRelationship]=useState("partners");
 const welcomed=useRef(false);
 const reportTiming=useRef(null);
-const [recoverable,setRecoverable]=useState(()=>preview||livePremium||KIOSK_REVIEW?null:readKioskOrder());
+const [recoverable,setRecoverable]=useState(()=>preview||livePremium||PAYMENT_TEST_MODE?null:readKioskOrder());
 const photoRequest=useRef(null),faceRetryFrame=useRef(null);
 const [facePortraitSession,setFacePortraitSession]=useState(null);
 const [analysisPhoto,setAnalysisPhoto]=useState(null);
@@ -256,10 +258,10 @@ function directSpeak(text,rate=.88,pitch=.88,force=false,done,localOnly=false){
   }catch(e){setVoiceStatus("음성 재생 오류");return false}
 }
 function speak(text,rate=.88,pitch=.88){return directSpeak(text,rate,pitch,false)}
-const {cards:shownOffers,available}=kioskCatalog(settings);
+const [rehearsalSelection,setRehearsalSelection]=useState(null);
+const {cards:shownOffers,available}=kioskCatalog(settings,REHEARSAL);
 function price(product){return Number(recoverable?.kind===product[0]?recoverable.amount:(product[2])).toLocaleString("ko-KR")}
 function openLobby(){
-  if(PUBLIC_PRELAUNCH){location.assign("/kiosk-demo");return;}
   setLobbyUnlocked(true);
   if(soundOn)lobbyAudio.cue("touch");
   if(lobbyMusicAllowed)lobbyAudio.music(.17*musicVolume/.025);
@@ -353,7 +355,7 @@ async function approvePayment(){
       if(paymentLock.current!==approval)return;
       setApiStatus("available");
       setSettings(current);
-      const offer=kioskCatalog(current).saleOffers.find(item=>item.key===p[0]);
+      const offer=kioskCatalog(current,REHEARSAL).saleOffers.find(item=>item.key===p[0]);
       if(!offer)throw Error("현재 선택하신 상담의 판매가 중지되었습니다.");
       if(offer.price!==Number(p[2]))throw Error("판매 가격이 변경되었습니다. 상품 선택 화면에서 다시 확인해 주세요.");
       if(!PAYMENT_TEST_MODE&&current.paymentStatus==="unavailable")throw Error("결제 단말기가 연결되지 않았습니다. 직원에게 문의해 주세요.");
@@ -398,6 +400,15 @@ async function approvePayment(){
   }finally{if(paymentLock.current===approval){paymentLock.current=null;setBusy(false);}}
 }
 async function sendPhoto(input,localPortrait=null,captured=null){
+  if(REHEARSAL&&paidOrder&&isPhotoProduct(p?.[0])){
+    const epoch=sessionEpoch.current;
+    try{
+      const module=await import("./rehearsal-result.js");
+      if(epoch!==sessionEpoch.current)return;
+      setAnalysisPhoto(null);setFacePortraitSession(null);setResult(module.rehearsalPhoto(p[0],paidOrder.id));setScreen("photoReveal");
+    }catch{if(epoch===sessionEpoch.current)setPaymentError("샘플을 불러오지 못했습니다. 다시 시도해 주세요.");}
+    return;
+  }
   const localPhoto=preview?.livePhoto===true;
   if(preview&&!localPhoto&&isPhotoProduct(p[0])){
     directSpeak(p[0]==="palm"?"손바닥의 주름이 옛 손금 그림에서 어떤 이름으로 불렸는지 살펴봅니다.":"얼굴의 윤곽과 각 부분이 옛 관상 그림에서 어떻게 표현됐는지 살펴봅니다.",.95,.88);
@@ -514,7 +525,7 @@ async function sendPhoto(input,localPortrait=null,captured=null){
   }
 }
 async function sendReport(mode="live",selected=selectedCards,order=paidOrder){
-  mode=reviewReportMode(KIOSK_REVIEW,mode);
+  mode=reviewReportMode(KIOSK_REVIEW||REHEARSAL,mode);
   if(livePremium&&(p?.[0]!=="premium"||mode!=="live"))return;
   if(preview&&p[0]!=="tarot"){setResult(preview.result);setIntro(true);setScreen("result");return;}
   if(!order||readingLock.current)return;
@@ -535,7 +546,7 @@ async function sendReport(mode="live",selected=selectedCards,order=paidOrder){
   reportTiming.current={kind,mode,requestedAt:performance.now()};
   const birthPayload=entry=>entry.timeUnknown===true?{...entry,time:""}:{...entry,timeUnknown:false};
   const input=kind==="tarot"?{topic:tarotTopic,cards:selected.map(({id,reversed})=>({id,reversed}))}:
-    {person:birthPayload(form),partner:birthPayload(partner),relationship,...(kind==="annual"&&KIOSK_REVIEW?{annualYear:kioskAnnualYear(p[3],true)}:{})};
+    {person:birthPayload(form),partner:birthPayload(partner),relationship,...(kind==="annual"&&(KIOSK_REVIEW||REHEARSAL)?{annualYear:kioskAnnualYear(p[3],true)}:{})};
   const endpoint=livePremium?premiumLiveApi+"/report":API+"/api/report";
   let stage="readiness";
   try{
@@ -552,7 +563,7 @@ async function sendReport(mode="live",selected=selectedCards,order=paidOrder){
       setScreen("result");
     }:undefined;
     stage="report";
-    const data=await requestReport(endpoint,{orderId:order.id,reportProof:order.proof,kind,input,mode},{onFirstChapter});
+    const data=REHEARSAL?(await import("./rehearsal-result.js")).rehearsalResult(kind,input,order.id):await requestReport(endpoint,{orderId:order.id,reportProof:order.proof,kind,input,mode},{onFirstChapter});
     if(readingLock.current!==running)return;
     reportTiming.current.readyAt=performance.now();
     if(livePremium){
@@ -621,6 +632,11 @@ async function adminLogin(){
  const epoch=sessionEpoch.current;
  setLoginError("");setLoginBusy(true);
  try{
+  if(REHEARSAL){
+   const selected=await rehearsalMenuRequest(pin);
+   if(epoch!==sessionEpoch.current)return;
+   setRehearsalSelection(selected);setAdmin(true);return;
+  }
   const auth=await fetch(API+"/api/admin/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})});
   if(epoch!==sessionEpoch.current)return;
   if(!auth.ok)throw new Error("인증 서버 응답 오류 ("+auth.status+")");
@@ -766,8 +782,9 @@ useEffect(()=>{
   return()=>clearTimeout(timer);
 },[screen,selectedCards.length,cueTarot,tarotEffects]);
 if(mobileView&&(!result||result.report||result.certificate))return <Suspense fallback={productLoading}><MobileReader result={result} error={viewError} clearResult={setResult}/></Suspense>;
-if(admin&&!mobileView)return <Admin stats={stats} pin={pin} settings={settings} setSettings={setSettings} close={()=>{setAdmin(false);setPin("");setScreen(recoverable?"home":"attract");}}/>;
-return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!mobileView&&!intro&&screen!=="result"&&<div className="fortune-utilities"><div className="audioDock" aria-label="음향 설정"><button onClick={toggleSound}>{soundOn?"🔊 음성 ON":"🔇 음성 OFF"}</button><button disabled={settings.storyMusic===false} onClick={toggleBgm}>{musicEnabled&&settings.storyMusic!==false?"♫ 분위기 ON":"♪ 분위기 OFF"}</button>{voiceStatus&&<span className="voiceStatus" role="status">{voiceStatus}</span>}<div className={"net "+(online&&apiStatus!=="unavailable"?"ok":"bad")}>{!online?"● 오프라인 — 일부 기능 제한":preview?"● 로컬 미리보기":apiStatus==="available"?"● 온라인 · API 연결":apiStatus==="checking"?"● 온라인 · API 확인 중":"● 온라인 · API 연결 확인 불가"}{idleScreens.has(screen)?` · 대기 화면까지 ${idle}초`:""}</div></div><header><b>FORTUNE <small>{VERSION}</small>{PAYMENT_TEST_MODE&&<span className="testMode">개발 환경 · 결제 없음</span>}</b><div className="headBtns">{PUBLIC_PRELAUNCH&&<button onClick={()=>location.assign("/kiosk-demo")}>결제 없는 체험</button>}<button onClick={()=>document.documentElement.requestFullscreen?.()}>전체화면</button></div><button disabled={Boolean(preview)||busy||tarotShuffling||["loading","approved","tarotPick","tarotReveal","reportError"].includes(screen)} className="adminSecret" hidden={Boolean(preview)||KIOSK_REVIEW} type="button" aria-label="관리자 로그인" title="" onClick={()=>setScreen("admin")}></button></header></div>}{mobileView&&<div className="mobileResultHeader"><b>🔮 나의 운세 결과</b><small>개인 결과 열람 전용</small></div>}{mobileView&&viewError&&<main className="box center"><h2 role="status">{viewError}</h2></main>}
+if(admin&&!mobileView&&REHEARSAL)return <RehearsalAdmin pin={pin} initial={rehearsalSelection} onSaved={async()=>setSettings(await readKioskSettings(API))} close={()=>{setAdmin(false);setPin("");setScreen("home");}}/>;
+ if(admin&&!mobileView)return <Admin stats={stats} pin={pin} settings={settings} setSettings={setSettings} close={()=>{setAdmin(false);setPin("");setScreen(recoverable?"home":"attract");}}/>;
+return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!mobileView&&!intro&&screen!=="result"&&<div className="fortune-utilities"><div className="audioDock" aria-label="음향 설정"><button onClick={toggleSound}>{soundOn?"🔊 음성 ON":"🔇 음성 OFF"}</button><button disabled={settings.storyMusic===false} onClick={toggleBgm}>{musicEnabled&&settings.storyMusic!==false?"♫ 분위기 ON":"♪ 분위기 OFF"}</button>{voiceStatus&&<span className="voiceStatus" role="status">{voiceStatus}</span>}<div className={"net "+(online&&apiStatus!=="unavailable"?"ok":"bad")}>{!online?"● 오프라인 — 일부 기능 제한":preview?"● 로컬 미리보기":apiStatus==="available"?"● 온라인 · API 연결":apiStatus==="checking"?"● 온라인 · API 확인 중":"● 온라인 · API 연결 확인 불가"}{idleScreens.has(screen)?` · 대기 화면까지 ${idle}초`:""}</div></div><header><b>FORTUNE <small>{VERSION}</small>{PAYMENT_TEST_MODE&&<span className="testMode">{REHEARSAL?"테스트 결제 · 실제 청구 없음":"개발 환경 · 결제 없음"}</span>}</b><div className="headBtns">{REHEARSAL&&<button onClick={()=>setScreen("admin")}>관리자</button>}<button onClick={()=>document.documentElement.requestFullscreen?.()}>전체화면</button></div><button disabled={Boolean(preview)||busy||tarotShuffling||["loading","approved","tarotPick","tarotReveal","reportError"].includes(screen)} className="adminSecret" hidden={Boolean(preview)||KIOSK_REVIEW} type="button" aria-label="관리자 로그인" title="" onClick={()=>setScreen("admin")}></button></header></div>}{mobileView&&<div className="mobileResultHeader"><b>🔮 나의 운세 결과</b><small>개인 결과 열람 전용</small></div>}{mobileView&&viewError&&<main className="box center"><h2 role="status">{viewError}</h2></main>}
 {screen==="admin"&&<main className="box center"><h2>🔐 관리자 로그인</h2><input className="pin" type="password" inputMode="numeric" placeholder="PIN" value={pin} onChange={e=>setPin(e.target.value)}/><button className="primary" disabled={loginBusy} onClick={adminLogin}>{loginBusy?"확인 중...":"로그인"}</button>{loginError&&<p role="alert" style={{color:"#ffd28a",fontWeight:700,overflowWrap:"anywhere"}}>{loginError}</p>}<button className="secondary" onClick={reset}>취소</button></main>}
 {!mobileView&&screen==="attract"&&<AttractScreen start={openLobby} posterOnly={posterOnly}/>}
 {!mobileView&&screen==="home"&&<HomeScreen products={shownOffers} price={price} choose={chooseProduct} effects={lobbyEffects} available={available} saleStatusKnown={Array.isArray(settings.offers)} recoverable={recoverable} recoveryUnlocked={recoveryUnlocked} unlockRecovery={()=>setScreen("admin")}/>}
@@ -778,6 +795,7 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
 {screen==="photoIntro"&&p&&(p[0]==="face"&&!preview&&!faceAdvisor?
   <Suspense fallback={productLoading}><FaceAdvisorIntro onBack={()=>finishSession(true)} onComplete={name=>{setFaceAdvisor(name);setScreen("photo");}}/></Suspense>:
   <PhotoInterlude key="intro" kind={p[0]} phase="intro" ready onComplete={()=>setScreen("photo")}/>)}
+{screen==="photo"&&REHEARSAL&&p&&<div className="box center" style={{margin:"0 auto"}}><p>촬영 동작을 점검하더라도 사진은 전송되지 않습니다. 결과는 가상 사례예요.</p><button type="button" className="secondary" onClick={()=>sendPhoto()}>촬영 없이 예시 풀이 열기</button></div>}
 {screen==="photo"&&p&&<PhotoCapture kind={p[0]} offerKioskPortrait={offerKioskPortrait} captureVoiceVolume={voiceAllowed?voiceVolume:0} diagnostic={Boolean(preview&&!preview.livePhoto)} equipmentPreview={Boolean(preview)}
   liveTest={preview?.livePhoto} readiness={preview?.readiness} busy={busy} error={paymentError} fieldCheck={Boolean(preview?.fieldCheck)}
   initialFaceCapture={faceRetryFrame.current} onClearFaceCapture={()=>{faceRetryFrame.current=null;setPaymentError("");}}
@@ -793,7 +811,7 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
   {futureBirth(form)&&<p role="alert">오늘 이후의 날짜는 출생 정보로 선택할 수 없습니다.</p>}
   <div className="fortune-bottom"><NavButtons onBack={reset} /><b>{livePremium?"결제 없음 · AI 사용료 발생":price(p)+"원"}</b><button className="primary" disabled={!validPerson(form)||futureBirth(form)} onClick={livePremium?startLocalPremium:()=>setScreen("pay")}>{livePremium?"실제 상담 시작 →":"입력 확인 및 다음 →"}</button></div>
 </Stage>}
-{screen==="pay"&&p?.[0]!=="couple"&&<Stage className="fortune-payment" label={KIOSK_REVIEW?"체험 확인":"결제 안내"} title="운명의 문을 열어보세요" subtitle={KIOSK_REVIEW?"선택하신 체험을 확인해 주세요. 실제 결제는 없습니다.":"선택하신 체험과 결제 금액을 확인해 주세요."}>
+{screen==="pay"&&p?.[0]!=="couple"&&<Stage className="fortune-payment" label={REHEARSAL?"테스트 결제":KIOSK_REVIEW?"체험 확인":"결제 안내"} title="운명의 문을 열어보세요" subtitle={(KIOSK_REVIEW||REHEARSAL)?"선택하신 체험을 확인해 주세요. 실제 결제는 없습니다.":"선택하신 체험과 결제 금액을 확인해 주세요."}>
   <div className={p[0]==="tarot"?"fortune-payment-body tarot-payment-topic":"fortune-payment-body"}>
     <section className="fortune-payment-product">{isPhotoProduct(p[0])?
       photoPoster(p[0])&&<img src={photoPoster(p[0])} alt=""/>:<img src={p[3]?.image||artwork(p[0])} alt=""/>}
@@ -801,16 +819,16 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
     <section><h2>{PAYMENT_TEST_MODE?"화면 미리보기":"카드 결제"}</h2><p>{PAYMENT_TEST_MODE?"개발용 화면입니다. 실제 결제와 매출은 발생하지 않습니다.":settings.mockPayments&&settings.paymentProvider==="mock"?"격리 검증용 모의 승인입니다. 실제 결제가 발생하지 않습니다.":settings.paymentStatus==="unavailable"?"결제 단말기가 연결되지 않았습니다. 직원에게 문의해 주세요.":"결제 단말기의 안내에 따라 결제해 주세요."}</p>
     {p[0]!=="tarot"&&!isPhotoProduct(p[0])&&<div className="premium-birth-confirm"><b>출생 정보 확인</b><p>{form.birth} · {form.calendar==="lunar"?`음력${form.leap?" 윤달":""}`:"양력"} · {form.gender==="female"?"여성":"남성"}</p><p>{birthTimeLabel(form)}</p><button className="secondary" disabled={busy} onClick={()=>setScreen("input")}>출생 정보 수정</button></div>}
     {isPhotoProduct(p[0])&&<PhotoPrivacy/>}
-    {paymentError&&<p role="alert">{paymentError}</p>}<button className="primary" disabled={busy||terminalPending(PAYMENT_TEST_MODE,recoverable,settings.paymentStatus)} onClick={approvePayment}>{busy?"확인 중…":PAYMENT_TEST_MODE?"무료 테스트 시작":recoverable?"기존 접수 확인":settings.paymentStatus==="unavailable"?"결제 준비 중":"결제 승인 요청"}</button></section>
+    {paymentError&&<p role="alert">{paymentError}</p>}<button className="primary" disabled={busy||terminalPending(PAYMENT_TEST_MODE,recoverable,settings.paymentStatus)} onClick={approvePayment}>{busy?"확인 중…":REHEARSAL?"테스트 결제 승인":PAYMENT_TEST_MODE?"무료 테스트 시작":recoverable?"기존 접수 확인":settings.paymentStatus==="unavailable"?"결제 준비 중":"결제 승인 요청"}</button></section>
   </div>
   <div className="fortune-bottom"><button className="secondary" disabled={busy} onClick={()=>isPhotoProduct(p[0])?reset():setScreen(p[0]==="tarot"?"tarotTopics":"input")}>{KIOSK_REVIEW?"← 이전으로":"← 결제 취소"}</button></div>
 </Stage>}
-{screen==="approved"&&<Stage className="fortune-approved" label={KIOSK_REVIEW?"체험 시작":"PAYMENT"}>
+{screen==="approved"&&<Stage className="fortune-approved" label={REHEARSAL?"테스트 승인 완료":KIOSK_REVIEW?"체험 시작":"PAYMENT"}>
   <div className="fortune-approval"><span aria-hidden="true">✓</span><h1>{PAYMENT_TEST_MODE?"오늘의 운명 메시지를 준비합니다":settings.mockPayments&&settings.paymentProvider==="mock"?"모의 승인을 확인했습니다":"결제가 완료되었습니다"}</h1><p>{p[1]}{p[0]==="tarot"&&` · ${tarotTopics[tarotTopic]}`} · {price(p)}원</p><button className="primary" onClick={begin}>운명의 메시지 만나보기 →</button>{PAYMENT_TEST_MODE&&!KIOSK_REVIEW&&p[0]!=="tarot"&&<button className="secondary" onClick={()=>sendReport("demo")}>화면 검증용 예시 보기</button>}</div>
 </Stage>}
 {(tarotShuffling||screen==="tarotPick")&&<TarotSpread cards={tarotOrder} topic={tarotTopics[tarotTopic]} selected={selectedCards} shuffling={tarotShuffling} effects={tarotEffects} cue={cueTarot} shuffleStarted={shuffleStarted} startShuffle={startTarotShuffle} shuffleRendererReady={shuffleRendererReady} shuffleFallback={shuffleFallback} select={previewTarot} />}
 {screen==="tarotReveal"&&<TarotReveal cards={selectedCards} topic={tarotTopics[tarotTopic]} effects={tarotEffects} demo={PAYMENT_TEST_MODE} read={()=>sendReport(PAYMENT_TEST_MODE?"demo":"live")} />}
-{intro&&p&&<Suspense fallback={productLoading}><ConsultationOpening kind={p[0]} review={KIOSK_REVIEW} narration={narration} voice={voiceAllowed&&settings.filmVoiceDefault!==false} finish={enabled=>{setFilmVoice(enabled);setIntro(false);}}/></Suspense>}
+{intro&&p&&<Suspense fallback={productLoading}><ConsultationOpening kind={p[0]} review={KIOSK_REVIEW||REHEARSAL} narration={narration} voice={voiceAllowed&&settings.filmVoiceDefault!==false} finish={enabled=>{setFilmVoice(enabled);setIntro(false);}}/></Suspense>}
 {!intro&&screen==="loading"&&busy&&<p className="analysis-request-status" role="status">지금 상담을 작성하고 있습니다.</p>}
 {!intro&&screen==="loading"&&p&&(p[0]==="couple"?<Suspense fallback={productLoading}><CoupleCinema result={result} person={form} partner={partner} enabled={settings.storyEnabled!==false} sound={soundOn} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={showReport}/></Suspense>:p[0]==="annual"?<Suspense fallback={productLoading}><AnnualWaiting ready={Boolean(result)} onReady={showReport}/></Suspense>:p[0]==="premium"?<Suspense fallback={productLoading}><PremiumCinema ready={Boolean(result)} chart={result?.charts?.[0]} person={form} enabled={settings.storyEnabled!==false} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={()=>{if(soundOn&&!voiceAllowed)void loadPremium().then(m=>m.playPremiumCue("reveal"));showReport();}}/></Suspense>:<FortuneStory kind={p[0]} topic={p[0]==="tarot"?tarotTopics[tarotTopic]:undefined} storyIndex={storyIndex} resultReady={Boolean(result)} narration={false} volume={voiceVolume} onReady={()=>{stopVoice();stopBgm();showReport();}} />)}
 {screen==="reportError"&&<Stage className="fortune-report-error" label="PERSONAL READING" title="상담 보고서를 준비하지 못했습니다" subtitle="결제 승인과 입력 정보는 이 상담에 유지됩니다.">
@@ -824,7 +842,7 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
     <button className="secondary" onClick={reset}>상담 종료</button>
   </section>
 </Stage>}
-{!intro&&screen==="result"&&result?.report&&isPhotoProduct(result.type)&&<PhotoResult key={result.id} portrait={facePortraitSession} capturedPhoto={palmImageHidden&&result.type==="palm"?null:analysisPhoto} palmStoryDisplay={palmStoryDisplay} result={result} previewUrl={preview?.result?.previewUrl} mobile={mobileView} photoStoryTest={Boolean(preview?.photoStoryTest)} advisor={faceAdvisorId(result.report.faceAdvisorId)?faceAdvisors[result.report.faceAdvisorId].name:preview?.advisorName||(result.type==="face"?faceAdvisor:undefined)||undefined} faceVoiceRequest={faceVoiceRequest(result)} faceVoiceVolume={voiceVolume} localValidation={Boolean(preview?.livePhoto)} shareLocalValidation={preview?.fieldCheck&&preview.readiness?.lanShareAvailable===true} allowLan={!preview?.cloudField&&(PAYMENT_TEST_MODE||Boolean(preview?.fieldCheck))} finish={mobileView?undefined:finishSession}
+{!intro&&screen==="result"&&result?.report&&isPhotoProduct(result.type)&&<PhotoResult key={result.id} portrait={facePortraitSession} capturedPhoto={palmImageHidden&&result.type==="palm"?null:analysisPhoto} palmStoryDisplay={palmStoryDisplay} result={result} previewUrl={preview?.result?.previewUrl} mobile={mobileView} photoStoryTest={REHEARSAL||Boolean(preview?.photoStoryTest)} advisor={faceAdvisorId(result.report.faceAdvisorId)?faceAdvisors[result.report.faceAdvisorId].name:preview?.advisorName||(result.type==="face"?faceAdvisor:undefined)||undefined} faceVoiceRequest={faceVoiceRequest(result)} faceVoiceVolume={voiceVolume} localValidation={Boolean(preview?.livePhoto)} shareLocalValidation={preview?.fieldCheck&&preview.readiness?.lanShareAvailable===true} allowLan={!preview?.cloudField&&(PAYMENT_TEST_MODE||Boolean(preview?.fieldCheck))} finish={mobileView?undefined:finishSession}
   speak={(text,rate,done,options)=>speakPhotoNarration(text,rate,done,voiceVolume,options)} stop={stopVoice} sound={voiceAllowed&&voiceVolume>0}/>}
 {!intro&&screen==="result"&&!mobileView&&result?.report&&result.type==="annual"&&<Suspense fallback={productLoading}><AnnualTheater key={result.id} result={result} allowLan={PAYMENT_TEST_MODE} finish={finishSession} soundOn={filmVoice??soundOn} music={bgmOn!==false&&settings.storyMusic!==false} volume={Math.min(1,musicVolume/.025*.78)} narration={narration} legacy={<ConsultationFilm result={result} settings={settings} allowLan={PAYMENT_TEST_MODE} finish={finishSession} retry={()=>sendReport("live")} music={false} volume={0} soundOn={filmVoice??soundOn} narration={narration}/>}/></Suspense>}
 {!intro&&screen==="result"&&!mobileView&&result?.report&&result.type!=="annual"&&!isPhotoProduct(result.type)&&<Suspense fallback={productLoading}><ConsultationFilm key={result.id} settings={settings} result={result} allowLan={PAYMENT_TEST_MODE} finish={finishSession} retry={()=>sendReport("live")} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} soundOn={filmVoice??soundOn} narration={narration}/></Suspense>}
@@ -866,16 +884,16 @@ if(location.pathname==="/kiosk-demo"||(import.meta.env.DEV&&location.pathname===
   void import("./field-check.jsx").then(({default:FieldCheck})=>root.render(<FieldCheck renderText={props=><App {...props}/>}/>));
 }else if(location.pathname==="/operations"){
   void import("./operations").then(({Operations})=>root.render(<Operations/>));
-}else if(PAYMENT_TEST_MODE&&location.pathname===premiumLivePath){
+}else if(!REHEARSAL&&PAYMENT_TEST_MODE&&location.pathname===premiumLivePath){
   root.render(<App initialScreen="input" livePremium/>);
-}else if(PAYMENT_TEST_MODE&&location.pathname===premiumLivePath+"/usage"){
+}else if(!REHEARSAL&&PAYMENT_TEST_MODE&&location.pathname===premiumLivePath+"/usage"){
   root.render(<PremiumLiveUsage/>);
-}else if(PAYMENT_TEST_MODE&&/^\/preview\/(?:products|(?:saju|tarot|couple|premium|annual)(?:\/(?:input|result|detail))?|(?:face|palm)(?:\/(?:pay|capture|result|detail|live))?)$/u.test(location.pathname)){
+}else if(!REHEARSAL&&PAYMENT_TEST_MODE&&/^\/preview\/(?:products|(?:saju|tarot|couple|premium|annual)(?:\/(?:input|result|detail))?|(?:face|palm)(?:\/(?:pay|capture|result|detail|live))?)$/u.test(location.pathname)){
   void import("./photo-preview.jsx").then(({default:PhotoPreview})=>root.render(<PhotoPreview renderText={props=><App key={props.preview.product[0]+props.initialScreen+props.preview.mobile} {...props}/>}/>));
 }else if(import.meta.env.DEV&&location.pathname==="/preview/wish-seal"){
   void import("./wish-seal").then(({WishSealPreview})=>root.render(<WishSealPreview/>));
-}else if(PAYMENT_TEST_MODE&&new URLSearchParams(location.search).get("tarot-card-review")==="1"){
+}else if(!REHEARSAL&&PAYMENT_TEST_MODE&&new URLSearchParams(location.search).get("tarot-card-review")==="1"){
   void import("./tarot-card-review").then(({default:Review})=>root.render(<Review/>));
-}else if(PAYMENT_TEST_MODE&&location.pathname==="/preview/lobby")root.render(<App initialScreen="home"/>);
-else if(PAYMENT_TEST_MODE&&location.pathname==="/preview/attract")root.render(<App posterOnly={new URLSearchParams(location.search).get("poster")==="1"}/>);
+}else if(!REHEARSAL&&PAYMENT_TEST_MODE&&location.pathname==="/preview/lobby")root.render(<App initialScreen="home"/>);
+else if(!REHEARSAL&&PAYMENT_TEST_MODE&&location.pathname==="/preview/attract")root.render(<App posterOnly={new URLSearchParams(location.search).get("poster")==="1"}/>);
 else root.render(<App/>);

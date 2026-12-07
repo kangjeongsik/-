@@ -104,7 +104,7 @@ const operationsFixture=Boolean(isolatedDir&&process.env.FORTUNE_OPERATIONS_FIXT
 const fieldCheck=operationsFixture&&process.env.FORTUNE_ENABLE_FIELD_CHECK==="1"&&!process.env.RENDER;
 if(isolatedDir)fs.mkdirSync(isolatedDir,{recursive:true});
 const filePath=name=>path.resolve(isolatedDir??"server",name+".json");
-const defaults={settings:defaultSettings,sales:[],results:{},leads:{},deviceStatus:{},aiBudget:{},operationsAuth:{},photoAudits:{}};
+const defaults={settings:defaultSettings,rehearsalMenu:null,sales:[],results:{},leads:{},deviceStatus:{},aiBudget:{},operationsAuth:{},photoAudits:{}};
 let operators={};
 try{operators=JSON.parse(process.env.FORTUNE_OPERATORS_JSON??"{}")??{};}
 catch{console.error("[OPERATIONS] invalid role configuration");}
@@ -264,8 +264,9 @@ app.post("/api/admin/equipment",asyncRoute(async(q,s)=>{
 }));
 app.get("/api/settings",asyncRoute(async(q,s)=>{
  const settings=await readSettings();
- const menuOffers=catalogFor(settings,configuredStore,saleDay(),true,configuredDevice)
+ const allOffers=catalogFor(settings,configuredStore,saleDay(),true,configuredDevice)
    .map(item=>isPhotoProduct(item.key)?{...item,sellable:false}:item);
+ const menuOffers=publicPrelaunch?rehearsalOffers(allOffers,(await getData("rehearsalMenu"))??rehearsalKeys,annualSaleYear(saleDay(),"seasonal")):allOffers;
  const offers=menuOffers.filter(item=>item.sellable);
  if(q.headers["x-fortune-kiosk"]==="1")lastDeviceContact=new Date().toISOString();
  const {stores,catalog,exchangeRate,technicalCosts,aiBudgetByProduct,...publicSettings}=settings;
@@ -273,6 +274,29 @@ app.get("/api/settings",asyncRoute(async(q,s)=>{
    shareOrigin:configuredShareOrigin,shareStatus,mockPayments,
    paymentStatus:paymentReadiness(settings.paymentProvider??"mock",mockPayments),
    resultVoiceAvailable:Boolean(!localReports&&resultVoice(settings))});
+}));
+const rehearsalPinAttempts=new Map();
+app.post("/api/admin/rehearsal-menu",asyncRoute(async(q,s)=>{
+ if(!publicPrelaunch)return s.sendStatus(404);
+ s.set("Cache-Control","no-store");
+ const allowedOrigin="https://"+process.env.RENDER_EXTERNAL_HOSTNAME;
+ if(q.get("origin")&&q.get("origin")!==allowedOrigin)return s.sendStatus(403);
+ const now=Date.now();
+ const client=(q.ip||q.socket.remoteAddress||"").slice(0,80);
+ for(const [key,attempt] of rehearsalPinAttempts)if(attempt.until<=now)rehearsalPinAttempts.delete(key);
+ const prior=rehearsalPinAttempts.get(client);
+ if(prior?.count>=8)return s.sendStatus(429);
+ if(typeof q.body?.pin!=="string"||q.body.pin.length>128||!validPin(q.body.pin)){
+   if(rehearsalPinAttempts.size>=2048&&!prior)return s.sendStatus(429);
+   rehearsalPinAttempts.set(client,{count:(prior?.count??0)+1,until:prior?.until??now+15*60*1000});
+   return s.sendStatus(401);
+ }
+ rehearsalPinAttempts.delete(client);
+ if(Object.hasOwn(q.body,"selection")){
+   if(!isRehearsalSelection(q.body.selection))return s.sendStatus(400);
+   await putData("rehearsalMenu",rehearsalKeys.filter(key=>q.body.selection.includes(key)));
+ }
+ return s.json({selection:(await getData("rehearsalMenu"))??rehearsalKeys});
 }));
 app.post("/api/admin/catalog",asyncRoute(async(q,s)=>{
  if(!validPin(q.body.pin))return s.sendStatus(401);
@@ -1273,3 +1297,4 @@ async function start(){
 start().catch(e=>{console.error("[DATABASE STARTUP ERROR]",e);process.exit(1)});
 import {products,catalogFor,kioskId,validCatalog,validContract,settlementSnapshot,annualSaleYear,isPhotoProduct} from "../src/product-catalog.js";
 import {isPublicPrelaunch} from "../src/kiosk-review.js";
+import {rehearsalKeys,isRehearsalSelection,rehearsalOffers} from "../src/rehearsal-menu.js";
