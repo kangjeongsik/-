@@ -1,6 +1,7 @@
 import {compactPremiumChapters,compactPremiumVersion} from "../src/premium-compact.js";
 import {contextualRules,minorRule} from "./trend-context.js";
 import {customerReadingText,premiumCustomerVoice,premiumChapterBoundaries,premiumCareerGrounding,premiumMonthlyBridge,premiumMonthlyContinuity,premiumReviewBlock,unclearCustomerReading} from "./reading-quality-review.js";
+import {customerEditorial} from "./customer-editorial.js";
 import {lifeWindows} from "./talent-destiny.js";
 
 const titles=Object.fromEntries(compactPremiumChapters);
@@ -154,7 +155,7 @@ ${template}`;
     +(everyday?"\n[각 편에서 달리 말할 내용]\n"+group.keys.map(k=>sectionTitles[k]+": "+(youth&&youthCues[k]?youthCues[k]:everydayChapters[k][1])).join("\n")+
       "\n문단을 닫는 조언을 다른 편에 그대로 옮겨도 자연스러우면, 그 편에서만 쓸 수 있는 생활 장면이나 다른 결론으로 고친다. 한 편을 들은 사람이 제목을 보지 않아도 무엇에 대한 이야기인지 알게 쓴다.":"")
     +(prepared.plainJargon?"\n고객에게 보이면 안 되는 직전 답변 속 표현: "+prepared.plainJargon+". 그대로 쓰거나 인용하지 않는다.":"");
-  return {schema,instructions:instructions+guidance+reviewBudget+(timingRetry?
+  return {schema,instructions:instructions+guidance+customerEditorial(prepared)+reviewBudget+(timingRetry?
     "\n직전 시도 분량에 적용할 교정: "+timingRetry+". 길게 나온 편은 도입과 반복되는 문장을 덜고 모든 세부 키와 각 핵심 근거·행동은 남긴다. 잰 분량과 목표는 참고이며, 날짜·월 라벨·조판을 본문에 쓰지 않는다."
     :"")+(retryGuide?"\n"+retryGuide:""),input:{...evidence,
     ...(yearOpening?{currentYearForOpening:yearOpening,monthlyBridge:premiumMonthlyBridge(timing,focus.months)}:{}),life:prepared.adaptation?.people?.[0],today:prepared.today,

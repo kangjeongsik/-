@@ -1,11 +1,13 @@
 import React,{useEffect,useRef,useState} from "react";
 import {createLocalNarration} from "./result-narration-local.js";
 
-export function useResultNarration({order,result,premium,enabled,volume,rate,onActive,beforePlay}){
+export function useResultNarration({order,result,premium,sceneVoice=false,enabled,volume,rate,onActive,beforePlay}){
   const [state,setState]=useState("idle");
   const [fallback,setFallback]=useState(false);
   const audio=useRef(null);
   const objectUrl=useRef(null);
+  const sceneObjectUrl=useRef(null);
+  const sceneCache=useRef(new Map());
   const request=useRef(null);
   const local=useRef(null);
   const currentMode=useRef(null);
@@ -19,6 +21,11 @@ export function useResultNarration({order,result,premium,enabled,volume,rate,onA
     currentMode.current=null;
     audio.current?.pause();
     if(audio.current)audio.current.currentTime=0;
+    if(sceneObjectUrl.current){
+      audio.current?.removeAttribute("src");
+      URL.revokeObjectURL(sceneObjectUrl.current);
+      sceneObjectUrl.current=null;
+    }
     onActive(false);
     setState("idle");
   };
@@ -27,6 +34,7 @@ export function useResultNarration({order,result,premium,enabled,volume,rate,onA
     audio.current?.removeAttribute("src");
     if(objectUrl.current)URL.revokeObjectURL(objectUrl.current);
     objectUrl.current=null;
+    sceneCache.current.clear();
     audio.current=null;
     setFallback(false);
   },[order?.id??result?.id]);
@@ -52,6 +60,54 @@ export function useResultNarration({order,result,premium,enabled,volume,rate,onA
     local.current=session;
     session.start();
   }
+  const useBomisori=sceneVoice&&["tarot","annual","premium"].includes(result?.type)&&
+    result.report?.mode==="ai"&&!result.partial&&order?.id===result.id;
+  async function playRemote(url,id,playbackRate){
+    if(id!==token.current)return;
+    const player=audio.current??new Audio();
+    audio.current=player;
+    currentMode.current="remote";
+    if(player.src!==url)player.src=url;
+    player.volume=volume;
+    player.playbackRate=playbackRate;
+    player.onplaying=()=>{if(id===token.current){onActive(true);setState("playing");}};
+    player.onended=()=>{if(id===token.current){onActive(false);setState("ended");}};
+    await player.play();
+  }
+  async function brandedSpeech(id,text){
+    if(!useBomisori||typeof text!=="string"||!text.trim()||Array.from(text).length>700||!globalThis.crypto?.subtle){
+      localSpeech(id,text);return;
+    }
+    setState("loading");
+    setFallback(false);
+    const controller=new AbortController();
+    request.current=controller;
+    try{
+      const raw=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text));
+      const scriptHash=Array.from(new Uint8Array(raw),byte=>byte.toString(16).padStart(2,"0")).join("");
+      if(id!==token.current)return;
+      let blob=sceneCache.current.get(scriptHash);
+      if(!blob){
+        const response=await fetch("/api/bomisori-voice",{method:"POST",credentials:"same-origin",
+          headers:{"Content-Type":"application/json"},body:JSON.stringify({orderId:order.id,
+            ...(order.rehearsalLive?{}:{reportProof:order.proof}),scriptHash}),
+          signal:AbortSignal.any([controller.signal,AbortSignal.timeout(14000)])});
+        if(!response.ok||!response.headers.get("content-type")?.startsWith("audio/mpeg"))throw Error("bomisori_unavailable");
+        blob=await response.blob();
+        if(id!==token.current)return;
+        if(blob.size<512||blob.size>768*1024)throw Error("bomisori_unavailable");
+        if(sceneCache.current.size>=18)sceneCache.current.delete(sceneCache.current.keys().next().value);
+        sceneCache.current.set(scriptHash,blob);
+      }
+      sceneObjectUrl.current=URL.createObjectURL(blob);
+      // v4 speed control is not available via the provider; match the audition on playback.
+      await playRemote(sceneObjectUrl.current,id,.94);
+    }catch{
+      if(id===token.current){setFallback(true);localSpeech(id,text);}
+    }finally{
+      if(request.current===controller)request.current=null;
+    }
+  }
   async function play(){
     if(!enabled||state==="loading")return;
     if(state==="paused"){
@@ -64,6 +120,7 @@ export function useResultNarration({order,result,premium,enabled,volume,rate,onA
     stop();
     beforePlay();
     const id=token.current;
+    if(useBomisori){await brandedSpeech(id,result.report.overview?.hook||result.report.sections?.[0]?.body);return;}
     if(!objectUrl.current&&premium&&order?.proof&&!fallback){
       const controller=new AbortController();
       request.current=controller;
@@ -84,14 +141,7 @@ export function useResultNarration({order,result,premium,enabled,volume,rate,onA
       }
     }
     if(!objectUrl.current){localSpeech(id);return;}
-    const player=audio.current??new Audio(objectUrl.current);
-    audio.current=player;
-    currentMode.current="remote";
-    player.volume=volume;
-    player.playbackRate=rate;
-    player.onplaying=()=>{if(id===token.current){onActive(true);setState("playing");}};
-    player.onended=()=>{if(id===token.current){onActive(false);setState("ended");}};
-    try{await player.play();}catch{if(id===token.current){onActive(false);setState("unavailable");}}
+    try{await playRemote(objectUrl.current,id,rate);}catch{if(id===token.current){onActive(false);setState("unavailable");}}
   }
   function pause(){
     if(currentMode.current==="local"){local.current?.pause();return;}
@@ -102,7 +152,7 @@ export function useResultNarration({order,result,premium,enabled,volume,rate,onA
   }
   function playScene(text){
     if(!enabled||!text)return;
-    stop();beforePlay();localSpeech(token.current,text);
+    stop();beforePlay();void brandedSpeech(token.current,text);
   }
   return {state,enabled,play,pause,stop,playScene,fallback};
 }

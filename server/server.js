@@ -15,6 +15,7 @@ import {photoOutputLimit,photoImageBounds,photoReportVersion} from "../src/photo
 import {composePhotoConsultation} from "../src/photo-consultation.js";
 import {createPhotoReport,photoInput,photoImageMetrics} from "./photo-report.js";
 import {createFaceVoiceService,sendFaceVoiceError} from "./face-voice.js";
+import {createBomisoriVoice} from "./bomisori-voice.js";
 import {faceAdvisorId} from "../src/face-advisors.js";
 import {rehearsalSessions,rehearsalOrder,rehearsalTrialMs,rehearsalBudget} from "./rehearsal-live.js";
 import {attachRenderField} from "./render-field.js";
@@ -264,6 +265,8 @@ app.post("/api/admin/equipment",asyncRoute(async(q,s)=>{
  });
  s.set("Cache-Control","no-store").json({ok:true,checkedAt});
 }));
+const rehearsalBomisori=createBomisoriVoice({scope:"rehearsal",transaction:pool?work=>budgetTransaction(work,"rehearsal"):null});
+const paidBomisori=createBomisoriVoice({scope:"production",transaction:pool?work=>budgetTransaction(work):null});
 app.get("/api/settings",asyncRoute(async(q,s)=>{
  const settings=await readSettings();
  const allOffers=catalogFor(settings,configuredStore,saleDay(),true,configuredDevice)
@@ -275,7 +278,8 @@ app.get("/api/settings",asyncRoute(async(q,s)=>{
  s.json({...publicSettings,storeName:stores?.[configuredStore]?.name??settings.storeName,offers,menuOffers,
    shareOrigin:configuredShareOrigin,shareStatus,mockPayments,
    paymentStatus:paymentReadiness(settings.paymentProvider??"mock",mockPayments),
-   resultVoiceAvailable:Boolean(!localReports&&resultVoice(settings))});
+   resultVoiceAvailable:Boolean(!localReports&&resultVoice(settings)),
+   bomisoriVoiceAvailable:!localReports&&!publicPrelaunch&&!mockPayments&&paidBomisori.enabled});
 }));
 const rehearsalPinAttempts=new Map();
 const rehearsalSessionsActive=rehearsalSessions(), rehearsalResults=new Map();
@@ -288,7 +292,7 @@ app.get("/api/rehearsal/session",(q,s)=>{
  if(!publicPrelaunch)return s.sendStatus(404);
  s.set({"Cache-Control":"no-store","Referrer-Policy":"no-referrer"});
  const enabled=Boolean(rehearsalSessionsActive.get(q));
- s.json({enabled,ready:rehearsalLiveReady(),photoReady:enabled&&Boolean(photoVisionConfig())});
+ s.json({enabled,ready:rehearsalLiveReady(),photoReady:enabled&&Boolean(photoVisionConfig()),bomisoriReady:enabled&&rehearsalBomisori.enabled});
 });
 
 app.post("/api/admin/rehearsal-menu",asyncRoute(async(q,s)=>{
@@ -311,7 +315,7 @@ app.post("/api/admin/rehearsal-menu",asyncRoute(async(q,s)=>{
    if(typeof q.body.live!=="boolean"||!rehearsalOrigin(q)||Object.hasOwn(q.body,"selection"))return s.sendStatus(403);
    if(q.body.live&&!rehearsalLiveReady())return s.status(503).json({code:"ai_budget_unconfigured"});
    if(q.body.live)rehearsalSessionsActive.start(q,s);else rehearsalSessionsActive.stop(q,s);
-   return s.json({enabled:q.body.live,ready:rehearsalLiveReady(),photoReady:q.body.live&&Boolean(photoVisionConfig())});
+   return s.json({enabled:q.body.live,ready:rehearsalLiveReady(),photoReady:q.body.live&&Boolean(photoVisionConfig()),bomisoriReady:q.body.live&&rehearsalBomisori.enabled});
  }
  if(Object.hasOwn(q.body,"selection")){
    if(!isRehearsalSelection(q.body.selection))return s.sendStatus(400);
@@ -1069,6 +1073,43 @@ app.post("/api/face-voice",asyncRoute(async(q,s)=>{
  if(result?.type!=="face"||!Number.isFinite(created)||created+30*60000<=Date.now()||
    resultExpiry(result,reportRetentionDays(await readSettings()))<=Date.now())return s.sendStatus(404);
  try{s.json(await paidFaceVoice.get("paid:"+orderId,result));}catch(err){sendFaceVoiceError(s,err);}
+}));
+app.post("/api/bomisori-voice",asyncRoute(async(q,s)=>{
+ s.set({"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"});
+ if(localReports)return s.sendStatus(404);
+ const {orderId,reportProof,scriptHash}=q.body??{};
+ if(typeof orderId!=="string"||typeof scriptHash!=="string"||!/^[a-f0-9]{64}$/u.test(scriptHash)||
+   Object.keys(q.body??{}).some(k=>!["orderId","reportProof","scriptHash"].includes(k)))return s.sendStatus(403);
+ let service,id,result,expiresAt;
+ if(publicPrelaunch){
+   const session=rehearsalSessionsActive.get(q);
+   if(!session||!rehearsalOrigin(q)||!rehearsalOrder.test(orderId)||reportProof!==undefined)return s.sendStatus(403);
+   service=rehearsalBomisori;
+   id="rehearsal:"+proofHash(session)+":"+orderId;
+   result=rehearsalResults.get(id);
+   expiresAt=Date.parse(result?.expiresAt);
+ }else{
+   const origin=q.get("origin");
+   const trustedOrigins=[process.env.RENDER_EXTERNAL_HOSTNAME&&"https://"+process.env.RENDER_EXTERNAL_HOSTNAME,configuredShareOrigin?new URL(configuredShareOrigin).origin:null];
+   if(!origin||!trustedOrigins.includes(origin)||!["same-origin",undefined].includes(q.get("sec-fetch-site"))||
+     mockPayments||!/^K[0-9]{8,24}$/u.test(orderId)||typeof reportProof!=="string"||!/^[a-f0-9]{64}$/u.test(reportProof))return s.sendStatus(403);
+   service=paidBomisori;
+   if(!service.enabled)return s.sendStatus(503);
+   const sale=(await readSales()).find(row=>row.orderId===orderId&&["tarot","annual","premium"].includes(row.productKey)&&
+     row.reportProofHash===proofHash(reportProof)&&!row.refund&&!row.cancellation);
+   if(!sale)return s.sendStatus(403);
+   result=(await read())[orderId];
+   if(result?.type!==sale.productKey)return s.sendStatus(404);
+   id="paid:"+orderId;
+   expiresAt=Math.min(Date.parse(result?.createdAt)+30*60000,resultExpiry(result,reportRetentionDays(await readSettings())));
+ }
+ if(!result)return s.sendStatus(404);
+ try{
+   const bytes=await service.get(id,result,scriptHash,expiresAt);
+   if(!s.destroyed)s.type("audio/mpeg").send(bytes);
+ }catch(e){
+   if(!s.destroyed)s.status(e.status??502).json({code:e.code?.startsWith("bomisori_")?e.code:"bomisori_unavailable"});
+ }
 }));
 app.post("/api/report-narration",asyncRoute(async(q,s)=>{
  s.set("Cache-Control","private, no-store");

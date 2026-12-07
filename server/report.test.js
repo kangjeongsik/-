@@ -110,7 +110,7 @@ test("personalized movement stays consistent while discovery media is shared",()
     }
     const all=journeyOrder().flatMap(location=>premiumCuts(location,actor).map(cut=>cut.clip));
     assert.equal(new Set(all).size,all.length);
-    assert.equal(premiumCuts("prosperity",actor).at(-1).clip,"journey/continuity/treasure");
+    assert.equal(premiumCuts("prosperity",actor).at(-1).clip,"journey/hall");
   }
   assert.deepEqual(premiumCuts("summary",male),premiumCuts("summary",female));
 });

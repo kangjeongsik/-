@@ -207,7 +207,9 @@ function storySpeechChanged(active){const engine=audioEngine.current;if(engine)e
 function stopBgm(){try{if(audioEngine.current){audioEngine.current.oscillators.forEach(o=>{try{o.stop()}catch{}});audioEngine.current.context.close();audioEngine.current=null}}catch{}}
 function startBgm(){try{stopBgm();const C=window.AudioContext||window.webkitAudioContext;if(!C){setVoiceStatus("이 기기에서는 배경음악을 지원하지 않습니다.");return false}const context=new C();const gain=context.createGain();gain.gain.value=musicVolume;gain.connect(context.destination);const oscillators=[174.61,261.63,349.23].map((hz,i)=>{const o=context.createOscillator();o.type="sine";o.frequency.value=hz;const g=context.createGain();g.gain.value=i===0?.4:.18;o.connect(g);g.connect(gain);o.start();return o});audioEngine.current={context,gain,oscillators};return true}catch{setVoiceStatus("배경음악을 시작할 수 없습니다.");return false}}
 
-const narration=useResultNarration({order:paidOrder,result,premium:!REHEARSAL&&settings.resultVoiceAvailable&&result?.report?.mode==="ai",
+ const [rehearsalLive,setRehearsalLive]=useState({enabled:false,photoReady:false});
+const sceneVoice=REHEARSAL?Boolean(paidOrder?.rehearsalLive&&rehearsalLive.bomisoriReady):Boolean(settings.bomisoriVoiceAvailable&&paidOrder?.proof);
+const narration=useResultNarration({order:paidOrder,result,sceneVoice,premium:!REHEARSAL&&settings.resultVoiceAvailable&&result?.report?.mode==="ai",
   enabled:(!mobileView&&screen==="result"?settings.consultantVoiceEnabled!==false:voiceAllowed)&&voiceVolume>0,
   volume:voiceVolume,rate:voiceRate,onActive:setVoiceActive,beforePlay:stopFixedVoice});
 function stopVoice(){narration.stop();stopFixedVoice();}
@@ -260,7 +262,7 @@ function directSpeak(text,rate=.88,pitch=.88,force=false,done,localOnly=false){
 }
 function speak(text,rate=.88,pitch=.88){return directSpeak(text,rate,pitch,false)}
 const [rehearsalSelection,setRehearsalSelection]=useState(null);
- const [rehearsalLive,setRehearsalLive]=useState({enabled:false,photoReady:false});
+
  useEffect(()=>{if(!REHEARSAL||mobileView)return;
   const c=new AbortController();
   fetch("/api/rehearsal/session",{cache:"no-store",signal:c.signal}).then(r=>r.ok?r.json():null)
