@@ -24,7 +24,7 @@ test("no personalized playback on late or out-of-order partial chapters",()=>{
 
 test("partial production progress stays on the intro; the finale follows only validated readiness",()=>{
   const ui=readFileSync(new URL("../src/main.jsx",import.meta.url),"utf8");
-  assert.match(ui,/const onFirstChapter=[\s\S]*?setResult\(partialResult\);\s*\}:undefined/);
+  assert.match(ui,/const onFirstChapter=[\s\S]*?setResult\(partialResult\);\s*if\(kind==="annual"\)setScreen\("result"\);\s*\}:undefined/);
   assert.match(ui,/<PremiumCinema ready=\{premiumJourneyReady\(result\)\} preparedCount=/);
   assert.match(ui,/result.type!=="premium"\|\|premiumJourneyReady\(result\)\)\&\&<Suspense/);
 });

@@ -24,7 +24,7 @@ test("annual keeps 21 sections and saves good months before a budgeted single-fi
     requests.push({fields,tokens:body.max_output_tokens,sentMonths:evidence.timing.months.length});
     const sections={},grounding={};
     for(const field of fields){
-      sections[field]=`2027년 1월부터 12월까지 살펴보는 ${prepared.labels[field]}의 흐름입니다.`;
+      sections[field]=/^month\d+$/u.test(field)?`2027년 ${field.slice(5)}월에 살펴보는 ${prepared.labels[field]}의 흐름입니다.`:`2027년 1월부터 12월까지 살펴보는 ${prepared.labels[field]}의 흐름입니다.`;
       grounding[field]=field==="summary"?["birth_chart","seasonal_timing"]:["seasonal_timing"];
     }
     if(!repair)sections.month3="3월 15일 계약이 확정됩니다. 성공 확률은 80%입니다.";
