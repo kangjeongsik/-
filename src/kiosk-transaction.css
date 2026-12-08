@@ -113,6 +113,8 @@
 .checkout-birth dd small { display:inline-block; margin-inline-start:.45em; color:#e7c58d; font-size:.62em; vertical-align:middle; }
 .checkout-total { border-top:1px solid #dcb68152; padding-top:clamp(6px,1.1vh,12px); font-size:clamp(15px,2.3vh,24px); color:#f3dbad; }
 .checkout-total strong { font-size:clamp(29px,5.45vh,58px); letter-spacing:-.05em; font-variant-numeric:tabular-nums; line-height:1.15; }
+.checkout-total .checkout-catalog-price { display:block; margin:.15em 0 0; color:#ddc8ad; font-size:clamp(12px,1.55vh,16px); }
+.checkout-header h1:focus:not(:focus-visible) { outline:none; }
 .checkout-total small { margin-inline-start:.08em; font-size:.58em; }
 .checkout-screen button:is(.checkout-primary,.checkout-quiet) { font:inherit; min-height:44px; border-radius:10px; cursor:pointer; color:#fff2df; }
 .checkout-screen button.checkout-quiet { flex:none; border:1px solid #dcb68168; background:#ffffff07; padding:7px 12px; font-size:clamp(13px,1.8vh,18px); white-space:nowrap; }

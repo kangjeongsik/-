@@ -847,11 +847,11 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
   terminalUnavailable={terminalPending(PAYMENT_TEST_MODE,recoverable,settings.paymentStatus)}>
   {p[0]==="tarot"?<div className="checkout-topic">{tarotTopics[tarotTopic]}</div>:isPhotoProduct(p[0])?
     ((KIOSK_REVIEW||REHEARSAL&&!rehearsalLive.enabled)?
-      <p className="checkout-instruction">안내에 따라 촬영을 진행해 주세요. 촬영 사진은 외부로 전송되지 않습니다.</p>
+      <p className="checkout-instruction">안내에 따라 촬영을 진행해 주세요. 촬영한 사진을 외부로 보내지 않고 예시 풀이를 보여드립니다.</p>
       :<PhotoPrivacy/>):<CheckoutBirth person={form}/>}
 </Checkout>}
 {screen==="approved"&&<Stage className="fortune-approved" label="상담 안내">
-  <div className="fortune-approval"><span aria-hidden="true">✓</span><h1>{PAYMENT_TEST_MODE||settings.mockPayments&&settings.paymentProvider==="mock"?"오늘의 운명 메시지를 준비합니다":"결제가 완료되었습니다"}</h1><p>{p[1]}{p[0]==="tarot"&&` · ${tarotTopics[tarotTopic]}`} · {price(p)}원</p><button className="primary" onClick={begin}>운명의 메시지 만나보기 →</button>{PAYMENT_TEST_MODE&&!KIOSK_REVIEW&&!paidOrder?.rehearsalLive&&p[0]!=="tarot"&&<button className="secondary" onClick={()=>sendReport("demo")}>화면 검증용 예시 보기</button>}</div>
+  <div className="fortune-approval"><span aria-hidden="true">✓</span><h1>{PAYMENT_TEST_MODE||settings.mockPayments&&settings.paymentProvider==="mock"?"오늘의 운명 메시지를 준비합니다":"결제가 완료되었습니다"}</h1><p>{p[1]}{p[0]==="tarot"&&` · ${tarotTopics[tarotTopic]}`} · {PAYMENT_TEST_MODE||settings.mockPayments&&settings.paymentProvider==="mock"?"결제 없음":price(p)+"원"}</p><button className="primary" onClick={begin}>운명의 메시지 만나보기 →</button>{PAYMENT_TEST_MODE&&!KIOSK_REVIEW&&!paidOrder?.rehearsalLive&&p[0]!=="tarot"&&<button className="secondary" onClick={()=>sendReport("demo")}>예시 풀이 보기</button>}</div>
 </Stage>}
 {(tarotShuffling||screen==="tarotPick")&&<TarotSpread cards={tarotOrder} topic={tarotTopics[tarotTopic]} selected={selectedCards} shuffling={tarotShuffling} effects={tarotEffects} cue={cueTarot} shuffleStarted={shuffleStarted} startShuffle={startTarotShuffle} shuffleRendererReady={shuffleRendererReady} shuffleFallback={shuffleFallback} select={previewTarot} />}
 {screen==="tarotReveal"&&<TarotReveal cards={selectedCards} topic={tarotTopics[tarotTopic]} effects={tarotEffects} demo={PAYMENT_TEST_MODE&&!paidOrder?.rehearsalLive} read={()=>sendReport(PAYMENT_TEST_MODE?"demo":"live")} />}
