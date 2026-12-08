@@ -9,6 +9,7 @@ export function rehearsalSessions(now=Date.now){
  const token=q=>(q.get("cookie")??"").match(/(?:^|;\s*)__Host-fortune-rehearsal=([a-f0-9]{48})(?:;|$)/u)?.[1];
  return {
    get(q){sweep();const id=token(q);return sessions.has(id)?id:null;},
+   remainingMs(q){sweep();return Math.max(0,(sessions.get(token(q))??0)-now());},
    start(q,s){this.stop(q,s);sweep();if(sessions.size>=50)sessions.delete(sessions.keys().next().value);
      const id=randomBytes(24).toString("hex");sessions.set(id,now()+rehearsalTrialMs);
      s.cookie(cookie,id,{...options,maxAge:rehearsalTrialMs});return id;},

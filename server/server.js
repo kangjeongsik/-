@@ -296,8 +296,9 @@ const rehearsalLiveReady=()=>Boolean(ai&&pool);
 app.get("/api/rehearsal/session",(q,s)=>{
  if(!publicPrelaunch)return s.sendStatus(404);
  s.set({"Cache-Control":"no-store","Referrer-Policy":"no-referrer"});
- const enabled=Boolean(rehearsalSessionsActive.get(q));
- s.json({enabled,ready:rehearsalLiveReady(),photoReady:enabled&&Boolean(photoVisionConfig()),bomisoriReady:enabled&&rehearsalBomisori.enabled});
+ const remainingMs=rehearsalSessionsActive.remainingMs(q);
+ const enabled=remainingMs>0;
+ s.json({enabled,remainingMs,ready:rehearsalLiveReady(),photoReady:enabled&&Boolean(photoVisionConfig()),bomisoriReady:enabled&&rehearsalBomisori.enabled});
 });
 
 app.post("/api/admin/rehearsal-menu",asyncRoute(async(q,s)=>{
@@ -320,7 +321,7 @@ app.post("/api/admin/rehearsal-menu",asyncRoute(async(q,s)=>{
    if(typeof q.body.live!=="boolean"||!rehearsalOrigin(q)||Object.hasOwn(q.body,"selection"))return s.sendStatus(403);
    if(q.body.live&&!rehearsalLiveReady())return s.status(503).json({code:"ai_budget_unconfigured"});
    if(q.body.live)rehearsalSessionsActive.start(q,s);else rehearsalSessionsActive.stop(q,s);
-   return s.json({enabled:q.body.live,ready:rehearsalLiveReady(),photoReady:q.body.live&&Boolean(photoVisionConfig()),bomisoriReady:q.body.live&&rehearsalBomisori.enabled});
+   return s.json({enabled:q.body.live,remainingMs:q.body.live?rehearsalTrialMs:0,ready:rehearsalLiveReady(),photoReady:q.body.live&&Boolean(photoVisionConfig()),bomisoriReady:q.body.live&&rehearsalBomisori.enabled});
  }
  if(Object.hasOwn(q.body,"selection")){
    if(!isRehearsalSelection(q.body.selection))return s.sendStatus(400);
