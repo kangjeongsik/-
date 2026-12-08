@@ -70,3 +70,14 @@ test("rehearsal fallback works without the voice provider key and stays hash- an
   assert.deepEqual(calls,[text]);
   assert.equal(createBomisoriVoice({scope:"production",...options}).enabled,false);
 });
+
+test("partial annual scene can speak after text name removal; raw private text remains denied",()=>{
+  const input={type:"annual",annualYear:2027,readingDate:"2026-12-08",displayName:"가상 고객",partial:true,report:{mode:"ai",sections:[
+    {key:"summary",body:"가상 고객 님, 준비한 이야기를 들려드려요."},
+    {key:"month1",body:"가상 고객 님은 친한 사람과 이야기를 나누기 좋아요."}
+  ]}};
+  const map=bomisoriAllowedScripts(input);
+  assert([...map.values()].some(x=>x.startsWith("2027년 1월. ")&&x.includes("친한 사람")));
+  assert([...map.values()].every(x=>!x.includes("가상 고객")));
+  assert.equal(map.get(hash("시청자가 보낸 임의 문장")),undefined);
+});

@@ -1,10 +1,10 @@
 // Motions and score deliberately have different lifetimes. A monthly score loops until the reader advances.
-export function createTheaterScore({url,Context=globalThis.AudioContext??globalThis.webkitAudioContext,transition=1.2}={}){
+export function createTheaterScore({url,Context=globalThis.AudioContext??globalThis.webkitAudioContext,transition=1.2,sharedContext}={}){
  let context,master,current,generation=0,disposed=false,volume=0.45,duck=false;
  const pending=new Map(),tails=new Set();
  const open=()=>{
-  if(context||!Context||disposed)return context;
-  context=new Context();
+  if(context||!Context&&!sharedContext||disposed)return context;
+  context=sharedContext??new Context();
   master=context.createGain();master.gain.value=volume;
   master.connect(context.destination);
   return context;
@@ -54,7 +54,7 @@ export function createTheaterScore({url,Context=globalThis.AudioContext??globalT
  function dispose(){
   if(disposed)return;
   clear();disposed=true;pending.clear();
-  if(context&&context.state!=="closed"){
+  if(sharedContext){try{master?.disconnect();}catch{}}else if(context&&context.state!=="closed"){
    const ctx=context;setTimeout(()=>{Promise.resolve(ctx.close()).catch(()=>{});},620);
   }
  }

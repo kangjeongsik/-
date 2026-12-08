@@ -287,7 +287,7 @@ app.get("/api/settings",asyncRoute(async(q,s)=>{
    bomisoriVoiceAvailable:!localReports&&!publicPrelaunch&&!mockPayments&&paidBomisori.enabled});
 }));
 const rehearsalPinAttempts=new Map();
-const rehearsalSessionsActive=rehearsalSessions(), rehearsalResults=new Map();
+const rehearsalSessionsActive=rehearsalSessions(), rehearsalResults=new Map(), annualVoiceDrafts=new Map();
 const sweepRehearsalResults=()=>{for(const [key,value] of rehearsalResults)if(Date.parse(value.expiresAt)<=Date.now())rehearsalResults.delete(key);};
 if(publicPrelaunch)setInterval(()=>{sweepRehearsalResults();renderFieldCache.sweep();},60000).unref();
 const rehearsalOrigin=q=>q.get("origin")==="https://"+process.env.RENDER_EXTERNAL_HOSTNAME&&
@@ -1016,7 +1016,13 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
       createdAt:context.createdAt,draft,...(review?{sajuWording:sajuWordingVersion}:{}),...(stream?{viewToken}: {})});
     if(!stream||s.destroyed||!sections.length)return;
     if(!s.headersSent)s.set({"Content-Type":"application/x-ndjson","X-Accel-Buffering":"no"});
-    s.write(JSON.stringify({chapter:{...context,...(!rehearsal&&kind==="premium"?{viewToken}:{}),partial:true,readyAreas,report:partialReport??{mode:"ai",sections}}})+"\n");
+    const chapter={...context,...(!rehearsal&&kind==="premium"?{viewToken}:{}),partial:true,readyAreas,report:partialReport??{mode:"ai",sections}};
+    if(kind==="annual"&&(rehearsal||!dev)){
+      for(const [key,entry] of annualVoiceDrafts)if(entry.expiresAt<=Date.now())annualVoiceDrafts.delete(key);
+      if(!annualVoiceDrafts.has(id)&&annualVoiceDrafts.size>=40)annualVoiceDrafts.delete(annualVoiceDrafts.keys().next().value);
+      annualVoiceDrafts.set(id,{result:chapter,expiresAt:Date.now()+180000});
+    }
+    s.write(JSON.stringify({chapter})+"\n");
   }:undefined;
   const report=dev&&mode==="demo"?demoReport(prepared):await createReport(
     guardedProvider(ai,budget,policyFor(reportSettings)),selected,prepared,
@@ -1046,7 +1052,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
   const diagnostic=dev&&localReports&&e.reportUsage?{usage:e.reportUsage}:undefined;
   if(s.headersSent)return s.end(JSON.stringify({code:reason,...diagnostic})+"\n");
   if(!s.destroyed)return s.status(["photo_retake","palm_more_detail","invalid_input"].includes(reason)?422:502).json({code:reason,...diagnostic});
- }finally{inFlightReports.delete(id);}
+ }finally{inFlightReports.delete(id);annualVoiceDrafts.delete(id);}
 }));
 const rehearsalFaceVoice=createFaceVoiceService({
  env:{...process.env,FORTUNE_FACE_VOICE_ENABLED:process.env.FORTUNE_FACE_REHEARSAL_VOICE==="0"?"0":"1",FORTUNE_FACE_VOICE_DAILY_LIMIT:"4"},
@@ -1094,6 +1100,8 @@ app.post("/api/bomisori-voice",asyncRoute(async(q,s)=>{
    id="rehearsal:"+proofHash(session)+":"+orderId;
    result=rehearsalResults.get(id);
    expiresAt=Date.parse(result?.expiresAt);
+   const staged=annualVoiceDrafts.get(id);
+   if(!result?.report&&staged?.expiresAt>Date.now()){result=staged.result;expiresAt=staged.expiresAt;}
  }else{
    const origin=q.get("origin");
    const trustedOrigins=[process.env.RENDER_EXTERNAL_HOSTNAME&&"https://"+process.env.RENDER_EXTERNAL_HOSTNAME,configuredShareOrigin?new URL(configuredShareOrigin).origin:null];
@@ -1105,9 +1113,14 @@ app.post("/api/bomisori-voice",asyncRoute(async(q,s)=>{
      row.reportProofHash===proofHash(reportProof)&&!row.refund&&!row.cancellation);
    if(!sale)return s.sendStatus(403);
    result=(await read())[orderId];
-   if(result?.type!==sale.productKey)return s.sendStatus(404);
    id="paid:"+orderId;
-   expiresAt=Math.min(Date.parse(result?.createdAt)+30*60000,resultExpiry(result,reportRetentionDays(await readSettings())));
+   const staged=sale.productKey==="annual"?annualVoiceDrafts.get(orderId):null;
+   if(!result?.report&&staged?.expiresAt>Date.now()){
+     result=staged.result;expiresAt=staged.expiresAt;
+   }else{
+     if(result?.type!==sale.productKey)return s.sendStatus(404);
+     expiresAt=Math.min(Date.parse(result?.createdAt)+30*60000,resultExpiry(result,reportRetentionDays(await readSettings())));
+   }
  }
  if(!result)return s.sendStatus(404);
  try{

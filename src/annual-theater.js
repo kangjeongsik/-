@@ -51,7 +51,7 @@ export function annualTheaterProgram(result) {
   const script=[opening,...seasons,closing].map(read);
   const branches=doors.map(read);
   if(!script[0]||!result.partial&&[...script,...branches].some(x=>!x))return null;
-  return {year:result.annualYear,script,branches:branches.filter(Boolean),partial:Boolean(result.partial),sample:result.report.mode==="demo"};
+  return {year:result.annualYear,script,branches:branches.filter(Boolean),monthly:Object.keys(seasonMonths).flatMap(id=>seasonMonths[id]).flatMap(n=>{const src=byId.get("month"+n);return clean(src?.body)?[{id:n,title:result.annualYear+"년 "+n+"월",phase:annualMonthPhase(result.annualYear,n,asOf),body:clean(src.body)}]:[];}),partial:Boolean(result.partial),sample:result.report.mode==="demo"};
 }
 
 export function annualNarrationText(scene,focus="scene",month=null){
@@ -75,4 +75,44 @@ export function theaterMediaFor(scene,selectedMonth) {
     .filter(m=>Number.isInteger(m)&&m>=1&&m<=12);
   const month=available.includes(selectedMonth)?selectedMonth:scene?.id==="winter"&&available.includes(12)?12:null;
   return month?"m"+String(month).padStart(2,"0"):null;
+}
+
+// A single chronological path consumes the approved month-specific sections.
+// Full text remains in the report and never substitutes for a different month.
+export function annualTimeline(program){
+  if(!program)return [];
+  const months=new Map(program.monthly.map(m=>[m.id,m]));
+  return [
+    {...program.script[0],cue:"opening"},
+    ...Array.from({length:12},(_,i)=>{
+      const month=i+1,m=months.get(month);
+      return m?{...m,id:"month"+month,cue:"m"+String(month).padStart(2,"0"),month,months:[m]}:null;
+    }),
+    null,program.script[5]
+  ];
+}
+function annualVoicePrivacy(text,result){
+  const names=[result?.displayName,...(result?.charts??[]).map(x=>x?.name)]
+    .filter(x=>typeof x==="string").map(x=>x.trim()).filter(x=>x.length>=2);
+  for(const name of [...new Set(names)].sort((a,b)=>b.length-a.length)){
+    // Remove personal names from the voice payload; preserve Korean particles.
+    text=text.split(name).join("고객");
+  }
+  return text;
+}
+export function annualCinematicSpeech(result,scene){
+  if(!scene)return "";
+  const full=annualVoicePrivacy(scene.body??"",result).trim();
+  const pieces=typeof Intl.Segmenter==="function"
+    ?[...new Intl.Segmenter("ko",{granularity:"sentence"}).segment(full)].map(x=>x.segment.trim()).filter(Boolean)
+    :full.match(/[^.!?。！？]+[.!?。！？]*/gu)?.map(x=>x.trim()).filter(Boolean)??[];
+  let body="";
+  for(const piece of pieces){
+    if(body&&(body.length+piece.length>165||body.length>=85))break;
+    if(piece.length>320)break;
+    body=body?body+" "+piece:piece;
+  }
+  body ||= full.length<=320?full:"";
+  if(!body)return "";
+  return scene.month?scene.title+". "+body:body;
 }

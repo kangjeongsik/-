@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import test from "node:test";
-import {annualNarrationText,annualTheaterProgram,theaterMediaFor} from "../src/annual-theater.js";
+import {annualNarrationText,annualTheaterProgram,theaterMediaFor,annualTimeline,annualCinematicSpeech} from "../src/annual-theater.js";
 
 test("annual narration follows selected month or newly expanded copy",()=>{
   const scene={id:"spring",headline:"봄의 기회",body:"봄부터 시작하세요.",full:"봄부터 시작하세요.\n\n새로 보이는 일을 살펴보세요.",months:[{id:4,title:"4월",body:"4월에는 배운 것을 써보세요."}]};
@@ -37,4 +37,33 @@ test("manifest reflects checked-in published media durations and hashes",()=>{
     assert.equal(seconds,duration/timescale,file);
     assert.equal(sha256,createHash("sha256").update(d).digest("hex"),file);
   }
+});
+test("cinematic timeline preserves 1–12 and only exposes entries already available",()=>{
+  const section=(key,body)=>({key,body});
+  const result={type:"annual",annualYear:2027,displayName:"가상인물",readingDate:"2027-01-01",partial:true,report:{mode:"ai",sections:[
+    section("summary","가상인물 님의 한 해를 함께 여행해 봐요."),section("month1","1월에는 첫걸음을 내디뎌 보세요."),
+    section("month3","3월에는 새 길이 보일 수 있어요.")
+  ]}};
+  const partial=annualTimeline(annualTheaterProgram(result));
+  assert.equal(partial[0].cue,"opening");
+  assert.equal(partial[1].phase,"이번 달");
+  assert.equal(partial[2],null);
+  assert.equal(partial[3].cue,"m03");
+  assert(!annualCinematicSpeech(result,partial[0]).includes(result.displayName));
+  for(let i=1;i<=12;i++)if(!result.report.sections.some(x=>x.key==="month"+i))result.report.sections.push(section("month"+i,i+"월의 이야기입니다."));
+  for(const key of ["spring","summer","autumn","winter","wealth","career","love","closing"])result.report.sections.push(section(key,"확인할 이야기입니다."));
+  result.partial=false;
+  const all=annualTimeline(annualTheaterProgram(result));
+  assert.deepEqual(all.slice(1,13).map(x=>x.month),Array.from({length:12},(_,i)=>i+1));
+  for(const scene of all.slice(1,13)){
+    assert.equal(theaterMediaFor(scene,scene.month),scene.cue);
+    assert(annualCinematicSpeech(result,scene).startsWith("2027년 "+scene.month+"월. "));
+  }
+});
+test("waiting story is a validated single clip decoded in sequence, separate from 12 monthly chapters",()=>{
+  const root=new URL("../public/annual-theater-media/",import.meta.url);
+  const {waiting}=JSON.parse(readFileSync(new URL("manifest.json",root),"utf8"));
+  const clip=readFileSync(new URL(waiting.file,root));
+  assert(waiting.seconds>20&&waiting.seconds<26);
+  assert.equal(createHash("sha256").update(clip).digest("hex"),waiting.sha256);
 });

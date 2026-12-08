@@ -1,11 +1,11 @@
 import {useEffect,useRef} from "react";
 import {createTheaterScore} from "./annual-score.js";
 const source=id=>"/annual-theater-media/audio/"+id+".opus";
-export function useAnnualScore({id,music,volume,narrationState}){
+export function useAnnualScore({id,music,volume,narrationState,audioContext}){
  const ref=useRef(null),idRef=useRef(id),enabledRef=useRef(music);
  idRef.current=id;enabledRef.current=music;
  useEffect(()=>{
-  const controller=createTheaterScore({url:source,transition:1.2});ref.current=controller;
+  const controller=createTheaterScore({url:source,transition:1.2,sharedContext:audioContext});ref.current=controller;
   const touch=async()=>{if(enabledRef.current&&await controller.unlock())await controller.play(idRef.current);};
   window.addEventListener("pointerdown",touch,{passive:true,capture:true});
   window.addEventListener("keydown",touch,true);

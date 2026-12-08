@@ -1,5 +1,5 @@
 import {createHash} from "node:crypto";
-import {annualNarrationText,annualTheaterProgram} from "../src/annual-theater.js";
+import {annualNarrationText,annualTheaterProgram,annualTimeline,annualCinematicSpeech} from "../src/annual-theater.js";
 import {consultationScenes,sceneNarrationText} from "../src/consultation-scenes.js";
 import {faceAdvisors} from "../src/face-advisors.js";
 import {vettedJourneyScene} from "../src/journey-continuity.js";
@@ -15,7 +15,7 @@ const digest=text=>createHash("sha256").update(text,"utf8").digest("hex");
 const count=text=>Array.from(text).length;
 const safePattern=/(?:https?:\/\/|data:|\[[^\]]*\]|[<>\p{Cf}]|[\x00-\x1f\x7f]|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|\b01[016789][- ]?\d{3,4}[- ]?\d{4}\b|\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b)/iu;
 const day=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Seoul",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-const authorizedResult=result=>supported.has(result?.type)&&result.report?.mode==="ai"&&!result.partial&&Array.isArray(result.report.sections);
+const authorizedResult=result=>supported.has(result?.type)&&result.report?.mode==="ai"&&(!result.partial||result.type==="annual")&&Array.isArray(result.report.sections);
 const fold=text=>String(text??"").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
 export function bomisoriAllowedScripts(result){
   const allowed=new Map();
@@ -33,10 +33,11 @@ export function bomisoriAllowedScripts(result){
   };
   const annual=result.type==="annual"?annualTheaterProgram(result):null;
   if(annual){
+    for(const scene of [...annualTimeline(annual),...annual.branches])add(annualCinematicSpeech(result,scene));
     for(const scene of [...annual.script,...annual.branches]){
       add(annualNarrationText(scene));
       add(annualNarrationText(scene,"more"));
-      for(const month of scene.months??[])add(annualNarrationText(scene,"month",month.id));
+      for(const month of scene?.months??[])add(annualNarrationText(scene,"month",month.id));
     }
   }else{
     const doors=result.type==="premium"?[null,"prosperity","career","bonds"]:[null];

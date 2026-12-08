@@ -91,5 +91,25 @@
     "file": "closing.mp4",
     "seconds": 5,
     "sha256": "72d6e26828ab9571159ba38523a26c1c93ba5a157b5ee7c6a7cb9dd67877aaa7"
+  },
+  "waiting": {
+    "file": "waiting-story.mp4",
+    "poster": "posters/waiting-story.jpg",
+    "seconds": 22.666667,
+    "resolution": [
+      1280,
+      720
+    ],
+    "fps": 24,
+    "audioIncluded": false,
+    "sources": [
+      "opening",
+      "m01",
+      "m04",
+      "m07",
+      "m09",
+      "m12"
+    ],
+    "sha256": "ec1f90795afa8559dad5e7855f5094a4a2a549b73a7b61fdb212b12943c0855b"
   }
 }

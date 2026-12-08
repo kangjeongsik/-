@@ -13,8 +13,27 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
   const local=useRef(null);
   const currentMode=useRef(null),manualRemote=useRef(null);
   const token=useRef(0);
+  const annualContext=useRef(null),annualNode=useRef(null),sceneFinished=useRef(null);
+  function unlock(){
+    try{
+      const Context=window.AudioContext??window.webkitAudioContext;
+      if(!Context)return Promise.resolve(false);
+      annualContext.current??=new Context();
+      const ctx=annualContext.current;
+      return ctx.state==="running"?Promise.resolve(true):ctx.resume().then(()=>ctx.state==="running",()=>false);
+    }catch{return Promise.resolve(false);}
+  }
+  useEffect(()=>()=>{void annualContext.current?.close()?.catch(()=>{});},[]);
+  function finishScene(id){
+    if(id===token.current)sceneFinished.current?.();
+  }
   const stop=()=>{
     token.current++;
+    sceneFinished.current=null;
+    if(annualNode.current){
+      const node=annualNode.current;annualNode.current=null;node.onended=null;
+      try{node.stop();node.disconnect();}catch{}
+    }
     request.current?.abort();
     request.current=null;
     local.current?.stop();
@@ -59,13 +78,13 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
     currentMode.current="local";
     const session=createLocalNarration({text,kind:result?.type,rate,volume,
       synth:window.speechSynthesis,Utterance:window.SpeechSynthesisUtterance,
-      onState:next=>{if(id===token.current)setState(next);},
+      onState:next=>{if(id===token.current){setState(next);if(next==="ended")finishScene(id);}},
       onActive:active=>{if(id===token.current)onActive(active);}});
     local.current=session;
     session.start();
   }
   const useBomisori=sceneVoice&&["tarot","annual","premium","saju","couple"].includes(result?.type)&&
-    result.report?.mode==="ai"&&!result.partial&&order?.id===result.id;
+    result.report?.mode==="ai"&&(!result.partial||result.type==="annual")&&order?.id===result.id;
   async function playRemote(url,id,playbackRate){
     if(id!==token.current)return;
     const player=audio.current??new Audio();
@@ -75,7 +94,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
     player.volume=volume;
     player.playbackRate=playbackRate;
     player.onplaying=()=>{if(id===token.current){onActive(true);setState("playing");}};
-    player.onended=()=>{if(id===token.current){onActive(false);setState("ended");}};
+    player.onended=()=>{if(id===token.current){onActive(false);setState("ended");finishScene(id);}};
     await player.play();
   }
   const sceneHash=async text=>Array.from(new Uint8Array(await crypto.subtle.digest(
@@ -85,7 +104,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
     const response=await fetch("/api/bomisori-voice",{method:"POST",credentials:"same-origin",
       headers:{"Content-Type":"application/json"},body:JSON.stringify({orderId:order.id,
         ...(order.rehearsalLive?{}:{reportProof:order.proof}),scriptHash:hash}),
-      signal:AbortSignal.any([signal,AbortSignal.timeout(14000)])});
+      signal:AbortSignal.any([signal,AbortSignal.timeout(result?.type==="annual"?30000:14000)])});
     if(!response.ok||!response.headers.get("content-type")?.startsWith("audio/mpeg"))throw Error("bomisori_unavailable");
     const blob=await response.blob();
     if(blob.size<512||blob.size>768*1024)throw Error("bomisori_unavailable");
@@ -122,6 +141,22 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
         if(readyOnly){setFallback(true);localSpeech(id,text);return;}
         blob=await fetchScene(scriptHash,controller.signal);
         if(id!==token.current)return;
+      }
+      if(result?.type==="annual"&&annualContext.current?.state==="running"){
+        const ctx=annualContext.current;
+        const decoded=await ctx.decodeAudioData(await blob.arrayBuffer());
+        if(id!==token.current)return;
+        if(ctx.state==="running"){
+          const node=ctx.createBufferSource(),gain=ctx.createGain();
+          node.buffer=decoded;node.playbackRate.value=.94;gain.gain.value=volume;
+          node.connect(gain);gain.connect(ctx.destination);
+          annualNode.current=node;currentMode.current="annual";
+          node.onended=()=>{
+            node.disconnect();gain.disconnect();
+            if(id===token.current){annualNode.current=null;onActive(false);setState("ended");finishScene(id);}
+          };
+          node.start();onActive(true);setState("playing");return;
+        }
       }
       sceneObjectUrl.current=URL.createObjectURL(blob);
       // v4 speed control is not available via the provider; match the audition on playback.
@@ -177,16 +212,17 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
     onActive(false);
     setState("paused");
   }
-  function playScene(text,{readyOnly=false}={}){
+  function playScene(text,{readyOnly=false,onFinished}={}){
     if(!enabled||!text)return;
     if(manualRemote.current===text&&sceneObjectUrl.current){
       const id=token.current;
+      sceneFinished.current=onFinished;
       void playRemote(sceneObjectUrl.current,id,.94).then(()=>{manualRemote.current=null;}).catch(()=>{if(id===token.current)setState("unavailable");});
       return;
     }
-    stop();beforePlay();void brandedSpeech(token.current,text,readyOnly);
+    stop();sceneFinished.current=onFinished;beforePlay();void brandedSpeech(token.current,text,readyOnly);
   }
-  return {state,enabled,play,pause,stop,playScene,prepareScene,fallback};
+  return {state,enabled,play,pause,stop,playScene,prepareScene,unlock,audioContext:()=>annualContext.current,fallback};
 }
 
 export function ResultNarrationControls({narration}){
