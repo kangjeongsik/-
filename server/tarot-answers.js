@@ -16,10 +16,24 @@ const topics={
 };
 export const tarotChoiceSchema={type:"object",properties:{nextAction:{type:"string",enum:["first","second"]},emphasis:{type:"string",enum:["present","direction"]}},required:["nextAction","emphasis"],additionalProperties:false};
 export const tarotChoiceInstructions="검토된 카드 해석과 주제에서 가볍게 개인화한다. 주어진 선택 항목 중 하나씩 코드만 고른다. past·present·direction 순서와 카드·방향은 변경하지 않는다. 상대 마음, 확정 수익이나 미래 사건을 추정하지 않는다. 문장을 작성하지 않는다.";
+const studyCardCopy={
+ "1-6":[
+  "공부하고 싶은 게 많을수록, 지금 끝낼 범위 하나부터 정하세요. 이것저것 조금씩 보는 것보다 한 단원을 마치는 게 더 도움 돼요.",
+  "책이나 강의를 더 찾기보다 손에 있는 교재에서 한 단원부터 끝내세요. 선택지를 줄여야 공부가 앞으로 나갑니다."
+ ],
+ "2-2":[
+  "기대보다 낮은 점수가 마음에 걸렸다면, 점수와 실수를 나눠서 보세요. 실수한 이유를 알아야 다음에 바꿀 게 보입니다.",
+  "지난 시험이 아쉬웠다면 그 점수에 매달리지 마세요. 오답에서 자꾸 틀리는 유형 하나를 골라 왜 막혔는지 짚어볼 때예요."
+ ],
+ "1-3":[
+  "익숙한 공부가 지루해졌다면 읽는 분량을 늘리지 마세요. 같은 내용이라도 문제를 먼저 풀어보면 막히는 지점이 드러납니다.",
+  "읽는 공부에서 직접 푸는 공부로 넘어가 보세요. 책을 덮고 비슷한 문제를 풀어 보면 아는 것과 익숙하기만 한 것이 구분돼요."
+ ]
+};
 function entry(card,key){
  const pair=cardAnswerPairs[card.id];if(!pair)throw Error("invalid_tarot_card");
  const n=card.reversed?1:0;
- let copy=pair[n];
+ let copy=(key==="study"?studyCardCopy[card.id]?.[n]:null)??pair[n];
  if(card.id==="1-1"&&!["love","crush"].includes(key))
    copy=card.reversed?"서로 기대하는 게 어긋날 수 있어요. 중요한 일을 정하기 전에 상대가 원하는 것도 직접 확인하세요.":"혼자 밀기보다 뜻이 맞는 사람과 손잡으세요. 서로 같은 조건을 원하는지 확인하면 좋은 협력이 될 수 있어요.";
  if(["love","crush"].includes(key)&&card.id==="1-1")copy=card.reversed?"관심이나 노력의 방향이 서로 다를 수 있어요. 내 마음만큼 상대도 편하게 다가오는지 먼저 보세요.":"서로 호감이 오갔다면 먼저 마음을 표현해도 좋아요. 답을 재촉하지 말고 상대가 편하게 생각할 여지를 주세요.";
@@ -47,6 +61,7 @@ export function composeTarotAnswers(prepared,choice={},mode="demo"){
  const futureLead=["love","crush"].includes(key)&&f.card.id==="1-1"&&!f.card.reversed?"고백해 보세요. 컵 2 카드가 그렇게 이야기하네요.":
    ["love","crush"].includes(key)&&f.card.id==="1-1"&&f.card.reversed?"지금 고백하는 건 좋은 생각이 아니라고 컵 2 카드가 이야기하네요.":forward;
  const cautionLead=key==="money"?"받기로 한 돈이 있어도, 실제로 들어오기 전에는 그 돈을 쓸 계획을 잡지 마세요.":"조심할 점은 "+topic.falseSign+"이에요.";
+ const studyPractice=key==="study"&&f.card.id==="1-3"&&f.card.reversed;
  const futureDetail=key==="business"&&f.card.id==="M21"&&!f.card.reversed?"세계 정방향은 일을 끝내고 결과를 확인하는 카드예요. 계획을 더 키우기보다, 실제 고객 한 명에게 제공을 끝내고 그 반응을 보세요.":f.label+"이 보여주는 포인트예요. "+f.copy;
  const pastDetail=key==="money"&&p.card.id==="3-13"&&p.card.reversed?"겉보기엔 큰 거래여도 비용과 뒤처리를 빼고 나면 남는 게 적을 수 있어요. 전에 그렇게 기대만큼 남지 않은 일이 있었다면, 이번엔 매출보다 순이익을 먼저 보세요.":p.copy;
  const presentDetail=key==="money"&&c.card.id==="1-8"&&!c.card.reversed?"받을 만한 성과는 있어요. 이미 마친 일에서 받을 대금이 있거나, 다시 연락해볼 거래가 있는지부터 살펴보세요.":c.copy;
@@ -55,10 +70,10 @@ export function composeTarotAnswers(prepared,choice={},mode="demo"){
   summary:hook+"\n\n세 장 중 "+chosen.label+"에 특히 주목해 보세요. "+"지금 확인할 기준은 "+topic.sign+"입니다.",
   past:p.label+"부터 볼게요. "+pastDetail+"\n\n이 첫 장은 지난 경험이 지금의 선택에 어떤 영향을 주는지 돌아보게 해요. 예전의 선택을 무조건 되풀이할 필요는 없어요.",
   present:c.label+(c.state==="o"?"은 이제 챙길 수 있는 몫이 있다는 뜻이에요. ":c.state==="w"?"은 지금 속도를 늦추라는 뜻이에요. ":"은 지금 확인할 점을 짚어줘요. ")+presentDetail,
-  direction:futureLead+"\n\n"+futureDetail .replace(f.copy,futureCopy)+" "+concrete,
-  connection:key==="money"&&f.state==="w"?"지난 거래에서 기대와 실제로 남은 돈이 달랐다면, 이번엔 순서를 바꿔보세요. 받을 몫을 먼저 챙기고, 새로 나갈 돈은 그다음에 정하는 거예요.":"첫 장과 마지막 장의 차이를 보세요. 지난번처럼 바로 판단하기보다, 이번에는 "+topic.sign+" 직접 보고 결정하세요.",
-  caution:cautionLead+" "+(f.state==="w"?"조건이 달라지기 전까지는 큰 결정을 밀어붙이지 마세요.":"좋은 흐름이라도 아직 확인하지 않은 것까지 좋다고 보지는 마세요."),
-  advice:tip+" "+(key==="money"?"돈을 더 쓰기 전에, 들어올 돈과 이미 들어온 돈을 따로 적어보면 판단이 쉬워져요.":"말보다 행동에서 달라진 점이 있는지 보세요. 그게 다음 선택의 기준이 될 거예요.")
+  direction:studyPractice?futureCopy+" "+f.label+"은 익숙한 방식에서 한 발 벗어나 보라는 카드예요.":futureLead+"\n\n"+futureDetail .replace(f.copy,futureCopy)+" "+concrete,
+  connection:studyPractice&&c.card.id==="2-2"&&c.card.reversed?"공부법을 바꾸는 기준은 새 교재가 얼마나 좋아 보이느냐가 아니에요. 자주 틀렸던 유형을 책 없이 풀고 답의 이유까지 말할 수 있는지가 기준이에요.":key==="money"&&f.state==="w"?"지난 거래에서 기대와 실제로 남은 돈이 달랐다면, 이번엔 순서를 바꿔보세요. 받을 몫을 먼저 챙기고, 새로 나갈 돈은 그다음에 정하는 거예요.":"첫 장과 마지막 장의 차이를 보세요. 지난번처럼 바로 판단하기보다, 이번에는 "+topic.sign+" 직접 보고 결정하세요.",
+  caution:key==="study"?"해설을 읽자마자 이해됐다고 해서 다음에도 풀 수 있는 건 아니에요. 답을 가리고 첫 줄부터 써볼 수 있는지 확인하세요.":cautionLead+" "+(f.state==="w"?"조건이 달라지기 전까지는 큰 결정을 밀어붙이지 마세요.":"좋은 흐름이라도 아직 확인하지 않은 것까지 좋다고 보지는 마세요."),
+  advice:key==="study"?tip+" 오늘 틀린 문제 하나를 표시해 두고, 내일은 해설 없이 한 번 더 풀어보세요.":tip+" "+(key==="money"?"돈을 더 쓰기 전에, 들어올 돈과 이미 들어온 돈을 따로 적어보면 판단이 쉬워져요.":"말보다 행동에서 달라진 점이 있는지 보세요. 그게 다음 선택의 기준이 될 거예요.")
  };
  // The final report, on-screen film and TTS read the same approved wording.
  return {mode,editorialVersion:"card-answers-v1",overview:{verdict,hook,opportunity:tip,caution:cautionLead,closing:sections.advice},
