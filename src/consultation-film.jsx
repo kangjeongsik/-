@@ -199,7 +199,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const callbacks=useRef(narration);
   callbacks.current=narration;
   const script=tarotDoors?tarotEndingText:["premium","saju","annual"].includes(result.type)?sceneNarrationText(scene):tarotNarrationText(scene);
-  const tarotPriority=result.type==="tarot"&&(isTarotPriorityScene(scene)||scene?.tarotExpandedBeat===true);
+  const tarotPriority=result.type==="tarot"&&(isTarotPriorityScene(scene)||scene?.tarotExpandedBeat===true||tarotDoors);
   const tarotScript=tarotPriority?script:null;
   const duration=scene?.branchDirection?1800:sceneDuration({...scene,text:script},settings.filmSpeed);
   const speaking=["playing","loading"].includes(narration.state);
@@ -281,10 +281,13 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
     return ()=>clearTimeout(timer);
   },[premium,result.partial,playing,voice,narration.enabled,scene?.key,next?.key]);
   useEffect(()=>{
+    if(tarotOpening&&voice&&narration.enabled)void callbacks.current.prepareTarotScene?.(tarotEnding?.body);
+  },[tarotOpening,tarotEnding?.id,tarotEnding?.body,voice,narration.enabled]);
+  useEffect(()=>{
     if(!playing||!script||!voice||scene?.clip||scene.finale||!narration.enabled)return;
     if(tarotScript)void callbacks.current.prepareTarotScene?.(tarotScript);
     if(next?.tarotExpandedBeat&&next.text)void callbacks.current.prepareTarotScene?.(tarotNarrationText(next));
-    const timer=setTimeout(()=>{if(!document.hidden&&canNarrate.current)callbacks.current.playScene(script,{readyOnly:premium||tarotDoors,tarotPriority});},scene.clock?3250:tarotPriority?TAROT_VOICE_START_DELAY_MS:900);
+    const timer=setTimeout(()=>{if(!document.hidden&&canNarrate.current)callbacks.current.playScene(script,{readyOnly:premium||tarotDoors,tarotPriority});},tarotDoors?0:scene.clock?3250:tarotPriority?TAROT_VOICE_START_DELAY_MS:900);
     return ()=>{clearTimeout(timer);callbacks.current.stop();};
   },[scene?.key,voice,narration.enabled,playing,tarotScript,tarotEndingText]);
   useEffect(()=>{
@@ -348,7 +351,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   if(scene?.clip&&(arrived!==scene.key||next))return <Arrival key={scene.key} scene={scene} music={music} volume={volume} premium={premium} outgoing={outgoing} complete={()=>setArrived(scene.key)}/>;
   const visualization=Boolean(scene?.pillars||scene?.elements||scene?.clock||scene?.year||bridge);
   const phase=scene?.fork?"choice":visualization?"visualization":"consultation";
-  const endingVista=scene?.finale&&activeDoorVisit?.revealed?tarotDoorVista(tarotEnding?.id):null;
+  const endingVista=scene?.finale&&activeDoorVisit?.revealed?tarotDoorVista(tarotEnding):null;
   const background=endingVista||(!visualization&&!scene?.fork&&(scene?.still??(result.type!=="premium"&&scene?.art?"/fortune-art/"+scene.art:null)));
   return <main className="consultation-film continuity-film" data-premium={premium||undefined} data-phase={phase} data-speaking={speaking||undefined} style={{"--film-accent":scene?.color,"--element-light":strongest?.[1]>0?colors[strongest[0]]:undefined}}>
     <div className="film-world" aria-hidden="true">
@@ -359,7 +362,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
     </div>
     <header className="film-header"><span>FORTUNE · 운명의 문 <small>V{packageInfo.version}</small></span><span>{result.report.mode==="demo"?"개발 예시 · AI 해석 없음":result.certificate?.names?.join(" · ")??(result.displayName&&result.displayName+" 님")}</span></header>
     <div className={scene?.fork?"film-stage adventure-crossroads":"film-stage"}>
-      {tarotDoors?<TarotDoors choices={tarotChoices} question={result.report.tarotQuestion?.title} selectedId={tarotEnding?.id} revealed={tarotDoorReady}
+      {tarotDoors?<TarotDoors choices={tarotChoices} question={result.report.tarotQuestion?.title} selectedId={tarotEnding?.id} revealed={tarotDoorReady} playbackActive={playing}
         onSelect={chooseTarotDoor} onReveal={revealTarotDoor}/>:bridge&&(bridgeTimeline?.length||bridgeElements?.length)?<section className="film-scene film-bridge" aria-label="명리 계산 보기">
         <div className="film-copy">
           <h1>{bridgeTimeline?.length?"인생을 잇는 흐름":"태어난 날의 오행"}</h1>

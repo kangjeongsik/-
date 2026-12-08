@@ -1,6 +1,7 @@
 import {cardAnswerPairs} from "./tarot-answer-bank.js";
 import {tarotDepthFor,tarotCardCue} from "./tarot-depth-copy.js";
 import {tarotQuestion} from "../src/tarot-question-bank.js";
+import {tarotQuestionMedia} from "../src/tarot-door-media.js";
 
 // The selector can pick only a focus and a next step. All words shown to customers
 // are editorial copy. A model never writes or paraphrases a sentence in this path.
@@ -66,14 +67,16 @@ function selectedQuestionStory(prepared,focus,entries,key,mode){
    caution:"세 길 중 어느 것도 자동으로 좋은 결과를 약속하진 않아요. 지금 가장 바꾸고 싶은 것과 그대로 지키고 싶은 것을 하나씩 떠올려 보세요.",
    advice:"처음에 고른 질문으로 돌아와 볼게요. 지금의 나에게 가장 필요한 길은 어느 쪽인가요?"
  };
+ const media=tarotQuestionMedia(key,focus.id);
  const tarotEndings=focus.doors.map(({title,body},i)=>{
    const card=[f,c,p][i];
+   const route={id:doorIds[i],title,media:media?.[i]};
    const [first,...rest]=Array.from(sentences.segment(body),part=>part.segment.trim()).filter(Boolean);
    const studyTrio=key==="study"&&p.card.id==="1-6"&&c.card.id==="2-2"&&f.card.id==="1-3"&&[p,c,f].every(e=>e.card.reversed);
-   if(studyTrio&&focus.id==="exam"&&i===1)return {id:doorIds[i],title,
+   if(studyTrio&&focus.id==="exam"&&i===1)return {...route,
      body:"지금은 새 문제집보다, 이미 놓친 점수부터 되찾으세요. 소드 3 역방향은 지난 점수를 곱씹는 대신 어디서 틀렸는지 보라는 카드예요. 오늘 자주 틀린 유형 세 문제를 골라 해설 없이 다시 푸세요. 시험장에 가져갈 건 더 많은 페이지가 아니라, 이제 안 틀릴 한 가지예요."};
    const principle=sentences.segment(card.copy)[Symbol.iterator]().next().value?.segment.trim();
-   return {id:doorIds[i],title,body:[first,card.label+"의 조언도 여기서 써볼 수 있어요. "+principle,...rest].join(" ")};
+   return {...route,body:[first,card.label+"의 조언도 여기서 써볼 수 있어요. "+principle,...rest].join(" ")};
  });
  return {mode,editorialVersion:"card-answers-v2",tarotQuestion:{id:focus.id,title:focus.title},tarotEndings,
    overview:{hook:sections.summary,opportunity:focus.direction,caution:sections.caution,closing:sections.advice},

@@ -1,4 +1,4 @@
-/* Static concept: visual depth and a CSS door opening; no new media files. */
+/* The rendered clip owns motion; CSS opening is a local fallback. */
 .tarot-door-stage {
   --tarot-gold: #ecd39b;
   position: relative; isolation: isolate; display: grid;
@@ -12,7 +12,8 @@
 }
 .tarot-door-chamber {
   background-image: radial-gradient(ellipse at 50% 52%,#17102224 5%,#120d20c9 70%),
-    linear-gradient(0deg,#0d0a1a 0%,transparent 46%,#100a19bf 86%),
+    linear-gradient(0deg,#0d0a1a 0%,#110c2080 46%,#100a19bf 86%),
+    url("/tarot-finale/hall.webp"),
     url("/premium-media/journey/continuity/temple-anchor.jpg");
 }
 .tarot-door-header { align-self: center; padding: clamp(.55rem, 3cqh, 1.5rem) .5rem .35rem; }
@@ -35,8 +36,8 @@
   box-sizing: border-box; align-content: center; align-items: stretch; justify-self: center;
 }
 .tarot-door { --edge:#f6d393; --inner:#553448; --shadow:#eccb8170; }
-.tarot-door[data-tarot-door="refine"] { --edge:#f1b6bb; --inner:#4e2b48; --shadow:#f6a8c868; }
-.tarot-door[data-tarot-door="pause"] { --edge:#abe4f2; --inner:#24415b; --shadow:#afe3ff63; }
+.tarot-door[data-door-lane="garden"] { --edge:#b5e7ac; --inner:#25473c; --shadow:#abe8b56d; }
+.tarot-door[data-door-lane="lake"] { --edge:#abe4f2; --inner:#24415b; --shadow:#afe3ff63; }
 .tarot-door-stage .tarot-door {
   display: flex; flex-direction: column; position: relative; min-height: 0; min-width: 0;
   padding: 0; border: 0; border-radius: 40% 40% 7px 7px / 28% 28% 7px 7px;
@@ -88,12 +89,22 @@
 }
 .tarot-door-label small { color:var(--edge); letter-spacing:.13em; font-size:.72em; }
 .tarot-door-stage[data-phase="opening"] .tarot-door:not([data-active]) { opacity:.23; }
-.tarot-door-stage[data-phase="opening"] .tarot-door[data-active] .tarot-door-west { transform: rotateY(-86deg); }
-.tarot-door-stage[data-phase="opening"] .tarot-door[data-active] .tarot-door-east { transform: rotateY(86deg); }
-.tarot-door-stage[data-phase="opening"] .tarot-door[data-active] .tarot-door-mark { opacity:0; }
+.tarot-door-stage[data-static-opening] .tarot-door[data-active] .tarot-door-west { transform: rotateY(-86deg); }
+.tarot-door-stage[data-static-opening] .tarot-door[data-active] .tarot-door-east { transform: rotateY(86deg); }
+.tarot-door-stage[data-static-opening] .tarot-door[data-active] .tarot-door-mark { opacity:0; }
 .tarot-door-glow { z-index: 5; opacity:0; background:radial-gradient(ellipse at 50% 57%,#fff9d9dc,transparent 68%); }
-.tarot-door-stage[data-phase="opening"] .tarot-door-glow { animation:tarotDoorVeil 1.65s ease-in-out both; }
+.tarot-door-stage[data-static-opening] .tarot-door-glow { animation:tarotDoorVeil 1.65s ease-in-out both; }
 @keyframes tarotDoorVeil { 0%,64% {opacity:0} 100% {opacity:.78} }
+.tarot-door-video {
+  position:absolute; z-index:6; inset:0; width:100%; height:100%;
+  object-fit:cover; object-position:center; background:#100b1e;
+  pointer-events:none; opacity:0; transition:opacity .2s linear;
+}
+.tarot-door-video[data-video-visible] { opacity:1; }
+.tarot-door-stage[data-phase="vista"]:has(.tarot-door-video[data-video-visible])::after {
+  content:""; position:absolute; z-index:7; inset:30% 0 0;
+  background:linear-gradient(0deg,#100b1ef6 3%,#100b1ea8 37%,transparent 90%); pointer-events:none;
+}
 .tarot-door-stage[data-phase="vista"] { grid-template-rows:1fr; background:#201632; }
 .tarot-door-vista { z-index:-1; background-color:#2a2943; animation:tarotDoorArrival .65s ease-out both; }
 .tarot-door-vista::after {
@@ -102,6 +113,7 @@
 }
 @keyframes tarotDoorArrival { from {opacity:.45; transform:scale(1.035)} to {opacity:1;transform:scale(1)} }
 .tarot-door-ending {
+  position:relative; z-index:8;
   padding: clamp(.7rem,4cqh,2rem) clamp(.65rem,5vw,3rem);
   max-width:47rem; align-self:end; justify-self:center;
   animation:tarotDoorEnding .6s .2s ease both;
@@ -112,6 +124,11 @@
   white-space:pre-line; text-shadow:0 1px 4px #100b1e;
 }
 @keyframes tarotDoorEnding { from {opacity:0;transform:translateY(5px)} to {opacity:1;transform:none} }
+@media(orientation:portrait) {
+  /* Maintain the complete 16:9 image; a center crop hides the outer doors. */
+  .tarot-door-video { object-fit:contain; object-position:center 38%; }
+  .tarot-door-stage[data-phase="vista"]:has(.tarot-door-video[data-video-visible])::after { inset:46% 0 0; }
+}
 @media(max-height:510px) {
   .tarot-door-grid { padding-bottom:.2rem; }
   .tarot-door-label { min-height:2.6em; }

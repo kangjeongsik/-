@@ -6,7 +6,7 @@ import {tarotPriorityScripts} from "../src/tarot-voice.js";
 import {useResultNarration} from "../src/result-narration.jsx";
 import {composeTarotAnswers} from "../server/tarot-answers.js";
 import {tarotDeck} from "../src/tarot-data.js";
-import {tarotQuestions} from "../src/tarot-question-bank.js";
+import {tarotQuestion,tarotQuestions} from "../src/tarot-question-bank.js";
 const order={id:"TEST-K177000000000012345",rehearsalLive:true};
 const keys=["summary","past","present","direction","connection","caution","advice"];
 const result={id:order.id,type:"tarot",report:{mode:"ai",sections:keys.map((key,i)=>({key,body:"한 가지 상황을 구체적으로 떠올려 보세요. "+i+"번째 장면의 문장입니다."}))}};
@@ -14,7 +14,8 @@ const params=new URLSearchParams(location.search);
 if(params.has("depth")){
  const cards=["1-6","2-2","1-3"].map(id=>({...tarotDeck.find(card=>card.id===id),reversed:true}));
  result.cards=cards;
- result.report=composeTarotAnswers({cards,evidence:{topicKey:"study",questionId:tarotQuestions("study")[1].id},labels:Object.fromEntries(keys.map(key=>[key,key]))},{nextAction:"second"},"ai");
+ const questionId=tarotQuestion("study",params.get("question"))?.id??tarotQuestions("study")[1].id;
+ result.report=composeTarotAnswers({cards,evidence:{topicKey:"study",questionId},labels:Object.fromEntries(keys.map(key=>[key,key]))},{nextAction:"second"},"ai");
  result.previewUrl=location.origin+"/sample-report";
 }
 const delay=params.has("slow")?3000:120;
@@ -44,6 +45,10 @@ const hashes=new Map();
 for(const s of scenes)if(s.text){
  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s.text));
  hashes.set([...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,"0")).join(""),idFor(s.text));
+}
+for(const ending of result.report.tarotEndings??[]){
+ const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(ending.body));
+ hashes.set([...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,"0")).join(""),40+result.report.tarotEndings.indexOf(ending));
 }
 window.fetch=async(url,opts)=>{
  if(url!=="/api/bomisori-voice")return new Response(null,{status:404});
