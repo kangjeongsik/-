@@ -499,3 +499,25 @@ test("kiosk receives and distinguishes the partial chapter from the saved final 
   assert.deepEqual(chapters,[chapter]);
   assert.deepEqual(final,result);
 });
+
+test("annual publishes validated New Year chapters ahead of the rest, without producing unrelated months",async()=>{
+  const p=prepareReport("annual",{person,annualYear:2027},"2026-12-08");
+  p.progressiveAnnual=true;
+  let first;
+  const calls=[];
+  const ai={responses:{create:async request=>{
+    const keys=Object.keys(request.text.format.schema.properties.sections.properties);
+    calls.push(keys);
+    if(calls.length===2)assert.deepEqual(first,["summary","month1","month2"]);
+    return structuredFixture(p,request,(fixture,keys)=>{
+      for(const key of keys){
+        fixture.sections[key]=p.labels[key]+" "+key+"의 서로 다른 선택을 평소 일정에서 살펴봅니다.";
+        if(fixture.headlines)fixture.headlines[key]=fixture.sections[key];
+      }
+    });
+  }}};
+  const report=await createReport(ai,"gpt-5.2",p,{onCheckpoint:(_draft,sections)=>{first??=sections.map(s=>s.key);}});
+  assert.deepEqual(calls[0],["summary","month1","month2"]);
+  assert.equal(calls.length,2);
+  assert.equal(report.sections.length,21);
+});

@@ -11,12 +11,15 @@ test("preserves purchased year and derives month changes from the supplied story
  assert.equal(a.year,2027);assert.deepEqual(a.script.map(x=>x.id),["summary","spring","summer","autumn","winter","closing"]);
  assert.deepEqual(a.branches.map(x=>[x.id,x.months.map(m=>m.id)]),[["wealth",[11]],["career",[4,6]],["love",[9]]]);
  assert.deepEqual(b.branches.slice(1).map(x=>x.months.map(m=>m.id)),[[5,7],[10]]);
- assert.deepEqual(a.script[1].months,[{id:4,title:"4월",body:"월별 원문 4"}]);
+ assert.deepEqual(a.script[1].months.map(m=>m.id),[3,4,5]);
+ assert.equal(a.script[1].months[1].title,"2027년 4월");
+ assert.equal(a.script[1].months[1].body,"월별 원문 4");
+ assert.equal(a.script[3].months.find(x=>x.id===10).body,"월별 원문 10");
 });
 test("never guesses missing month content, wrong season or missing product result",()=>{
  const a=make(8);
  a.report.sections=a.report.sections.filter(x=>x.key!=="month9");
- const p=annualTheaterProgram(a);assert.deepEqual(p.script[1].months,[]);assert.deepEqual(p.branches[2].months,[]);
+ const p=annualTheaterProgram(a);assert.deepEqual(p.script[1].months.map(x=>x.id),[3,4,5]);assert.deepEqual(p.branches[2].months,[]);
  assert.equal(annualTheaterProgram({...a,type:"premium"}),null);
  assert.equal(annualTheaterProgram({...a,annualYear:undefined}),null);
  a.report.sections=a.report.sections.filter(x=>x.key!=="love");assert.equal(annualTheaterProgram(a),null);
@@ -41,9 +44,26 @@ test("feature clips follow confirmed month IDs, never text guess or previous sce
  assert.equal(theaterMediaFor({id:"summary"}),"opening");
  assert.equal(theaterMediaFor({id:"closing"}),"closing");
  const scene={id:"love",months:[{id:9},{id:11}]};
- assert.equal(theaterMediaFor(scene),"m09");
+ assert.equal(theaterMediaFor(scene),null);
  assert.equal(theaterMediaFor(scene,11),"m11");
- assert.equal(theaterMediaFor(scene,6),"m09");
+ assert.equal(theaterMediaFor(scene,6),null);
  assert.equal(theaterMediaFor({id:"spring",months:[{id:13},{id:"04"}]}),null);
  assert.equal(theaterMediaFor(null),null);
+});
+
+test("pre-year and in-year copy separates calendar boundaries; supports partial first chapter",()=>{
+ const before=annualTheaterProgram({...make(),readingDate:"2026-12-08"});
+ const after=annualTheaterProgram({...make(),readingDate:"2027-01-02"});
+ assert.equal(before.script[0].title,"2027년을 준비하며");
+ assert.equal(after.script[0].title,"2027년의 흐름을 살펴보며");
+ assert.deepEqual(before.script[0].months.map(x=>x.id),[1,2]);
+ assert.deepEqual(before.script[4].months.map(x=>x.id),[12]);
+ assert.match(before.script[4].title,/2027년 12월/u);
+ assert.equal(before.script[4].body,"월별 원문 12");
+ const result=make();
+ const partial=annualTheaterProgram({...result,partial:true,report:{...result.report,
+   sections:result.report.sections.filter(x=>["summary","month1","month2"].includes(x.key))}});
+ assert.equal(partial.partial,true);
+ assert.equal(partial.script[1],null);
+ assert.equal(theaterMediaFor(partial.script[0],2),"m02");
 });

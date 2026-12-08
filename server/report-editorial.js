@@ -38,7 +38,10 @@ export function validatePremiumTimingCopy(sections, restored, annualYear){
       (Number(isoMo??mo)<1||Number(isoMo??mo)>12));
     const specificAnnualDay=/\b\d{4}[-./]\d{1,2}[-./]\d{1,2}(?!\d)|\d+\s*월\s*\d+\s*일|(?<!\d)\d{1,2}\s*일\s*(?:에|부터|까지)/u;
     const premiumDate=/(?<!\d)\d{4}[-./]\d{1,2}(?:[-./]\d{1,2})?|\d+\s*(?:년|개월|달|월|일간|일째|일\s*(?:부터|까지|전|후)|세|살|대\s*(?:초반|중반|후반|이후|에는))/u;
+    const ownMonth=annualYear!==undefined&&/^month(?:[1-9]|1[0-2])$/u.test(key)?Number(key.slice(5)):null;
+    const monthMismatch=ownMonth!==null&&[...value.matchAll(/(?<!\d)(1[0-2]|[1-9])\s*월(?!간)/gu)].some(([,month])=>Number(month)!==ownMonth);
     const findings=[
+      ["month_mismatch",monthMismatch],
       ["numeric_date",annualYear===undefined?premiumDate.test(value):unsupportedAnnual||specificAnnualDay.test(value)],
       ["numeric_probability",/\d+(?:\.\d+)?\s*(?:%|퍼센트)|(?:확률|적중률|성공률)\s*(?:은|는|이|가|:)?\s*\d/u.test(value)]
     ];

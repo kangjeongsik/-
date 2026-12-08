@@ -265,7 +265,12 @@ app.post("/api/admin/equipment",asyncRoute(async(q,s)=>{
  });
  s.set("Cache-Control","no-store").json({ok:true,checkedAt});
 }));
-const rehearsalBomisori=createBomisoriVoice({scope:"rehearsal",transaction:pool?work=>budgetTransaction(work,"rehearsal"):null});
+const rehearsalBomisori=createBomisoriVoice({scope:"rehearsal",transaction:pool?work=>budgetTransaction(work,"rehearsal"):null,
+  fallbackVoice:ai?async text=>{
+    const speech=await ai.audio.speech.create({model:"gpt-4o-mini-tts",voice:"coral",input:text,response_format:"mp3",
+      instructions:"Read in natural, clear Korean with short pauses. Read the provided words only."},{timeout:12000,maxRetries:0});
+    return Buffer.from(await speech.arrayBuffer());
+  }:undefined});
 const paidBomisori=createBomisoriVoice({scope:"production",transaction:pool?work=>budgetTransaction(work):null});
 app.get("/api/settings",asyncRoute(async(q,s)=>{
  const settings=await readSettings();
@@ -981,6 +986,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     resume?saved.referenceTime:comparison&&typeof reportReferenceTime==="string"&&/^\d{2}:\d{2}:\d{2}$/u.test(reportReferenceTime)?reportReferenceTime:undefined);
     if(review)prepared.readingReview=review;
     if(comparison&&kind==="premium")prepared.validationBaseline=true;
+    if(kind==="annual"&&progressive===true&&mode==="live")prepared.progressiveAnnual=true;
     if(kind==="premium"&&mode==="live")prepared.compactPremium=!saved?.draftVersion||saved.draftVersion===19;
   }catch{return s.status(400).json({code:"invalid_input"});}
   const reportSettings=await readSettings();
@@ -1001,7 +1007,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
    ...(kind==="premium"?{timing:prepared.evidence.timing,focusYears:prepared.adaptation?.people[0]?.horizon,
      talentFocus:prepared.adaptation?.minor?prepared.adaptation.people[0].talent.domains
        .filter(domain=>prepared.adaptation.people[0].talent.highlights.includes(domain.id)).map(({title,subjects})=>[title,subjects]):undefined}:{}),createdAt:new Date().toISOString()};
-  const stream=progressive===true&&kind==="premium"&&mode==="live";
+  const stream=progressive===true&&["premium","annual"].includes(kind)&&mode==="live";
   const draftKey=mode==="live"?proofHash(JSON.stringify(kind==="premium"?(review?{evidence:prepared.evidence,review}:prepared.evidence):{kind,evidence:prepared.evidence,displayName:prepared.displayName,...(review?{review}:{})},
     (key,value)=>key==="unknownLuck"?undefined:value)):null;
   if(draftKey&&saved?.draftVersion&&(!resume||saved.draftKey!==draftKey))return s.status(400).json({code:"report_input_changed"});
@@ -1010,7 +1016,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
       createdAt:context.createdAt,draft,...(review?{sajuWording:sajuWordingVersion}:{}),...(stream?{viewToken}: {})});
     if(!stream||s.destroyed||!sections.length)return;
     if(!s.headersSent)s.set({"Content-Type":"application/x-ndjson","X-Accel-Buffering":"no"});
-    s.write(JSON.stringify({chapter:{...context,...(!rehearsal?{viewToken}:{}),partial:true,readyAreas,report:partialReport??{mode:"ai",sections}}})+"\n");
+    s.write(JSON.stringify({chapter:{...context,...(!rehearsal&&kind==="premium"?{viewToken}:{}),partial:true,readyAreas,report:partialReport??{mode:"ai",sections}}})+"\n");
   }:undefined;
   const report=dev&&mode==="demo"?demoReport(prepared):await createReport(
     guardedProvider(ai,budget,policyFor(reportSettings)),selected,prepared,

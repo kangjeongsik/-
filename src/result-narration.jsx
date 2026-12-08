@@ -11,7 +11,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
   const request=useRef(null);
   const warmVoice=useRef(null);
   const local=useRef(null);
-  const currentMode=useRef(null);
+  const currentMode=useRef(null),manualRemote=useRef(null);
   const token=useRef(0);
   const stop=()=>{
     token.current++;
@@ -20,6 +20,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
     local.current?.stop();
     local.current=null;
     currentMode.current=null;
+    manualRemote.current=null;
     audio.current?.pause();
     if(audio.current)audio.current.currentTime=0;
     if(sceneObjectUrl.current){
@@ -63,7 +64,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
     local.current=session;
     session.start();
   }
-  const useBomisori=sceneVoice&&["tarot","annual","premium"].includes(result?.type)&&
+  const useBomisori=sceneVoice&&["tarot","annual","premium","saju","couple"].includes(result?.type)&&
     result.report?.mode==="ai"&&!result.partial&&order?.id===result.id;
   async function playRemote(url,id,playbackRate){
     if(id!==token.current)return;
@@ -124,7 +125,10 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
       }
       sceneObjectUrl.current=URL.createObjectURL(blob);
       // v4 speed control is not available via the provider; match the audition on playback.
-      await playRemote(sceneObjectUrl.current,id,.94);
+      try{await playRemote(sceneObjectUrl.current,id,.94);}catch(error){
+        if(id===token.current&&error?.name==="NotAllowedError"){manualRemote.current=text;setState("unavailable");return;}
+        throw error;
+      }
     }catch{
       if(id===token.current){setFallback(true);localSpeech(id,text);}
     }finally{
@@ -175,6 +179,11 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
   }
   function playScene(text,{readyOnly=false}={}){
     if(!enabled||!text)return;
+    if(manualRemote.current===text&&sceneObjectUrl.current){
+      const id=token.current;
+      void playRemote(sceneObjectUrl.current,id,.94).then(()=>{manualRemote.current=null;}).catch(()=>{if(id===token.current)setState("unavailable");});
+      return;
+    }
     stop();beforePlay();void brandedSpeech(token.current,text,readyOnly);
   }
   return {state,enabled,play,pause,stop,playScene,prepareScene,fallback};

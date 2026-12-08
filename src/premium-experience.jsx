@@ -8,6 +8,7 @@ import {Canvas, useFrame} from "@react-three/fiber";
 import {ReportQrDialog} from "./report-qr";
 import {reportParagraphs} from "./report-pagination";
 import "./premium-experience.css";
+import {AnalysisWaitLoop} from "./analysis-wait-loop.jsx";
 
 const media = "/premium-media/";
 const pillars = ["년주", "월주", "일주", "시주"];
@@ -68,11 +69,11 @@ export function PremiumCinema({ready,preparedCount,previewHeadline,previewVoice,
   const previewSpeech=useRef(null);
   const [previewState,setPreviewState]=useState("idle");
   useEffect(()=>{
-    const onHidden=()=>{if(document.hidden)previewSpeech.current?.stop();};
+    const onHidden=()=>{if(document.hidden){previewSpeech.current?.stop();setPreviewState("idle");}};
     document.addEventListener("visibilitychange",onHidden);
     return ()=>{document.removeEventListener("visibilitychange",onHidden);previewSpeech.current?.stop();};
   },[]);
-  useEffect(()=>{if(!previewVoice)previewSpeech.current?.stop();},[previewVoice]);
+  useEffect(()=>{if(!previewVoice){previewSpeech.current?.stop();setPreviewState("idle");}},[previewVoice]);
   const playPreview=()=>{
     if(!previewHeadline||!previewVoice||document.hidden)return;
     previewSpeech.current?.stop();
@@ -104,6 +105,7 @@ export function PremiumCinema({ready,preparedCount,previewHeadline,previewVoice,
   useEffect(()=>{if(audio.current)audio.current.volume=Math.min(.26,Math.max(0,volume*duck));},[volume,duck]);
   return <main className="premium-cinema" data-phase="preparation">
     <audio ref={audio} src={media+"music.mp3"} loop preload="none"/>
+    <AnalysisWaitLoop kind="premium" enabled={enabled}/>
     {enabled&&motion&&visibleChart&&<Orbit counts={visibleChart.counts} animate={motion}/>}
     <div className="premium-cinema-copy">
       <p className="premium-brand">FORTUNE · 운명의 문</p>
@@ -111,9 +113,10 @@ export function PremiumCinema({ready,preparedCount,previewHeadline,previewVoice,
       <p role="status">{ready?"상담이 준비되었습니다.":preparedCount?`풀이는 ${preparedCount}개까지 준비됐어요. 끊김 없이 들으실 수 있도록 나머지 이야기도 준비하고 있어요.`:"출생 정보를 바탕으로 첫 이야기를 준비하고 있어요."}</p>
       {!ready&&previewHeadline&&<aside aria-label="Premium preview">
         <p>{"\uBA3C\uC800 \uBCF4\uB294 \uD480\uC774"}</p><p>{previewHeadline}</p>
-        {previewVoice&&previewState!=="unavailable"&&<button type="button" className="secondary"
-          onClick={()=>previewState==="playing"?previewSpeech.current?.stop():playPreview()}>
+        {previewVoice&&<button type="button" className="secondary" disabled={previewState==="loading"}
+          onClick={()=>{if(previewState==="playing"){previewSpeech.current?.stop();setPreviewState("idle");}else playPreview();}}>
           {previewState==="playing"?"\uBBF8\uB9AC \uB4E3\uAE30 \uC911\uC9C0":"\uCCAB \uD480\uC774 \uBBF8\uB9AC \uB4E3\uAE30"}</button>}
+        {previewVoice&&previewState==="unavailable"&&<small role="status">{"\uC774 \uAE30\uAE30\uC5D0\uC11C\uB294 \uD55C\uAD6D\uC5B4 \uBBF8\uB9AC \uB4E3\uAE30\uB97C \uC7AC\uC0DD\uD558\uC9C0 \uBABB\uD588\uC5B4\uC694."}</small>}
       </aside>}
       {ready&&<button className="primary" onClick={onReady}>상담 결과 보기</button>}
     </div>

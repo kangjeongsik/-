@@ -1,0 +1,6 @@
+.analysis-wait-loop{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;opacity:0}
+.fortune-story>.analysis-wait-loop[data-playing=true]{opacity:.36;mask-image:linear-gradient(90deg,transparent,#000 55%)}
+.premium-cinema>.analysis-wait-loop{animation:none}
+.premium-cinema>.analysis-wait-loop[data-playing=true]{opacity:.6}
+@media(max-width:680px){.fortune-story>.analysis-wait-loop[data-playing=true]{opacity:.35;mask-image:linear-gradient(#000,transparent 78%)}}
+@media(prefers-reduced-motion:reduce){.analysis-wait-loop{display:none}}

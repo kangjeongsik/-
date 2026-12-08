@@ -12,13 +12,13 @@ test("annual narration follows selected month or newly expanded copy",()=>{
   assert.equal(annualNarrationText(scene,"month",1),"");
   assert.equal(annualNarrationText(null),"");
   assert.equal(theaterMediaFor(scene,4),"m04");
-  assert.equal(theaterMediaFor(scene,1),"m04");
+  assert.equal(theaterMediaFor(scene,1),null);
 });
 
 test("season uses eligible month mentions in visible body without changing original text",()=>{
   const sections=["summary","spring","summer","autumn","winter","closing","wealth","career","love","month3","month4","month5"].map(key=>({key,body:key==="spring"?"1월과 2월을 지나 3월과 5월의 흐름을 살펴봅니다.":"본문.",headline:key==="spring"?"봄에 확인할 것":""}));
   const program=annualTheaterProgram({type:"annual",annualYear:2027,report:{sections}});
-  assert.deepEqual(program.script[1].months.map(m=>m.id),[3,5]);
+  assert.deepEqual(program.script[1].months.map(m=>m.id),[3,4,5]);
   assert.equal(program.script[1].body,sections[1].body);
 });
 

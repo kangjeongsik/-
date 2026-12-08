@@ -4,11 +4,11 @@ import {theaterMediaFor} from "./annual-theater.js";
 const root="/annual-theater-media";
 const stallDeadline=10000;
 
-export function AnnualMedia({scene,month}){
+export function AnnualMedia({scene,month,waiting=false}){
   const id=theaterMediaFor(scene,month);
-  return id?<Clip key={id} id={id}/>:null;
+  return id?<Clip key={id} id={id} waiting={waiting}/>:null;
 }
-function Clip({id}){
+function Clip({id,waiting}){
   const [reduced,setReduced]=useState(()=>window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [phase,setPhase]=useState("loading");
   const videoRef=useRef(null),heldRef=useRef(null),stall=useRef(null),hasPlayed=useRef(false);
@@ -55,7 +55,7 @@ function Clip({id}){
   return <div className="time-film-layer" data-media-id={id} data-phase={phase} aria-hidden="true">
     {phase!=="ended"&&<img alt="" src={root+"/posters/"+id+".jpg"} fetchPriority="high" onError={event=>{event.currentTarget.hidden=true;}}/>}
     {!reduced&&<canvas ref={heldRef} hidden={phase!=="held"}/>}
-    {!reduced&&phase!=="still"&&phase!=="held"&&<video ref={videoRef} playsInline autoPlay muted preload="metadata" src={root+"/"+id+".mp4"}
+    {!reduced&&phase!=="still"&&phase!=="held"&&<video ref={videoRef} playsInline autoPlay muted loop={waiting} preload={waiting?"auto":"metadata"} src={root+"/"+id+".mp4"}
       onPlaying={()=>{clearStall();hasPlayed.current=true;setPhase("playing");}}
       onWaiting={waitForMedia}
       onError={()=>{clearStall();setPhase("still");}}

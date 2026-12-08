@@ -13,7 +13,7 @@ test("accept only exact server-derived AI result text; no personal name, contact
   assert.equal(allowed.get(hash(text)),text);
   assert.equal(allowed.get(hash("client arbitrary text")),undefined);
   assert.equal(bomisoriAllowedScripts({...result,partial:true}).size,0);
-  assert.equal(bomisoriAllowedScripts({...result,type:"saju"}).size,0);
+  assert.equal(bomisoriAllowedScripts({...result,type:"face"}).size,0);
   assert.equal(bomisoriAllowedScripts({...result,report:{...result.report,mode:"demo"}}).size,0);
   assert.equal(bomisoriAllowedScripts({...result,displayName:"홍길동",report:{...result.report,
     overview:{hook:"홍길동 님의 이야기입니다."}}}).has(hash("홍길동 님의 이야기입니다.")),false);
@@ -30,7 +30,7 @@ test("deterministic persistent budget; reject retries and cap characters",()=>{
 });
 test("duplicate requests in one order share output, rejected provider never charges a duplicate, production is explicitly off",async()=>{
   const ledger={},calls=[];
-  const full={env,transaction:async fn=>fn(ledger),synthesize:async params=>{calls.push(params.text);return Buffer.from("test");}};
+  const full={env,transaction:async fn=>fn(ledger),synthesize:async params=>{calls.push(params.text);return Buffer.concat([Buffer.from("ID3"),Buffer.alloc(512)]);}};
   const service=createBomisoriVoice({scope:"rehearsal",...full});
   const production=createBomisoriVoice({scope:"production",...full});
   const [first,second]=await Promise.all([service.get("saved",result,hash(text),expiry()),service.get("saved",result,hash(text),expiry())]);
@@ -55,4 +55,18 @@ test("provider uses unchanged text and the exact configured warm Bomisori voice,
   const actual=await synthesizeBomisori({key:env.ELEVENLABS_API_KEY,text,fetcher:make(faceAdvisors.female.voiceId)});
   assert.deepEqual(actual,mp3);
   await assert.rejects(synthesizeBomisori({key:env.ELEVENLABS_API_KEY,text,fetcher:make(faceAdvisors.male.voiceId)}),{code:"bomisori_invalid_audio"});
+});
+
+test("rehearsal fallback works without the voice provider key and stays hash- and budget-scoped",async()=>{
+  const ledger={}, calls=[];
+  const options={env:{},transaction:async fn=>fn(ledger),fallbackVoice:async s=>{
+    calls.push(s);return Buffer.concat([Buffer.from("ID3"),Buffer.alloc(512)]);
+  }};
+  const service=createBomisoriVoice({scope:"rehearsal",...options});
+  assert.ok(service.enabled);
+  await assert.rejects(service.get("fake",result,hash("client generated"),expiry()),{code:"bomisori_missing"});
+  assert.equal((await service.get("fake",result,hash(text),expiry())).length,515);
+  assert.equal((await service.get("fake",result,hash(text),expiry())).length,515);
+  assert.deepEqual(calls,[text]);
+  assert.equal(createBomisoriVoice({scope:"production",...options}).enabled,false);
 });

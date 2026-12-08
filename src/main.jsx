@@ -574,7 +574,7 @@ async function sendReport(mode="live",selected=selectedCards,order=paidOrder){
       await checkPremiumLive();
       if(readingLock.current!==running)return;
     }
-    const onFirstChapter=kind==="premium"&&mode==="live"?chapter=>{
+    const onFirstChapter=["premium","annual"].includes(kind)&&mode==="live"?chapter=>{
       if(readingLock.current!==running||!chapter.report.sections.some(section=>section.key==="summary"))return;
       const now=performance.now();
       reportTiming.current.firstReadyAt??=now;
@@ -583,6 +583,7 @@ async function sendReport(mode="live",selected=selectedCards,order=paidOrder){
       stopBgm();
       partialResult=chapter;
       setResult(partialResult);
+      if(kind==="annual")setScreen("result");
     }:undefined;
     stage="report";
     const data=(REHEARSAL||KIOSK_REVIEW)&&!order.rehearsalLive?(await import("./rehearsal-result.js")).rehearsalResult(kind,input,order.id):await requestReport(endpoint,{orderId:order.id,reportProof:order.proof,kind,input,mode},{onFirstChapter});

@@ -1,6 +1,7 @@
-﻿import React,{useEffect,useRef,useState} from "react";
+import React,{useEffect,useRef,useState} from "react";
 import {artwork,Stage,serviceDesign} from "./kiosk-design";
 import {stories,storyIntros} from "./fortune-stories";
+import {AnalysisWaitLoop} from "./analysis-wait-loop.jsx";
 
 const readyText={
   saju:"오늘의 운명 이야기가 완성되었습니다.",
@@ -104,6 +105,7 @@ export function FortuneStory({kind,topic,storyIndex,resultReady,narration,volume
   },[text,finished,narration,volume]);
 
   return <Stage className={`fortune-story fortune-story-premiere${topic?" tarot-story":""}`} label={serviceDesign[kind].label} title={topic}>
+    <AnalysisWaitLoop key={kind} kind={kind}/>
     <div className="fortune-story-scene" key={story?Math.min(index,scenes.length-1):"still"} style={{"--story-pan":index%2===0?1:-1}}>
       <div className={`fortune-story-art ${story?"fortune-effect-"+current.effect:""}`} aria-hidden="true">
         <img key={story&&!intro?current.art:kind} src={artwork(story&&!intro?current.art:kind)} alt=""

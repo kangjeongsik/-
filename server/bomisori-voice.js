@@ -6,7 +6,7 @@ import {vettedJourneyScene} from "../src/journey-continuity.js";
 
 const model="eleven_v4";
 const voiceId=faceAdvisors.female.voiceId; // Bomisori - Warm and Clear, winning audition.
-const supported=new Set(["tarot","annual","premium"]);
+const supported=new Set(["tarot","annual","premium","saju","couple"]);
 export const bomisoriUsageLimits=Object.freeze({scene:700,order:4800,rehearsalDay:12000,productionDay:12000,calls:18});
 const maxAudio=768*1024;
 const entriesLimit=24;
@@ -26,7 +26,7 @@ export function bomisoriAllowedScripts(result){
       return m?[m[1]+"년"+Number(m[2])+"월"+Number(m[3])+"일"]:[];
     })])].map(fold).filter(x=>x.length>=2);
   const add=text=>{
-    if(typeof text!=="string"||!text.trim()||count(text)>bomisoriUsageLimits.scene||safePattern.test(text))return;
+    if(typeof text!=="string"||!text.trim()||count(text)>bomisoriUsageLimits.scene||safePattern.test(text.replace(/\s+/gu," ")))return;
     const folded=fold(text);
     if(!folded||privateValues.some(v=>folded.includes(v)))return;
     allowed.set(digest(text),text);
@@ -97,10 +97,10 @@ export async function synthesizeBomisori({key,text,fetcher=globalThis.fetch}){
     bytes[0]===255&&(bytes[1]&224)===224))throw err("bomisori_invalid_audio",502);
   return bytes;
 }
-export function createBomisoriVoice({scope,env=process.env,transaction,synthesize=synthesizeBomisori}){
+export function createBomisoriVoice({scope,env=process.env,transaction,synthesize=synthesizeBomisori,fallbackVoice}){
   if(scope!=="rehearsal"&&scope!=="production")throw Error("unknown-voice-scope");
   const key=env.ELEVENLABS_API_KEY?.trim();
-  const enabled=Boolean(key&&typeof transaction==="function"&&
+  const enabled=Boolean((key||typeof fallbackVoice==="function")&&typeof transaction==="function"&&
     (scope==="rehearsal"?env.FORTUNE_BOMISORI_REHEARSAL_VOICE!=="0":env.FORTUNE_BOMISORI_PAID_VOICE==="1"));
   const cache=new Map(),pending=new Map();
   async function get(orderId,result,hash,expiresAt){
@@ -117,7 +117,10 @@ export function createBomisoriVoice({scope,env=process.env,transaction,synthesiz
     const job=(async()=>{
       const outcome=await transaction(ledger=>reserveBomisori(ledger,{scope,orderId,hash,characters:count(text)}));
       if(outcome!=="ok")throw err("bomisori_"+outcome,outcome==="already_requested"?409:429);
-      const bytes=await synthesize({key,text});
+      let bytes;
+      if(key){try{bytes=await synthesize({key,text});}catch(error){if(!fallbackVoice)throw error;}}
+      if(!bytes&&fallbackVoice)bytes=await fallbackVoice(text);
+      if(!bytes||bytes.length<512||bytes.length>maxAudio)throw err("bomisori_invalid_audio",502);
       while(cache.size>=entriesLimit)cache.delete(cache.keys().next().value);
       cache.set(entryId,{bytes,expiresAt:Math.min(expiresAt,Date.now()+15*60000)});
       return bytes;

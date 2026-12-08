@@ -1,19 +1,25 @@
 export const photoVoicePreference="fortunePhotoNarratorVoiceURI";
 
 export function localPhotoVoices(voices){
-  return voices.filter(voice=>voice.localService&&/^ko(?:-|$)/i.test(voice.lang));
+  return voices.filter(voice=>voice.localService&&/^ko(?:[-_]|$)/i.test(voice.lang));
 }
 export function selectPhotoNarrator(voices,voiceURI,explicit=false){
-  if(!voiceURI)return undefined;
-  return localPhotoVoices(voices).find(voice=>voice.voiceURI===voiceURI&&
+  if(explicit&&!voiceURI)return undefined;
+  const korean=localPhotoVoices(voices);
+  const preferred=korean.find(voice=>voice.voiceURI===voiceURI&&
     (explicit||!/heami/i.test(voice.name+" "+voice.voiceURI)));
+  if(preferred||explicit)return preferred;
+  const natural=korean.filter(v=>!/heami/i.test(v.name+" "+v.voiceURI));
+  return natural.find(v=>/natural|neural|premium/i.test(v.name))??
+    natural.find(v=>v.default)??natural[0]??korean[0];
 }
 
 export function speakPhotoNarration(text,rate,done,volume,{onStart,onError,voiceURI}={}){
   try{
     const synth=window.speechSynthesis;
-    const voice=selectPhotoNarrator(synth.getVoices(),
-      voiceURI===undefined?localStorage.getItem(photoVoicePreference):voiceURI,voiceURI!==undefined);
+    let preferred=voiceURI;
+    if(preferred===undefined){try{preferred=localStorage.getItem(photoVoicePreference);}catch{}}
+    const voice=selectPhotoNarrator(synth.getVoices(),preferred,voiceURI!==undefined);
     if(!voice)return false;
     const speech=new SpeechSynthesisUtterance(text);
     speech.lang=voice.lang;

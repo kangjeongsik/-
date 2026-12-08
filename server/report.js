@@ -307,7 +307,7 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
     ?"\n먼저 고객에게 새롭게 알려 줄 구체적인 발견을 한 문장으로 전한다. 명리 용어는 꼭 필요한 경우에만 쉬운 의미를 말한 뒤 덧붙인다. 대운은 여러 해를 관통하는 환경과 기질의 변화, 세운은 그 바탕에서 해당 연도에 두드러지는 선택과 대비, 월운은 그 달에 체감할 수 있는 관심사와 흐름을 설명한다. 월별 첫 문장은 그 달에만 해당하는 기회, 양면성, 일상에서 체감할 차이 등 서로 다른 관점에서 시작한다. 제목의 월 표기를 되풀이하거나 매달 같은 서론으로 시작하지 않는다. 시기마다 구체적인 명리 근거와 설명 분량을 유지한다."
     :"";
   const productStyle=kind==="annual"
-    ?"\n오늘 날짜(today)와 대상 월을 구분한다. 이미 지난 달도 실제로 겪은 사건처럼 회고하지 않고 당시의 경향을 조건형으로 설명한다. ‘달이었습니다’나 ‘절입 전에는 … 이후에는 …’를 매달 같은 문장 틀로 쓰지 않는다. 절입 전후의 차이는 고객이 주목할 만한 곳에서 선명히 설명한다. 각 월에 서로 다른 판단 신호나 해볼 방법을 하나씩 남긴다."
+    ?"\n오늘 날짜(today)와 대상 월을 구분한다. 이미 지난 달도 실제로 겪은 사건처럼 회고하지 않고 당시의 경향을 조건형으로 설명한다. ‘달이었습니다’나 ‘절입 전에는 … 이후에는 …’를 매달 같은 문장 틀로 쓰지 않는다. 절입 전후의 차이는 고객이 주목할 만한 곳에서 선명히 설명한다. 각 월에 서로 다른 판단 신호나 해볼 방법을 하나씩 남긴다. 월별 장은 그 장의 월만 설명하고 다른 달을 섞지 않는다. 올해·내년·다음 해라는 상대 표현을 피하고 대상 연도를 명시한다. 1~2월은 도입, 봄은 3~5월, 여름은 6~8월, 가을은 9~11월, 마지막 겨울 장은 같은 해 12월만 다룬다."
     :kind==="couple"?"\n두 사람의 오행 파트는 계산된 상호작용을 쉬운 말과 짧은 비유로 설명하고, 이미 설명한 애정 표현과 활동 제안을 되풀이하지 않는다."
     :"";
   const premiumTimingStyle=kind==="premium"&&!prepared.validationBaseline
@@ -390,7 +390,8 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
     const keys=Object.keys(target.labels);
     const schema=repairSchema(target,keys,overview);
     const select=(draft,requested,includeOverview)=>({...subset(draft,requested),overview:includeOverview?draft.overview:undefined});
-    try{return select(await generate(schema,instructions,config,input),keys,overview);}catch(error){
+    const limits=prepared.progressiveAnnual&&keys.every(key=>["summary","month1","month2"].includes(key))?{...config,tokens:2400,timeout:70000}:config;
+    try{return select(await generate(schema,instructions,limits,input),keys,overview);}catch(error){
       const code=reportFailure(error);
       if(!transient.has(code))throw error;
       counters.retries++;
@@ -407,7 +408,7 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
         if(rejected)throw rejected.reason;
         return {...combine(...jobs.map(job=>job.value)),overview:jobs[0].value.overview};
       }
-      return select(await generate(schema,instructions,config,input),keys,overview);
+      return select(await generate(schema,instructions,limits,input),keys,overview);
     }
   }
   async function repairDraft(draft,target,input,publish,withOverview){
@@ -635,7 +636,22 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
         };
         const needsOverview=["saju","tarot"].includes(kind);
         const missing=Object.keys(prepared.labels).filter(key=>!Object.hasOwn(retained.sections,key));
-        if(missing.length||(needsOverview&&!retained.overview)){
+        if(kind==="annual"&&prepared.progressiveAnnual&&missing.length){
+          const early=missing.filter(key=>["summary","month1","month2"].includes(key));
+          for(const keys of [early,missing.filter(key=>!early.includes(key))]){
+            if(!keys.length)continue;
+            const scope=targetFor(prepared,keys);
+            const scopedInput=keys===early?{...input,timing:{...input.timing,
+              months:input.timing.months.filter(month=>keys.includes(month.key))}}:input;
+            const keep=async part=>{
+              const verified=verifiedSections(part,scope);
+              if(Object.keys(verified.draft.sections).length)await publish(combine(retained,verified.draft));
+            };
+            const fresh=await draftReport(scope,scopedInput,false,keep);
+            await repairDraft(fresh,scope,scopedInput,keep,false);
+          }
+          parsed=retained;
+        }else if(missing.length||(needsOverview&&!retained.overview)){
           const fresh=await draftReport(targetFor(prepared,missing),input,needsOverview&&!retained.overview,async part=>{
             const candidate={...combine(retained,part),overview:retained.overview??part.overview};
             const verified=verifiedSections(candidate,prepared);
