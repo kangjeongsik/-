@@ -304,3 +304,11 @@
   .lobby-attract-line,.lobby-menu,.fortune-kiosk > :is(.tarot-topics-screen,.fortune-input) { animation: none; }
   .lobby-attract-film { transition:none; }
 }
+/* Give the featured annual reading the available space without moving the catalogue order. */
+@media (orientation:landscape) {
+  .lobby-menu[data-offer-count="5"] .lobby-product-annual:last-child { grid-column:span 2; }
+}
+.lobby-menu .lobby-product-visual>img { object-position:center 45%; }
+.lobby-menu .lobby-product-face .lobby-product-visual>img { object-position:center 30%; }
+.lobby-menu .lobby-product-palm .lobby-product-visual>img { object-position:center 38%; }
+.lobby-menu .lobby-product-caption strong { text-shadow:0 2px 9px #10081a; }

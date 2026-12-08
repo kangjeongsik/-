@@ -122,10 +122,10 @@ export function HomeScreen({products, price, choose, effects, recoverable, recov
     });
     choose(product,effects);
   }
-  return <main ref={styles} className="lobby-menu" data-picking={Boolean(selected)} data-full-catalog={products.length===7}>
+  return <main ref={styles} className="lobby-menu" data-picking={Boolean(selected)} data-full-catalog={products.length===7} data-offer-count={products.length}>
     <div className="lobby-menu-heading">
       <p className="lobby-brand">FORTUNE <span className="lobby-menu-tag">운명의 문</span></p>
-      <h1>오늘, 어떤 이야기가 궁금하신가요?</h1>
+      <h1>나의 운명을 만나는 곳</h1>
       <p className="lobby-subtitle">원하는 운세를 선택해 주세요.</p>
       {saleStatusKnown===false&&!recoverable&&<p role="status">현재 판매 상태를 확인할 수 없습니다.</p>}
       {recoverable&&<p role="status">{recoveryUnlocked?"이전 접수의 상품을 선택해 상담을 이어갈 수 있습니다.":"이전 접수의 상태를 확인하려면 직원을 불러 주세요."}

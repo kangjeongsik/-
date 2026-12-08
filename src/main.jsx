@@ -33,6 +33,7 @@ import "./tarot-deck.css";
 import "./fortune-editorial.css";
 import "./saju-cosmos.css";
 import "./kiosk-transaction.css";
+import {Checkout, CheckoutBirth} from "./kiosk-checkout";
 import { FortuneStory } from "./fortune-story";
 import { nextStoryIndex } from "./fortune-stories";
 import { checkKioskPayment,createKioskOrder,readKioskOrder,writeKioskOrder } from "./kiosk-order";
@@ -806,14 +807,14 @@ useEffect(()=>{
 if(mobileView&&(!result||result.report||result.certificate))return <Suspense fallback={productLoading}><MobileReader result={result} error={viewError} clearResult={setResult}/></Suspense>;
 if(admin&&!mobileView&&REHEARSAL)return <RehearsalAdmin pin={pin} initial={rehearsalSelection} liveSession={rehearsalLive} onLiveSession={setRehearsalLive} onSaved={async()=>setSettings(await readKioskSettings(API))} close={()=>{setAdmin(false);setPin("");setScreen("home");}}/>;
  if(admin&&!mobileView)return <Admin stats={stats} pin={pin} settings={settings} setSettings={setSettings} close={()=>{setAdmin(false);setPin("");setScreen(recoverable?"home":"attract");}}/>;
-return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!mobileView&&!intro&&screen!=="result"&&<div className="fortune-utilities"><div className="audioDock" aria-label="음향 설정"><button onClick={toggleSound}>{soundOn?"🔊 음성 ON":"🔇 음성 OFF"}</button><button disabled={settings.storyMusic===false} onClick={toggleBgm}>{musicEnabled&&settings.storyMusic!==false?"♫ 분위기 ON":"♪ 분위기 OFF"}</button>{voiceStatus&&<span className="voiceStatus" role="status">{voiceStatus}</span>}<div className={"net "+(online&&apiStatus!=="unavailable"?"ok":"bad")}>{!online?"● 오프라인 — 일부 기능 제한":preview?"● 로컬 미리보기":apiStatus==="available"?"● 온라인 · API 연결":apiStatus==="checking"?"● 온라인 · API 확인 중":"● 온라인 · API 연결 확인 불가"}{idleScreens.has(screen)?` · 대기 화면까지 ${idle}초`:""}</div></div><header><b>FORTUNE <small>{VERSION}</small>{PAYMENT_TEST_MODE&&<span className="testMode">{REHEARSAL?(rehearsalLive.enabled?"실제 AI 풀이 · 테스트 결제":"예시 풀이 · 테스트 결제"):"개발 환경 · 결제 없음"}</span>}</b><div className="headBtns">{REHEARSAL&&<button onClick={()=>setScreen("admin")}>관리자</button>}<button onClick={()=>document.documentElement.requestFullscreen?.()}>전체화면</button></div><button disabled={Boolean(preview)||busy||tarotShuffling||["loading","approved","tarotPick","tarotReveal","reportError"].includes(screen)} className="adminSecret" hidden={Boolean(preview)||KIOSK_REVIEW} type="button" aria-label="관리자 로그인" title="" onClick={()=>setScreen("admin")}></button></header></div>}{mobileView&&<div className="mobileResultHeader"><b>🔮 나의 운세 결과</b><small>개인 결과 열람 전용</small></div>}{mobileView&&viewError&&<main className="box center"><h2 role="status">{viewError}</h2></main>}
+return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!mobileView&&!intro&&screen!=="result"&&<div className="fortune-utilities"><div className="audioDock" aria-label="음향 설정"><button onClick={toggleSound}>{soundOn?"🔊 음성 ON":"🔇 음성 OFF"}</button><button disabled={settings.storyMusic===false} onClick={toggleBgm}>{musicEnabled&&settings.storyMusic!==false?"♫ 분위기 ON":"♪ 분위기 OFF"}</button>{!online&&<div className="net bad" role="status">오프라인 · 일부 기능 제한</div>}{idleScreens.has(screen)&&idle<=15&&<span className="net" role="status">대기 화면까지 {idle}초</span>}</div><header> <b>FORTUNE</b><div className="headBtns">{REHEARSAL&&<button onClick={()=>setScreen("admin")}>관리자</button>}<button onClick={()=>document.documentElement.requestFullscreen?.()}>전체화면</button></div><button disabled={Boolean(preview)||busy||tarotShuffling||["loading","approved","tarotPick","tarotReveal","reportError"].includes(screen)} className="adminSecret" hidden={Boolean(preview)||KIOSK_REVIEW} type="button" aria-label="관리자 로그인" title="" onClick={()=>setScreen("admin")}></button></header></div>}{mobileView&&<div className="mobileResultHeader"><b>🔮 나의 운세 결과</b><small>개인 결과 열람 전용</small></div>}{mobileView&&viewError&&<main className="box center"><h2 role="status">{viewError}</h2></main>}
 {screen==="admin"&&<main className="box center"><h2>🔐 관리자 로그인</h2><input className="pin" type="password" inputMode="numeric" placeholder="PIN" value={pin} onChange={e=>setPin(e.target.value)}/><button className="primary" disabled={loginBusy} onClick={adminLogin}>{loginBusy?"확인 중...":"로그인"}</button>{loginError&&<p role="alert" style={{color:"#ffd28a",fontWeight:700,overflowWrap:"anywhere"}}>{loginError}</p>}<button className="secondary" onClick={reset}>취소</button></main>}
 {!mobileView&&screen==="attract"&&<AttractScreen start={openLobby} posterOnly={posterOnly}/>}
 {!mobileView&&screen==="home"&&<HomeScreen products={shownOffers} price={price} choose={chooseProduct} effects={lobbyEffects} available={available} saleStatusKnown={Array.isArray(settings.offers)} recoverable={recoverable} recoveryUnlocked={recoveryUnlocked} unlockRecovery={()=>setScreen("admin")}/>}
 
 {screen==="tarotTopics"&&<TarotTopics back={reset} cue={cueTarot} effects={tarotEffects} choose={key=>{setTarotTopic(key);setScreen("pay");}} />}
 {screen==="input"&&p?.[0]==="couple"&&<Suspense fallback={productLoading}><CoupleInput relationship={relationship} setRelationship={setRelationship} people={[form,partner]} setPeople={[setForm,setPartner]} price={price(p)} back={reset} confirm={()=>setScreen("pay")}/></Suspense>}
-{screen==="pay"&&p?.[0]==="couple"&&<Suspense fallback={productLoading}><CouplePayment relationship={relationship} people={[form,partner]} price={price(p)} test={PAYMENT_TEST_MODE} productionRehearsal={REHEARSAL&&rehearsalLive.enabled} terminalUnavailable={terminalPending(PAYMENT_TEST_MODE,recoverable,settings.paymentStatus)} error={paymentError} busy={busy} recovering={Boolean(recoverable)} mock={settings.mockPayments&&settings.paymentProvider==="mock"} edit={()=>setScreen("input")} approve={approvePayment}/></Suspense>}
+{screen==="pay"&&p?.[0]==="couple"&&<Suspense fallback={productLoading}><CouplePayment relationship={relationship} people={[form,partner]} price={price(p)} test={PAYMENT_TEST_MODE} title={p[1]} art={p[3]?.image||"/fortune-art/lobby/couple.webp"} description={p[3]?.description} terminalUnavailable={terminalPending(PAYMENT_TEST_MODE,recoverable,settings.paymentStatus)} error={paymentError} busy={busy} recovering={Boolean(recoverable)} mock={settings.mockPayments&&settings.paymentProvider==="mock"} edit={()=>setScreen("input")} approve={approvePayment}/></Suspense>}
 {screen==="photoIntro"&&p&&(p[0]==="face"&&!preview&&!faceAdvisor?
   <Suspense fallback={productLoading}><FaceAdvisorIntro onBack={()=>finishSession(true)} onComplete={name=>{setFaceAdvisor(name);setScreen("photo");}}/></Suspense>:
   <PhotoInterlude key="intro" kind={p[0]} phase="intro" ready onComplete={()=>setScreen("photo")}/>)}
@@ -834,22 +835,23 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
   {futureBirth(form)&&<p role="alert">오늘 이후의 날짜는 출생 정보로 선택할 수 없습니다.</p>}
   <div className="fortune-bottom"><NavButtons onBack={reset} /><b>{livePremium?"결제 없음 · AI 사용료 발생":price(p)+"원"}</b><button className="primary" disabled={!validPerson(form)||futureBirth(form)} onClick={livePremium?startLocalPremium:()=>setScreen("pay")}>{livePremium?"실제 상담 시작 →":"입력 확인 및 다음 →"}</button></div>
 </Stage>}
-{screen==="pay"&&p?.[0]!=="couple"&&<Stage className="fortune-payment" label={REHEARSAL?"테스트 결제":KIOSK_REVIEW?"체험 확인":"결제 안내"} title="운명의 문을 열어보세요" subtitle={(KIOSK_REVIEW||REHEARSAL)?"선택하신 체험을 확인해 주세요. 실제 결제는 없습니다.":"선택하신 체험과 결제 금액을 확인해 주세요."}>
-  <div className={p[0]==="tarot"?"fortune-payment-body tarot-payment-topic":"fortune-payment-body"}>
-    <section className="fortune-payment-product">{isPhotoProduct(p[0])?
-      photoPoster(p[0])&&<img src={photoPoster(p[0])} alt=""/>:<img src={p[3]?.image||artwork(p[0])} alt=""/>}
-      <div><small>선택한 체험</small><h2>{p[1]}{p[0]==="tarot"&&` · ${tarotTopics[tarotTopic]}`}</h2><p>{p[3]?.description??serviceDesign[p[0]]?.description}</p><small>{KIOSK_REVIEW?"예정 가격":"결제 금액"}</small><strong>{price(p)}원</strong></div></section>
-    <section><h2>{PAYMENT_TEST_MODE?"화면 미리보기":"카드 결제"}</h2><p>{PAYMENT_TEST_MODE?"개발용 화면입니다. 실제 결제와 매출은 발생하지 않습니다.":settings.mockPayments&&settings.paymentProvider==="mock"?"격리 검증용 모의 승인입니다. 실제 결제가 발생하지 않습니다.":settings.paymentStatus==="unavailable"?"결제 단말기가 연결되지 않았습니다. 직원에게 문의해 주세요.":"결제 단말기의 안내에 따라 결제해 주세요."}</p>
-    {p[0]!=="tarot"&&!isPhotoProduct(p[0])&&<div className="premium-birth-confirm"><b>출생 정보 확인</b><p>{form.birth} · {form.calendar==="lunar"?`음력${form.leap?" 윤달":""}`:"양력"} · {form.gender==="female"?"여성":"남성"}</p><p>{birthTimeLabel(form)}</p><button className="secondary" disabled={busy} onClick={()=>setScreen("input")}>출생 정보 수정</button></div>}
-    {isPhotoProduct(p[0])&&((KIOSK_REVIEW||REHEARSAL&&!rehearsalLive.enabled)
-      ?<p role="note">예시 풀이의 사진은 가상 자료입니다. 촬영을 점검해도 사진은 분석 서버로 전송되지 않아요.</p>
-      :<PhotoPrivacy/>)}
-    {paymentError&&<p role="alert">{paymentError}</p>}<button className="primary" disabled={busy||terminalPending(PAYMENT_TEST_MODE,recoverable,settings.paymentStatus)} onClick={approvePayment}>{busy?"확인 중…":REHEARSAL?"테스트 결제 승인":PAYMENT_TEST_MODE?"무료 테스트 시작":recoverable?"기존 접수 확인":settings.paymentStatus==="unavailable"?"결제 준비 중":"결제 승인 요청"}</button></section>
-  </div>
-  <div className="fortune-bottom"><button className="secondary" disabled={busy} onClick={()=>isPhotoProduct(p[0])?reset():setScreen(p[0]==="tarot"?"tarotTopics":"input")}>{KIOSK_REVIEW?"← 이전으로":"← 결제 취소"}</button></div>
-</Stage>}
-{screen==="approved"&&<Stage className="fortune-approved" label={REHEARSAL?"테스트 승인 완료":KIOSK_REVIEW?"체험 시작":"PAYMENT"}>
-  <div className="fortune-approval"><span aria-hidden="true">✓</span><h1>{PAYMENT_TEST_MODE?"오늘의 운명 메시지를 준비합니다":settings.mockPayments&&settings.paymentProvider==="mock"?"모의 승인을 확인했습니다":"결제가 완료되었습니다"}</h1><p>{p[1]}{p[0]==="tarot"&&` · ${tarotTopics[tarotTopic]}`} · {price(p)}원</p><button className="primary" onClick={begin}>운명의 메시지 만나보기 →</button>{PAYMENT_TEST_MODE&&!KIOSK_REVIEW&&!paidOrder?.rehearsalLive&&p[0]!=="tarot"&&<button className="secondary" onClick={()=>sendReport("demo")}>화면 검증용 예시 보기</button>}</div>
+{screen==="pay"&&p&&p[0]!=="couple"&&<Checkout kind={p[0]} title={p[1]}
+  art={isPhotoProduct(p[0])?(photoPoster(p[0])||artwork(p[0])):(p[3]?.image||artwork(p[0]))}
+  description={p[3]?.description??serviceDesign[p[0]]?.description} price={price(p)}
+  heading={p[0]==="tarot"?"선택한 타로 주제":isPhotoProduct(p[0])?"촬영 안내":"출생 정보 확인"}
+  edit={isPhotoProduct(p[0])?undefined:()=>setScreen(p[0]==="tarot"?"tarotTopics":"input")}
+  editLabel={p[0]==="tarot"?"주제 변경":"출생 정보 수정"}
+  back={()=>isPhotoProduct(p[0])?reset():setScreen(p[0]==="tarot"?"tarotTopics":"input")}
+  approve={approvePayment} busy={busy} error={paymentError} recovering={Boolean(recoverable)}
+  noCharge={PAYMENT_TEST_MODE||settings.mockPayments&&settings.paymentProvider==="mock"}
+  terminalUnavailable={terminalPending(PAYMENT_TEST_MODE,recoverable,settings.paymentStatus)}>
+  {p[0]==="tarot"?<div className="checkout-topic">{tarotTopics[tarotTopic]}</div>:isPhotoProduct(p[0])?
+    ((KIOSK_REVIEW||REHEARSAL&&!rehearsalLive.enabled)?
+      <p className="checkout-instruction">안내에 따라 촬영을 진행해 주세요. 촬영 사진은 외부로 전송되지 않습니다.</p>
+      :<PhotoPrivacy/>):<CheckoutBirth person={form}/>}
+</Checkout>}
+{screen==="approved"&&<Stage className="fortune-approved" label="상담 안내">
+  <div className="fortune-approval"><span aria-hidden="true">✓</span><h1>{PAYMENT_TEST_MODE||settings.mockPayments&&settings.paymentProvider==="mock"?"오늘의 운명 메시지를 준비합니다":"결제가 완료되었습니다"}</h1><p>{p[1]}{p[0]==="tarot"&&` · ${tarotTopics[tarotTopic]}`} · {price(p)}원</p><button className="primary" onClick={begin}>운명의 메시지 만나보기 →</button>{PAYMENT_TEST_MODE&&!KIOSK_REVIEW&&!paidOrder?.rehearsalLive&&p[0]!=="tarot"&&<button className="secondary" onClick={()=>sendReport("demo")}>화면 검증용 예시 보기</button>}</div>
 </Stage>}
 {(tarotShuffling||screen==="tarotPick")&&<TarotSpread cards={tarotOrder} topic={tarotTopics[tarotTopic]} selected={selectedCards} shuffling={tarotShuffling} effects={tarotEffects} cue={cueTarot} shuffleStarted={shuffleStarted} startShuffle={startTarotShuffle} shuffleRendererReady={shuffleRendererReady} shuffleFallback={shuffleFallback} select={previewTarot} />}
 {screen==="tarotReveal"&&<TarotReveal cards={selectedCards} topic={tarotTopics[tarotTopic]} effects={tarotEffects} demo={PAYMENT_TEST_MODE&&!paidOrder?.rehearsalLive} read={()=>sendReport(PAYMENT_TEST_MODE?"demo":"live")} />}
