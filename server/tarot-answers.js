@@ -1,4 +1,6 @@
 import {cardAnswerPairs} from "./tarot-answer-bank.js";
+import {tarotDepthFor,tarotCardCue} from "./tarot-depth-copy.js";
+import {tarotQuestion} from "../src/tarot-question-bank.js";
 
 // The selector can pick only a focus and a next step. All words shown to customers
 // are editorial copy. A model never writes or paraphrases a sentence in this path.
@@ -46,10 +48,42 @@ function entry(card,key){
 const advice=(topic,state)=>state==="o"?topic.open:state==="w"?topic.wait:topic.care;
 export function tarotChoiceInput(prepared){
  const key=prepared.evidence.topicKey,topic=topics[key]??topics.general;
- return {topic:topic.subject,cards:prepared.cards.map((c,i)=>{const a=entry(c,key);return {position:["past","present","direction"][i],card:a.label,meaning:a.copy};}),options:{first:topic.steps[0],second:topic.steps[1],emphasis:["present","direction"]}};
+ const focus=tarotQuestion(key,prepared.evidence.questionId);
+ return {topic:topic.subject,...(focus?{question:focus.title}:{}),cards:prepared.cards.map((c,i)=>{const a=entry(c,key);return {position:["past","present","direction"][i],card:a.label,meaning:a.copy};}),options:{first:topic.steps[0],second:topic.steps[1],emphasis:["present","direction"]}};
 }
+
+const doorIds=["advance","refine","pause"];
+const sentences=new Intl.Segmenter("ko",{granularity:"sentence"});
+function selectedQuestionStory(prepared,focus,entries,key,mode){
+ const [p,c,f]=entries;
+ const paragraphBreak=String.fromCharCode(10,10);
+ const sections={
+   summary:focus.title+" 세 장을 따라, 지금 고를 수 있는 길을 찾아볼게요.",
+   past:p.label+"부터 볼게요. "+p.copy+paragraphBreak+focus.past+" "+tarotCardCue(p),
+   present:c.label+"에서 지금 살펴볼 단서가 보여요. "+c.copy+paragraphBreak+focus.present+" "+tarotCardCue(c),
+   direction:f.label+"이 비추는 다음 장면이에요. "+f.copy+paragraphBreak+focus.direction+" "+tarotCardCue(f),
+   connection:p.label+"은 지난 선택을 돌아보게 하고, "+c.label+"은 지금 확인할 점을 짚어줘요. "+f.label+"은 어디에서부터 움직여 볼지 보여줘요. 세 장을 읽고 나면 같은 질문 안에서도 선택의 여지가 보입니다.",
+   caution:"세 길 중 어느 것도 자동으로 좋은 결과를 약속하진 않아요. 지금 가장 바꾸고 싶은 것과 그대로 지키고 싶은 것을 하나씩 떠올려 보세요.",
+   advice:"처음에 고른 질문으로 돌아와 볼게요. 지금의 나에게 가장 필요한 길은 어느 쪽인가요?"
+ };
+ const tarotEndings=focus.doors.map(({title,body},i)=>{
+   const card=[f,c,p][i];
+   const [first,...rest]=Array.from(sentences.segment(body),part=>part.segment.trim()).filter(Boolean);
+   const studyTrio=key==="study"&&p.card.id==="1-6"&&c.card.id==="2-2"&&f.card.id==="1-3"&&[p,c,f].every(e=>e.card.reversed);
+   if(studyTrio&&focus.id==="exam"&&i===1)return {id:doorIds[i],title,
+     body:"지금은 새 문제집보다, 이미 놓친 점수부터 되찾으세요. 소드 3 역방향은 지난 점수를 곱씹는 대신 어디서 틀렸는지 보라는 카드예요. 오늘 자주 틀린 유형 세 문제를 골라 해설 없이 다시 푸세요. 시험장에 가져갈 건 더 많은 페이지가 아니라, 이제 안 틀릴 한 가지예요."};
+   const principle=sentences.segment(card.copy)[Symbol.iterator]().next().value?.segment.trim();
+   return {id:doorIds[i],title,body:[first,card.label+"의 조언도 여기서 써볼 수 있어요. "+principle,...rest].join(" ")};
+ });
+ return {mode,editorialVersion:"card-answers-v2",tarotQuestion:{id:focus.id,title:focus.title},tarotEndings,
+   overview:{hook:sections.summary,opportunity:focus.direction,caution:sections.caution,closing:sections.advice},
+   sections:Object.entries(prepared.labels).map(([key,title])=>({key,title,body:sections[key]}))};
+}
+
 export function composeTarotAnswers(prepared,choice={},mode="demo"){
  const key=prepared.evidence.topicKey,topic=topics[key]??topics.general,[p,c,f]=prepared.cards.map(o=>entry(o,key));
+ const focus=tarotQuestion(key,prepared.evidence.questionId);
+ if(focus)return selectedQuestionStory(prepared,focus,[p,c,f],key,mode);
  const chosen=choice.emphasis==="present"?c:f;
  const tip=topic.steps[choice.nextAction==="second"?1:0];
  const forward=advice(topic,f.state);
@@ -75,7 +109,12 @@ export function composeTarotAnswers(prepared,choice={},mode="demo"){
   caution:key==="study"?"해설을 읽자마자 이해됐다고 해서 다음에도 풀 수 있는 건 아니에요. 답을 가리고 첫 줄부터 써볼 수 있는지 확인하세요.":cautionLead+" "+(f.state==="w"?"조건이 달라지기 전까지는 큰 결정을 밀어붙이지 마세요.":"좋은 흐름이라도 아직 확인하지 않은 것까지 좋다고 보지는 마세요."),
   advice:key==="study"?tip+" 오늘 틀린 문제 하나를 표시해 두고, 내일은 해설 없이 한 번 더 풀어보세요.":tip+" "+(key==="money"?"돈을 더 쓰기 전에, 들어올 돈과 이미 들어온 돈을 따로 적어보면 판단이 쉬워져요.":"말보다 행동에서 달라진 점이 있는지 보세요. 그게 다음 선택의 기준이 될 거예요.")
  };
+ const paragraphBreak=String.fromCharCode(10,10);
+ sections.past=sections.past.split(paragraphBreak)[0];
+ for(const [role,card] of [["past",p],["present",c],["direction",f]]){
+   sections[role]+=paragraphBreak+tarotDepthFor(key,role,card);
+ }
  // The final report, on-screen film and TTS read the same approved wording.
- return {mode,editorialVersion:"card-answers-v1",overview:{verdict,hook,opportunity:tip,caution:cautionLead,closing:sections.advice},
+ return {mode,editorialVersion:"card-answers-v2",overview:{verdict,hook,opportunity:tip,caution:cautionLead,closing:sections.advice},
    sections:Object.entries(prepared.labels).map(([key,title])=>({key,title,body:sections[key]}))};
 }

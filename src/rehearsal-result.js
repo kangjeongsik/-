@@ -5,8 +5,9 @@ import {seoulDay} from "./kiosk-review.js";
 import {annualExampleSections} from "./annual-theater-preview.jsx";
 export function rehearsalResult(kind,input,id){
  const p=prepareReport(kind,input,seoulDay());
+ const curated=p.kind==="tarot"&&Boolean(p.evidence.questionId);
  const result={id,type:kind,title:p.config.title,charts:p.charts,cards:p.cards,topic:p.topic,
-   readingDate:p.today,createdAt:new Date().toISOString(),report:demoReport(p)};
+   readingDate:p.today,createdAt:new Date().toISOString(),report:demoReport(curated?{...p,curatedTarot:true}:p)};
  if(kind==="premium"){result.timing=p.evidence.timing;result.lifeStage=p.adaptation?.people[0]?.stage;}
  if(kind==="couple"){
    result.certificate=createCertificate(p,input);

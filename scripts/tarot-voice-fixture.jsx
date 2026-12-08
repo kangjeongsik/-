@@ -4,10 +4,20 @@ import {ConsultationFilm} from "../src/consultation-film.jsx";
 import {consultationScenes} from "../src/consultation-scenes.js";
 import {tarotPriorityScripts} from "../src/tarot-voice.js";
 import {useResultNarration} from "../src/result-narration.jsx";
+import {composeTarotAnswers} from "../server/tarot-answers.js";
+import {tarotDeck} from "../src/tarot-data.js";
+import {tarotQuestions} from "../src/tarot-question-bank.js";
 const order={id:"TEST-K177000000000012345",rehearsalLive:true};
 const keys=["summary","past","present","direction","connection","caution","advice"];
 const result={id:order.id,type:"tarot",report:{mode:"ai",sections:keys.map((key,i)=>({key,body:"한 가지 상황을 구체적으로 떠올려 보세요. "+i+"번째 장면의 문장입니다."}))}};
-const delay=new URLSearchParams(location.search).has("slow")?3000:120;
+const params=new URLSearchParams(location.search);
+if(params.has("depth")){
+ const cards=["1-6","2-2","1-3"].map(id=>({...tarotDeck.find(card=>card.id===id),reversed:true}));
+ result.cards=cards;
+ result.report=composeTarotAnswers({cards,evidence:{topicKey:"study",questionId:tarotQuestions("study")[1].id},labels:Object.fromEntries(keys.map(key=>[key,key]))},{nextAction:"second"},"ai");
+ result.previewUrl=location.origin+"/sample-report";
+}
+const delay=params.has("slow")?3000:120;
 const scene=()=>document.querySelector("[data-scene]")?.dataset.scene;
 window.qa={changes:[],actual:[],requests:[]};
 let last;

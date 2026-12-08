@@ -1,0 +1,66 @@
+.fortune-stage.tarot-question-stage {
+  background: radial-gradient(ellipse at 24% 12%, #3b285866 0%, transparent 70%),
+    linear-gradient(155deg,#191124,#110c1c 74%);
+}
+.tarot-question-picker {
+  position:absolute;
+  inset:15.4cqw 4.17cqw 12.7cqw;
+  display:grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  grid-template-rows: repeat(2,minmax(0,1fr));
+  gap:clamp(10px,1.25cqw,22px);
+}
+.tarot-question-picker .tarot-question-option {
+  display:grid;
+  align-items:center;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  gap:clamp(8px,1.35cqw,24px);
+  margin:0;
+  min-width:0;
+  min-height:54px;
+  border:1px solid #e7c88b61;
+  border-radius:clamp(10px,.9cqw,17px);
+  padding:clamp(12px,1.55cqw,26px);
+  text-align:left;
+  color:#fff4de;
+  background:linear-gradient(145deg,#30233f,#241930);
+  cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+}
+.tarot-question-picker .tarot-question-option:is(:hover,[data-current="true"]) {
+  border-color:#e7c88b;
+  background:linear-gradient(145deg,#3e2b4e,#2f223d);
+}
+.tarot-question-option strong {
+  font-size:clamp(15px,1.85cqw,30px);
+  line-height:1.4;
+  overflow-wrap:anywhere;
+  word-break:keep-all;
+}
+.tarot-question-number,.tarot-question-arrow {
+  color:#e7c88b;
+  font-size:clamp(14px,1.4cqw,22px);
+  font-variant-numeric:tabular-nums;
+}
+.tarot-question-back {
+  position:absolute;
+  bottom:6.1cqw;
+  left:4.17cqw;
+}
+.tarot-question-unavailable {grid-column:1/-1;margin:0;color:#fff4de;}
+.fortune-kiosk .tarot-checkout-selection {display:grid;gap:.3em;justify-items:center;}
+.fortune-kiosk .tarot-checkout-selection small {font-weight:500;line-height:1.5;}
+@media (max-width:760px) and (orientation:portrait) {
+  .fortune-stage.tarot-question-stage {min-height:calc(100dvh - 120px);display:flow-root;}
+  .tarot-question-stage .fortune-title {font-size:clamp(20px,5.1cqw,34px);right:4.17cqw;word-break:keep-all;}
+  .tarot-question-stage .fortune-subtitle {position:relative;inset:auto;margin:24cqw 4.17cqw 5cqw;}
+  .tarot-question-picker {position:relative;inset:auto;margin:0 4.17cqw 5cqw;grid-template-columns:minmax(0,1fr);grid-template-rows:none;}
+  .tarot-question-picker .tarot-question-option {min-height:60px;}
+  .tarot-question-back {position:relative;inset:auto;margin:0 4.17cqw 13cqw!important;min-height:44px!important;}
+  .tarot-question-stage .fortune-disclaimer {right:4.17cqw;}
+}
+@media (max-height:500px) and (orientation:landscape) {
+  .tarot-question-picker {gap:.8cqw;}
+  .tarot-question-picker .tarot-question-option {min-height:0;padding:.8cqw;}
+  .tarot-question-option strong {font-size:clamp(12px,1.8cqw,25px);}
+}

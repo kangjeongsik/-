@@ -2,7 +2,7 @@ import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
 import assets from "./fortune-art.json";
 import "./kiosk-design.css";
 import { tarotMedia } from "./tarot-media";
-import { tarotCategories, tarotPositions } from "./tarot-topics";
+import { tarotCategories, tarotPositions, tarotTopics } from "./tarot-topics";
 
 export const artwork = key => `/fortune-art/${(assets[key]??assets.premium).file}`;
 
@@ -50,10 +50,10 @@ export function TarotTopics({ choose, back, cue, effects }) {
   }
   return <Stage className={`tarot-topics-screen${active ? " tarot-topics-leaving" : ""}`} label="운명의 타로" title="어떤 운세가 궁금하신가요?" subtitle="관심 있는 분야를 하나 선택해 주세요.">
     <div className="tarot-topic-tiles" aria-label="타로 관심 분야">
-      {Object.entries(tarotCategories).map(([key, category]) => <button key={key} type="button"
-        className="tarot-topic-tile" data-active={active===key} aria-disabled={Boolean(active)} onClick={() => chooseTopic(key)}>
-        <img src={`/fortune-art/topics/${key}.webp`} alt=""/>
-        <span><strong>{category.label}</strong><small>{category.description}</small></span>
+      {Object.entries(tarotTopics).map(([key,label]) => <button key={key} type="button"
+        className="tarot-topic-tile" data-topic={key} data-active={active===key} aria-disabled={Boolean(active)} onClick={() => chooseTopic(key)}>
+        <img src={key==="crush"?"/fortune-art/reveal/cups-1.webp":`/fortune-art/topics/${key}.webp`} alt=""/>
+        <span><strong>{label}</strong><small>{tarotCategories[key]?.description??"다가갈 타이밍과 마음 표현"}</small></span>
       </button>)}
     </div>
     <button type="button" className="secondary tarot-topics-back" disabled={Boolean(active)} onClick={back}>처음으로</button>

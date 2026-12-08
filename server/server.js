@@ -986,7 +986,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     resume?saved.readingDate:kind==="annual"&&timingSale?timingSale.businessDate??timingSale.createdAt.slice(0,10):dev?reportDate:undefined,
     resume?saved.referenceTime:comparison&&typeof reportReferenceTime==="string"&&/^\d{2}:\d{2}:\d{2}$/u.test(reportReferenceTime)?reportReferenceTime:undefined);
     if(review)prepared.readingReview=review;
-    if(kind==="tarot"&&process.env.FORTUNE_TAROT_CARD_ANSWERS!=="0")prepared.curatedTarot=true;
+    if(kind==="tarot"&&(prepared.evidence.questionId||process.env.FORTUNE_TAROT_CARD_ANSWERS!=="0"))prepared.curatedTarot=true;
     if(comparison&&kind==="premium")prepared.validationBaseline=true;
     if(kind==="annual"&&progressive===true&&mode==="live")prepared.progressiveAnnual=true;
     if(kind==="premium"&&mode==="live")prepared.compactPremium=!saved?.draftVersion||saved.draftVersion===19;
@@ -1289,7 +1289,7 @@ const publicResultRoute=asyncRoute(async(q,s)=>{
  const dates=[birth,...charts.flatMap(chart=>[chart.solarDate,chart.lunarDate])]
    .filter(date=>typeof date==="string"&&date.length>=8);
  if(report){
-   const {usage,...content}=report;
+   const {usage,tarotEndings,...content}=report; // Alternate endings belong only to the original consultation.
    publicResult.report=JSON.parse(JSON.stringify(content,(_,value)=>
      typeof value==="string"?dates.reduce((text,date)=>text.replaceAll(date,"출생일 비공개"),value):value));
  }

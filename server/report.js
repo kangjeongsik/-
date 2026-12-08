@@ -9,6 +9,7 @@ import {consultationContext,contextualRules,minorLabels,minorRule} from "./trend
 import { addressCouple,compareCouple,coupleNames,demoCoupleSections } from "./couple.js";
 import {composeTarotAnswers,tarotChoiceInput,tarotChoiceSchema,tarotChoiceInstructions} from "./tarot-answers.js";
 import { tarotDeck, tarotTopics } from "../src/tarot-data.js";
+import { tarotQuestion } from "../src/tarot-question-bank.js";
 import { tarotCategories, tarotPositions } from "../src/tarot-topics.js";
 import { reportSchema, validateOverview, validateEditorial, validatePremiumTimingCopy, editorialInstructions, repairSchema, previewOverview } from "./report-editorial.js";
 import {plainSajuWording} from "./reading-quality-review.js";
@@ -46,7 +47,10 @@ export function prepareReport(kind, input, reportDate, referenceTime) {
       return {...card,reversed:c.reversed,position:tarotPositions[i]};
     });
     topic = tarotTopics[input.topic];
-    evidence = {topic,topicKey:input.topic,focus:tarotCategories[input.topic]?.focus,cards:cards.map(({name,meaning,position,reversed})=>({name,meaning,position,reversed}))};
+    const question=input.questionId===undefined?null:tarotQuestion(input.topic,input.questionId);
+    if(input.questionId!==undefined&&!question)throw Error("invalid_tarot_question");
+    evidence = {topic,topicKey:input.topic,focus:tarotCategories[input.topic]?.focus,
+      ...(question?{questionId:question.id}:{}),cards:cards.map(({name,meaning,position,reversed})=>({name,meaning,position,reversed}))};
   } else {
     const persons = kind==="couple" ? [input.person,input.partner] : [input.person];
     charts = persons.map(calculateSaju);

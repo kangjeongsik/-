@@ -93,4 +93,40 @@ const fallback=await get(()=>latest("past-0"),"bounded fallback");
 const seen=await evaluate("window.qa.changes.find(x=>x.key==='past-0').at");const elapsed=Math.round(fallback.at-seen);
 assert.equal(fallback.mode,"local");assert(elapsed>=1050&&elapsed<=1450,elapsed);
 console.log("390 slow asset local voice "+elapsed+"ms; synthetic only");
+for(const width of [390,1280]){
+ await cdp("Emulation.setDeviceMetricsOverride",{width,height:850,deviceScaleFactor:1,mobile:width===390});
+ await cdp("Page.navigate",{url:origin+"scripts/tarot-voice-fixture.html?depth=1"});
+ await get(()=>click("#start"),"start expanded");
+ await at("summary-0");
+ assert(await click("nav button:nth-child(3)")); // inspect without waiting on speech
+ const titles=[],keys=[];
+ for(let i=0;i<18;i++){
+   const current=await evaluate("(()=>{const s=document.querySelector('[data-scene]');const p=s.querySelector('.film-reading'),nav=document.querySelector('nav[aria-label]');return {key:s.dataset.scene,title:s.querySelector('h1').textContent,card:!!s.querySelector('.film-card'),aboveNav:!p||p.getBoundingClientRect().bottom<=nav.getBoundingClientRect().top+1,qr:!!s.querySelector('.film-keepsake svg,.film-keepsake canvas,.film-keepsake img')}})()");
+   keys.push(current.key);
+   if(titles.at(-1)!==current.title)titles.push(current.title);
+   if(/^(past|present|direction)-/u.test(current.key))assert(current.card,current.key);
+   assert(current.aboveNav,width+" "+current.key+" reading touches controls");
+   if(current.key==="tarot-doors"){
+     assert.equal(await evaluate("document.querySelectorAll('[data-tarot-door]').length"),3);
+     assert.equal(await evaluate("document.querySelectorAll('[data-tarot-ending]').length"),0);
+     assert.equal(await click("nav button:last-child"),false);
+     const chosen=width===390?"refine":"advance";
+     assert(await click('[data-tarot-door="'+chosen+'"]'));
+     await get(()=>evaluate("!!document.querySelector('[data-tarot-ending="+chosen+"]')"),"selected ending");
+     assert.equal(await evaluate("document.querySelectorAll('[data-tarot-ending]').length"),1);
+     assert(await evaluate("!!document.querySelector('[data-tarot-vista="+chosen+"]')"));
+   }
+   if(current.key==="final"){
+     await get(()=>evaluate("!!document.querySelector('.film-keepsake svg,.film-keepsake canvas,.film-keepsake img')"),"final report QR");
+     break;
+   }
+   assert(await click("nav button:last-child"));
+   await get(async()=>!await evaluate(selector(current.key)),"next expanded page");
+ }
+ assert.equal(keys.at(-1),"final");
+ assert(titles.indexOf("카드가 남기는 질문")===titles.indexOf("세 장이 잇는 이야기")+1);
+ assert(titles.indexOf("선택의 갈림길")===titles.indexOf("카드가 남기는 질문")+1);
+ assert(keys.filter(key=>key==="tarot-doors").length===1);
+ console.log(width+"px expanded study flow: "+titles.join(" → ")+"; QR visible");
+}
 }finally{socket?.close();browser.kill();await local.close()}

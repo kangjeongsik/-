@@ -24,6 +24,8 @@ import { artwork, serviceDesign, Stage, TarotSpread, TarotReveal, TarotTopics, p
 import { AttractScreen, HomeScreen, lobbyTransitionMs } from "./lobby";
 import { createLobbyAudio, lobbyCanAnimate } from "./lobby-media";
 import { tarotDeck, tarotTopics } from "./tarot-data";
+import {tarotQuestion,tarotQuestions} from "./tarot-question-bank.js";
+import {TarotQuestionPick} from "./tarot-question-pick.jsx";
 import { createTarotAudio } from "./tarot-media";
 import { tarotShuffleTime } from "./tarot-shuffle.js";
 import { BirthInput, birthTimeLabel, futureBirth, validPerson } from "./birth-input";
@@ -77,7 +79,7 @@ const PAYMENT_TEST_MODE=KIOSK_REVIEW||REHEARSAL||(import.meta.env.DEV&&loopbackH
 const API=import.meta.env.DEV ? "" : location.origin;
 const products=catalogProducts.map(item=>[item.key,item.name,item.price,item]);
 const deck=tarotDeck.map(card=>({...card,image:artwork(card.artKey)}));
-const idleScreens=new Set(["home","input","tarotTopics","pay","photo","reportError","result"]);
+const idleScreens=new Set(["home","input","tarotTopics","tarotQuestions","pay","photo","reportError","result"]);
 const sectionLabels={hiddenPattern:"👀 남들은 잘 모르는 나",decisionStyle:"🧭 결정을 앞두면 나오는 습관",stressPattern:"⚡ 압박받을 때 드러나는 모습",personality:"타고난 성향",strengths:"강점",weaknesses:"보완할 점",money:"재물운",moneyHabits:"돈 관리 성향",career:"사업 · 직업운",workplace:"직장 · 조직운",love:"연애 · 배우자운",relationships:"대인관계",health:"건강 · 생활"};
 
 function ageBandFromBirth(birth){
@@ -106,7 +108,9 @@ const godHelp={비견:"나와 비슷한 힘 · 독립심과 동료 경쟁",겁�
 const elementHelp={목:"성장과 확장",화:"표현과 활력",토:"안정과 축적",금:"판단과 정리",수:"유연함과 흐름"};
 const godLong={비견:"내 힘으로 결정하고 밀고 나가는 성향을 뜻합니다. 비슷한 사람과 협력하거나 경쟁하는 모습으로도 나타납니다.",겁재:"경쟁 속에서 빠르게 움직이는 힘을 뜻합니다. 사람·돈과 관련해 변화가 커질 때는 역할과 기준을 분명히 하는 것이 중요합니다.",식신:"꾸준히 만들고 표현하며 결과를 쌓는 힘을 뜻합니다. 재능을 생활과 일의 성과로 연결하는 성향과 관련됩니다.",상관:"생각을 밖으로 표현하고 기존 방식에 변화를 주는 힘을 뜻합니다. 아이디어가 장점이지만 말이 너무 직선적이면 마찰이 생길 수 있습니다.",편재:"고정적으로 모으는 돈보다 사람·정보·사업기회를 통해 움직이며 만드는 재물 성향을 뜻합니다.",정재:"계획적으로 벌고 쓰며 차곡차곡 관리하는 재물 성향을 뜻합니다. 안정적인 현금흐름과 생활 관리에 가깝습니다.",편관:"경쟁·압박·책임이 있는 상황에서 행동력이 살아나는 힘을 뜻합니다. 잘 쓰면 결단력, 지나치면 부담과 조급함으로 나타날 수 있습니다.",정관:"규칙과 책임을 지키며 신뢰를 쌓는 힘을 뜻합니다. 조직·직책·사회적 역할을 중요하게 보는 성향과 연결됩니다.",편인:"남들과 다른 관점으로 깊게 파고드는 힘을 뜻합니다. 직관과 독창성이 장점이지만 생각이 많아질 수 있습니다.",정인:"배우고 익히며 보호받고 안정시키는 힘을 뜻합니다. 지식·문서·학습과 차분한 판단에 연결됩니다.",일간:"사주에서 나 자신을 대표하는 기준입니다. 다른 기운과의 관계를 해석할 때 중심점으로 사용합니다."};
 function shuffleDeck(items){const a=[...items];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
-function App({initialScreen="attract",posterOnly=false,preview,livePremium=false}){const mobileView=preview?.mobile||location.pathname.startsWith("/view/")||new URLSearchParams(location.search).has("result");const [viewError,setViewError]=useState("");const blank={name:"",birth:"",time:"",calendar:"solar",leap:false,gender:"male",ziSect:2};const[details,setDetails]=useState(false),[screen,setScreen]=useState(initialScreen),[paymentError,setPaymentError]=useState(""),[p,setP]=useState(()=>livePremium?products.find(([key])=>key==="premium"):preview?.product??null),[form,setForm]=useState(blank),[partner,setPartner]=useState({...blank,gender:"female"}),[result,setResult]=useState(initialScreen==="result"?preview?.result??null:null),[admin,setAdmin]=useState(false),[pin,setPin]=useState(""),[loginError,setLoginError]=useState(""),[loginBusy,setLoginBusy]=useState(false),[stats,setStats]=useState(null),[settings,setSettings]=useState({storeName:"오늘의 운세",idleSeconds:120,prices:{saju:5000,tarot:5000,couple:7000,premium:9000},paymentProvider:"mock"}),[online,setOnline]=useState(navigator.onLine),[idle,setIdle]=useState(120),[busy,setBusy]=useState(false),[tarotOrder,setTarotOrder]=useState([]),[paidOrder,setPaidOrder]=useState(null),[selectedCards,setSelectedCards]=useState([]),[tarotTopic,setTarotTopic]=useState("general"),[failures,setFailures]=useState(0);
+function App({initialScreen="attract",posterOnly=false,preview,livePremium=false}){const mobileView=preview?.mobile||location.pathname.startsWith("/view/")||new URLSearchParams(location.search).has("result");const [viewError,setViewError]=useState("");const blank={name:"",birth:"",time:"",calendar:"solar",leap:false,gender:"male",ziSect:2};const[details,setDetails]=useState(false),[screen,setScreen]=useState(initialScreen),[paymentError,setPaymentError]=useState(""),[p,setP]=useState(()=>livePremium?products.find(([key])=>key==="premium"):preview?.product??null),[form,setForm]=useState(blank),[partner,setPartner]=useState({...blank,gender:"female"}),[result,setResult]=useState(initialScreen==="result"?preview?.result??null:null),[admin,setAdmin]=useState(false),[pin,setPin]=useState(""),[loginError,setLoginError]=useState(""),[loginBusy,setLoginBusy]=useState(false),[stats,setStats]=useState(null),[settings,setSettings]=useState({storeName:"오늘의 운세",idleSeconds:120,prices:{saju:5000,tarot:5000,couple:7000,premium:9000},paymentProvider:"mock"}),[online,setOnline]=useState(navigator.onLine),[idle,setIdle]=useState(120),[busy,setBusy]=useState(false),[tarotOrder,setTarotOrder]=useState([]),[paidOrder,setPaidOrder]=useState(null),[selectedCards,setSelectedCards]=useState([]),[tarotTopic,setTarotTopic]=useState("general"),[tarotQuestionId,setTarotQuestionId]=useState(null),[failures,setFailures]=useState(0);
+const selectedTarotQuestion=tarotQuestion(tarotTopic,tarotQuestionId);
+const tarotReadingTitle=selectedTarotQuestion?.title??tarotTopics[tarotTopic];
 const [relationship,setRelationship]=useState("partners");
 const welcomed=useRef(false);
 const reportTiming=useRef(null);
@@ -347,7 +351,7 @@ useEffect(()=>{
   window.addEventListener("pagehide",hide);window.addEventListener("pageshow",restore);
   return()=>{window.removeEventListener("pagehide",hide);window.removeEventListener("pageshow",restore);};
 },[]);
-const reset=()=>{clearAnalysisMedia();faceRetryFrame.current=null;setFacePortraitSession(null);photoRequest.current?.abort();if(livePremium){location.assign("/");return;}if(preview){preview.home();return;}setIntro(false);setFilmVoice(null);introducedOrder.current=null;readingLock.current=null;welcomed.current=false;reportTiming.current=null;setRelationship("partners");setRecoveryUnlocked(false);clearTimeout(menuTransition.current);menuTransition.current=null;setPaidOrder(null);stopVoice();stopBgm();setScreen("attract");setPaymentError("");setP(null);setResult(null);setDetails(false);setBusy(false);setForm({...blank});setPartner({...blank,gender:"female"});setTarotOrder([]);setSelectedCards([]);setTarotTopic("general");setStoryIndex(null);narratedOrder.current=null;setFailures(0)};
+const reset=()=>{clearAnalysisMedia();faceRetryFrame.current=null;setFacePortraitSession(null);photoRequest.current?.abort();if(livePremium){location.assign("/");return;}if(preview){preview.home();return;}setIntro(false);setFilmVoice(null);introducedOrder.current=null;readingLock.current=null;welcomed.current=false;reportTiming.current=null;setRelationship("partners");setRecoveryUnlocked(false);clearTimeout(menuTransition.current);menuTransition.current=null;setPaidOrder(null);stopVoice();stopBgm();setScreen("attract");setPaymentError("");setP(null);setResult(null);setDetails(false);setBusy(false);setForm({...blank});setPartner({...blank,gender:"female"});setTarotOrder([]);setSelectedCards([]);setTarotTopic("general");setTarotQuestionId(null);setStoryIndex(null);narratedOrder.current=null;setFailures(0)};
 function finishSession(keepOrder=false){
   setFaceAdvisor("");
   if(!preview&&!PAYMENT_TEST_MODE&&keepOrder!==true){try{writeKioskOrder(null);}catch{}setRecoverable(null);}
@@ -571,7 +575,7 @@ async function sendReport(mode="live",selected=selectedCards,order=paidOrder){
   const kind=p[0];
   reportTiming.current={kind,mode,requestedAt:performance.now()};
   const birthPayload=entry=>entry.timeUnknown===true?{...entry,time:""}:{...entry,timeUnknown:false};
-  const input=kind==="tarot"?{topic:tarotTopic,cards:selected.map(({id,reversed})=>({id,reversed}))}:
+  const input=kind==="tarot"?{topic:tarotTopic,...(selectedTarotQuestion?{questionId:selectedTarotQuestion.id}:{}),cards:selected.map(({id,reversed})=>({id,reversed}))}:
     {person:birthPayload(form),partner:birthPayload(partner),relationship,...(kind==="annual"&&(KIOSK_REVIEW||REHEARSAL)?{annualYear:kioskAnnualYear(p[3],true)}:{})};
   const endpoint=livePremium?premiumLiveApi+"/report":API+"/api/report";
   let stage="readiness";
@@ -819,7 +823,15 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
 {!mobileView&&screen==="attract"&&<AttractScreen start={openLobby} posterOnly={posterOnly}/>}
 {!mobileView&&screen==="home"&&<HomeScreen products={shownOffers} price={price} choose={chooseProduct} effects={lobbyEffects} available={available} saleStatusKnown={Array.isArray(settings.offers)} recoverable={recoverable} recoveryUnlocked={recoveryUnlocked} unlockRecovery={()=>setScreen("admin")}/>}
 
-{screen==="tarotTopics"&&<TarotTopics back={reset} cue={cueTarot} effects={tarotEffects} choose={key=>{setTarotTopic(key);setScreen("pay");}} />}
+{screen==="tarotTopics"&&<TarotTopics back={reset} cue={cueTarot} effects={tarotEffects} choose={key=>{
+  setTarotTopic(key);setTarotQuestionId(null);setScreen("tarotQuestions");
+}} />}
+{screen==="tarotQuestions"&&<TarotQuestionPick topic={tarotTopics[tarotTopic]} questions={tarotQuestions(tarotTopic)} picked={tarotQuestionId}
+  onBack={()=>{setTarotQuestionId(null);setPaymentError("");setScreen("tarotTopics");}}
+  onPick={id=>{
+    if(!tarotQuestion(tarotTopic,id))return;
+    setTarotQuestionId(id);setPaymentError("");setScreen("pay");
+  }} />}
 {screen==="input"&&p?.[0]==="couple"&&<Suspense fallback={productLoading}><CoupleInput relationship={relationship} setRelationship={setRelationship} people={[form,partner]} setPeople={[setForm,setPartner]} price={price(p)} back={reset} confirm={()=>setScreen("pay")}/></Suspense>}
 {screen==="pay"&&p?.[0]==="couple"&&<Suspense fallback={productLoading}><CouplePayment relationship={relationship} people={[form,partner]} price={price(p)} test={PAYMENT_TEST_MODE} title={p[1]} art={p[3]?.image||"/fortune-art/lobby/couple.webp"} description={p[3]?.description} terminalUnavailable={terminalPending(PAYMENT_TEST_MODE,recoverable,settings.paymentStatus)} error={paymentError} busy={busy} recovering={Boolean(recoverable)} mock={settings.mockPayments&&settings.paymentProvider==="mock"} edit={()=>setScreen("input")} approve={approvePayment}/></Suspense>}
 {screen==="photoIntro"&&p&&(p[0]==="face"&&!preview&&!faceAdvisor?
@@ -845,14 +857,14 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
 {screen==="pay"&&p&&p[0]!=="couple"&&<Checkout kind={p[0]} title={p[1]}
   art={isPhotoProduct(p[0])?(photoPoster(p[0])||artwork(p[0])):(p[3]?.image||artwork(p[0]))}
   description={p[3]?.description??serviceDesign[p[0]]?.description} price={price(p)}
-  heading={p[0]==="tarot"?"선택한 타로 주제":isPhotoProduct(p[0])?"촬영 안내":"출생 정보 확인"}
-  edit={isPhotoProduct(p[0])?undefined:()=>setScreen(p[0]==="tarot"?"tarotTopics":"input")}
-  editLabel={p[0]==="tarot"?"주제 변경":"출생 정보 수정"}
-  back={()=>isPhotoProduct(p[0])?reset():setScreen(p[0]==="tarot"?"tarotTopics":"input")}
+  heading={p[0]==="tarot"?selectedTarotQuestion?"선택한 타로 질문":"선택한 타로 주제":isPhotoProduct(p[0])?"촬영 안내":"출생 정보 확인"}
+  edit={isPhotoProduct(p[0])?undefined:()=>setScreen(p[0]==="tarot"?"tarotQuestions":"input")}
+  editLabel={p[0]==="tarot"?"질문 변경":"출생 정보 수정"}
+  back={()=>isPhotoProduct(p[0])?reset():setScreen(p[0]==="tarot"?"tarotQuestions":"input")}
   approve={approvePayment} busy={busy} error={paymentError} recovering={Boolean(recoverable)}
   noCharge={PAYMENT_TEST_MODE||settings.mockPayments&&settings.paymentProvider==="mock"}
   terminalUnavailable={terminalPending(PAYMENT_TEST_MODE,recoverable,settings.paymentStatus)}>
-  {p[0]==="tarot"?<div className="checkout-topic">{tarotTopics[tarotTopic]}</div>:isPhotoProduct(p[0])?
+  {p[0]==="tarot"?<div className="checkout-topic tarot-checkout-selection"><span>{tarotTopics[tarotTopic]}</span>{selectedTarotQuestion&&<small>{selectedTarotQuestion.title}</small>}</div>:isPhotoProduct(p[0])?
     ((KIOSK_REVIEW||REHEARSAL&&!rehearsalLive.enabled)?
       <p className="checkout-instruction">안내에 따라 촬영을 진행해 주세요. 촬영한 사진을 외부로 보내지 않고 예시 풀이를 보여드립니다.</p>
       :<PhotoPrivacy/>):<CheckoutBirth person={form}/>}
@@ -860,8 +872,8 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
 {screen==="approved"&&<Stage className="fortune-approved" label="상담 안내">
   <div className="fortune-approval"><span aria-hidden="true">✓</span><h1>{PAYMENT_TEST_MODE||settings.mockPayments&&settings.paymentProvider==="mock"?(p[0]==="annual"?"신년운세 · 시간의 극장":"오늘의 운명 메시지를 준비합니다"):"결제가 완료되었습니다"}</h1><p>{p[1]}{p[0]==="tarot"&&` · ${tarotTopics[tarotTopic]}`} · {PAYMENT_TEST_MODE||settings.mockPayments&&settings.paymentProvider==="mock"?"결제 없음":price(p)+"원"}</p><button className="primary" onClick={begin}>{p[0]==="annual"?"신년운세 상담 시작 →":"운명의 메시지 만나보기 →"}</button>{PAYMENT_TEST_MODE&&!KIOSK_REVIEW&&!paidOrder?.rehearsalLive&&p[0]!=="tarot"&&<button className="secondary" onClick={()=>sendReport("demo")}>예시 풀이 보기</button>}</div>
 </Stage>}
-{(tarotShuffling||screen==="tarotPick")&&<TarotSpread cards={tarotOrder} topic={tarotTopics[tarotTopic]} selected={selectedCards} shuffling={tarotShuffling} effects={tarotEffects} cue={cueTarot} shuffleStarted={shuffleStarted} startShuffle={startTarotShuffle} shuffleRendererReady={shuffleRendererReady} shuffleFallback={shuffleFallback} select={previewTarot} />}
-{screen==="tarotReveal"&&<TarotReveal cards={selectedCards} topic={tarotTopics[tarotTopic]} effects={tarotEffects} demo={PAYMENT_TEST_MODE&&!paidOrder?.rehearsalLive} read={()=>{if(voiceAllowed&&settings.filmVoiceDefault!==false)void narration.unlock();void sendReport(PAYMENT_TEST_MODE?"demo":"live");}} />}
+{(tarotShuffling||screen==="tarotPick")&&<TarotSpread cards={tarotOrder} topic={tarotReadingTitle} selected={selectedCards} shuffling={tarotShuffling} effects={tarotEffects} cue={cueTarot} shuffleStarted={shuffleStarted} startShuffle={startTarotShuffle} shuffleRendererReady={shuffleRendererReady} shuffleFallback={shuffleFallback} select={previewTarot} />}
+{screen==="tarotReveal"&&<TarotReveal cards={selectedCards} topic={tarotReadingTitle} effects={tarotEffects} demo={PAYMENT_TEST_MODE&&!paidOrder?.rehearsalLive} read={()=>{if(voiceAllowed&&settings.filmVoiceDefault!==false)void narration.unlock();void sendReport(PAYMENT_TEST_MODE?"demo":"live");}} />}
 {intro&&p&&<Suspense fallback={productLoading}><ConsultationOpening kind={p[0]} review={KIOSK_REVIEW||REHEARSAL&&!paidOrder?.rehearsalLive} narration={narration} voice={voiceAllowed&&settings.filmVoiceDefault!==false} finish={enabled=>{setFilmVoice(enabled);setIntro(false);}}/></Suspense>}
 {!intro&&screen==="loading"&&busy&&p?.[0]!=="annual"&&<p className="analysis-request-status" role="status">지금 상담을 작성하고 있습니다.</p>}
 {!intro&&screen==="loading"&&p&&(p[0]==="couple"?<Suspense fallback={productLoading}><CoupleCinema result={result} person={form} partner={partner} enabled={settings.storyEnabled!==false} sound={soundOn} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={showReport}/></Suspense>:p[0]==="annual"?<Suspense fallback={productLoading}><AnnualWaiting ready={Boolean(result&&!result.partial)} result={result} narration={voiceAllowed&&settings.filmVoiceDefault!==false?narration:undefined} onReady={showReport}/></Suspense>:p[0]==="premium"?<Suspense fallback={productLoading}><PremiumCinema ready={premiumJourneyReady(result)} preparedCount={result?.partial?result.report?.sections?.length:undefined} previewHeadline={result?.partial&&result.report?.mode==="ai"?result.report.sections.find(s=>s.key==="summary")?.headline:undefined} previewVoice={voiceAllowed&&voiceVolume>0} previewVolume={voiceVolume} onPreviewPlaying={()=>{const timing=reportTiming.current;if(timing?.kind!=="premium"||timing.previewSpokenAt)return;timing.previewSpokenAt=performance.now();console.info("[REPORT UI]",{kind:"premium",stage:"ai-preview-spoken",requestMs:Math.round(timing.previewSpokenAt-timing.requestedAt)});}} chart={result?.charts?.[0]} person={form} enabled={settings.storyEnabled!==false} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={()=>{if(soundOn&&!voiceAllowed)void loadPremium().then(m=>m.playPremiumCue("reveal"));showReport();}}/></Suspense>:<FortuneStory kind={p[0]} topic={p[0]==="tarot"?tarotTopics[tarotTopic]:undefined} storyIndex={storyIndex} resultReady={Boolean(result)} narration={false} volume={voiceVolume} onReady={()=>{stopVoice();stopBgm();showReport();}} />)}

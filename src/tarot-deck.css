@@ -414,8 +414,8 @@
 .tarot-topics-screen .fortune-disclaimer { font-size: clamp(10px, 1.35vh, 14px); }
 .tarot-topic-tiles {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-rows: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
   gap: clamp(7px, 1.4vmin, 22px);
   width: min(100%, 1640px);
   align-self: stretch;
@@ -515,7 +515,7 @@
 
 @media (max-width: 760px) and (orientation: portrait) {
   .fortune-kiosk > .tarot-topics-screen { min-height: max(550px, calc(100dvh - 110px)); }
-  .tarot-topic-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tarot-topic-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(5, minmax(56px, 1fr)); }
   .tarot-topic-tile { align-items: end; padding: 7px; }
   .tarot-topic-tile img { object-position: 78% center; }
   .tarot-topic-tile strong { font-size: clamp(13px, 4vw, 18px); }

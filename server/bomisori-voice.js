@@ -49,6 +49,8 @@ export function bomisoriAllowedScripts(result){
   }
   const summary=result.report.overview?.hook||result.report.sections[0]?.body;
   add(summary);
+  if(result.type==="tarot"&&result.report.tarotEndings?.length===3)
+    for(const ending of result.report.tarotEndings)add(ending.body);
   return allowed;
 }
 export function reserveBomisori(ledger,{scope,orderId,hash,characters,now=Date.now(),date=day()}){

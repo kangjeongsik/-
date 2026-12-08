@@ -208,6 +208,7 @@ export function consultationScenes(result,firstDoor){
   const youth=["child","teen"].includes(result.lifeStage);
   const adaptedCategories=youth?youthCategory:(Object.hasOwn(laterCategories,result.lifeStage)?laterCategories[result.lifeStage]:{});
   const actor=premium?explorerMedia(result.charts?.[0]?.gender):null;
+  const expandedTarot=type==="tarot"&&report.editorialVersion==="card-answers-v2";
   const chapters=premium?journeyOrder(firstDoor).map(id=>id==="career"?{id,sections:["career"],art:"reveal/major-7.webp"}:
     id==="prosperity"?{...chronicleChapters.find(chapter=>chapter.id===id),sections:["wealth"]}:
     chronicleChapters.find(chapter=>chapter.id===id)):
@@ -230,11 +231,14 @@ export function consultationScenes(result,firstDoor){
     const card=type==="tarot"&&index>=1&&index<=3?result.cards?.[index-1]:null;
     const focused=premium&&id==="present"?[]:
       premium&&id==="bonds"?selected.filter(section=>section.key==="love"||section.key==="benefactors"):selected;
-    const opening=focused.slice(0,premium&&id!=="bonds"?1:type==="annual"||type==="couple"?3:2).flatMap(section=>excerpts(section.body,premium?1:2,
-      type==="saju"?94:premium?(section.key==="love"?275:id==="present"?85:125):170,shown,completeQuotes)
+    const opening=focused.slice(0,premium&&id!=="bonds"?1:type==="annual"||type==="couple"?3:2).flatMap(section=>(
+      expandedTarot&&/^(past|present|direction)$/u.test(section.key)
+        ?readingBlocks(section.body).flatMap(({body})=>excerpts(body,Infinity,160,[],false))
+        :excerpts(section.body,premium?1:2,type==="saju"?94:premium?(section.key==="love"?275:id==="present"?85:125):170,shown,completeQuotes))
       .map((text,j)=>({...base,art:experienceArt(type,id,section.key)??base.art,key:`${section.key}-${j}`,category:premium?adaptedCategories[section.key]??category[section.key]:undefined,
         heading:j===0&&section.headline&&!normalized(text).includes(normalized(section.headline))&&!text.startsWith(title)?section.headline:undefined,text,
-        ...(card?{card}:{})})));
+        ...(card?{card}:{}),
+        ...(expandedTarot&&card?{tarotExpandedBeat:true}:{})})));
     if(type==="saju"&&selected.length>1&&opening[0]){
       opening[0].facts=selected.slice(1).map(section=>[section.title,excerpts(section.body,1,62)[0]]);
     }
@@ -284,6 +288,8 @@ export function consultationScenes(result,firstDoor){
     }
   }
   if(!result.partial||premium&&result.viewToken&&groups.every(group=>group.available)){
+    if(expandedTarot&&Array.isArray(report.tarotEndings)&&report.tarotEndings.length===3)
+      scenes.push({key:"tarot-doors",title:"선택의 갈림길",theme:"closing",color:"#ddbc83",art:"lobby/tarot.webp",tarotDoors:true});
     if(type==="couple"&&!result.partial&&typeof report.coupleClosingLine==="string"&&report.coupleClosingLine.trim()&&report.sections.some(section=>section.key==="advice")){
       const closing=groups.find(group=>group.id==="closing");
       if(closing)scenes.push({...closing.base,key:"couple-last-word",text:report.coupleClosingLine});
