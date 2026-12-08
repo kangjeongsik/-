@@ -86,13 +86,13 @@ try{
   assert(await click("[data-door-lane="+lane+"]"));
   const frame=await until(async()=>{const r=await videoSnapshot();return r.playing==="playing"&&r.time>.2&&r;},"playing "+lane);
   assert.equal(frame.lane,lane);assert.equal(frame.muted,true);assert.equal(frame.loop,false);
-  if(actual){assert.equal(frame.width,1920);assert.equal(frame.height,1080);assert(frame.duration>=10&&frame.duration<=11);}
+  if(actual){assert.equal(frame.width,lane==="garden"?1280:1920);assert.equal(frame.height,lane==="garden"?720:1080);assert(frame.duration>=10&&frame.duration<=11);}
   if(width===390)assert.equal(frame.fit,"contain");
   assert.deepEqual(requestLanes(),[lane]);
   assert.equal(await js("document.querySelectorAll('[data-tarot-ending]').length"),0);
   await until(()=>sceneOf("vista"),"vista "+lane);
   const reveal=await videoSnapshot();
-  assert(reveal.time>=4.3&&reveal.time<=4.85,reveal.time);
+  const cue=lane==="garden"?5.9:4.3; assert(reveal.time>=cue&&reveal.time<=cue+.56,reveal.time);
   assert.equal(await js("document.querySelectorAll('[data-tarot-ending]').length"),1);
   const voice=await until(()=>js("window.qa.actual.find(x=>x.key==='tarot-doors')"),"chosen answer voice "+lane);
   const voiceId=40+names.indexOf(lane);

@@ -18,6 +18,7 @@ const backdrop=choice=>{
  return lane?"url("+tarotDoorVista(choice)+"),url("+base+paths[lane].vista+")":undefined;
 };
 export const tarotDoorAnswerCue=4.3;
+const tarotDoorPovCue={garden:5.9};
 const clipWaitMs=3200;
 const maxRevealMs=8800;
 const prefersStill=()=>Boolean(globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
@@ -25,6 +26,7 @@ const prefersStill=()=>Boolean(globalThis.matchMedia?.("(prefers-reduced-motion:
 export function TarotDoors({choices,question,selectedId,revealed,playbackActive=true,onSelect,onReveal}) {
   const selected=choices.find(({id})=>id===selectedId);
   const lane=tarotDoorMedia(selected);
+  const answerCue=tarotDoorPovCue[lane]??tarotDoorAnswerCue;
   const phase=!selected?"choose":revealed?"vista":"opening";
   const [reduced,setReduced]=useState(prefersStill);
   const [media,setMedia]=useState("loading");
@@ -68,14 +70,14 @@ export function TarotDoors({choices,question,selectedId,revealed,playbackActive=
       return ()=>clearTimeout(timer);
     }
     const timer=setTimeout(()=>{
-      if(video.current?.currentTime>=tarotDoorAnswerCue)reveal();
+      if(video.current?.currentTime>=answerCue)reveal();
       else setMedia("fallback");
     },visibleVideo?maxRevealMs:clipWaitMs);
     const poll=setInterval(()=>{
-      if(!document.hidden&&video.current?.currentTime>=tarotDoorAnswerCue)reveal();
+      if(!document.hidden&&video.current?.currentTime>=answerCue)reveal();
     },80);
     return ()=>{clearInterval(poll);clearTimeout(timer);};
-  },[phase,selectedId,media,fallback,reduced,playbackActive]);
+  },[phase,selectedId,media,fallback,reduced,playbackActive,answerCue]);
   useEffect(()=>{
     if(phase!=="opening")heading.current?.focus({preventScroll:true});
   },[phase]);
@@ -88,7 +90,7 @@ export function TarotDoors({choices,question,selectedId,revealed,playbackActive=
       data-video-visible={visibleVideo||undefined} aria-hidden="true" muted playsInline disablePictureInPicture
       preload="auto" src={finale+lane+".mp4"} onPlaying={()=>setMedia("playing")}
       onError={()=>setMedia("fallback")} onEnded={event=>{
-        if(event.currentTarget.currentTime>=tarotDoorAnswerCue){reveal();setMedia("ended");}
+        if(event.currentTarget.currentTime>=answerCue){reveal();setMedia("ended");}
         else setMedia("fallback");
       }}/>}
     {phase!=="vista"?<>
