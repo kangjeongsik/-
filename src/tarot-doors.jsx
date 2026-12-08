@@ -5,9 +5,9 @@ import "./tarot-doors.css";
 const base="/premium-media/journey/continuity/";
 const finale="/tarot-finale/";
 const paths={
-  summit:{vista:"clouds-hold.jpg",mark:"☀",name:"새벽이 열리는 길"},
-  garden:{vista:"garden-anchor.jpg",mark:"✧",name:"초록이 피어나는 길"},
-  lake:{vista:"lake-hold.jpg",mark:"☾",name:"고요가 머무는 길"}
+  summit:{vista:"clouds-hold.jpg",name:"새벽이 열리는 길"},
+  garden:{vista:"garden-anchor.jpg",name:"초록이 피어나는 길"},
+  lake:{vista:"lake-hold.jpg",name:"고요가 머무는 길"}
 };
 export const tarotDoorVista=choice=>{
  const lane=tarotDoorMedia(choice);
@@ -114,9 +114,9 @@ export function TarotDoors({choices,question,selectedId,revealed,playbackActive=
             <span className="tarot-door-arch" aria-hidden="true">
               <span className="tarot-door-under" />
               {active&&fallback&&<span className="tarot-door-glimpse" style={{backgroundImage:backdrop(choice)}} />}
-              <span className="tarot-door-wing tarot-door-west" />
-              <span className="tarot-door-wing tarot-door-east" />
-              <span className="tarot-door-mark">{path.mark}</span>
+              {["west","east"].map(side=><span key={side} className={"tarot-door-wing tarot-door-"+side}>
+                <img src={finale+"hall.webp"} alt="" draggable={false}/>
+              </span>)}
             </span>
             <span className="tarot-door-label">
               <small aria-hidden="true">{["I","II","III"][i]}</small><strong>{title}</strong>

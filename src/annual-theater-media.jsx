@@ -37,7 +37,7 @@ function Clip({id,waiting}){
   },[reduced]);
   function hold(){
     clearStall();
-    if(id==="closing"){setPhase("ended");return;}
+    if(waiting||id==="closing"){setPhase("ended");return;}
     const video=videoRef.current,canvas=heldRef.current;
     if(!hasPlayed.current||!video?.videoWidth||video.readyState<2||!canvas){
       setPhase("still");
@@ -45,7 +45,7 @@ function Clip({id,waiting}){
     }
     try{
       // Capture the frame presented at the film's measured natural end.
-      // The static image remains behind the canvas if the device cannot copy it.
+      // The poster is restored only if the device cannot capture the frame.
       canvas.width=video.videoWidth;
       canvas.height=video.videoHeight;
       canvas.getContext("2d").drawImage(video,0,0);
@@ -53,9 +53,9 @@ function Clip({id,waiting}){
     }catch{setPhase("still");}
   }
   return <div className="time-film-layer" data-media-id={id} data-phase={phase} aria-hidden="true">
-    {phase!=="ended"&&<img alt="" src={root+"/posters/"+id+".jpg"} fetchPriority="high" onError={event=>{event.currentTarget.hidden=true;}}/>}
+    {(reduced||phase==="loading"||phase==="still")&&<img alt="" src={root+"/posters/"+id+".jpg"} fetchPriority="high" onError={event=>{event.currentTarget.hidden=true;}}/>}
     {!reduced&&<canvas ref={heldRef} hidden={phase!=="held"}/>}
-    {!reduced&&phase!=="still"&&phase!=="held"&&<video ref={videoRef} playsInline autoPlay muted preload={waiting?"auto":"metadata"} src={root+"/"+(waiting?"waiting-story-long":id)+".mp4"}
+    {!reduced&&!["still","held","ended"].includes(phase)&&<video ref={videoRef} playsInline autoPlay muted preload={waiting?"auto":"metadata"} src={root+"/"+(waiting?"waiting-story-long":id)+".mp4"}
       onPlaying={()=>{clearStall();hasPlayed.current=true;setPhase("playing");}}
       onWaiting={waitForMedia}
       onError={()=>{clearStall();setPhase("still");}}

@@ -16,13 +16,13 @@
     url("/tarot-finale/hall.webp"),
     url("/premium-media/journey/continuity/temple-anchor.jpg");
 }
-.tarot-door-header { align-self: center; padding: clamp(.55rem, 3cqh, 1.5rem) .5rem .35rem; }
+.tarot-door-stage > .tarot-door-header { display:block; width:auto; height:auto; min-height:0; align-self: center; padding: clamp(.55rem, 3cqh, 1.5rem) .5rem .35rem; }
 .tarot-door-header small,.tarot-door-ending small {
   display: block; color: var(--tarot-gold); font-size: clamp(.69rem,1.65vw,1rem); letter-spacing: .18em;
 }
 .tarot-door-header h1,.tarot-door-ending h1 {
   margin: .25em auto; font-size: clamp(1.32rem,5cqh,2.85rem);
-  font-weight: 650; line-height: 1.15; text-wrap: balance; outline: none;
+  font-weight: 650; line-height: 1.15; text-wrap: balance; word-break: keep-all; outline: none;
 }
 .tarot-door-header p {
   font-size: clamp(.79rem,2.6cqh,1.02rem); margin: .35em auto; color: #e9dcc7; word-break: keep-all;
@@ -32,12 +32,12 @@
 }
 .tarot-door-grid {
   display: grid; grid-template-columns: repeat(3,minmax(0,1fr));
-  gap: clamp(7px,3vw,32px); width: min(100%,690px); padding: .15rem clamp(.35rem,2vw,1.1rem) 1rem;
+  gap: clamp(7px,3vw,32px); width: min(100%,580px,82cqh); padding: .15rem clamp(.35rem,2vw,1.1rem) 1rem;
   box-sizing: border-box; align-content: center; align-items: stretch; justify-self: center;
 }
-.tarot-door { --edge:#f6d393; --inner:#553448; --shadow:#eccb8170; }
-.tarot-door[data-door-lane="garden"] { --edge:#b5e7ac; --inner:#25473c; --shadow:#abe8b56d; }
-.tarot-door[data-door-lane="lake"] { --edge:#abe4f2; --inner:#24415b; --shadow:#afe3ff63; }
+.tarot-door { --door-art-x:-106%; --edge:#f6d393; --inner:#553448; --shadow:#eccb8170; }
+.tarot-door[data-door-lane="garden"] { --door-art-x:-349%; --edge:#b5e7ac; --inner:#25473c; --shadow:#abe8b56d; }
+.tarot-door[data-door-lane="lake"] { --door-art-x:-598%; --edge:#abe4f2; --inner:#24415b; --shadow:#afe3ff63; }
 .tarot-door-stage .tarot-door {
   display: flex; flex-direction: column; position: relative; min-height: 0; min-width: 0;
   padding: 0; border: 0; border-radius: 40% 40% 7px 7px / 28% 28% 7px 7px;
@@ -48,7 +48,7 @@
 .tarot-door-stage .tarot-door:disabled { cursor: default; }
 .tarot-door-stage .tarot-door:not(:disabled):is(:hover,:focus-visible) { transform: translateY(-4px); }
 .tarot-door-arch {
-  position: relative; display: block; width: 100%; height: clamp(74px,42cqh,340px); perspective: 650px;
+  position: relative; display: block; width: 100%; aspect-ratio: .54; max-height: 340px; perspective: 650px;
   border: 1px solid var(--edge); border-radius: 49% 49% 3px 3px / 27% 27% 3px 3px;
   overflow: hidden; background: #090611; box-sizing: border-box;
   box-shadow: 0 0 22px var(--shadow),inset 0 0 14px #f6d99b4d;
@@ -64,22 +64,16 @@
 .tarot-door-under { background: radial-gradient(ellipse at 50% 55%,#fff4c4 0%,var(--edge) 24%,#291230 90%); }
 .tarot-door-glimpse { opacity:.9; filter:saturate(1.08); }
 .tarot-door-wing {
-  position:absolute; z-index:2; width:50%; height:100%; top:0;
-  background:
-    repeating-linear-gradient(90deg,#ffffff06 0 1px,transparent 1px 10px),
-    radial-gradient(ellipse at top,var(--inner),#1b102c 55%,#1c101f);
-  box-shadow: inset 0 0 16px #060409;
-  transition: transform 1.35s cubic-bezier(.27,.03,.12,.99);
+  position:absolute; z-index:2; width:50%; height:100%; top:0; overflow:hidden;
+  background:#261b30; transition:transform 1.35s cubic-bezier(.27,.03,.12,.99);
 }
-.tarot-door-west { left:0; transform-origin:left center; border-right:1px solid color-mix(in srgb,var(--edge),transparent 65%); }
+.tarot-door-wing img {
+  position:absolute; max-width:none; width:910%; height:169%; top:-28%;
+  left:var(--door-art-x); object-fit:fill; pointer-events:none;
+}
+.tarot-door-west { left:0; transform-origin:left center; }
 .tarot-door-east { right:0; transform-origin:right center; }
-.tarot-door-mark {
-  position:absolute; z-index:3; top:48%; left:50%; transform:translate(-50%,-50%);
-  display:grid; place-items:center; width: 1.8em; aspect-ratio:1;
-  border: 1px solid var(--edge); border-radius:50%; color: var(--edge);
-  font-size: clamp(1.25rem,4.5vw,2.3rem); text-shadow:0 0 12px var(--edge);
-  background:#170f24; box-shadow:0 0 15px var(--shadow); transition:opacity .4s ease;
-}
+.tarot-door-east img { left:calc(var(--door-art-x) - 100%); }
 .tarot-door-label {
   display: flex; flex-direction: column; justify-content: center; gap:.15em; flex:1;
   width:100%; box-sizing:border-box; min-height:3.2em; padding:.35em .15em;
@@ -91,7 +85,6 @@
 .tarot-door-stage[data-phase="opening"] .tarot-door:not([data-active]) { opacity:.23; }
 .tarot-door-stage[data-static-opening] .tarot-door[data-active] .tarot-door-west { transform: rotateY(-86deg); }
 .tarot-door-stage[data-static-opening] .tarot-door[data-active] .tarot-door-east { transform: rotateY(86deg); }
-.tarot-door-stage[data-static-opening] .tarot-door[data-active] .tarot-door-mark { opacity:0; }
 .tarot-door-glow { z-index: 5; opacity:0; background:radial-gradient(ellipse at 50% 57%,#fff9d9dc,transparent 68%); }
 .tarot-door-stage[data-static-opening] .tarot-door-glow { animation:tarotDoorVeil 1.65s ease-in-out both; }
 @keyframes tarotDoorVeil { 0%,64% {opacity:0} 100% {opacity:.78} }

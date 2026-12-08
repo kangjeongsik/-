@@ -69,3 +69,19 @@
 @keyframes time-copy-arrive{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:860px){.time-theater[data-annual-cue] .time-copy{padding-top:20px}.time-theater[data-annual-cue] h1{font-size:clamp(31px,8vw,54px)}.time-theater[data-annual-cue] .time-actions button{padding:7px 10px}}
 @media(prefers-reduced-motion:reduce){.time-theater[data-annual-cue] .time-copy,.time-wait .time-copy h1{animation:none}}
+
+/* Video, fallback poster and the illustrated stage are mutually exclusive. */
+.time-set:has(.time-film-layer:not([data-phase="ended"])) .time-stage {visibility:hidden}
+.time-film-layer[data-phase="playing"] video {transition:none}
+.time-copy h1 {word-break:keep-all}
+.time-wait .time-reading {max-height:27svh}
+.time-qr {grid-area:2/2;align-self:center;justify-self:center;z-index:4;max-width:27rem;text-align:center;background:#1f1522e8;border:1px solid #af8a606e;border-radius:12px;padding:12px 20px}
+.time-qr h2 {font-size:clamp(18px,2vw,25px);margin:0}
+.time-qr p {word-break:keep-all;margin:8px 0 12px;color:var(--faint)}
+.time-qr .fortune-share-image {display:block;width:clamp(150px,22vh,215px);height:auto;max-width:100%;margin:0 auto;border-radius:4px}
+.time-exit {grid-column:1/-1;margin-top:0}
+@media(max-width:860px){
+  .time-theater:has(.time-exit) {grid-template-rows:auto auto auto}
+  .time-qr {grid-area:auto;justify-self:stretch}
+  .time-exit .time-primary {width:100%}
+}
