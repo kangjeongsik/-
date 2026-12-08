@@ -284,6 +284,10 @@ export function consultationScenes(result,firstDoor){
     }
   }
   if(!result.partial||premium&&result.viewToken&&groups.every(group=>group.available)){
+    if(type==="couple"&&!result.partial&&typeof report.coupleClosingLine==="string"&&report.coupleClosingLine.trim()&&report.sections.some(section=>section.key==="advice")){
+      const closing=groups.find(group=>group.id==="closing");
+      if(closing)scenes.push({...closing.base,key:"couple-last-word",text:report.coupleClosingLine});
+    }
     if(premium)scenes.push(...premiumCuts("final",actor).map((cut,index)=>({
       key:index?"cut-book-lights":"arrival-final",title:"운명의 서",...cut,art:"lobby/premium.webp"
     })));

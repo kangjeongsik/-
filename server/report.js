@@ -4,6 +4,7 @@ import { calculateSaju, cycleAgainstChart, estimateUnknownLuck, sajuRules } from
 import { relationMeanings } from "./saju-relations.js";
 import { destinyGroups, destinyLabels, destinyTiming } from "./destiny-evidence.js";
 import { consultationProfile } from "./consultation-profile.js";
+import { attachCoupleClosing } from "./couple-closing.js";
 import {consultationContext,contextualRules,minorLabels,minorRule} from "./trend-context.js";
 import { addressCouple,compareCouple,coupleNames,demoCoupleSections } from "./couple.js";
 import { tarotDeck, tarotTopics } from "../src/tarot-data.js";
@@ -644,7 +645,7 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
         }else parsed=retained;
       }
     }finally{counters.generationMs=Math.round(performance.now()-drafting);}
-    return {...validate(parsed),usage:usage()};
+    return attachCoupleClosing(prepared,{...validate(parsed),usage:usage()});
   }catch(error){
     if(prepared.readingReview?.plainLanguage&&["report_plain_jargon","report_plain_unclear"].includes(error.message))
       console.info("[LOCAL PLAIN TERM]",error.sectionKeys,error.term);
@@ -700,7 +701,7 @@ export function demoReport(prepared) {
     },sections:Object.entries(labels).map(([key,title])=>({key,title,body:example[key]}))};
   }
   if(kind==="couple"){
-    return {mode:"demo",sections:demoCoupleSections(prepared).map(section=>({...section,body:addressCouple(section.body,prepared.evidence.names)}))};
+    return attachCoupleClosing(prepared,{mode:"demo",sections:demoCoupleSections(prepared).map(section=>({...section,body:addressCouple(section.body,prepared.evidence.names)}))});
   }
   const basis=charts.map(c=>`${c.solarDate} · ${c.dayMaster||"미확정"} · ${c.timeUnknown?"출생시간 미상":"출생시간 입력"}`).join(" / ");
   if(kind==="premium"){
