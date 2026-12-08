@@ -583,7 +583,7 @@ async function sendReport(mode="live",selected=selectedCards,order=paidOrder){
       stopBgm();
       partialResult=chapter;
       setResult(partialResult);
-      if(kind==="annual")setScreen("result");
+
     }:undefined;
     stage="report";
     const data=(REHEARSAL||KIOSK_REVIEW)&&!order.rehearsalLive?(await import("./rehearsal-result.js")).rehearsalResult(kind,input,order.id):await requestReport(endpoint,{orderId:order.id,reportProof:order.proof,kind,input,mode},{onFirstChapter});
@@ -596,7 +596,7 @@ async function sendReport(mode="live",selected=selectedCards,order=paidOrder){
     }
     stopBgm();
     setResult(data);
-    setScreen("result");
+    if(kind!=="annual")setScreen("result");
   }catch(error){
     if(readingLock.current!==running)return;
     console.info("[REPORT UI]",{kind,mode,code:error.message,requestMs:Math.round(performance.now()-reportTiming.current.requestedAt),
@@ -858,7 +858,7 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
 {screen==="tarotReveal"&&<TarotReveal cards={selectedCards} topic={tarotTopics[tarotTopic]} effects={tarotEffects} demo={PAYMENT_TEST_MODE&&!paidOrder?.rehearsalLive} read={()=>sendReport(PAYMENT_TEST_MODE?"demo":"live")} />}
 {intro&&p&&<Suspense fallback={productLoading}><ConsultationOpening kind={p[0]} review={KIOSK_REVIEW||REHEARSAL&&!paidOrder?.rehearsalLive} narration={narration} voice={voiceAllowed&&settings.filmVoiceDefault!==false} finish={enabled=>{setFilmVoice(enabled);setIntro(false);}}/></Suspense>}
 {!intro&&screen==="loading"&&busy&&p?.[0]!=="annual"&&<p className="analysis-request-status" role="status">지금 상담을 작성하고 있습니다.</p>}
-{!intro&&screen==="loading"&&p&&(p[0]==="couple"?<Suspense fallback={productLoading}><CoupleCinema result={result} person={form} partner={partner} enabled={settings.storyEnabled!==false} sound={soundOn} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={showReport}/></Suspense>:p[0]==="annual"?<Suspense fallback={productLoading}><AnnualWaiting ready={Boolean(result)} onReady={showReport}/></Suspense>:p[0]==="premium"?<Suspense fallback={productLoading}><PremiumCinema ready={premiumJourneyReady(result)} preparedCount={result?.partial?result.report?.sections?.length:undefined} previewHeadline={result?.partial&&result.report?.mode==="ai"?result.report.sections.find(s=>s.key==="summary")?.headline:undefined} previewVoice={voiceAllowed&&voiceVolume>0} previewVolume={voiceVolume} onPreviewPlaying={()=>{const timing=reportTiming.current;if(timing?.kind!=="premium"||timing.previewSpokenAt)return;timing.previewSpokenAt=performance.now();console.info("[REPORT UI]",{kind:"premium",stage:"ai-preview-spoken",requestMs:Math.round(timing.previewSpokenAt-timing.requestedAt)});}} chart={result?.charts?.[0]} person={form} enabled={settings.storyEnabled!==false} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={()=>{if(soundOn&&!voiceAllowed)void loadPremium().then(m=>m.playPremiumCue("reveal"));showReport();}}/></Suspense>:<FortuneStory kind={p[0]} topic={p[0]==="tarot"?tarotTopics[tarotTopic]:undefined} storyIndex={storyIndex} resultReady={Boolean(result)} narration={false} volume={voiceVolume} onReady={()=>{stopVoice();stopBgm();showReport();}} />)}
+{!intro&&screen==="loading"&&p&&(p[0]==="couple"?<Suspense fallback={productLoading}><CoupleCinema result={result} person={form} partner={partner} enabled={settings.storyEnabled!==false} sound={soundOn} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={showReport}/></Suspense>:p[0]==="annual"?<Suspense fallback={productLoading}><AnnualWaiting ready={Boolean(result&&!result.partial)} result={result} narration={voiceAllowed&&settings.filmVoiceDefault!==false?narration:undefined} onReady={showReport}/></Suspense>:p[0]==="premium"?<Suspense fallback={productLoading}><PremiumCinema ready={premiumJourneyReady(result)} preparedCount={result?.partial?result.report?.sections?.length:undefined} previewHeadline={result?.partial&&result.report?.mode==="ai"?result.report.sections.find(s=>s.key==="summary")?.headline:undefined} previewVoice={voiceAllowed&&voiceVolume>0} previewVolume={voiceVolume} onPreviewPlaying={()=>{const timing=reportTiming.current;if(timing?.kind!=="premium"||timing.previewSpokenAt)return;timing.previewSpokenAt=performance.now();console.info("[REPORT UI]",{kind:"premium",stage:"ai-preview-spoken",requestMs:Math.round(timing.previewSpokenAt-timing.requestedAt)});}} chart={result?.charts?.[0]} person={form} enabled={settings.storyEnabled!==false} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={()=>{if(soundOn&&!voiceAllowed)void loadPremium().then(m=>m.playPremiumCue("reveal"));showReport();}}/></Suspense>:<FortuneStory kind={p[0]} topic={p[0]==="tarot"?tarotTopics[tarotTopic]:undefined} storyIndex={storyIndex} resultReady={Boolean(result)} narration={false} volume={voiceVolume} onReady={()=>{stopVoice();stopBgm();showReport();}} />)}
 {screen==="reportError"&&<Stage className="fortune-report-error" label="PERSONAL READING" title="상담 보고서를 준비하지 못했습니다" subtitle="결제 승인과 입력 정보는 이 상담에 유지됩니다.">
   <section className="fortune-error-panel" role="alert">
     {paymentError&&<p>{paymentError}</p>}

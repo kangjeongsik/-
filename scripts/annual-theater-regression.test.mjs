@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import test from "node:test";
-import {annualNarrationText,annualTheaterProgram,theaterMediaFor,annualTimeline,annualCinematicSpeech} from "../src/annual-theater.js";
+import {annualNarrationText,annualTheaterProgram,theaterMediaFor,annualTimeline,annualCinematicSpeech,annualHighlightTimeline} from "../src/annual-theater.js";
 
 test("annual narration follows selected month or newly expanded copy",()=>{
   const scene={id:"spring",headline:"봄의 기회",body:"봄부터 시작하세요.",full:"봄부터 시작하세요.\n\n새로 보이는 일을 살펴보세요.",months:[{id:4,title:"4월",body:"4월에는 배운 것을 써보세요."}]};
@@ -64,6 +64,17 @@ test("waiting story is a validated single clip decoded in sequence, separate fro
   const root=new URL("../public/annual-theater-media/",import.meta.url);
   const {waiting}=JSON.parse(readFileSync(new URL("manifest.json",root),"utf8"));
   const clip=readFileSync(new URL(waiting.file,root));
-  assert(waiting.seconds>20&&waiting.seconds<26);
+  assert(waiting.seconds>34&&waiting.seconds<43);
   assert.equal(createHash("sha256").update(clip).digest("hex"),waiting.sha256);
+});
+test("film selects only actual report highlights while retaining all 12 months for QR",()=>{
+  const action={spring:"4월, 첫 발걸음",summer:"7월 도전",autumn:"9월의 기회",winter:"12월, 되돌아볼 것"};
+  const sections=["summary","spring","summer","autumn","winter","closing","wealth","career","love",...Array.from({length:12},(_,i)=>"month"+(i+1))]
+    .map(key=>({key,headline:action[key]??"",body:"선택을 살펴보세요."}));
+  const result={type:"annual",annualYear:2027,readingDate:"2026-12-08",report:{mode:"ai",sections}};
+  const p=annualTheaterProgram(result),highlight=annualHighlightTimeline(p,result);
+  assert.deepEqual(highlight.map(scene=>scene?.cue??scene?.id??"choice"),["opening","m04","m07","m09","m12","choice","closing"]);
+  assert.equal(p.monthly.length,12);
+  assert.equal(result.report.sections.filter(s=>/^month/.test(s.key)).length,12);
+  assert.deepEqual(annualHighlightTimeline(annualTheaterProgram({...result,partial:true}),{...result,partial:true}),[]);
 });

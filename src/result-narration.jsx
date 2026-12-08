@@ -7,7 +7,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
   const audio=useRef(null);
   const objectUrl=useRef(null);
   const sceneObjectUrl=useRef(null);
-  const sceneCache=useRef(new Map());
+  const sceneCache=useRef(new Map()),sceneLoads=useRef(new Map());
   const request=useRef(null);
   const warmVoice=useRef(null);
   const local=useRef(null);
@@ -57,7 +57,8 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
     objectUrl.current=null;
     warmVoice.current?.controller.abort();
     warmVoice.current=null;
-    sceneCache.current.clear();
+    for(const entry of sceneLoads.current.values())entry.controller.abort();
+    sceneLoads.current.clear();sceneCache.current.clear();
     audio.current=null;
     setFallback(false);
   },[order?.id??result?.id]);
@@ -114,8 +115,21 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
     }
     return blob;
   }
+  function loadAnnualScene(hash){
+    if(sceneCache.current.has(hash))return Promise.resolve(sceneCache.current.get(hash));
+    const inFlight=sceneLoads.current.get(hash);
+    if(inFlight)return inFlight.promise;
+    const controller=new AbortController(),entry={controller,promise:null};
+    entry.promise=fetchScene(hash,controller.signal).finally(()=>{
+      if(sceneLoads.current.get(hash)===entry)sceneLoads.current.delete(hash);
+    });
+    sceneLoads.current.set(hash,entry);
+    return entry.promise;
+  }
   function prepareScene(text){
-    if(!enabled||!canUseBrand(text)||warmVoice.current?.busy)return;
+    if(!enabled||!canUseBrand(text))return;
+    if(result?.type==="annual")return sceneHash(text).then(loadAnnualScene).then(()=>true,()=>false);
+    if(warmVoice.current?.busy)return;
     const controller=new AbortController();
     warmVoice.current?.controller.abort();
     warmVoice.current={text,controller,busy:true};
@@ -139,7 +153,12 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
       let blob=sceneCache.current.get(scriptHash);
       if(!blob){
         if(readyOnly){setFallback(true);localSpeech(id,text);return;}
-        blob=await fetchScene(scriptHash,controller.signal);
+        if(result?.type==="annual"){
+          let timeout;
+          try{blob=await Promise.race([loadAnnualScene(scriptHash),new Promise((_,reject)=>{
+            timeout=setTimeout(()=>reject(Error("annual_voice_not_ready")),7500);
+          })]);}finally{clearTimeout(timeout);}
+        }else blob=await fetchScene(scriptHash,controller.signal);
         if(id!==token.current)return;
       }
       if(result?.type==="annual"&&annualContext.current?.state==="running"){

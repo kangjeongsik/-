@@ -116,3 +116,32 @@ export function annualCinematicSpeech(result,scene){
   if(!body)return "";
   return scene.month?scene.title+". "+body:body;
 }
+/** The film highlights the report's own editorial months; the QR retains all twelve. */
+export function annualHighlightTimeline(program,result){
+  if(!program||program.partial)return [];
+  const full=annualTimeline(program),selected=new Set();
+  const sections=new Map((result?.report?.sections??[]).map(s=>[s.key,s]));
+  for(const season of seasons){
+    const section=sections.get(season.id),eligible=seasonMonths[season.id];
+    const titleMonths=mentionedMonths(clean(section?.headline),12);
+    const lead=clean(section?.body).split(/(?<=[.!?。！？])\s+|\n/u)[0]??"";
+    const leadMonths=mentionedMonths(lead,12);
+    const anyMonths=mentionedMonths(clean(section?.body),12);
+    const id=[...titleMonths,...leadMonths,...anyMonths].find(m=>eligible.includes(m)&&full[m]);
+    if(id)selected.add(id);
+  }
+  // A report can emphasize only seasonal themes, without naming a month in headings.
+  // In that case prefer the month's own actionable editorial text, one per season.
+  if(selected.size<3){
+    for(const eligible of [[3,4,5],[6,7,8],[9,10,11],[1,2,12]]){
+      if(eligible.some(m=>selected.has(m)))continue;
+      const options=eligible.filter(m=>full[m]);
+      const action=m=>/시작|도전|제안|전해|기회|조심|점검|유리|정리/u.test(full[m].body)?1:0;
+      options.sort((a,b)=>action(b)-action(a));
+      if(options.length)selected.add(options[0]);
+      if(selected.size>=3)break;
+    }
+  }
+  const ordered=[...selected].sort((a,b)=>a-b);
+  return [full[0],...ordered.map(m=>full[m]),null,program.script[5]];
+}

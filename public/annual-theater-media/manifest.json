@@ -93,9 +93,9 @@
     "sha256": "72d6e26828ab9571159ba38523a26c1c93ba5a157b5ee7c6a7cb9dd67877aaa7"
   },
   "waiting": {
-    "file": "waiting-story.mp4",
+    "file": "waiting-story-long.mp4",
     "poster": "posters/waiting-story.jpg",
-    "seconds": 22.666667,
+    "seconds": 36.833333,
     "resolution": [
       1280,
       720
@@ -105,11 +105,15 @@
     "sources": [
       "opening",
       "m01",
+      "m02",
       "m04",
+      "m05",
       "m07",
+      "m08",
       "m09",
+      "m10",
       "m12"
     ],
-    "sha256": "ec1f90795afa8559dad5e7855f5094a4a2a549b73a7b61fdb212b12943c0855b"
+    "sha256": "8efb4404a211dc04c8d71068370af1a190d20b64b70f33e51afa014751d22f57"
   }
 }

@@ -55,7 +55,7 @@ function Clip({id,waiting}){
   return <div className="time-film-layer" data-media-id={id} data-phase={phase} aria-hidden="true">
     {phase!=="ended"&&<img alt="" src={root+"/posters/"+id+".jpg"} fetchPriority="high" onError={event=>{event.currentTarget.hidden=true;}}/>}
     {!reduced&&<canvas ref={heldRef} hidden={phase!=="held"}/>}
-    {!reduced&&phase!=="still"&&phase!=="held"&&<video ref={videoRef} playsInline autoPlay muted preload={waiting?"auto":"metadata"} src={root+"/"+id+".mp4"}
+    {!reduced&&phase!=="still"&&phase!=="held"&&<video ref={videoRef} playsInline autoPlay muted preload={waiting?"auto":"metadata"} src={root+"/"+(waiting?"waiting-story-long":id)+".mp4"}
       onPlaying={()=>{clearStall();hasPlayed.current=true;setPhase("playing");}}
       onWaiting={waitForMedia}
       onError={()=>{clearStall();setPhase("still");}}

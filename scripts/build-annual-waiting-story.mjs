@@ -9,9 +9,13 @@ const ffmpeg = process.argv[2] || "ffmpeg";
 const scenes = [
   ["opening", 120], // gold-lit theater door
   ["m01", 97], // track across fresh snow
+  ["m02", 97], // sea at late winter
   ["m04", 97], // blossom-lined lane
+  ["m05", 97], // tea field and green hills
   ["m07", 97], // coast and open sea
+  ["m08", 97], // midsummer reed field
   ["m09", 97], // soft light across rice fields
+  ["m10", 97], // late autumn woodland
   ["m12", 97], // warmer windows at nightfall
 ];
 const seconds = frames => (frames / 24).toFixed(6);
@@ -42,7 +46,7 @@ for (let i = 0; i < scenes.length; i++) {
   frames += mainEnd - mainStart;
 }
 filters.push(segments.join("") + "concat=n=" + segments.length + ":v=1:a=0,fps=24[out]");
-const media = "waiting-story.mp4";
+const media = "waiting-story-long.mp4";
 const poster = "posters/waiting-story.jpg";
 run([...inputs, "-filter_complex_threads", "1", "-filter_complex", filters.join(";"), "-map", "[out]", "-frames:v", String(frames), "-an", "-c:v", "libx264", "-preset", "fast", "-crf", "23", "-maxrate", "2100k", "-bufsize", "3000k", "-pix_fmt", "yuv420p", "-movflags", "+faststart", path.join(root, media)]);
 // Static/reduced-motion fallback is the first scene, not the ending.
