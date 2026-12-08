@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from "react";
 import {createLocalNarration} from "./result-narration-local.js";
+import {TAROT_VOICE_WAIT_BUDGET_MS} from "./tarot-voice.js";
 
 export function useResultNarration({order,result,premium,sceneVoice=false,enabled,volume,rate,onActive,beforePlay}){
   const [state,setState]=useState("idle");
@@ -7,7 +8,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
   const audio=useRef(null);
   const objectUrl=useRef(null);
   const sceneObjectUrl=useRef(null);
-  const sceneCache=useRef(new Map()),sceneLoads=useRef(new Map());
+  const sceneCache=useRef(new Map()),sceneLoads=useRef(new Map()),sceneGeneration=useRef(0);
   const request=useRef(null);
   const warmVoice=useRef(null);
   const local=useRef(null);
@@ -57,6 +58,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
     objectUrl.current=null;
     warmVoice.current?.controller.abort();
     warmVoice.current=null;
+    sceneGeneration.current++;
     for(const entry of sceneLoads.current.values())entry.controller.abort();
     sceneLoads.current.clear();sceneCache.current.clear();
     audio.current=null;
@@ -115,7 +117,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
     }
     return blob;
   }
-  function loadAnnualScene(hash){
+  function loadPreparedScene(hash){
     if(sceneCache.current.has(hash))return Promise.resolve(sceneCache.current.get(hash));
     const inFlight=sceneLoads.current.get(hash);
     if(inFlight)return inFlight.promise;
@@ -126,9 +128,14 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
     sceneLoads.current.set(hash,entry);
     return entry.promise;
   }
+  function prepareTarotScene(text){
+    if(result?.type!=="tarot"||!enabled||!canUseBrand(text))return;
+    const generation=sceneGeneration.current;
+    return sceneHash(text).then(hash=>generation===sceneGeneration.current?loadPreparedScene(hash):null).then(Boolean,()=>false);
+  }
   function prepareScene(text){
     if(!enabled||!canUseBrand(text))return;
-    if(result?.type==="annual")return sceneHash(text).then(loadAnnualScene).then(()=>true,()=>false);
+    if(result?.type==="annual")return sceneHash(text).then(loadPreparedScene).then(()=>true,()=>false);
     if(warmVoice.current?.busy)return;
     const controller=new AbortController();
     warmVoice.current?.controller.abort();
@@ -139,7 +146,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
       if(warmVoice.current?.controller===controller)warmVoice.current.busy=false;
     });
   }
-  async function brandedSpeech(id,text,readyOnly=false){
+  async function brandedSpeech(id,text,readyOnly=false,tarotPriority=false){
     if(!canUseBrand(text)){
       localSpeech(id,text);return;
     }
@@ -153,15 +160,15 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
       let blob=sceneCache.current.get(scriptHash);
       if(!blob){
         if(readyOnly){setFallback(true);localSpeech(id,text);return;}
-        if(result?.type==="annual"){
+        if(result?.type==="annual"||tarotPriority){
           let timeout;
-          try{blob=await Promise.race([loadAnnualScene(scriptHash),new Promise((_,reject)=>{
-            timeout=setTimeout(()=>reject(Error("annual_voice_not_ready")),7500);
+          try{blob=await Promise.race([loadPreparedScene(scriptHash),new Promise((_,reject)=>{
+            timeout=setTimeout(()=>reject(Error("prepared_voice_not_ready")),tarotPriority?TAROT_VOICE_WAIT_BUDGET_MS:7500);
           })]);}finally{clearTimeout(timeout);}
         }else blob=await fetchScene(scriptHash,controller.signal);
         if(id!==token.current)return;
       }
-      if(result?.type==="annual"&&annualContext.current?.state==="running"){
+      if((result?.type==="annual"||tarotPriority)&&annualContext.current?.state==="running"){
         const ctx=annualContext.current;
         const decoded=await ctx.decodeAudioData(await blob.arrayBuffer());
         if(id!==token.current)return;
@@ -231,7 +238,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
     onActive(false);
     setState("paused");
   }
-  function playScene(text,{readyOnly=false,onFinished}={}){
+  function playScene(text,{readyOnly=false,onFinished,tarotPriority=false}={}){
     if(!enabled||!text)return;
     if(manualRemote.current===text&&sceneObjectUrl.current){
       const id=token.current;
@@ -239,9 +246,9 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
       void playRemote(sceneObjectUrl.current,id,.94).then(()=>{manualRemote.current=null;}).catch(()=>{if(id===token.current)setState("unavailable");});
       return;
     }
-    stop();sceneFinished.current=onFinished;beforePlay();void brandedSpeech(token.current,text,readyOnly);
+    stop();sceneFinished.current=onFinished;beforePlay();void brandedSpeech(token.current,text,readyOnly,tarotPriority&&result?.type==="tarot");
   }
-  return {state,enabled,play,pause,stop,playScene,prepareScene,unlock,audioContext:()=>annualContext.current,fallback};
+  return {state,enabled,play,pause,stop,playScene,prepareScene,prepareTarotScene,unlock,audioContext:()=>annualContext.current,fallback};
 }
 
 export function ResultNarrationControls({narration}){

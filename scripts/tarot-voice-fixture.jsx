@@ -1,0 +1,52 @@
+import React,{useEffect,useState} from "react";
+import {createRoot} from "react-dom/client";
+import {ConsultationFilm} from "../src/consultation-film.jsx";
+import {consultationScenes} from "../src/consultation-scenes.js";
+import {tarotPriorityScripts} from "../src/tarot-voice.js";
+import {useResultNarration} from "../src/result-narration.jsx";
+const order={id:"TEST-K177000000000012345",rehearsalLive:true};
+const keys=["summary","past","present","direction","connection","caution","advice"];
+const result={id:order.id,type:"tarot",report:{mode:"ai",sections:keys.map((key,i)=>({key,body:"한 가지 상황을 구체적으로 떠올려 보세요. "+i+"번째 장면의 문장입니다."}))}};
+const delay=new URLSearchParams(location.search).has("slow")?3000:120;
+const scene=()=>document.querySelector("[data-scene]")?.dataset.scene;
+window.qa={changes:[],actual:[],requests:[]};
+let last;
+new MutationObserver(()=>{
+ const current=scene();if(current&&current!==last){window.qa.changes.push({key:current,at:performance.now()});last=current;}
+}).observe(document.documentElement,{childList:true,subtree:true});
+const stamp=(mode,id)=>window.qa.actual.push({key:scene(),id,mode,at:performance.now()});
+const connect=()=>{};
+class FakeAudioContext{
+ state="suspended";
+ resume(){this.state="running";return Promise.resolve();}
+ close(){return Promise.resolve();}
+ decodeAudioData(bytes){return Promise.resolve({id:new Uint8Array(bytes)[0]});}
+ createGain(){return {gain:{},connect,disconnect:connect};}
+ createBufferSource(){return {start(){stamp("prepared",this.buffer.id);},stop:connect,connect,disconnect:connect,playbackRate:{}};}
+}
+window.AudioContext=FakeAudioContext;
+Object.defineProperty(window,"speechSynthesis",{configurable:true,value:{getVoices:()=>[{lang:"ko-KR",name:"Mock Korean",localService:true}],
+ speak:u=>{stamp("local",u.text);u.onstart?.();},cancel:connect}});
+window.SpeechSynthesisUtterance=class{constructor(text){this.text=text;}};
+const scenes=consultationScenes(result);
+const idFor=(str)=>scenes.findIndex(s=>s.text===str)+1;
+const hashes=new Map();
+for(const s of scenes)if(s.text){
+ const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s.text));
+ hashes.set([...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,"0")).join(""),idFor(s.text));
+}
+window.fetch=async(url,opts)=>{
+ if(url!=="/api/bomisori-voice")return new Response(null,{status:404});
+ const hash=JSON.parse(opts.body).scriptHash,id=hashes.get(hash);
+ window.qa.requests.push({id,at:performance.now()});
+ await new Promise(resolve=>setTimeout(resolve,delay));
+ return new Response(new Blob([Uint8Array.of(id,...new Array(512).fill(0))]),{status:200,headers:{"content-type":"audio/mpeg"}});
+};
+function Fixture(){
+ const [show,setShow]=useState(false);
+ const narration=useResultNarration({order,result,enabled:true,volume:.7,rate:1,sceneVoice:true,onActive:connect,beforePlay:connect});
+ useEffect(()=>{for(const text of tarotPriorityScripts(scenes))void narration.prepareTarotScene(text);},[]);
+ return show?<ConsultationFilm result={result} settings={{}} soundOn={true} narration={narration} finish={connect}/>:
+  <button id="start" onClick={()=>{void narration.unlock();setShow(true);}}>Start</button>;
+}
+createRoot(document.getElementById("root")).render(<Fixture/>);

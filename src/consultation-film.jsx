@@ -2,6 +2,7 @@ import React,{useEffect,useMemo,useRef,useState} from "react";
 import {artwork,TarotFace} from "./kiosk-design";
 import {ReportQrDialog,ReportQrCode} from "./report-qr";
 import {consultationScenes,sceneDuration,sceneNarrationText} from "./consultation-scenes";
+import {isTarotPriorityScene,tarotNarrationText,TAROT_VOICE_START_DELAY_MS} from "./tarot-voice.js";
 import {Certificate} from "./couple-result";
 import packageInfo from "../package.json";
 import {crossroadsArt,journeyBrand,journeyDoors,journeyDoorsForStage} from "./journey-world";
@@ -184,7 +185,9 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const strongest=Object.entries(counts??{}).sort((a,b)=>b[1]-a[1])[0];
   const callbacks=useRef(narration);
   callbacks.current=narration;
-  const script=["premium","saju","annual"].includes(result.type)?sceneNarrationText(scene):[scene?.bridge,scene?.text].filter(Boolean).join(" ");
+  const script=["premium","saju","annual"].includes(result.type)?sceneNarrationText(scene):tarotNarrationText(scene);
+  const tarotPriority=result.type==="tarot"&&isTarotPriorityScene(scene);
+  const tarotScript=tarotPriority?script:null;
   const duration=scene?.branchDirection?1800:sceneDuration({...scene,text:script},settings.filmSpeed);
   const speaking=["playing","loading"].includes(narration.state);
   const playing=!qr&&!paused;
@@ -266,9 +269,10 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   },[premium,result.partial,playing,voice,narration.enabled,scene?.key,next?.key]);
   useEffect(()=>{
     if(!playing||!script||!voice||scene?.clip||scene.finale||!narration.enabled)return;
-    const timer=setTimeout(()=>{if(!document.hidden&&canNarrate.current)callbacks.current.playScene(script,{readyOnly:premium});},scene.clock?3250:900);
+    if(tarotScript)void callbacks.current.prepareTarotScene?.(tarotScript);
+    const timer=setTimeout(()=>{if(!document.hidden&&canNarrate.current)callbacks.current.playScene(script,{readyOnly:premium,tarotPriority});},scene.clock?3250:tarotPriority?TAROT_VOICE_START_DELAY_MS:900);
     return ()=>{clearTimeout(timer);callbacks.current.stop();};
-  },[scene?.key,voice,narration.enabled,playing]);
+  },[scene?.key,voice,narration.enabled,playing,tarotScript]);
   useEffect(()=>{
     if(!voice||narration.state!=="ended")return;
     const settle=setTimeout(()=>setVoiceFinished(true),1050);
@@ -401,7 +405,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
       <nav aria-label="장면 재생">
         <button type="button" disabled={current===0||routeSelectionPending} onClick={()=>move(scenes[current-1])}>이전 장면</button>
         {result.type!=="premium"&&<><button type="button" onClick={()=>setPaused(value=>!value)}>{paused?"재생":"일시정지"}</button>
-          <button type="button" aria-pressed={voice} onClick={()=>setVoiceOverride(!voice)}>음성 {voice?"켜짐":"꺼짐"}</button></>}
+          <button type="button" aria-pressed={voice} onClick={()=>{if(!voice&&result.type==="tarot")void callbacks.current.unlock();setVoiceOverride(!voice);}}>음성 {voice?"켜짐":"꺼짐"}</button></>}
         <button type="button" disabled={!next||routeSelectionPending} onClick={()=>move(next)}>{scene?.fork&&firstDoor?"선택한 길 다시 보기":"다음 장면"}</button>
       </nav>
       <small>{scene?.finale?"운명은 당신의 선택과 함께 만들어집니다.":scene?.fork&&!firstDoor?"세 가지 길 중 하나를 골라 주세요.":share?(result.certificate?"상담 종료 후 QR코드로 인연 증서를 받아보실 수 있습니다.":"상담 종료 후 QR코드로 전체 상담 내용을 받아보실 수 있습니다."):"장면 재생 버튼으로 이전·다음 이야기를 볼 수 있습니다."}</small>

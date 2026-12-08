@@ -32,7 +32,7 @@ export function narrationPhrases(text){
 
 /** Drive the installed Korean voice only; never fetch or choose a remote voice. */
 export function createLocalNarration({text,kind,rate,volume,synth,Utterance,
-  onState,onActive,timers={set:setTimeout,clear:clearTimeout}}){
+  onState,onActive,timers={set:(fn,ms)=>setTimeout(fn,ms),clear:id=>clearTimeout(id)}}){
   const profile=localNarrationProfile(kind,rate);
   const phrases=Object.hasOwn(profiles,kind)&&kind!=="default"
     ?narrationPhrases(text):typeof text==="string"&&text.trim()?[text]:[];

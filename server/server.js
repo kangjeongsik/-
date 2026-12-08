@@ -986,6 +986,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     resume?saved.readingDate:kind==="annual"&&timingSale?timingSale.businessDate??timingSale.createdAt.slice(0,10):dev?reportDate:undefined,
     resume?saved.referenceTime:comparison&&typeof reportReferenceTime==="string"&&/^\d{2}:\d{2}:\d{2}$/u.test(reportReferenceTime)?reportReferenceTime:undefined);
     if(review)prepared.readingReview=review;
+    if(kind==="tarot"&&process.env.FORTUNE_TAROT_CARD_ANSWERS!=="0")prepared.curatedTarot=true;
     if(comparison&&kind==="premium")prepared.validationBaseline=true;
     if(kind==="annual"&&progressive===true&&mode==="live")prepared.progressiveAnnual=true;
     if(kind==="premium"&&mode==="live")prepared.compactPremium=!saved?.draftVersion||saved.draftVersion===19;

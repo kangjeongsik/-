@@ -42,6 +42,8 @@ import RehearsalAdmin,{rehearsalMenuRequest} from "./rehearsal-admin.jsx";
 import {isKioskReview,isPublicPrelaunch,kioskAnnualYear,loopbackHost,reviewReportMode,terminalPending} from "./kiosk-review.js";
 import {rehearsalOffers} from "./rehearsal-menu.js";
 import { useResultNarration } from "./result-narration";
+import {consultationScenes} from "./consultation-scenes.js";
+import {tarotPriorityScripts} from "./tarot-voice.js";
 import { ReportModelSettings } from "./report-model-settings";
 import { ConsultantSettings } from "./consultant-settings";
 import { guidanceClip, guidanceForScreen } from "./voice-guidance";
@@ -214,6 +216,10 @@ const sceneVoice=REHEARSAL?Boolean(paidOrder?.rehearsalLive&&rehearsalLive.bomis
 const narration=useResultNarration({order:paidOrder,result,sceneVoice,premium:!REHEARSAL&&settings.resultVoiceAvailable&&result?.report?.mode==="ai",
   enabled:(!mobileView&&screen==="result"?settings.consultantVoiceEnabled!==false:voiceAllowed)&&voiceVolume>0,
   volume:voiceVolume,rate:voiceRate,onActive:setVoiceActive,beforePlay:stopFixedVoice});
+useEffect(()=>{
+  if(mobileView||result?.type!=="tarot"||result.report?.mode!=="ai"||!voiceAllowed||filmVoice===false||settings.filmVoiceDefault===false||!sceneVoice)return;
+  for(const text of tarotPriorityScripts(consultationScenes(result)))void narration.prepareTarotScene(text);
+},[result,mobileView,voiceAllowed,filmVoice,settings.filmVoiceDefault,sceneVoice]);
 function stopVoice(){narration.stop();stopFixedVoice();}
 function stopFixedVoice(){
   if(voicePlayer.current){voicePlayer.current.onended=null;voicePlayer.current.pause();voicePlayer.current=null;}
@@ -855,7 +861,7 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
   <div className="fortune-approval"><span aria-hidden="true">✓</span><h1>{PAYMENT_TEST_MODE||settings.mockPayments&&settings.paymentProvider==="mock"?(p[0]==="annual"?"신년운세 · 시간의 극장":"오늘의 운명 메시지를 준비합니다"):"결제가 완료되었습니다"}</h1><p>{p[1]}{p[0]==="tarot"&&` · ${tarotTopics[tarotTopic]}`} · {PAYMENT_TEST_MODE||settings.mockPayments&&settings.paymentProvider==="mock"?"결제 없음":price(p)+"원"}</p><button className="primary" onClick={begin}>{p[0]==="annual"?"신년운세 상담 시작 →":"운명의 메시지 만나보기 →"}</button>{PAYMENT_TEST_MODE&&!KIOSK_REVIEW&&!paidOrder?.rehearsalLive&&p[0]!=="tarot"&&<button className="secondary" onClick={()=>sendReport("demo")}>예시 풀이 보기</button>}</div>
 </Stage>}
 {(tarotShuffling||screen==="tarotPick")&&<TarotSpread cards={tarotOrder} topic={tarotTopics[tarotTopic]} selected={selectedCards} shuffling={tarotShuffling} effects={tarotEffects} cue={cueTarot} shuffleStarted={shuffleStarted} startShuffle={startTarotShuffle} shuffleRendererReady={shuffleRendererReady} shuffleFallback={shuffleFallback} select={previewTarot} />}
-{screen==="tarotReveal"&&<TarotReveal cards={selectedCards} topic={tarotTopics[tarotTopic]} effects={tarotEffects} demo={PAYMENT_TEST_MODE&&!paidOrder?.rehearsalLive} read={()=>sendReport(PAYMENT_TEST_MODE?"demo":"live")} />}
+{screen==="tarotReveal"&&<TarotReveal cards={selectedCards} topic={tarotTopics[tarotTopic]} effects={tarotEffects} demo={PAYMENT_TEST_MODE&&!paidOrder?.rehearsalLive} read={()=>{if(voiceAllowed&&settings.filmVoiceDefault!==false)void narration.unlock();void sendReport(PAYMENT_TEST_MODE?"demo":"live");}} />}
 {intro&&p&&<Suspense fallback={productLoading}><ConsultationOpening kind={p[0]} review={KIOSK_REVIEW||REHEARSAL&&!paidOrder?.rehearsalLive} narration={narration} voice={voiceAllowed&&settings.filmVoiceDefault!==false} finish={enabled=>{setFilmVoice(enabled);setIntro(false);}}/></Suspense>}
 {!intro&&screen==="loading"&&busy&&p?.[0]!=="annual"&&<p className="analysis-request-status" role="status">지금 상담을 작성하고 있습니다.</p>}
 {!intro&&screen==="loading"&&p&&(p[0]==="couple"?<Suspense fallback={productLoading}><CoupleCinema result={result} person={form} partner={partner} enabled={settings.storyEnabled!==false} sound={soundOn} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={showReport}/></Suspense>:p[0]==="annual"?<Suspense fallback={productLoading}><AnnualWaiting ready={Boolean(result&&!result.partial)} result={result} narration={voiceAllowed&&settings.filmVoiceDefault!==false?narration:undefined} onReady={showReport}/></Suspense>:p[0]==="premium"?<Suspense fallback={productLoading}><PremiumCinema ready={premiumJourneyReady(result)} preparedCount={result?.partial?result.report?.sections?.length:undefined} previewHeadline={result?.partial&&result.report?.mode==="ai"?result.report.sections.find(s=>s.key==="summary")?.headline:undefined} previewVoice={voiceAllowed&&voiceVolume>0} previewVolume={voiceVolume} onPreviewPlaying={()=>{const timing=reportTiming.current;if(timing?.kind!=="premium"||timing.previewSpokenAt)return;timing.previewSpokenAt=performance.now();console.info("[REPORT UI]",{kind:"premium",stage:"ai-preview-spoken",requestMs:Math.round(timing.previewSpokenAt-timing.requestedAt)});}} chart={result?.charts?.[0]} person={form} enabled={settings.storyEnabled!==false} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={()=>{if(soundOn&&!voiceAllowed)void loadPremium().then(m=>m.playPremiumCue("reveal"));showReport();}}/></Suspense>:<FortuneStory kind={p[0]} topic={p[0]==="tarot"?tarotTopics[tarotTopic]:undefined} storyIndex={storyIndex} resultReady={Boolean(result)} narration={false} volume={voiceVolume} onReady={()=>{stopVoice();stopBgm();showReport();}} />)}

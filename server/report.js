@@ -7,6 +7,7 @@ import { consultationProfile } from "./consultation-profile.js";
 import { attachCoupleClosing } from "./couple-closing.js";
 import {consultationContext,contextualRules,minorLabels,minorRule} from "./trend-context.js";
 import { addressCouple,compareCouple,coupleNames,demoCoupleSections } from "./couple.js";
+import {composeTarotAnswers,tarotChoiceInput,tarotChoiceSchema,tarotChoiceInstructions} from "./tarot-answers.js";
 import { tarotDeck, tarotTopics } from "../src/tarot-data.js";
 import { tarotCategories, tarotPositions } from "../src/tarot-topics.js";
 import { reportSchema, validateOverview, validateEditorial, validatePremiumTimingCopy, editorialInstructions, repairSchema, previewOverview } from "./report-editorial.js";
@@ -440,6 +441,13 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
     const drafting=performance.now();
     let parsed;
     try{
+      if(kind==="tarot"&&prepared.curatedTarot){
+        const choice=await generate(tarotChoiceSchema,tarotChoiceInstructions,{tokens:300,timeout:14000},tarotChoiceInput(prepared));
+        const result=composeTarotAnswers(prepared,choice,"ai");
+        validateReportText(Object.fromEntries(result.sections.map(s=>[s.key,s.body])),prepared);
+        counters.generationMs=Math.round(performance.now()-drafting);
+        return {...result,usage:{...usage(),outputLimit:300}};
+      }
       if(kind==="premium"&&prepared.compactPremium){
         const focus=premiumFocus(prepared); const customerVoice=prepared.readingReview?.mode==="candidate-year";
         const plainLanguage=prepared.readingReview?.plainLanguage===true;
@@ -700,6 +708,7 @@ export function demoReport(prepared) {
     body:prepared.evidence.timing.months.find(month=>month.key===key)?.segments.map(segment=>
       `절기 구간의 천간 십성은 ${segment.interaction.stemGod}입니다.`).join(" ")??`${title} 상담이 이곳에 표시됩니다. 개발 화면 확인용입니다.`}))};
   if(kind==="tarot"){
+    if(prepared.curatedTarot)return composeTarotAnswers(prepared);
     const [past,present,direction]=cards;
     const cardBody=card=>`${card.name} ${card.reversed?"역방향":"정방향"}에서 살펴볼 전통적 주제는 ${card.meaning}입니다. ${card.position}의 자리에 놓인 이 상징을 ${topic}에 대입해 화면에서 카드 이름, 방향과 해석을 함께 읽을 수 있습니다.\n\n${card.reversed?"역방향은 카드의 메시지가 늦게 드러나거나 내면에 머무를 때 살펴볼 수 있는 흐름입니다.":"정방향에서는 카드의 메시지가 행동이나 상황에 어떻게 드러날 수 있는지 살펴봅니다."} 구체적인 사건이나 결과가 정해졌다고 해석하지 않습니다.`;
     const example={

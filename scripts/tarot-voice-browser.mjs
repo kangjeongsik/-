@@ -1,0 +1,96 @@
+import assert from "node:assert/strict";
+import {existsSync} from "node:fs";
+import {mkdtemp,readFile} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import path from "node:path";
+import {spawn} from "node:child_process";
+import {createServer} from "vite";
+
+const root=process.cwd();
+const local=await createServer({server:{host:"127.0.0.1",port:0},plugins:[{
+ name:"tarot-voice-browser-qa",configureServer(server){server.middlewares.use((req,res,next)=>{
+   if(req.url==="/api/dev/photo-readiness"&&req.method==="GET"){
+    res.setHeader("Content-Type","application/json");res.end(JSON.stringify({fieldCheck:true,localPhotoAvailable:false}));return;
+   }
+   if(req.url?.startsWith("/api/")){res.statusCode=404;res.end();return;}
+   next();
+ });}
+}]});
+await local.listen();
+const origin=local.resolvedUrls.local[0];
+const edge=path.join(process.env["ProgramFiles(x86)"]??"C:/Program Files (x86)","Microsoft/Edge/Application/msedge.exe");
+assert(existsSync(edge),"Microsoft Edge not installed");
+const profile=await mkdtemp(path.join(tmpdir(),"fortune-tarot-voice-"));
+const browser=spawn(edge,["--headless=new","--disable-gpu","--disable-background-networking","--no-first-run","--disable-extensions",
+  "--remote-debugging-port=0","--user-data-dir="+profile,"about:blank"],{windowsHide:true,stdio:"ignore"});
+let socket;
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const get=async(fn,label)=>{for(let i=0;i<240;i++){const val=await fn();if(val)return val;await delay(120);}throw Error("Timed out: "+label);};
+try{
+ const port=(await get(()=>readFile(path.join(profile,"DevToolsActivePort"),"utf8").catch(()=>null),"Edge startup")).split(/\r?\n/u)[0];
+ const tab=(await (await fetch("http://127.0.0.1:"+port+"/json/list")).json()).find(t=>t.type==="page");
+ socket=new WebSocket(tab.webSocketDebuggerUrl);
+ await new Promise((resolve,reject)=>{socket.onopen=resolve;socket.onerror=reject;});
+ const waits=new Map();let serial=0;
+ const requests=[];
+ socket.addEventListener("message",e=>{
+  const r=JSON.parse(e.data);
+  if(r.method==="Runtime.exceptionThrown")console.error(JSON.stringify(r.params.exceptionDetails));
+  if(r.method==="Network.requestWillBeSent")requests.push(r.params.request);
+  if(!waits.has(r.id))return;
+  const {resolve,reject}=waits.get(r.id);waits.delete(r.id);
+  if(r.error)reject(Error(r.error.message));else resolve(r.result);
+ });
+ const cdp=(method,params={})=>new Promise((resolve,reject)=>{const id=++serial;waits.set(id,{resolve,reject});socket.send(JSON.stringify({id,method,params}));});
+ const evaluate=async(expression)=>{
+  const data=await cdp("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});
+  if(data.exceptionDetails)throw Error(data.exceptionDetails.exception?.description??expression);
+  return data.result.value;
+ };
+ await cdp("Page.enable");await cdp("Network.enable");await cdp("Runtime.enable");
+
+
+const selector=key=>"document.querySelector('[data-scene]')?.dataset.scene==="+JSON.stringify(key);
+const at=key=>get(()=>evaluate(selector(key)),key);
+const click=css=>evaluate("(()=>{const b=document.querySelector("+JSON.stringify(css)+");if(!b||b.disabled)return false;b.click();return true})()");
+const latest=key=>evaluate("window.qa.actual.filter(x=>x.key==="+JSON.stringify(key)+").at(-1)");
+async function start(slow,width) {
+ await cdp("Emulation.setDeviceMetricsOverride",{width,height:850,deviceScaleFactor:1,mobile:width===390});
+ await cdp("Page.navigate",{url:origin+"scripts/tarot-voice-fixture.html"+(slow?"?slow=1":"")});
+ await get(()=>click("#start"),"start");
+ await get(()=>evaluate("(()=>{if(document.querySelector('[data-scene]'))return true;const v=document.querySelector('video');if(!v)return false;v.dispatchEvent(new Event('ended'));return true;})()"),"clip or reading");
+ await at("summary-0");assert(await click("nav button:last-child"));
+ await at("past-0");
+}
+for(const width of [390,1280]){
+ await start(false,width);
+ for(const key of ["past-0","direction-0"]){
+   if(key==="direction-0"){
+     for(let i=0;i<4&&!(await evaluate(selector(key)));i++){
+       await click("nav button:last-child");await delay(70);
+     }
+     await at(key);
+   }
+   const audio=await get(()=>latest(key),key+" audio");
+   const seen=await evaluate("window.qa.changes.find(x=>x.key==="+JSON.stringify(key)+").at");
+   const elapsed=Math.round(audio.at-seen);assert.equal(audio.mode,"prepared");assert(elapsed>=820&&elapsed<=1150,elapsed);
+   console.log(width+" "+key+" prepared audio "+elapsed+"ms");
+ }
+ let before=await evaluate("window.qa.actual.length");
+ assert(await click("nav button:first-child"));await at("present-0");
+ assert(await click("nav button:last-child"));await at("direction-0");
+ assert(await click("nav button:first-child"));await at("present-0");
+ assert(await click("nav button:last-child"));await at("direction-0");
+ await get(async()=>await evaluate("window.qa.actual.length")===before+1,"latest scene audio only");
+ const rows=await evaluate("window.qa.actual.slice("+before+")");assert.deepEqual(rows.map(x=>x.key),["direction-0"]);
+ assert.equal(await evaluate("window.qa.requests.filter(x=>x.id===window.qa.actual.find(x=>x.key==='direction-0').id).length"),1);
+ before=await evaluate("window.qa.actual.length");
+ assert(await click("nav button:nth-child(3)"));assert(await click("nav button:first-child"));await delay(1400);
+ assert.equal(await evaluate("window.qa.actual.length"),before);
+}
+await start(true,390);
+const fallback=await get(()=>latest("past-0"),"bounded fallback");
+const seen=await evaluate("window.qa.changes.find(x=>x.key==='past-0').at");const elapsed=Math.round(fallback.at-seen);
+assert.equal(fallback.mode,"local");assert(elapsed>=1050&&elapsed<=1450,elapsed);
+console.log("390 slow asset local voice "+elapsed+"ms; synthetic only");
+}finally{socket?.close();browser.kill();await local.close()}
