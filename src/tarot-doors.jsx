@@ -18,7 +18,7 @@ const backdrop=choice=>{
  return lane?"url("+tarotDoorVista(choice)+"),url("+base+paths[lane].vista+")":undefined;
 };
 export const tarotDoorAnswerCue=4.3;
-const tarotDoorPovCue={garden:5.9};
+const tarotDoorPovCue={summit:5.9,garden:5.9,lake:5.9};
 const clipWaitMs=3200;
 const maxRevealMs=8800;
 const prefersStill=()=>Boolean(globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
