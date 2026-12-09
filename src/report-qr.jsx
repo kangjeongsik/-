@@ -10,47 +10,64 @@ const errors={
   share_disabled:"이 로컬 서버에서 LAN 공유가 꺼져 있습니다."
 };
 
-export function ReportQrCode({result,allowLan}){
+export function ReportQrCode({result,allowLan,openLabel,requireHttps=false}){
   const [attempt,setAttempt]=useState(0);
-  const [status,setStatus]=useState({image:"",error:""});
+  const [status,setStatus]=useState({image:"",error:"",href:""});
   useEffect(()=>{
     const controller=new AbortController();
-    setStatus({image:"",error:""});
-    async function generate(){
-      if(result.previewUrl){
+    setStatus({image:"",error:"",href:""});
+    const update=value=>{if(!controller.signal.aborted)setStatus({image:"",error:"",href:"",...value});};
+    async function encode(href,preview=false){
+      if(requireHttps){
         try{
-          const image=await QRCode.toDataURL(result.previewUrl,{width:420,margin:4});
-          if(!controller.signal.aborted)setStatus({image,error:""});
-        }catch{if(!controller.signal.aborted)setStatus({image,error:"로컬 샘플 QR을 만들지 못했습니다."});}
-        return;
+          const url=new URL(href);
+          if(url.protocol!=="https:"||url.username||url.password)throw Error();
+          href=url.href;
+        }catch{
+          update({error:"안전한 전체 풀이 주소를 확인하지 못했습니다."});return;
+        }
+      }
+      update({href});
+      try{
+        const image=await QRCode.toDataURL(href,{width:420,margin:4});
+        update({image,href});
+      }catch{update({href,error:preview?"미리 보기 QR을 만들지 못했습니다.":"QR 이미지를 만들지 못했습니다. 다시 시도해 주세요."});}
+    }
+    async function generate(){
+      if(result.previewUrl){await encode(result.previewUrl,true);return;}
+      const validToken=/^[a-f0-9]{48}$/.test(result.viewToken||"");
+      if(requireHttps&&!validToken){
+        update({error:"전체 풀이 링크가 발급되지 않아 QR을 표시할 수 없어요.",retryable:false});return;
       }
       let settings;
+      const timeout=setTimeout(()=>controller.abort("timeout"),10000);
       try{
         const response=await fetch("/api/settings",{signal:controller.signal,cache:"no-store"});
-        if(!response.ok)throw new Error();
+        if(!response.ok)throw Error();
         settings=await response.json();
       }catch{
-        if(!controller.signal.aborted)setStatus({image:"",error:"공유 설정을 읽지 못했습니다. 서버 연결을 확인하고 다시 시도해 주세요."});
+        const error="공유 설정을 읽지 못했습니다. 서버 연결을 확인하고 다시 시도해 주세요.";
+        if(controller.signal.reason==="timeout")setStatus({image:"",href:"",error});
+        else update({error});
         return;
+      }finally{clearTimeout(timeout);}
+      const origin=shareOrigin(settings.shareOrigin||(!allowLan||requireHttps?location.origin:null));
+      const unavailable=errors[settings.shareStatus]||"휴대전화에서 접속할 공유 주소가 설정되어 있지 않습니다.";
+      if(!origin||((!allowLan||requireHttps)&&new URL(origin).protocol!=="https:")){
+        update({error:origin?"운영 QR에는 안전한 HTTPS 공유 주소가 필요합니다.":unavailable});return;
       }
-      const origin=shareOrigin(settings.shareOrigin||(!allowLan?location.origin:null));
-      const unavailable=errors[settings.shareStatus]||"휴대폰에서 접근할 공유 주소가 설정되어 있지 않습니다.";
-      if(controller.signal.aborted)return;
-      if(!origin||(!allowLan&&new URL(origin).protocol!=="https:")){setStatus({image:"",error:origin?"운영 QR에 사용할 HTTPS 공유 주소가 필요합니다.":unavailable});return;}
-      if(!/^[a-f0-9]{48}$/.test(result.viewToken||"")){setStatus({image:"",error:"서버가 이 보고서의 열람 토큰을 발급하지 못했습니다. 공유 설정을 확인해 주세요."});return;}
-      try{
-        const image=await QRCode.toDataURL(new URL("/view/"+result.viewToken,origin).href,{width:420,margin:4});
-        if(!controller.signal.aborted)setStatus({image,error:""});
-      }catch{
-        if(!controller.signal.aborted)setStatus({image:"",error:"QR 이미지를 만들지 못했습니다. 다시 시도해 주세요."});
-      }
+      if(!validToken){update({error:"결과를 받을 휴대전화용 토큰을 발급하지 못했습니다. 서버 연결을 확인해 주세요."});return;}
+      await encode(new URL("/view/"+result.viewToken,origin).href);
     }
     void generate();
     return ()=>controller.abort();
-  },[allowLan,attempt,result.viewToken,result.previewUrl]);
-  if(status.image)return <img className="fortune-share-image" src={status.image} alt="상담 결과 열람 QR 코드" />;
-  if(status.error)return <div className="fortune-share-feedback"><p role="alert">{status.error}</p><button className="secondary" onClick={()=>setAttempt(value=>value+1)}>QR 다시 시도</button></div>;
-  return <p role="status">결과 수령 QR을 준비하고 있습니다.</p>;
+  },[allowLan,attempt,result.viewToken,result.previewUrl,requireHttps]);
+  return <>
+    {status.image&&<img className="fortune-share-image" src={status.image} alt={openLabel?"전체 풀이 QR 코드":"운세 결과 열람 QR 코드"}/>}
+    {openLabel&&status.href&&<a className="time-qr-link" href={status.href} target="_blank" rel="noreferrer">{openLabel}</a>}
+    {status.error&&<div className="fortune-share-feedback"><p role="alert">{status.error}</p>{status.retryable!==false&&<button type="button" className="secondary" onClick={()=>setAttempt(value=>value+1)}>QR 다시 시도</button>}</div>}
+    {!status.image&&!status.error&&<p role="status">결과 열람 QR을 준비하고 있습니다.</p>}
+  </>;
 }
 
 export function ReportQrDialog({result,allowLan,close,certificate=false,privateDetail=false,leave,localOnly=false}){

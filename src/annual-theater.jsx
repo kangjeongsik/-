@@ -103,8 +103,11 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,music=fa
     return()=>clearTimeout(timer);
   },[visible,auto,canAdvance,voice,narration?.enabled,narration?.state,speech,readKey,key,index]);
   if(!program)return legacy??null;
-  const sampleQr=result.previewReportUrl?new URL(result.previewReportUrl,location.href).href:undefined;
-  const hasQr=Boolean(result.viewToken||result.previewUrl||sampleQr);
+  const showQr=index===closingIndex||index===choiceIndex&&Boolean(door);
+  let sampleQr;
+  if(program.sample&&(result.previewReportUrl||result.previewUrl)){
+    try{sampleQr=new URL(result.previewReportUrl??result.previewUrl,location.href).href;}catch{}
+  }
   const title=scene?.title??(index===choiceIndex?"가장 궁금한 질문 하나를 골라주세요":program.year+"년, 이야기를 이어가고 있어요");
   const season=month?month<3?"winter":month<6?"spring":month<9?"summer":month<12?"autumn":"winter":scene?.id;
   return <main className="time-theater" data-annual-cue={key}>
@@ -130,15 +133,15 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,music=fa
         {index>0&&<button type="button" className="time-quiet" onClick={()=>{setAuto(false);go(index-1);}}>이전</button>}
         {index<choiceIndex&&<button type="button" className="time-quiet" aria-pressed={!auto} onClick={()=>setAuto(v=>!v)}>{auto?"자동 전환 멈춤":"자동 전환 켜기"}</button>}
         {canAdvance&&<button type="button" className="time-quiet" onClick={()=>go(index+1)}>{index===choiceIndex-1?"관심 분야 보기":"다음"}</button>}
-        {index===choiceIndex&&door&&<button type="button" className="time-primary" onClick={()=>go(closingIndex)}>{hasQr?"마무리 멘트 및 QR 보기":"마무리 멘트 보기"}</button>}
-        {index===closingIndex&&result.previewReportUrl&&<a className="time-quiet" href={result.previewReportUrl}>예시 전체 풀이 읽기</a>}
+        {index===choiceIndex&&door&&<button type="button" className="time-primary" onClick={()=>go(closingIndex)}>마지막 이야기 듣기</button>}
       </nav>
-      {index===choiceIndex&&hasQr&&<p className="time-foot">{door?"나머지 두 답과 12개월 상세 풀이는 다음 화면의 QR에서 확인할 수 있어요.":"다른 두 질문의 답은 마지막에 QR로 확인할 수 있어요."}</p>}
+      {index===choiceIndex&&!door&&<p className="time-foot">질문에 답을 들은 뒤 12개월 전체 풀이를 받을 수 있어요.</p>}
     </section>
-    {index===closingIndex&&hasQr&&<aside className="time-qr" aria-label="휴대폰으로 전체 풀이 받기">
-      <h2>휴대폰으로 전체 풀이 받기</h2>
-      <p>QR을 스캔하면 나머지 두 답과 12개월 상세 풀이를 볼 수 있어요.</p>
-      <ReportQrCode result={sampleQr?{...result,previewUrl:sampleQr}:result} allowLan={allowLan}/>
+    {showQr&&<aside className="time-qr" aria-label={program.sample?"예시 전체 풀이 받기":"휴대전화로 전체 풀이 받기"}>
+      <h2>{program.sample?"예시 전체 풀이 받기":"휴대전화로 전체 풀이 받기"}</h2>
+      <p>{program.sample?"예시 리포트입니다. 개인 상담 결과는 포함하지 않아요.":"QR을 스캔하거나 링크를 누르면 다른 질문의 답과 12개월 풀이를 볼 수 있어요."}</p>
+      <ReportQrCode result={program.sample?{previewUrl:sampleQr}:{viewToken:result.viewToken}} allowLan={allowLan} requireHttps
+        openLabel={program.sample?"예시 전체 풀이 열기":"전체 풀이 열기"}/>
     </aside>}
     {index===closingIndex&&<nav className="time-actions time-exit" aria-label="체험 종료"><button type="button" className="time-primary" onClick={demoExit??finish}>체험 종료</button></nav>}
     <footer className="time-timeline" aria-label="계절별 상담 진행">
