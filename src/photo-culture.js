@@ -1,6 +1,6 @@
 export const photoReportVersion="photo-culture-v2";
 export const photoOutputLimit=3500;
-export const photoImageBounds={face:512,palm:960};
+export const photoImageBounds={face:960,palm:960};
 
 export const photoCulture={
   face:[

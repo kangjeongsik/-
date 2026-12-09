@@ -43,14 +43,18 @@ export function FaceWaitVisual({photo,ready=false}){
   if(ready)return;
   const start=performance.now();let token;
   const end=(reduced?0:FACE_INTRO_END)+Object.keys(FACE_SCAN_INFO).length*FACE_CARD_MS;
-  const tick=ts=>{const elapsed=ts-start;setTime(Math.min(elapsed,end));if(elapsed<end)token=requestAnimationFrame(tick);};
-  if(reduced){const timer=setInterval(()=>{const elapsed=performance.now()-start;setTime(Math.min(elapsed,end));if(elapsed>=end)clearInterval(timer);},800);return ()=>clearInterval(timer);}
-  token=requestAnimationFrame(tick);
-  return ()=>cancelAnimationFrame(token);
+  let slow;
+  const step=()=>setTime(performance.now()-start);
+  const tick=ts=>{const elapsed=ts-start;setTime(elapsed);if(elapsed<end)token=requestAnimationFrame(tick);else slow=setInterval(step,1000);};
+  if(reduced)slow=setInterval(step,1000);
+  else token=requestAnimationFrame(tick);
+  return ()=>{cancelAnimationFrame(token);clearInterval(slow);};
  },[photo.image,ready,reduced]);
  const frame=faceWaitFrame(time,anchors,{ready,reducedMotion:reduced});
  const a=frame.focus?anchors[frame.focus]:null, info=frame.stage==="explain"?FACE_SCAN_INFO[frame.focus]:null;
  const active=frame.stage==="outline"&&frame.focus?FACE_SCAN_LABEL[frame.focus]:null;
+ const awaiting=frame.stage==="explain"&&!info;
+ const seconds=Math.floor(time/1000);
  const py=a?a.y*1000:0, px=a?a.x*1000:0;
  const beam=frame.scanY===null?null:frame.scanY*1000;
  const origin={width:100/crop.w+"%",height:100/crop.h+"%",left:-100*crop.x/crop.w+"%",top:-100*crop.y/crop.h+"%"};
@@ -74,6 +78,8 @@ export function FaceWaitVisual({photo,ready=false}){
      <small>{info?"전통 관상 안내":phaseName[frame.stage]}</small>
      <h2>{info?info.title:active??(frame.stage==="explain"?"상담 준비 중":frame.stage==="ready"?"결과를 열고 있어요":"먼저 전체를 살펴봐요")}</h2>
      {info&&<p>{info.copy}</p>}
+     {awaiting&&<p>분석이 끝나기를 기다리고 있어요. {seconds}초 경과</p>}
+     {awaiting&&seconds>=45&&<p>평소보다 오래 걸리고 있어요. 계속 기다리거나 아래에서 취소할 수 있어요.</p>}
     </div>
    </div>
   </div>

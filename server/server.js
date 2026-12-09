@@ -947,7 +947,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     const voiceAdvisor=rehearsal&&kind==="face"?input?.faceAdvisorId:null;
     let report,sessionPalmTraces;
     try{({report,sessionPalmTraces}=await createPhotoReport(provider,vision,kind,input,rates,photoAbort.signal,
-      {premium:true,locatablePalm:kind==="palm",faceConsultation:kind==="face"}));}
+      {premium:true,locatablePalm:kind==="palm",faceConsultation:kind==="face",recoveredFace:kind==="face"}));}
     catch(error){portraitJob?.cancel();throw error;}
     finally{input=undefined;}
     if(premiumPalmWriter){

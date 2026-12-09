@@ -101,7 +101,7 @@ export function attachRenderField(app,{env=process.env,version,ai,vision,budget,
     try{
       const provider=guardedProvider(ai,budget,{...policy,verifiedImage:{model:verified.model,maxImageTokens:verified.maxImageTokens}});
       const {report,sessionPalmTraces}=await createPhotoReport(provider,verified.model,kind,input,verified.rates,
-        AbortSignal.any([abort.signal,AbortSignal.timeout(kind==="face"?105000:68000)]),{premium:true,locatablePalm:kind==="palm",faceConsultation:kind==="face"});
+        AbortSignal.any([abort.signal,AbortSignal.timeout(kind==="face"?105000:68000)]),{premium:true,locatablePalm:kind==="palm",faceConsultation:kind==="face",recoveredFace:kind==="face"});
       input=undefined;
       if(kind==="palm"&&env.FORTUNE_PALM_WRITER==="1"&&!abort.signal.aborted&&Date.now()-started<57000){
         const writer=await writePalmConsultation(guardedProvider(ai,budget,policy),report.sections,

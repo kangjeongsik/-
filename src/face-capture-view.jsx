@@ -51,7 +51,7 @@ export function FaceCaptureView({consent,ready,cameraFailed,tracking,image,aspec
     <div className="face-capture-title">
       <p className="photo-kicker">THE MIRROR OF DESTINY</p>
       <h1 id="face-capture-title">얼굴 촬영</h1>
-      <p>{image?"사진을 확인한 뒤 분석을 선택해 주세요.":multiCapture?"정면과 좌우를 차례로 보여 주세요. 자세를 확인하고, 풀이는 선명한 정면 사진 한 장으로 진행합니다.":"위치와 초점이 맞으면 셋을 세고 자동으로 촬영합니다."}</p>
+      <p>{image?"사진을 확인한 뒤 분석을 선택해 주세요.":multiCapture?"정면과 좌우를 차례로 보여 주세요. 자세를 확인하고, 풀이는 선명한 정면 사진 한 장으로 진행합니다.":"화면을 보며 얼굴을 안내선에 맞춰 주세요. 정면 한 장만 자동으로 찍어요."}</p>
     </div>
     <div className="face-capture-grid">
       <div className="face-capture-screen">

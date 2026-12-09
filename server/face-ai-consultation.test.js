@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {once} from "node:events";
 import {randomBytes} from "node:crypto";
 import {test} from "node:test";
@@ -85,18 +86,18 @@ test("Render staff path uses one vision request for face and preserves the palm 
     assert.equal(body.input[0].content.length,2);
     assert.equal(body.store,false);
     assert.equal(body.max_output_tokens,face?faceConsultationOutputLimit:photoOutputLimit);
-    assert.equal(Boolean(body.text.format.schema.properties.faceConsultation),face);
+    assert.equal(Boolean(body.text.format.schema.properties.faceConsultation),false);
+    assert.equal(Boolean(body.text.format.schema.properties.faceShapeEvidence),face);
     seen.push(face?"face":"palm");
     const obs=face?source:{life:"엄지 아래쪽을 감싼 주름이 손바닥 중앙을 향해 굽어 있습니다.",head:"손바닥 중앙을 따라 이어지는 주름이 약지 아래로 기웁니다."};
     const chapters=Object.fromEntries(photoCulture[face?"face":"palm"].map(([key])=>[key,{
       visibility:obs[key]?"visible":"limited",observation:obs[key]??"",culture:""
     }]));
-    const generated=verifiedFixture();
-    if(face&&seen.length===2)generated.headline="직장과 월급이 크게 바뀌는 이야기입니다.";
-    if(face)assert.match(prompt,/어린이가 듣는다/);
-    else assert.doesNotMatch(prompt,/faceConsultation|어린이가 듣는다/);
+    const evidence=JSON.parse(readFileSync(new URL("./face-recovery-fixture.json",import.meta.url),"utf8"));
+    if(face&&seen.length===2)evidence.faceShapeEvidence.view="angled";
+    if(!face)assert.doesNotMatch(prompt,/faceConsultation|어린이가 듣는다/);
     return {status:"completed",model:"gpt-5.2-2025-12-11",usage:{input_tokens:990,output_tokens:2200,input_tokens_details:{cached_tokens:0}},
-      output_text:JSON.stringify({quality:"partial",hand:face?"none":"right",chapters,...(face?{faceConsultation:generated}:{linePoints:{}})})};
+      output_text:JSON.stringify(face?evidence:{quality:"partial",hand:"right",chapters,linePoints:{}})};
   }}};
   attachRenderField(app,{env,version:"27.0.0-dev.120",ai:provider,cache,budgetReady:true,assetReady:()=>true,
     vision:()=>({model:"gpt-5.2",maxImageTokens:1081,rates:[1.75,14,.175]}),day:()=>"2026-12-04",budget:async work=>work(ledger),
@@ -122,7 +123,9 @@ test("Render staff path uses one vision request for face and preserves the palm 
     const load=async request=>{const r=await post("/report",request);assert.equal(r.status,200);return r.json();};
     const result=await load(face);
     assert.equal(result.report.faceConsultationStatus,"ready");
-    assert.equal(result.report.consultation.scenes[0].text,verifiedFixture().chapters[0].scenes[0].text);
+    assert.equal(result.report.faceNarrationFlavor,"source-first");
+    assert.ok(result.report.consultation.scenes.length>=6);
+    assert.doesNotMatch(JSON.stringify(result.report.consultation),/월급|재테크|결혼 준비/);
     assert.deepEqual(cache.get(result.viewToken).report.faceDigest,result.report.faceDigest);
     assert.doesNotMatch(JSON.stringify(cache.get(result.viewToken)),/data:image|faceAudience|sessionFacePortrait/);
     assert.equal((await load(face)).viewToken,result.viewToken);
@@ -143,11 +146,9 @@ test("Render staff path uses one vision request for face and preserves the palm 
     const firstToken=token;token=secondLogin.headers.get("set-cookie").split(";")[0];
     assert.equal((await post("/face-voice",spoken)).status,404);
     token=firstToken;
-    const rejected=await load({...face,orderId:"TEST-K202612041002"});
-    assert.equal(rejected.report.faceConsultationStatus,"shortened");
-    assert.ok(facePlaybackForReport(rejected.report)?.scenes.length>=2);
-    assert.doesNotMatch(JSON.stringify(rejected.report.consultation),/직장|월급/);
-    assert.equal((await post("/face-voice",{orderId:rejected.id})).status,422);
+    const rejected=await post("/report",{...face,orderId:"TEST-K202612041002"});
+    assert.equal(rejected.status,422);
+    assert.equal((await rejected.json()).code,"photo_retake");
     assert.equal(voiceCalls.length,firstVoiceCallCount);
     const palm=await load({kind:"palm",orderId:"TEST-K202612041003",input:{image,consent:true,hand:"right"}});
     assert.equal(palm.report.faceConsultationStatus,undefined);

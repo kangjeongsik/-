@@ -32,7 +32,7 @@ export function PhotoCapture({kind,offerKioskPortrait=false,preflight,diagnostic
     &&new URLSearchParams(location.search).get("portraitCheck")==="1";
   const guidedFace=kind==="face"&&!preflight;
   const palmDesk=palm&&!diagnostic;
-  const multiCapture=guidedFace&&!portraitCheck&&!diagnostic&&import.meta.env.VITE_FORTUNE_GUIDED_FACE_CAPTURE!=="0";
+  const multiCapture=guidedFace&&!portraitCheck&&!diagnostic&&import.meta.env.DEV&&import.meta.env.VITE_FORTUNE_GUIDED_FACE_CAPTURE==="1";
   const scanRef=useRef(null);
   const [scanState,setScanState]=useState(null);
   if(multiCapture&&!scanRef.current)scanRef.current=createGuidedFaceCapture({onChange:setScanState});
@@ -193,7 +193,7 @@ export function PhotoCapture({kind,offerKioskPortrait=false,preflight,diagnostic
         const steady=!measured.error&&Boolean(bounds)&&!blocked&&shift<(palm ? .048 : .025);
         const stable=steady?motion.current.stable+1:0;
         motion.current={bounds,stable};
-        setQualityPreview(blocked?quality.message:!steady&&bounds?"손바닥을 잠깐 그대로 유지해 주세요.":
+        setQualityPreview(blocked?quality.message:!steady&&bounds?(palm?"손바닥을 잠깐 그대로 유지해 주세요.":"화면을 보고 얼굴을 잠깐 그대로 유지해 주세요."):
           palm&&quality?.issue==="soft"?"손바닥이 안정되면 선명한 사진을 골라 먼저 보여 드릴게요.":"");
         if((guidedFace||auto)&&stable>=(palm?palmStableReads(quality):3)&&(!palm||nativeDetail)){
           clearInterval(interval);
@@ -283,7 +283,7 @@ export function PhotoCapture({kind,offerKioskPortrait=false,preflight,diagnostic
         if(i)await new Promise(resolve=>setTimeout(resolve,115));
         if(epoch!==burstEpoch.current)return;
         // The larger frame exists only for drawing on this PC.
-        const portraitFrame=kind==="face"?frame(960):null;
+        const portraitFrame=kind==="face"?frame(1280):null;
         const canvas=portraitFrame?makeAnalysisFrameFromPortrait(portraitFrame,photoImageBounds.face):frame(palm?1440:photoImageBounds.face);
         if(!canvas||(!tracker.current&&!manual)){
           if(canvas)canvas.width=0;
@@ -308,7 +308,19 @@ export function PhotoCapture({kind,offerKioskPortrait=false,preflight,diagnostic
           const aspect=candidate.width/candidate.height;
           let image;
           try{
-            image=encodeCandidate(candidate);
+            if(palm)image=encodeCandidate(candidate);
+            else {
+              for(const size of [photoImageBounds.face,768,640,512]){
+                const still=makeAnalysisFrameFromPortrait(portraitFrame,size);
+                try { image=still.toDataURL("image/jpeg",.84); }
+                finally { still.width=0; }
+                if(image.length<=85000)break;
+              }
+              if(image.length>85000){
+                const compact=makeAnalysisFrameFromPortrait(portraitFrame,512);
+                try{image=encodeCandidate(compact);}finally{compact.width=0;}
+              }
+            }
           }finally{if(candidate!==canvas)candidate.width=0;}
           if(image.length<=85000){
             let localDrawingFrame=null;

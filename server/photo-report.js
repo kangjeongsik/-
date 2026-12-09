@@ -1,3 +1,4 @@
+import {createRecoveredFaceReport} from "./face-recovery-report.js";
 import {faceAdvisorId} from "../src/face-advisors.js";
 import {assembleFaceConsultation,faceConsultationOutputLimit,recoverFaceConsultation} from "./face-ai-consultation.js";
 import {assemblePhotoStory,photoStoryOutputLimit} from "../src/photo-story-v3.js";
@@ -69,7 +70,10 @@ function visibleFeatures(parsed,kind){
   }
   return visible;
 }
-export async function createPhotoReport(ai,model,kind,input,rates,signal,{premium=false,story=false,locatablePalm=false,faceConsultation=false}={}){
+export async function createPhotoReport(ai,model,kind,input,rates,signal,{premium=false,story=false,locatablePalm=false,faceConsultation=false,recoveredFace=false}={}){
+  if(kind==="face"&&premium&&faceConsultation&&recoveredFace){
+    return createRecoveredFaceReport(ai,model,kind,input,rates,signal,{premium,story,locatablePalm,faceConsultation,sourcedFace:true});
+  }
   const image=photoInput(input,kind);
   const palm=kind==="palm";
   const detail=palm?
