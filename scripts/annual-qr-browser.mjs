@@ -61,7 +61,7 @@ async function choose(mode,width=390){
   await cdp("Page.navigate",{url:origin+"scripts/annual-qr-fixture.html?mode="+mode});
   await exists('[data-annual-cue="opening"]');
   await click('.time-actions button[aria-pressed]');
-  for(let i=0;i<5;i++){await click('.time-actions button:last-child');await delay(90);}
+  for(let i=0;i<6&&!(await has('.time-doors button'));i++){await click('.time-actions button:last-child');await delay(90);}
   await exists('.time-doors button');
   assert.equal(await has(".time-qr"),false);
   await click('.time-doors button:first-child');

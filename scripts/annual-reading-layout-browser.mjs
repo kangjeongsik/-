@@ -96,6 +96,12 @@ for(const width of [390,1280]){
  assert(metrics.filmOpacity===1);
  await screen(width+"-month");
  for(let i=0;i<4;i++){await click('.time-actions button:last-child');await delay(120);}
+ await exists('[data-annual-cue="remember"] .time-remember-cards');
+ const memories=await evaluate("[...document.querySelectorAll('.time-remember-cards li>strong')].map(x=>x.textContent)");
+ assert(memories.length>=1&&memories.length<=2&&memories.every(m=>["4월","7월","9월","12월"].includes(m)));
+ assert.equal(await has(".time-doors button"),false);
+ await screen(width+"-remember");
+ await click('.time-actions button:last-child');
  await exists('.time-doors button');
  assert.equal(await has(".time-qr"),false);
  await click('.time-doors button:first-child');

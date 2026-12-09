@@ -100,21 +100,58 @@ function annualVoicePrivacy(text,result){
   }
   return text;
 }
-export function annualCinematicSpeech(result,scene){
+function annualSpeakableSentences(text){
+  return typeof Intl.Segmenter==="function"
+    ?[...new Intl.Segmenter("ko",{granularity:"sentence"}).segment(text)].map(x=>x.segment.trim()).filter(Boolean)
+    :text.match(/[^.!?。！？]+[.!?。！？]*/gu)?.map(x=>x.trim()).filter(Boolean)??[];
+}
+export function annualCinematicSpeech(result,scene,{compact=false}={}){
   if(!scene)return "";
+  if(scene.id==="remember")return [scene.title+".",...scene.cards.map(card=>card.month+"월입니다. "+card.text)].join(" ");
   const full=annualVoicePrivacy(scene.body??"",result).trim();
-  const pieces=typeof Intl.Segmenter==="function"
-    ?[...new Intl.Segmenter("ko",{granularity:"sentence"}).segment(full)].map(x=>x.segment.trim()).filter(Boolean)
-    :full.match(/[^.!?。！？]+[.!?。！？]*/gu)?.map(x=>x.trim()).filter(Boolean)??[];
-  let body="";
+  const pieces=annualSpeakableSentences(full);
+  const deep=Boolean(scene.month&&!compact);
+  const cardLimit=deep?286:165;
+  let body="",sentences=0;
   for(const piece of pieces){
-    if(body&&(body.length+piece.length>165||body.length>=85))break;
+    if(body&&(body.length+piece.length+1>cardLimit||(deep?sentences>=4:body.length>=85)))break;
     if(piece.length>320)break;
     body=body?body+" "+piece:piece;
+    sentences++;
   }
   body ||= full.length<=320?full:"";
   if(!body)return "";
   return scene.month?scene.title+". "+body:body;
+}
+
+const groundedAction=/보세요|두세요|보면|정하|고르|물어|확인|적어|비교|살펴|점검|나눠|바꿔|말해|권하|시작|정리/u;
+const decisionSetting=/ㄴ다면|는다면|다면|라면|면[, ]|때|경우|전에|보다/u;
+const actionType=[
+  /예산|비용|돈|지출|수입|금액|구매/u,
+  /대화|연락|관계|상대|먼저 말|서로|함께|사람|약속/u,
+  /제안|역할|일정|범위|역량|시간|일을|결과/u
+];
+function annualMemoryScene(result,scenes){
+  const candidates=[];
+  for(const scene of scenes){
+    if(!scene?.month)continue;
+    const spoken=annualCinematicSpeech(result,scene);
+    const full=annualVoicePrivacy(scene.body??"",result).trim();
+    const actionable=annualSpeakableSentences(full).filter(text=>text.length>=16&&text.length<=130&&groundedAction.test(text)
+      &&!mentionedMonths(text,12).some(m=>m!==scene.month)&&!/[<>\[\]\p{Cf}]/u.test(text));
+    const ranked=actionable.map((text,i)=>({text,i,score:(decisionSetting.test(text)?3:0)+(!spoken.includes(text)?2:0)+(/좋아요[.!?]$/u.test(text)?-1:0),
+      type:actionType.findIndex(pattern=>pattern.test(text))}));
+    ranked.sort((a,b)=>b.score-a.score||a.i-b.i);
+    if(ranked.length)candidates.push({...ranked[0],month:scene.month});
+  }
+  candidates.sort((a,b)=>b.score-a.score||a.month-b.month);
+  const first=candidates[0];
+  if(!first)return null;
+  const viable=candidates.slice(1).filter(card=>card.text!==first.text);
+  viable.sort((a,b)=>Number(b.type>=0&&b.type!==first.type)-Number(a.type>=0&&a.type!==first.type)||b.score-a.score||Math.abs(b.month-first.month)-Math.abs(a.month-first.month));
+  const cards=[first,viable[0]].filter(Boolean).sort((a,b)=>a.month-b.month);
+  return {id:"remember",cue:"remember",label:"달력에 남길 한 장",title:result.annualYear+"년, 이 장면을 기억하세요",
+    cards,body:cards.map(({month,text})=>month+"월. "+text).join(" ")};
 }
 /** The film highlights the report's own editorial months; the QR retains all twelve. */
 export function annualHighlightTimeline(program,result){
@@ -143,5 +180,7 @@ export function annualHighlightTimeline(program,result){
     }
   }
   const ordered=[...selected].sort((a,b)=>a-b);
-  return [full[0],...ordered.map(m=>full[m]),null,program.script[5]];
+  const highlights=ordered.map(m=>full[m]);
+  const memory=annualMemoryScene(result,highlights);
+  return [full[0],...highlights,...(memory?[memory]:[]),null,program.script[5]];
 }

@@ -235,3 +235,10 @@
 @media(prefers-reduced-motion:reduce){
   .time-consultation[data-annual-scenery][data-annual-intro] .time-copy{animation:none}
 }
+
+.time-consultation[data-annual-remembrance]{background:#1b111d}
+.time-consultation[data-annual-remembrance] .time-copy{width:min(100%,46rem);background:linear-gradient(145deg,#211725f5,#28191cf7)}
+.time-remember-cards{display:grid;gap:10px;width:min(100%,39rem);margin:14px auto 0;padding:0;list-style:none;text-align:start}
+.time-remember-cards li{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:start;padding:12px;border:1px solid #ab805960;border-radius:9px;background:#311f27}
+.time-remember-cards li>strong{padding:3px 7px;background:#634038;color:#ffdfaa;border-radius:5px;white-space:nowrap}
+.time-remember-cards li>p{margin:0;color:#fff3e2;font-size:clamp(17px,1.55vw,23px);line-height:1.55;word-break:keep-all;overflow-wrap:anywhere}

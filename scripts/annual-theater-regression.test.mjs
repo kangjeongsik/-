@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import test from "node:test";
+import {bomisoriAllowedScripts} from "../server/bomisori-voice.js";
 import {annualNarrationText,annualTheaterProgram,theaterMediaFor,annualTimeline,annualCinematicSpeech,annualHighlightTimeline} from "../src/annual-theater.js";
 
 test("annual narration follows selected month or newly expanded copy",()=>{
@@ -77,4 +78,35 @@ test("film selects only actual report highlights while retaining all 12 months f
   assert.equal(p.monthly.length,12);
   assert.equal(result.report.sections.filter(s=>/^month/.test(s.key)).length,12);
   assert.deepEqual(annualHighlightTimeline(annualTheaterProgram({...result,partial:true}),{...result,partial:true}),[]);
+});
+
+test("cinematic months gain original context and one memory chapter without changing all-month QR content",()=>{
+  const previous="새 제안이 왔을 때, 일단 무엇이 달라지는지 기다려 봐도 좋아요.";
+  const reason="조건을 먼저 묻고 나면, 지금 중요한 일과 겹치는 부분이 보여요.";
+  const next="현장이 늘어나는 제안이라면, 내가 맡을 범위와 직접 결정할 부분을 먼저 확인해 보세요.";
+  const relationship="가까운 사람과 일정이 어긋날 때, '언제 시간이 나?'보다 내가 비울 수 있는 시간을 먼저 말해 보세요.";
+  const extra="한 번만 맡는 일과 다음 달에도 손이 가는 일을 나누면, 말로만 들었을 때보다 일정이 훨씬 구체적으로 보일 수 있어요.";
+  const body=[previous,reason,next,extra].join(" ");
+  const source={month4:body,month9:relationship};
+  const titles={spring:"4월",summer:"7월",autumn:"9월",winter:"12월"};
+  const sections=["summary","spring","summer","autumn","winter","wealth","career","love","closing",...Array.from({length:12},(_,i)=>"month"+(i+1))]
+    .map(key=>({key,title:key,headline:titles[key]??"",body:source[key]??"판단에 여유가 필요할 수 있습니다."}));
+  const result={type:"annual",annualYear:2027,readingDate:"2026-12-08",report:{mode:"ai",sections}};
+  const original=JSON.stringify(result);
+  const program=annualTheaterProgram(result),timeline=annualHighlightTimeline(program,result);
+  assert.deepEqual(timeline.map(x=>x?.cue??x?.id??"choice"),["opening","m04","m07","m09","m12","remember","choice","closing"]);
+  const april=timeline.find(x=>x?.month===4);
+  const speech=annualCinematicSpeech(result,april);
+  assert(speech.includes(next)&&speech.includes(extra));
+  assert(speech.length>annualCinematicSpeech(result,april,{compact:true}).length);
+  const memory=timeline.find(x=>x?.id==="remember");
+  assert.deepEqual(memory.cards.map(c=>c.month),[4,9]);
+  for(const card of memory.cards)assert(source["month"+card.month].includes(card.text));
+  assert(annualCinematicSpeech(result,memory).includes("2027년, 이 장면을 기억하세요"));
+  const allowed=[...bomisoriAllowedScripts(result).values()];
+  assert(allowed.includes(annualCinematicSpeech(result,memory)));
+  assert(allowed.includes(speech));
+  assert(allowed.includes(annualCinematicSpeech(result,april,{compact:true})));
+  assert.equal(program.monthly.length,12);
+  assert.equal(JSON.stringify(result),original);
 });

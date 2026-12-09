@@ -1,5 +1,5 @@
 import {createHash} from "node:crypto";
-import {annualNarrationText,annualTheaterProgram,annualTimeline,annualCinematicSpeech} from "../src/annual-theater.js";
+import {annualNarrationText,annualTheaterProgram,annualTimeline,annualCinematicSpeech,annualHighlightTimeline} from "../src/annual-theater.js";
 import {consultationScenes,sceneNarrationText} from "../src/consultation-scenes.js";
 import {faceAdvisors} from "../src/face-advisors.js";
 import {vettedJourneyScene} from "../src/journey-continuity.js";
@@ -33,7 +33,11 @@ export function bomisoriAllowedScripts(result){
   };
   const annual=result.type==="annual"?annualTheaterProgram(result):null;
   if(annual){
-    for(const scene of [...annualTimeline(annual),...annual.branches])add(annualCinematicSpeech(result,scene));
+    for(const scene of [...annualTimeline(annual),...annual.branches]){
+      add(annualCinematicSpeech(result,scene));
+      if(scene?.month)add(annualCinematicSpeech(result,scene,{compact:true}));
+    }
+    for(const scene of annualHighlightTimeline(annual,result))if(scene?.id==="remember")add(annualCinematicSpeech(result,scene));
     for(const scene of [...annual.script,...annual.branches]){
       add(annualNarrationText(scene));
       add(annualNarrationText(scene,"more"));

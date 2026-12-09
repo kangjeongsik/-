@@ -1,4 +1,4 @@
-import React,{useEffect,useRef,useState} from "react";
+import React,{useEffect,useMemo,useRef,useState} from "react";
 import {annualTheaterProgram,annualHighlightTimeline,annualCinematicSpeech,seasons,theaterMediaFor} from "./annual-theater.js";
 import {ReportQrCode} from "./report-qr";
 import "./annual-theater.css";
@@ -54,7 +54,10 @@ export function AnnualWaiting({ready,result,narration,onReady,onCancel,onRetry})
   </main>;
 }
 export function AnnualTheater({result,allowLan,finish,narration,soundOn,music=false,volume=.78,demoExit,legacy}){
-  const program=annualTheaterProgram(result), timeline=annualHighlightTimeline(program,result);
+  const {program,timeline}=useMemo(()=>{
+    const program=annualTheaterProgram(result);
+    return {program,timeline:annualHighlightTimeline(program,result)};
+  },[result]);
   const choiceIndex=timeline.length-2,closingIndex=timeline.length-1;
   const [index,setIndex]=useState(0),[door,setDoor]=useState(null);
   const [voice,setVoice]=useState(Boolean(soundOn)),[auto,setAuto]=useState(true),[scoreOff,setScoreOff]=useState(false);
@@ -75,12 +78,14 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,music=fa
     document.addEventListener("visibilitychange",changed);
     return()=>document.removeEventListener("visibilitychange",changed);
   },[]);
+  const upcomingMedia=theaterMediaFor(nextScene,nextScene?.month);
   useEffect(()=>{
-    if(!nextScene?.cue)return;
+    if(!upcomingMedia)return;
     const image=new Image();
-    image.src="/annual-theater-media/posters/"+nextScene.cue+".jpg";
-  },[nextScene?.cue]);
+    image.src="/annual-theater-media/posters/"+upcomingMedia+".jpg";
+  },[upcomingMedia]);
   const canAdvance=index>=0&&index<choiceIndex;
+  const remembrance=scene?.id==="remember";
   function go(n){setReadKey(null);setIndex(n);}
   useEffect(()=>{
     if(theater.current?.getBoundingClientRect().top<-16)theater.current.scrollIntoView({block:"start",behavior:"instant"});
@@ -118,7 +123,7 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,music=fa
   }
   const title=scene?.title??(index===choiceIndex?"가장 궁금한 질문 하나를 골라주세요":program.year+"년, 이야기를 이어가고 있어요");
   const season=month?month<3?"winter":month<6?"spring":month<9?"summer":month<12?"autumn":"winter":scene?.id;
-  return <main ref={theater} className="time-theater time-consultation" data-annual-cue={key} data-annual-result-qr={showQr||undefined}
+  return <main ref={theater} className="time-theater time-consultation" data-annual-cue={key} data-annual-remembrance={remembrance||undefined} data-annual-result-qr={showQr||undefined}
     data-annual-scenery={scenic||undefined} data-annual-intro={scenicIntro||undefined} style={scenicIntro?{"--annual-intro-ms":sceneryLeadMs+"ms"}:undefined}>
     <Set season={season} scene={scene} month={month}/>
     <header className="time-header"><span>FORTUNE <b>시간의 극장</b></span>{program.sample&&<span className="time-sample">예시 풀이</span>}
@@ -132,7 +137,9 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,music=fa
     <section key={key??"topic"} className="time-copy" aria-label="신년운세 이야기">
       <p className="time-kicker">{month?scene.phase:scene?.label??"한 해 돌아보기"}</p>
       <h1 ref={heading} tabIndex={-1}>{title}</h1>
-      {scene&&<div className="time-reading">
+      {remembrance?<ul className="time-remember-cards" aria-label="기억할 달과 장면">
+        {scene.cards.map(card=><li key={card.month}><strong>{card.month}월</strong><p>{card.text}</p></li>)}
+      </ul>:scene&&<div className="time-reading">
         <p>{month?speech.slice(scene.title.length+2)||scene.body:speech||scene.body}</p>
       </div>}
       {index===choiceIndex&&!door&&<div className="time-doors" aria-label="관심 분야">
@@ -141,7 +148,7 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,music=fa
       <nav className="time-actions" aria-label="상담 화면 이동">
         {index>0&&<button type="button" className="time-quiet" onClick={()=>{setAuto(false);go(index-1);}}>이전</button>}
         {index<choiceIndex&&<button type="button" className="time-quiet" aria-pressed={!auto} onClick={()=>setAuto(v=>!v)}>{auto?"자동 전환 멈춤":"자동 전환 켜기"}</button>}
-        {canAdvance&&<button type="button" className="time-quiet" onClick={()=>go(index+1)}>{index===choiceIndex-1?"관심 분야 보기":"다음"}</button>}
+        {canAdvance&&<button type="button" className="time-quiet" onClick={()=>go(index+1)}>{index===choiceIndex-1?"관심 분야 보기":nextScene?.id==="remember"?"기억할 장면 보기":"다음"}</button>}
         {index===choiceIndex&&door&&<button type="button" className="time-primary" onClick={()=>go(closingIndex)}>마지막 이야기 듣기</button>}
       </nav>
       {index===choiceIndex&&!door&&<p className="time-foot">질문에 답을 들은 뒤 12개월 전체 풀이를 받을 수 있어요.</p>}
