@@ -43,16 +43,21 @@ export function ConsultationOpening({kind,narration,voice,finish,review=false}){
   const finishGate=useRef(finish);
   finishGate.current=finish;
   const premium=kind==="premium";
+  const liveTarotOpening=kind==="tarot"&&!review;
   const callbacks=useRef(narration);
   callbacks.current=narration;
   useEffect(()=>{
     if(opening)return;
     setRead(false);
     const script=premium?["당신의 운명 여행이 시작됩니다. 걸어온 길과 앞으로 펼쳐질 길을 함께 만나봅니다.",keepsakeLine].join(" "):[title,...lines].join(" ");
-    const speak=setTimeout(()=>{if(enabled)callbacks.current.playScene(script);},300);
+    const speak=setTimeout(()=>{
+      if(!enabled)return;
+      if(liveTarotOpening)void callbacks.current.playTarotOpening();
+      else callbacks.current.playScene(script);
+    },300);
     const reading=setTimeout(()=>setRead(true),Math.max(6500,[title,...lines].join("").length/13*1000));
     return ()=>{clearTimeout(speak);clearTimeout(reading);callbacks.current.stop();};
-  },[kind,enabled,opening,review]);
+  },[kind,enabled,opening,review,liveTarotOpening]);
   const proceed=()=>{if(premium)setOpening(true);else finish(enabled);};
   useEffect(()=>{
     if(read&&!opening&&!["loading","playing"].includes(narration.state))proceed();
@@ -82,7 +87,7 @@ export function ConsultationOpening({kind,narration,voice,finish,review=false}){
     <div className="consultation-opening-copy" data-opening={gateReady||undefined}><span>FORTUNE · {premium?journeyBrand:"운명의 문"} <small>V{packageInfo.version}</small></span>
       <h1>{premium?"당신의 운명 여행이 시작됩니다.":title}</h1>
       {premium?<><p>과거의 나를 만나고, 현재의 나를 이해하며, 미래의 나를 발견하는 여정.</p><p>{keepsakeLine}</p></>:lines.map(line=><p key={line}>{line}</p>)}
-      <button type="button" aria-pressed={enabled} onClick={()=>setEnabled(value=>!value)}>음성 {enabled?"켜짐":"꺼짐"}</button>
+      <button type="button" aria-pressed={enabled} onClick={()=>{if(!enabled&&liveTarotOpening)void callbacks.current.unlock();setEnabled(value=>!value);}}>음성 {enabled?"켜짐":"꺼짐"}</button>
       <button type="button" onClick={proceed}>{premium?"운명의 문 열기":"다음"}</button>
     </div>
   </main>;
@@ -288,7 +293,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
     if(tarotScript)void callbacks.current.prepareTarotScene?.(tarotScript);
     if(result.type==="tarot"&&next&&!next.clip&&!next.finale&&!next.tarotDoors&&next.text)
       void callbacks.current.prepareTarotScene?.(tarotNarrationText(next));
-    const timer=setTimeout(()=>{if(!document.hidden&&canNarrate.current)callbacks.current.playScene(script,{readyOnly:premium||tarotDoors,tarotPriority});},tarotDoors?0:scene.clock?3250:tarotPriority?TAROT_VOICE_START_DELAY_MS:900);
+    const timer=setTimeout(()=>{if(!document.hidden&&canNarrate.current)callbacks.current.playScene(script,{readyOnly:premium||tarotDoors});},tarotDoors?0:scene.clock?3250:tarotPriority?TAROT_VOICE_START_DELAY_MS:900);
     return ()=>{clearTimeout(timer);callbacks.current.stop();};
   },[scene?.key,voice,narration.enabled,playing,tarotScript,tarotEndingText]);
   useEffect(()=>{
@@ -430,9 +435,10 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
       {!scene?.fork&&!tarotDoors&&<div className="film-progress" role="progressbar" aria-label="현재 장면 읽기 진행" aria-valuenow={scene?.finale?100:Math.floor(Math.min(1,elapsed/duration)*100)}><span style={{transform:`scaleX(${scene?.finale?1:Math.min(1,elapsed/duration)})`}}/></div>}
       {waiting&&<div className="film-status" role="status">{result.failed?<><span>{result.failureMessage||"다음 장면을 완성하지 못했습니다."}</span><button type="button" onClick={retry}>이어서 생성</button>{share&&<button type="button" onClick={()=>setQr(true)}>QR로 이어보기</button>}</>:
         <span>{delayed?(share?"작성에 시간이 걸리고 있습니다. QR을 저장하면 휴대폰에서 완료 상태를 확인할 수 있습니다.":"작성에 시간이 걸리고 있습니다."):routeSelectionPending?"선택하신 길의 이야기를 작성하고 있습니다.":"다음 장면을 작성하고 있습니다."}</span>}</div>}
+      {result.type==="tarot"&&result.report.mode==="ai"&&voice&&narration.state==="playing"&&<small className="film-voice-source" aria-label="풀이 낭독 음성">봄이소리 낭독 중</small>}
       {result.type==="tarot"&&result.report.mode==="ai"&&voice&&script&&narration.state==="unavailable"&&<div className="film-status" role="status">
         <span>상담 음성을 재생하지 못했어요. 풀이를 화면에서 읽으실 수 있어요.</span>
-        <button type="button" onClick={()=>{void callbacks.current.unlock();callbacks.current.playScene(script,{tarotPriority});}}>음성 다시 듣기</button>
+        <button type="button" onClick={()=>{void callbacks.current.unlock();callbacks.current.playScene(script);}}>음성 다시 듣기</button>
       </div>}
       <nav aria-label="장면 재생">
         <button type="button" disabled={current===0||routeSelectionPending||tarotOpening} onClick={()=>move(scenes[current-1])}>이전 장면</button>

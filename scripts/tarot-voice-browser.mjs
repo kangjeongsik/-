@@ -62,6 +62,14 @@ async function start(slow,width) {
  await at("summary-0");assert(await click("nav button:last-child"));
  await at("past-0");
 }
+await cdp("Emulation.setDeviceMetricsOverride",{width:390,height:850,deviceScaleFactor:1,mobile:true});
+await cdp("Page.navigate",{url:origin+"scripts/tarot-voice-fixture.html?opening=1"});
+await get(()=>click("#start"),"start live opening");
+await get(()=>evaluate("window.qa.openingRequested && window.qa.actual.some(x=>x.mode==='prepared')"),"recorded Bomisori plays");
+const opening=await evaluate("window.qa.decodeOpening()");
+assert(opening.duration>=5&&opening.duration<=30,JSON.stringify(opening));
+assert.equal(await evaluate("window.qa.actual.some(x=>x.mode==='local')"),false);
+console.log("390 live opening uses exact bundled audio; decoded "+opening.duration.toFixed(2)+"s");
 for(const width of [390,1280]){
  await start(false,width);
  for(const key of ["past-0","direction-0"]){

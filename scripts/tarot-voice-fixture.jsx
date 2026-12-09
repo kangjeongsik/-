@@ -1,6 +1,6 @@
 import React,{useEffect,useState} from "react";
 import {createRoot} from "react-dom/client";
-import {ConsultationFilm} from "../src/consultation-film.jsx";
+import {ConsultationFilm,ConsultationOpening} from "../src/consultation-film.jsx";
 import {consultationScenes} from "../src/consultation-scenes.js";
 import {tarotPriorityScripts} from "../src/tarot-voice.js";
 import {useResultNarration} from "../src/result-narration.jsx";
@@ -35,6 +35,7 @@ class FakeAudioContext{
  createGain(){return {gain:{},connect,disconnect:connect};}
  createBufferSource(){return {start(){stamp("prepared",this.buffer.id);},stop:connect,connect,disconnect:connect,playbackRate:{}};}
 }
+const RealAudioContext=window.AudioContext;
 window.AudioContext=FakeAudioContext;
 Object.defineProperty(window,"speechSynthesis",{configurable:true,value:{getVoices:()=>[{lang:"ko-KR",name:"Mock Korean",localService:true}],
  speak:u=>{stamp("local",u.text);u.onstart?.();},cancel:connect}});
@@ -50,7 +51,15 @@ for(const ending of result.report.tarotEndings??[]){
  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(ending.body));
  hashes.set([...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,"0")).join(""),40+result.report.tarotEndings.indexOf(ending));
 }
+const realFetch=window.fetch.bind(window);
+window.qa.decodeOpening=async()=>{
+ const ctx=new RealAudioContext();
+ try{const r=await realFetch("/fortune-voice/bomisori/tarot-live-opening-v1.mp3");
+  const b=await ctx.decodeAudioData(await r.arrayBuffer());return {duration:b.duration,rate:b.sampleRate};
+ }finally{await ctx.close();}
+};
 window.fetch=async(url,opts)=>{
+ if(url==="/fortune-voice/bomisori/tarot-live-opening-v1.mp3"){window.qa.openingRequested=true;return realFetch(url,opts);}
  if(url!=="/api/bomisori-voice")return new Response(null,{status:404});
  const hash=JSON.parse(opts.body).scriptHash,id=hashes.get(hash);
  window.qa.requests.push({id,at:performance.now()});
@@ -62,7 +71,7 @@ function Fixture(){
  const [show,setShow]=useState(false);
  const narration=useResultNarration({order,result,enabled:true,volume:.7,rate:1,sceneVoice:true,onActive:connect,beforePlay:connect});
  useEffect(()=>{for(const text of tarotPriorityScripts(scenes))void narration.prepareTarotScene(text);},[]);
- return show?<ConsultationFilm result={result} settings={{}} soundOn={true} narration={narration} finish={connect}/>:
+ return show?(params.has("opening")?<ConsultationOpening kind="tarot" narration={narration} voice={true} finish={connect}/>:<ConsultationFilm result={result} settings={{}} soundOn={true} narration={narration} finish={connect}/>):
   <button id="start" onClick={()=>{void narration.unlock();setShow(true);}}>Start</button>;
 }
 createRoot(document.getElementById("root")).render(<Fixture/>);
