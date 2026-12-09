@@ -79,9 +79,9 @@ for(const width of [390,1280]){
  await exists(".time-qr img");
  assert.equal(await evaluate("document.querySelector('.time-qr a').href"),sample.href);
  assert((await evaluate("document.documentElement.scrollWidth"))<=width+1);
- await cdp("Page.navigate",{url:sample.href});
- const headings=await get(async()=>{const x=await evaluate("[...document.querySelectorAll('article section h2')].map(x=>x.textContent)");return x.length===21&&x;},"public example 21 sections");
- for(let i=1;i<=12;i++)assert(headings.includes(i+"월"));
+ await cdp("Page.navigate",{url:new URL(new URL(sample.href).pathname+new URL(sample.href).search,origin).href});
+ const months=await get(async()=>{const x=await evaluate("[...document.querySelectorAll('[data-annual-month]')].map(x=>x.getAttribute('data-annual-month'))");return x.length===12&&x;},"public example 12 monthly chapters");
+ assert.equal(new Set(months).size,12);
  console.log(width+"px: QR available after choice and at closing, example link holds all 12 months");
 }
 await choose("valid");await exists(".time-qr img");

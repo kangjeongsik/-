@@ -1,5 +1,6 @@
-import React,{useState} from "react";
+import React,{lazy,Suspense,useState} from "react";
 import {AnnualTheater} from "./annual-theater.jsx";
+const MobileReport=lazy(()=>import("./mobile-report.jsx"));
 const monthly={
   a:["계획을 크게 잡기보다 미뤄둔 일 가운데 먼저 꺼내볼 것 하나를 골라보세요.","하고 싶은 일을 적어두면, 다음 달에 무엇부터 할지 정하기 쉬워져요.","새 일을 더 맡기보다 지금 할 수 있는 일부터 정리해 보세요.","미뤄왔던 일을 시작하기 좋아요. 완벽하게 준비될 때까지 기다리지 말고 부담 없는 첫걸음부터 내디뎌 보세요.","새로 벌이기보다 지난달에 시작한 일 중 다시 해보고 싶은 것을 하나 고르세요.","새로운 제안이 오면 반가운 마음과 별개로 내 일정에 넣을 수 있는지 먼저 보세요.","하던 일을 더 잘할 방법을 찾아보기 좋아요. 자꾸 손이 많이 가는 부분 하나만 바꿔도 차이가 나요.","들어올 돈을 미리 쓰기 쉬운 때예요. 실제로 들어온 돈을 기준으로 이번 달에 쓸 몫을 잡아 보세요.","좋아하는 사람에게 마음을 전하기 좋은 때예요. 이미 대화가 편하게 오간다면, 처음부터 큰 고백보다는 둘이 만날 약속을 제안해 보세요.","주변의 평가가 궁금하다면 넓게 묻기보다 내가 잘해낸 일 하나를 두고 의견을 들어보세요.","수입을 더 늘리기보다 잘 쓰지 않는 정기 지출 하나를 정리해 보세요.","올해 시작한 일 가운데 내년에도 이어가고 싶은 것 하나를 골라보세요."],
   b:["새 일을 알아보기 좋은 때예요. 큰 결정부터 내리기보다 평소 궁금했던 곳에 한 번 먼저 문의해 보세요.","처음부터 잘하는 것보다 매주 시간을 낼 수 있는지 확인해 보세요.","지출을 줄이기 좋은 달이에요. 자주 쓴 작은 돈부터 돌아보면 어디서 새는지 보여요.","갑자기 할 일이 늘면 한꺼번에 벌이기보다 이미 약속한 일부터 마무리해 보세요.","여러 사람이 모이는 자리에서 새로운 인연이 생길 수 있어요. 평소 내 취향과 맞는 모임이라면 한 번 가보세요.","하던 일을 더 발전시키기 좋아요. 처음부터 새로 만들지 말고 사람들이 자주 찾는 부분을 조금 더 편하게 바꿔보세요.","함께하는 일이 늘어나면 어디까지 내가 할 수 있는지를 먼저 이야기해 두세요.","주변 권유만으로 돈을 움직이기보다 지금 내게 꼭 필요한 지출인지부터 살펴보세요.","일을 넓히기보다 손이 덜 가는 방법을 찾는 게 좋은 달이에요.","새로운 배움에 도전하기 좋아요. 긴 과정보다 한두 번 직접 해볼 수 있는 것부터 시작해 보세요.","이미 가까운 사람에게 고마움을 표현하기 좋아요. 말하기 쑥스럽다면 함께할 시간을 먼저 잡아보세요.","올해 잘 맞았던 방식 중 다시 써먹을 만한 것을 한곳에 모아두세요."]
@@ -17,10 +18,8 @@ export default function AnnualTheaterPreview(){
   const [done,setDone]=useState(false);
   if(!acts[id]||done)return <main className="time-preview-menu"><article><small>FORTUNE · 개발용 예시</small><h1>2027 신년운세 · 시간의 극장</h1><p>결제나 생년월일 입력 없이 두 가지 예시를 체험할 수 있어요. 실제 사주 분석 결과는 아닙니다.</p>
     <a href="?case=a">A · 미뤄둔 일을 시작하는 해</a><a href="?case=b">B · 하던 일을 발전시키는 해</a></article></main>;
-  const sections=Object.entries(acts[id]).map(([key,[headline,body]])=>({key,headline,body}));
-  monthly[id].forEach((body,i)=>sections.push({key:"month"+(i+1),headline:(i+1)+"월",body}));
-  if(q.has("report"))return <main className="time-preview-menu"><article><a href={"?case="+id}>체험으로 돌아가기</a><h1>2027 신년운세 리포트 · 예시 {id.toUpperCase()}</h1>
-    {sections.map(({key,headline,body})=><section key={key}><h2>{headline}</h2><p>{body}</p></section>)}</article></main>;
+  const sections=annualExampleSections(id);
   const result={id,type:"annual",annualYear:2027,previewReportUrl:"?case="+id+"&report=1",report:{mode:"demo",sections}};
+  if(q.has("report"))return <Suspense fallback={<main className="time-preview-menu" role="status">리포트를 불러오는 중입니다.</main>}><MobileReport result={result} preview backHref={"?case="+id}/></Suspense>;
   return <AnnualTheater result={result} music demoExit={()=>setDone(true)}/>;
 }

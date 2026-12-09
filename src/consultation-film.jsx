@@ -422,7 +422,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
             {result.certificate&&<Certificate certificate={result.certificate}/>}
             {share&&<div className="film-keepsake">
               <strong>{keepsakes[result.type]} 받기</strong>
-              <ReportQrCode result={result} allowLan={allowLan}/>
+              <ReportQrCode result={result} allowLan={allowLan} requireHttps={location.protocol==="https:"} openLabel={result.certificate?"증서 열기":"전체 풀이 열기"}/>
               {result.detailToken&&<button type="button" onClick={()=>setQr("detail")}>개인 상담 전문 QR</button>}
               <small>휴대전화 카메라로 QR코드를 스캔해 주세요.</small>
               {result.type==="premium"&&<small>{result.partial?"상세 운명서를 작성 중입니다. 같은 QR에서 완성 상태와 월별 운세를 확인하세요.":"월별 운세와 전체 상세 풀이가 담겨 있습니다."}</small>}

@@ -1,0 +1,18 @@
+.annual-mobile-report{--annual-line:#765c3c;--annual-ink:#f6eddf;--annual-gold:#f0cd92;--annual-muted:#e3d0b4;display:grid;gap:clamp(15px,4vw,23px);width:100%;max-width:760px;min-width:0;margin:22px auto;color:var(--annual-ink);font:1rem/1.7 system-ui,sans-serif}
+.annual-mobile-group{min-width:0;margin:0;padding:clamp(14px,4vw,23px);border:1px solid var(--annual-line);border-radius:14px;background:#211922}
+.annual-mobile-group h2,.mobile-reader .annual-mobile-group h2{margin:0 0 12px;color:var(--annual-gold);font-size:clamp(1.12rem,4.5vw,1.38rem);line-height:1.34;letter-spacing:-.035em}
+.annual-mobile-overview{background:linear-gradient(160deg,#2b2029,#211922)}
+.annual-month-links{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:0 0 15px}
+.annual-month-links a{display:grid;place-items:center;min-block-size:44px;margin:0;padding:0 2px;white-space:nowrap;text-decoration:none;color:var(--annual-gold);background:#2c212b;border:1px solid var(--annual-line);border-radius:7px;font-size:.9rem;font-weight:650}
+.annual-month-links a:hover,.annual-month-links a:focus-visible{background:#4a372c;color:#fff0ce}
+.annual-mobile-items details,.mobile-reader .annual-mobile-items details{border-top:1px solid #66513d;scroll-margin-top:16px}
+.annual-mobile-items summary,.mobile-reader .annual-mobile-items summary{min-block-size:46px;padding:8px 2px;box-sizing:border-box;color:#f8deb0;font-weight:700;cursor:pointer}
+.annual-mobile-items details[open] summary{color:#ffe6b4}
+.annual-mobile-items details:target{border-top-color:#eed09a}
+.annual-mobile-report :is(a,summary):focus-visible{outline:2px solid #ffe4ac;outline-offset:2px;border-radius:4px}
+.annual-mobile-copy,.mobile-reader .annual-mobile-items details>div{padding:0 0 10px}
+.annual-mobile-copy p,.mobile-reader .annual-mobile-copy p{margin:0 0 .7em;white-space:pre-wrap;overflow-wrap:anywhere;word-break:keep-all}
+.annual-mobile-copy p:last-child{margin-bottom:0}
+.annual-mobile-copy .annual-mobile-lead{color:#f8deb0;font-weight:650}
+.annual-mobile-note{margin:0 0 12px;color:var(--annual-muted);font-size:.91rem}
+@media(max-width:360px){.annual-month-links{grid-template-columns:repeat(4,minmax(0,1fr))}}

@@ -57,7 +57,7 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,music=fa
   const [index,setIndex]=useState(0),[door,setDoor]=useState(null);
   const [voice,setVoice]=useState(Boolean(soundOn)),[auto,setAuto]=useState(true),[scoreOff,setScoreOff]=useState(false);
   const [readKey,setReadKey]=useState(null),[visible,setVisible]=useState(()=>!document.hidden);
-  const heading=useRef(null), voiceApi=useRef(narration),requested=useRef(null);
+  const theater=useRef(null), heading=useRef(null), voiceApi=useRef(narration),requested=useRef(null);
   voiceApi.current=narration;
   const scene=index===choiceIndex?program?.branches.find(x=>x.id===door):timeline[index];
   const nextScene=timeline[index+1];
@@ -78,7 +78,10 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,music=fa
   },[nextScene?.cue]);
   const canAdvance=index>=0&&index<choiceIndex;
   function go(n){setReadKey(null);setIndex(n);}
-  useEffect(()=>{heading.current?.focus({preventScroll:true});},[index,door]);
+  useEffect(()=>{
+    if(theater.current?.getBoundingClientRect().top<-16)theater.current.scrollIntoView({block:"start",behavior:"instant"});
+    heading.current?.focus({preventScroll:true});
+  },[index,door]);
   const start=()=>{
     if(!speech||!key)return;
     setReadKey(null);
@@ -110,7 +113,7 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,music=fa
   }
   const title=scene?.title??(index===choiceIndex?"가장 궁금한 질문 하나를 골라주세요":program.year+"년, 이야기를 이어가고 있어요");
   const season=month?month<3?"winter":month<6?"spring":month<9?"summer":month<12?"autumn":"winter":scene?.id;
-  return <main className="time-theater" data-annual-cue={key}>
+  return <main ref={theater} className="time-theater time-consultation" data-annual-cue={key} data-annual-result-qr={showQr||undefined}>
     <Set season={season} scene={scene} month={month}/>
     <header className="time-header"><span>FORTUNE <b>시간의 극장</b></span>{program.sample&&<span className="time-sample">예시 풀이</span>}
       {music&&<button className="time-quiet" type="button" aria-pressed={!scoreOff} onClick={()=>setScoreOff(v=>!v)}>배경음 {!scoreOff?"켜짐":"꺼짐"}</button>}

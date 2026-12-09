@@ -1,5 +1,6 @@
 import React, {useEffect,useRef,useState} from "react";
 import QRCode from "qrcode";
+import "./report-qr-quick-link.css";
 import {shareOrigin} from "../server/report-sharing";
 
 const errors={
@@ -82,7 +83,8 @@ export function ReportQrDialog({result,allowLan,close,certificate=false,privateD
     <p>{localOnly?"개발용 QR입니다. 이 PC에서만 열립니다.":privateDetail?"두 사람의 상세 상담이 포함된 개인 링크입니다. 보관기간 내 링크를 가진 사람이 열 수 있으므로 공개 공유에 사용하지 마세요.":
       certificate?"카메라로 QR을 스캔하고 증서를 이미지로 저장하세요. 링크를 가진 사람은 보관기간 동안 두 사람의 애칭이 담긴 증서를 열 수 있습니다.":
         "카메라로 QR을 스캔하세요. 링크를 가진 사람은 보관기간 동안 결과를 열 수 있습니다."}</p>
-    <ReportQrCode result={result} allowLan={allowLan}/>
+    <ReportQrCode result={result} allowLan={allowLan} requireHttps={!localOnly&&location.protocol==="https:"}
+      openLabel={certificate?"증서 열기":privateDetail?"상세 궁합 열기":localOnly?"이 기기에서 열기":"전체 풀이 열기"}/>
     {leave&&<><p>지금 QR을 저장하면 체험을 마친 뒤에도 운명서를 받을 수 있습니다.</p><button className="secondary" onClick={leave}>체험 마치기</button></>}
     <button className="primary" onClick={close}>닫기</button>
   </dialog>;

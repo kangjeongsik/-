@@ -8,6 +8,8 @@ import {photoSources} from "./photo-knowledge";
 import {photoReportMetadata} from "./photo-report-metadata.js";
 import {Certificate} from "./couple-result";
 import {reportParagraphs} from "./report-pagination";
+import AnnualMobileReport from "./annual-mobile-report.jsx";
+import {mobileReportChapters} from "./mobile-report-chapters.js";
 import {overviewRows} from "./mobile-report-overview";
 import {compactPremium,compactTimeline} from "./premium-compact";
 import "./mobile-report.css";
@@ -18,8 +20,16 @@ const seoulDate=new Intl.DateTimeFormat("ko-KR",{dateStyle:"long",timeZone:"Asia
 const seoulTime=new Intl.DateTimeFormat("ko-KR",{dateStyle:"long",timeStyle:"medium",timeZone:"Asia/Seoul"});
 const format=(value,formatter=seoulDate)=>Number.isFinite(Date.parse(value))?formatter.format(new Date(value)):"";
 const entries=(value)=>Array.isArray(value)?value:[];
+function goToChapter(event,id){
+  const target=document.getElementById(id);if(!target)return;
+  event.preventDefault();
+  for(let parent=target.parentElement;parent;parent=parent.parentElement)if(parent.tagName==="DETAILS")parent.open=true;
+  if(target.tagName==="DETAILS")target.open=true;
+  const heading=target.matches("details")?target.querySelector("summary"):target.querySelector("h2,h3");
+  heading?.focus({preventScroll:true});target.scrollIntoView({block:"start"});
+}
 
-export default function MobileReport({result,error,clearResult}){
+export default function MobileReport({result,error,clearResult,preview=false,backHref}){
   const [expired,setExpired]=useState(false),[status,setStatus]=useState(""),[saving,setSaving]=useState(false);
   const expiry=Date.parse(result?.expiresAt);
   useEffect(()=>{
@@ -28,7 +38,7 @@ export default function MobileReport({result,error,clearResult}){
     const check=()=>{
       clearTimeout(timer);
       const left=expiry-Date.now();
-      if(left<=0){setExpired(true);clearResult(null);}
+      if(left<=0){setExpired(true);clearResult?.(null);}
       else timer=setTimeout(check,Math.min(left,2147483647));
     };
     check();
@@ -41,9 +51,12 @@ export default function MobileReport({result,error,clearResult}){
   const kind=result.type==="saju"&&result.tier==="premium"?"premium":result.type;
   const photo=kind==="face"||kind==="palm";
   const livePalm=kind==="palm"&&result.report?.mode==="ai"&&!result.scenario;
-  const title=titles[kind]??result.title??"상담 리포트";
+  const title=kind==="annual"&&Number.isInteger(result.annualYear)?result.annualYear+"년 신년운세":titles[kind]??result.title??"상담 리포트";
+  const sample=preview||result.report?.mode==="demo";
   const cover=photo?photoPoster(kind):kind==="annual"?"/fortune-art/lobby/annual.webp":artwork(kind);
   const sections=entries(result.report?.sections);
+  const groups=kind==="annual"?[]:mobileReportChapters(kind,sections);
+  const question=result.report?.tarotQuestion?.title??result.question;
   const photoConsultation=photo?photoReportMetadata(kind,result.report,result.id):null;
   const cards=entries(result.cards);
   const timing=compactTimeline(result)??{};
@@ -72,44 +85,47 @@ export default function MobileReport({result,error,clearResult}){
     </section>}
 
     {photo&&<PhotoAtlas kind={kind} report={result.report}/>}
-    {sections.length>0&&<section className="mobile-reader-reading">
-      <h2>{photo?"부위별 원문":kind==="couple"?"상세 궁합 리포트":"상담 전문"}</h2>
-      <label>목차 <select defaultValue="" onChange={event=>{
-        const target=document.getElementById(event.target.value);
-        if(target){target.open=true;target.scrollIntoView({block:"start"});target.querySelector("summary")?.focus({preventScroll:true});}
-        event.target.value="";
-      }}><option value="">읽을 항목 선택</option>{sections.map((section,index)=><option key={index} value={"chapter-"+index}>{section.title}</option>)}</select></label>
-      {sections.map((section,index)=><details key={index} id={"chapter-"+index} data-detail-key={section.key} open={!photo&&index===0}>
-        <summary>{compact&&String(index+1).padStart(2,"0")+" · "}{section.title}</summary><div>
-          {compact&&section.headline&&<p className="mobile-reader-observation"><strong>{section.headline}</strong></p>}
+    {groups.map(group=><section key={group.id} className="mobile-reader-reading" id={"report-"+group.id} aria-labelledby={"heading-"+group.id}>
+      <h2 id={"heading-"+group.id} tabIndex={-1}>{group.title}</h2>
+      {group.description&&<p className="mobile-reader-description">{group.description}</p>}
+      {group.items.map(({section,index,label})=><details key={index} id={"chapter-"+index} data-detail-key={section.key} open={!photo&&index===0}>
+        <summary><span>{label||section.title}</span></summary>
+        <div className="mobile-reader-chapter">
+          {section.title&&section.title!==label&&<p className="mobile-reader-original-title">{section.title}</p>}
+          {section.headline&&section.headline!==section.title&&section.headline!==label&&<p className="mobile-reader-observation"><strong>{section.headline}</strong></p>}
           {section.observation&&<p className="mobile-reader-observation">{section.observation}</p>}
           {photo&&section.glossary&&<p className="photo-glossary">{section.glossary}</p>}
-          {reportParagraphs(section.body).map((paragraph,i)=><p key={i}>{paragraph}</p>)}
+          {typeof section.body==="string"&&reportParagraphs(section.body).map((paragraph,i)=><p key={i}>{paragraph}</p>)}
         </div>
       </details>)}
-    </section>}
+    </section>)}
     </>;
-  return <main className="mobile-reader">
+  return <main className="mobile-reader" data-mobile-report={kind} id="report-top">
     <header className="mobile-reader-cover">
       <img src={cover} alt=""/>
       <div><small>FORTUNE · 운명의 문</small><h1>{title}</h1>
         {format(result.createdAt)&&<time dateTime={result.createdAt}>{format(result.createdAt)} 상담</time>}
-        {photo&&result.report?.mode!=="ai"&&<p className="photo-sample-label">샘플 · 실제 촬영 및 분석 결과가 아닙니다.</p>}
-        {kind==="premium"&&result.report?.mode==="demo"&&<p>합성 상담 샘플</p>}
+        {sample&&<p className="mobile-reader-sample">{photo?"예시 리포트 · 실제 촬영 및 분석 결과가 아닙니다":"예시 리포트 · 실제 개인 분석이 아닙니다"}</p>}
       </div>
     </header>
-    <aside className="mobile-reader-retention">
-      {format(result.expiresAt,seoulTime)&&<p><strong>열람 만료</strong> <time dateTime={result.expiresAt}>{format(result.expiresAt,seoulTime)} (한국 시간)</time></p>}
-      <p>소장하려면 열람 기간 안에 PDF를 저장해 주세요. 휴대폰에 저장한 파일은 서버에서 상담 결과를 삭제한 뒤에도 남습니다.</p>
-      <button type="button" disabled={saving} onClick={save}>{saving?"PDF 준비 중…":"PDF 저장하기"}</button>
+    <div className="mobile-reader-actions">
+      {backHref&&<a href={backHref}>예시 상담으로 돌아가기</a>}
+      {!preview&&<button type="button" disabled={saving} onClick={save}>{saving?"PDF 준비 중…":"PDF 저장하기"}</button>}
+      {format(result.expiresAt,seoulTime)&&<details><summary>열람 기간</summary>
+        <p><time dateTime={result.expiresAt}>{format(result.expiresAt,seoulTime)}</time>까지 (한국 시간)</p>
+        <p>휴대폰에 저장한 PDF는 열람 기간이 끝난 뒤에도 기기에 남아요.</p>
+      </details>}
       {status&&<p role="status">{status}</p>}
-    </aside>
+    </div>
+    {groups.length>0&&<nav className="mobile-reader-index" aria-label="리포트 빠른 목차">
+      <h2>바로 읽기</h2><div>{groups.map(({id,title})=><a key={id} href={"#report-"+id} onClick={event=>goToChapter(event,"report-"+id)}>{title}</a>)}</div>
+    </nav>}
     {result.certificate&&<section className="mobile-reader-extra"><h2>인연 기념 증서</h2><Certificate certificate={result.certificate}/></section>}
     {cards.length>0&&<section className="mobile-reader-extra"><h2>선택한 카드</h2><ul className="mobile-reader-cards">
       {cards.map((card,index)=><li key={index}><span>{card.position}</span><TarotFace card={card} className={card.reversed?"fortune-reversed":undefined}/>
         <strong>{card.name}</strong><span>{card.reversed?"역방향":"정방향"}</span></li>)}
     </ul></section>}
-    {result.question&&<p className="mobile-reader-note">{result.topic} · {result.question}</p>}
+    {question&&<section className="mobile-reader-note"><h2>내가 고른 질문</h2><p>{question}</p></section> }
     {result.annualBasis&&<p className="mobile-reader-note">{result.annualBasis}</p>}
     {overview.length>0&&<section className="mobile-reader-note"><h2>상담 핵심</h2>{overview.map(([label,value])=>
       <div key={label}><strong>{label}</strong><p>{value}</p></div>)}</section>}
@@ -118,7 +134,7 @@ export default function MobileReport({result,error,clearResult}){
         <a href={"?"+new URLSearchParams({...Object.fromEntries(new URLSearchParams(location.search)),case:String(i+1)})}
           aria-label={title}>{i+1}</a></React.Fragment>)}</p>
     </nav>}
-    {photo?<>
+    {kind==="annual"?<AnnualMobileReport result={result}/>:photo?<>
       <PhotoPlainCards kind={kind} sections={sections} palmReading={result.report?.palmReading} livePalm={livePalm}/>
       <details className="photo-plain-original"><summary>{kind==="face"?"자세히 보기":"부위별 자세한 풀이와 옛 문헌"}</summary>{reading}</details>
     </>:reading}
@@ -136,6 +152,6 @@ export default function MobileReport({result,error,clearResult}){
         {Object.entries(chart.counts).map(([element,count])=><div key={element}><dt>{element}</dt><dd><progress max={Math.max(8,count)} value={count}/><span>{count}</span></dd></div>)}
       </dl>)}
     </section>}
-    <footer>전통문화에 기반한 오락용 콘텐츠입니다. {photo&&"외모나 손금으로 실제 성격, 건강, 수명, 재산, 능력 또는 미래를 판단할 수 없습니다."}</footer>
+    <footer><a className="mobile-reader-top" href="#report-top">맨 위로</a> 전통문화에 기반한 오락용 콘텐츠입니다. {photo&&"외모나 손금으로 실제 성격, 건강, 수명, 재산, 능력 또는 미래를 판단할 수 없습니다."}</footer>
   </main>;
 }

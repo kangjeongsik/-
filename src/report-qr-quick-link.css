@@ -1,0 +1,10 @@
+/* Scanning and same-phone opening share one verified address. */
+.fortune-qr .time-qr-link,.film-keepsake .time-qr-link {
+  display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;
+  min-height:44px;padding:7px 13px;margin:6px 0;
+  color:#ffe1a6;background:#231a2b;border:1px solid #a98955;border-radius:8px;
+  font:inherit;font-weight:700;text-decoration:none;
+}
+.fortune-qr .time-qr-link:focus-visible,.film-keepsake .time-qr-link:focus-visible {
+  outline:2px solid #ffe1a6;outline-offset:3px;
+}
