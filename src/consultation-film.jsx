@@ -286,7 +286,8 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   useEffect(()=>{
     if(!playing||!script||!voice||scene?.clip||scene.finale||!narration.enabled)return;
     if(tarotScript)void callbacks.current.prepareTarotScene?.(tarotScript);
-    if(next?.tarotExpandedBeat&&next.text)void callbacks.current.prepareTarotScene?.(tarotNarrationText(next));
+    if(result.type==="tarot"&&next&&!next.clip&&!next.finale&&!next.tarotDoors&&next.text)
+      void callbacks.current.prepareTarotScene?.(tarotNarrationText(next));
     const timer=setTimeout(()=>{if(!document.hidden&&canNarrate.current)callbacks.current.playScene(script,{readyOnly:premium||tarotDoors,tarotPriority});},tarotDoors?0:scene.clock?3250:tarotPriority?TAROT_VOICE_START_DELAY_MS:900);
     return ()=>{clearTimeout(timer);callbacks.current.stop();};
   },[scene?.key,voice,narration.enabled,playing,tarotScript,tarotEndingText]);
@@ -429,6 +430,10 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
       {!scene?.fork&&!tarotDoors&&<div className="film-progress" role="progressbar" aria-label="현재 장면 읽기 진행" aria-valuenow={scene?.finale?100:Math.floor(Math.min(1,elapsed/duration)*100)}><span style={{transform:`scaleX(${scene?.finale?1:Math.min(1,elapsed/duration)})`}}/></div>}
       {waiting&&<div className="film-status" role="status">{result.failed?<><span>{result.failureMessage||"다음 장면을 완성하지 못했습니다."}</span><button type="button" onClick={retry}>이어서 생성</button>{share&&<button type="button" onClick={()=>setQr(true)}>QR로 이어보기</button>}</>:
         <span>{delayed?(share?"작성에 시간이 걸리고 있습니다. QR을 저장하면 휴대폰에서 완료 상태를 확인할 수 있습니다.":"작성에 시간이 걸리고 있습니다."):routeSelectionPending?"선택하신 길의 이야기를 작성하고 있습니다.":"다음 장면을 작성하고 있습니다."}</span>}</div>}
+      {result.type==="tarot"&&result.report.mode==="ai"&&voice&&script&&narration.state==="unavailable"&&<div className="film-status" role="status">
+        <span>상담 음성을 재생하지 못했어요. 풀이를 화면에서 읽으실 수 있어요.</span>
+        <button type="button" onClick={()=>{void callbacks.current.unlock();callbacks.current.playScene(script,{tarotPriority});}}>음성 다시 듣기</button>
+      </div>}
       <nav aria-label="장면 재생">
         <button type="button" disabled={current===0||routeSelectionPending||tarotOpening} onClick={()=>move(scenes[current-1])}>이전 장면</button>
         {result.type!=="premium"&&<><button type="button" onClick={()=>setPaused(value=>!value)}>{paused?"재생":"일시정지"}</button>

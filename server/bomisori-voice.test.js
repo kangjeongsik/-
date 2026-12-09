@@ -64,9 +64,11 @@ test("rehearsal fallback works without the voice provider key and stays hash- an
   }};
   const service=createBomisoriVoice({scope:"rehearsal",...options});
   assert.ok(service.enabled);
-  await assert.rejects(service.get("fake",result,hash("client generated"),expiry()),{code:"bomisori_missing"});
-  assert.equal((await service.get("fake",result,hash(text),expiry())).length,515);
-  assert.equal((await service.get("fake",result,hash(text),expiry())).length,515);
+  await assert.rejects(service.get("tarot",result,hash(text),expiry()),{code:"bomisori_disabled"});
+  const other={...result,type:"saju"};
+  await assert.rejects(service.get("fake",other,hash("client generated"),expiry()),{code:"bomisori_missing"});
+  assert.equal((await service.get("fake",other,hash(text),expiry())).length,515);
+  assert.equal((await service.get("fake",other,hash(text),expiry())).length,515);
   assert.deepEqual(calls,[text]);
   assert.equal(createBomisoriVoice({scope:"production",...options}).enabled,false);
 });
@@ -80,4 +82,13 @@ test("partial annual scene can speak after text name removal; raw private text r
   assert([...map.values()].some(x=>x.startsWith("2027년 1월. ")&&x.includes("친한 사람")));
   assert([...map.values()].every(x=>!x.includes("가상 고객")));
   assert.equal(map.get(hash("시청자가 보낸 임의 문장")),undefined);
+});
+
+test("Tarot never silently switches to a different provider voice",async()=>{
+  const ledger={};
+  let fallbackCalls=0;
+  const service=createBomisoriVoice({scope:"rehearsal",env,transaction:async fn=>fn(ledger),
+    synthesize:async()=>{throw Error("provider unavailable");},fallbackVoice:async()=>{fallbackCalls++;return Buffer.alloc(600);}});
+  await assert.rejects(service.get("tarot-exact",result,hash(text),expiry()),/provider unavailable/);
+  assert.equal(fallbackCalls,0);
 });

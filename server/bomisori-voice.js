@@ -107,7 +107,7 @@ export function createBomisoriVoice({scope,env=process.env,transaction,synthesiz
     (scope==="rehearsal"?env.FORTUNE_BOMISORI_REHEARSAL_VOICE!=="0":env.FORTUNE_BOMISORI_PAID_VOICE==="1"));
   const cache=new Map(),pending=new Map();
   async function get(orderId,result,hash,expiresAt){
-    if(!enabled)throw err("bomisori_disabled",503);
+    if(!enabled||result?.type==="tarot"&&!key)throw err("bomisori_disabled",503);
     if(!/^[a-f0-9]{64}$/u.test(hash)||!Number.isFinite(expiresAt)||expiresAt<=Date.now())throw err("bomisori_missing",404);
     const entryId=digest(orderId+":"+hash);
     for(const [k,v] of cache)if(v.expiresAt<=Date.now())cache.delete(k);
@@ -121,7 +121,7 @@ export function createBomisoriVoice({scope,env=process.env,transaction,synthesiz
       const outcome=await transaction(ledger=>reserveBomisori(ledger,{scope,orderId,hash,characters:count(text)}));
       if(outcome!=="ok")throw err("bomisori_"+outcome,outcome==="already_requested"?409:429);
       let bytes;
-      if(key){try{bytes=await synthesize({key,text});}catch(error){if(!fallbackVoice)throw error;}}
+      if(key){try{bytes=await synthesize({key,text});}catch(error){if(result?.type==="tarot"||!fallbackVoice)throw error;}}
       if(!bytes&&fallbackVoice)bytes=await fallbackVoice(text);
       if(!bytes||bytes.length<512||bytes.length>maxAudio)throw err("bomisori_invalid_audio",502);
       while(cache.size>=entriesLimit)cache.delete(cache.keys().next().value);

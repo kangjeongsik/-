@@ -55,6 +55,7 @@ window.fetch=async(url,opts)=>{
  const hash=JSON.parse(opts.body).scriptHash,id=hashes.get(hash);
  window.qa.requests.push({id,at:performance.now()});
  await new Promise(resolve=>setTimeout(resolve,delay));
+ if(params.has("offline"))return new Response(null,{status:503});
  return new Response(new Blob([Uint8Array.of(id,...new Array(512).fill(0))]),{status:200,headers:{"content-type":"audio/mpeg"}});
 };
 function Fixture(){

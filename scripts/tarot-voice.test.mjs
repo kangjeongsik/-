@@ -25,5 +25,5 @@ test("Tarot warms exact authorized past/future page text without changing the fi
  assert.equal(isTarotPriorityScene({key:"past-0",clip:"fake"}),false);
  assert.deepEqual(tarotPriorityScripts([{key:"past-0",text:"same"},{key:"direction-0",text:"same"}]),["same"]);
  assert.equal(TAROT_VOICE_START_DELAY_MS,900);
- assert.equal(TAROT_VOICE_WAIT_BUDGET_MS,250);
+ assert.equal(TAROT_VOICE_WAIT_BUDGET_MS,4500);
 });

@@ -56,7 +56,7 @@ const click=css=>evaluate("(()=>{const b=document.querySelector("+JSON.stringify
 const latest=key=>evaluate("window.qa.actual.filter(x=>x.key==="+JSON.stringify(key)+").at(-1)");
 async function start(slow,width) {
  await cdp("Emulation.setDeviceMetricsOverride",{width,height:850,deviceScaleFactor:1,mobile:width===390});
- await cdp("Page.navigate",{url:origin+"scripts/tarot-voice-fixture.html"+(slow?"?slow=1":"")});
+ await cdp("Page.navigate",{url:origin+"scripts/tarot-voice-fixture.html"+(slow==="offline"?"?offline=1":slow?"?slow=1":"")});
  await get(()=>click("#start"),"start");
  await get(()=>evaluate("(()=>{if(document.querySelector('[data-scene]'))return true;const v=document.querySelector('video');if(!v)return false;v.dispatchEvent(new Event('ended'));return true;})()"),"clip or reading");
  await at("summary-0");assert(await click("nav button:last-child"));
@@ -89,10 +89,13 @@ for(const width of [390,1280]){
  assert.equal(await evaluate("window.qa.actual.length"),before);
 }
 await start(true,390);
-const fallback=await get(()=>latest("past-0"),"bounded fallback");
-const seen=await evaluate("window.qa.changes.find(x=>x.key==='past-0').at");const elapsed=Math.round(fallback.at-seen);
-assert.equal(fallback.mode,"local");assert(elapsed>=1050&&elapsed<=1450,elapsed);
-console.log("390 slow asset local voice "+elapsed+"ms; synthetic only");
+const slowAudio=await get(()=>latest("past-0"),"delayed branded voice");
+const seen=await evaluate("window.qa.changes.find(x=>x.key==='past-0').at");const elapsed=Math.round(slowAudio.at-seen);
+assert.equal(slowAudio.mode,"prepared");assert(elapsed>=1900&&elapsed<5100,elapsed);
+console.log("390 slow asset uses prepared branded voice "+elapsed+"ms");
+await start("offline",390);
+await get(()=>evaluate("!!document.querySelector('footer [role=status]')"),"visible narration error");
+assert.equal(await evaluate("window.qa.actual.some(x=>x.mode==='local')"),false);
 for(const width of [390,1280]){
  await cdp("Emulation.setDeviceMetricsOverride",{width,height:850,deviceScaleFactor:1,mobile:width===390});
  await cdp("Page.navigate",{url:origin+"scripts/tarot-voice-fixture.html?depth=1"});

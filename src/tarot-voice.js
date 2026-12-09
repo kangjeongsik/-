@@ -1,5 +1,5 @@
 export const TAROT_VOICE_START_DELAY_MS=900;
-export const TAROT_VOICE_WAIT_BUDGET_MS=250;
+export const TAROT_VOICE_WAIT_BUDGET_MS=4500;
 
 // Past and future may span two existing pages. Warm those per result only;
 // keep the exact text, chapter order and match to the server's authorized hash.

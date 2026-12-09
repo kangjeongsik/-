@@ -147,7 +147,9 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
     });
   }
   async function brandedSpeech(id,text,readyOnly=false,tarotPriority=false){
+    const exactTarotVoice=result?.type==="tarot"&&result.report?.mode==="ai";
     if(!canUseBrand(text)){
+      if(exactTarotVoice){setState("unavailable");return;}
       localSpeech(id,text);return;
     }
     if(!readyOnly)setState("loading");
@@ -159,11 +161,11 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
       if(id!==token.current)return;
       let blob=sceneCache.current.get(scriptHash);
       if(!blob){
-        if(readyOnly){setFallback(true);localSpeech(id,text);return;}
-        if(result?.type==="annual"||tarotPriority){
+        if(readyOnly&&!exactTarotVoice){setFallback(true);localSpeech(id,text);return;}
+        if(result?.type==="annual"||exactTarotVoice){
           let timeout;
           try{blob=await Promise.race([loadPreparedScene(scriptHash),new Promise((_,reject)=>{
-            timeout=setTimeout(()=>reject(Error("prepared_voice_not_ready")),tarotPriority?TAROT_VOICE_WAIT_BUDGET_MS:7500);
+            timeout=setTimeout(()=>reject(Error("prepared_voice_not_ready")),exactTarotVoice?TAROT_VOICE_WAIT_BUDGET_MS:7500);
           })]);}finally{clearTimeout(timeout);}
         }else blob=await fetchScene(scriptHash,controller.signal);
         if(id!==token.current)return;
@@ -191,7 +193,10 @@ export function useResultNarration({order,result,premium,sceneVoice=false,enable
         throw error;
       }
     }catch{
-      if(id===token.current){setFallback(true);localSpeech(id,text);}
+      if(id===token.current){
+        if(exactTarotVoice){onActive(false);setState("unavailable");}
+        else{setFallback(true);localSpeech(id,text);}
+      }
     }finally{
       if(request.current===controller)request.current=null;
     }
