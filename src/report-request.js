@@ -24,6 +24,7 @@ const messages = {
   provider_unavailable:"OpenAI 서비스가 일시적으로 응답하지 않습니다.",
   server_connection:"키오스크가 상담 서버에 연결하지 못했습니다.",
   client_timeout:"키오스크가 상담 서버의 응답을 기다리는 시간이 초과되었습니다.",
+  client_cancelled:"이 화면의 대기를 중단했습니다. 서버에서 기존 상담을 마무리 중일 수 있습니다. 같은 접수에서 결과를 다시 확인할 수 있어요.",
   invalid_response:"상담 서버 응답 형식이 올바르지 않습니다.",
   response_invalid_json:"AI 보고서의 JSON을 읽을 수 없습니다.",
   response_token_limit:"AI가 출력 한도에 도달해 보고서를 끝까지 작성하지 못했습니다.",
@@ -52,31 +53,38 @@ export function reportErrorMessage(code) {
   return Object.hasOwn(messages,code)?messages[code]:"상담 서버에서 보고서를 준비하는 중 오류가 발생했습니다.";
 }
 
-export async function requestReport(url, payload, {timeout=payload.kind==="premium"?280000:200000,onFirstChapter}={}) {
+export async function requestReport(url, payload, {timeout=payload.kind==="premium"?280000:200000,onFirstChapter,waitSignal}={}) {
   let response;
+  const timer=AbortSignal.timeout(timeout);
+  const signal=waitSignal?AbortSignal.any([waitSignal,timer]):timer;
+  const failed=error=>new Error(waitSignal?.aborted?"client_cancelled":error.name==="TimeoutError"||timer.aborted?"client_timeout":"server_connection");
   try {
     response=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify(onFirstChapter?{...payload,progressive:true}:payload),signal:AbortSignal.timeout(timeout)});
+      body:JSON.stringify(onFirstChapter?{...payload,progressive:true}:payload),signal});
   } catch(error) {
-    throw new Error(error.name==="TimeoutError"?"client_timeout":"server_connection");
+    throw failed(error);
   }
   let data;
   if(response.ok&&response.headers.get("Content-Type")?.includes("application/x-ndjson")){
     let pending="";
     try{
-      for await(const chunk of response.body.pipeThrough(new TextDecoderStream())){
+      reading: for await(const chunk of response.body.pipeThrough(new TextDecoderStream())){
         const lines=(pending+chunk).split("\n");
         pending=lines.pop();
         for(const line of lines){
           if(!line)continue;
           const message=JSON.parse(line);
           if(message.chapter?.partial)onFirstChapter?.(message.chapter);
-          if(message.result||message.code)data=message.result??{code:message.code};
+          if(message.result||message.code){
+            data=message.result??{code:message.code};
+            // The terminal annual message is sent only after saving; do not wait for a proxy to close.
+            if(payload.kind==="annual")break reading;
+          }
         }
       }
-    }catch(error){throw new Error(error.name==="TimeoutError"?"client_timeout":"server_connection");}
+    }catch(error){if(payload.kind!=="annual"||!data)throw failed(error);}
     if(data?.code)throw new Error(data.code);
-  }else data=await response.json().catch(()=>null);
+  }else data=await response.json().catch(error=>{if(signal.aborted)throw failed(error);return null;});
   if(!response.ok)throw new Error(Object.hasOwn(messages,data?.code)?data.code:(response.status>=500?"report_generation_failed":"invalid_response"));
   const {report}=data||{};
   const requestedMode=payload.mode==="demo"?"demo":"ai";

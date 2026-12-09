@@ -338,7 +338,7 @@ useEffect(()=>{
   const hide=()=>{
     sessionEpoch.current++;
     paymentLock.current=null;readingLock.current=null;
-    photoRequest.current?.abort();
+    photoRequest.current?.abort();annualWait.current?.abort();
     clearTimeout(menuTransition.current);clearTimeout(shuffleTimer.current);
     stopVoice();stopBgm();tarotAudio.stopAll();lobbyAudio.stopEffects();lobbyAudio.music(0);
   };
@@ -351,7 +351,7 @@ useEffect(()=>{
   window.addEventListener("pagehide",hide);window.addEventListener("pageshow",restore);
   return()=>{window.removeEventListener("pagehide",hide);window.removeEventListener("pageshow",restore);};
 },[]);
-const reset=()=>{clearAnalysisMedia();faceRetryFrame.current=null;setFacePortraitSession(null);photoRequest.current?.abort();if(livePremium){location.assign("/");return;}if(preview){preview.home();return;}setIntro(false);setFilmVoice(null);introducedOrder.current=null;readingLock.current=null;welcomed.current=false;reportTiming.current=null;setRelationship("partners");setRecoveryUnlocked(false);clearTimeout(menuTransition.current);menuTransition.current=null;setPaidOrder(null);stopVoice();stopBgm();setScreen("attract");setPaymentError("");setP(null);setResult(null);setDetails(false);setBusy(false);setForm({...blank});setPartner({...blank,gender:"female"});setTarotOrder([]);setSelectedCards([]);setTarotTopic("general");setTarotQuestionId(null);setStoryIndex(null);narratedOrder.current=null;setFailures(0)};
+const reset=()=>{annualWait.current?.abort();clearAnalysisMedia();faceRetryFrame.current=null;setFacePortraitSession(null);photoRequest.current?.abort();if(livePremium){location.assign("/");return;}if(preview){preview.home();return;}setIntro(false);setFilmVoice(null);introducedOrder.current=null;readingLock.current=null;welcomed.current=false;reportTiming.current=null;setRelationship("partners");setRecoveryUnlocked(false);clearTimeout(menuTransition.current);menuTransition.current=null;setPaidOrder(null);stopVoice();stopBgm();setScreen("attract");setPaymentError("");setP(null);setResult(null);setDetails(false);setBusy(false);setForm({...blank});setPartner({...blank,gender:"female"});setTarotOrder([]);setSelectedCards([]);setTarotTopic("general");setTarotQuestionId(null);setStoryIndex(null);narratedOrder.current=null;setFailures(0)};
 function finishSession(keepOrder=false){
   setFaceAdvisor("");
   if(!preview&&!PAYMENT_TEST_MODE&&keepOrder!==true){try{writeKioskOrder(null);}catch{}setRecoverable(null);}
@@ -554,6 +554,8 @@ async function sendPhoto(input,localPortrait=null,captured=null){
     if(readingLock.current===running){stopAnalysisSound();stopVoice();readingLock.current=null;setBusy(false);}
   }
 }
+const annualWait=useRef(null);
+function cancelAnnualWait(){annualWait.current?.abort();}
 async function sendReport(mode="live",selected=selectedCards,order=paidOrder){
   mode=order?.rehearsalLive?"live":reviewReportMode(KIOSK_REVIEW||REHEARSAL,mode);
   if(livePremium&&(p?.[0]!=="premium"||mode!=="live"))return;
@@ -573,6 +575,8 @@ async function sendReport(mode="live",selected=selectedCards,order=paidOrder){
   setStoryIndex(useStory?nextStoryIndex(p[0],storage):null);
   setScreen("loading");
   const kind=p[0];
+  const waitController=kind==="annual"?new AbortController():null;
+  annualWait.current=waitController;
   reportTiming.current={kind,mode,requestedAt:performance.now()};
   const birthPayload=entry=>entry.timeUnknown===true?{...entry,time:""}:{...entry,timeUnknown:false};
   const input=kind==="tarot"?{topic:tarotTopic,...(selectedTarotQuestion?{questionId:selectedTarotQuestion.id}:{}),cards:selected.map(({id,reversed})=>({id,reversed}))}:
@@ -596,7 +600,7 @@ async function sendReport(mode="live",selected=selectedCards,order=paidOrder){
 
     }:undefined;
     stage="report";
-    const data=(REHEARSAL||KIOSK_REVIEW)&&!order.rehearsalLive?(await import("./rehearsal-result.js")).rehearsalResult(kind,input,order.id):await requestReport(endpoint,{orderId:order.id,reportProof:order.proof,kind,input,mode},{onFirstChapter});
+    const data=(REHEARSAL||KIOSK_REVIEW)&&!order.rehearsalLive?(await import("./rehearsal-result.js")).rehearsalResult(kind,input,order.id):await requestReport(endpoint,{orderId:order.id,reportProof:order.proof,kind,input,mode},{onFirstChapter,waitSignal:waitController?.signal});
     if(readingLock.current!==running)return;
     if(kind==="premium"&&!premiumJourneyReady(data))throw Error("missing_sections");
     reportTiming.current.readyAt=performance.now();
@@ -613,12 +617,16 @@ async function sendReport(mode="live",selected=selectedCards,order=paidOrder){
       ...(livePremium?{orderId:order.id,stage,endpoint}:{})});
     stopVoice();stopBgm();
     setIntro(false);
-    setPaymentError(order.rehearsalLive||livePremium||/^ai_(budget|attempt|input|output|price)/u.test(error.message)?reportErrorMessage(error.message):"");
-    setFailures(value=>value+1);
+    const voluntary=error.message==="client_cancelled";
+    setPaymentError(kind==="annual"||order.rehearsalLive||livePremium||/^ai_(budget|attempt|input|output|price)/u.test(error.message)?reportErrorMessage(error.message):"");
+    if(!voluntary)setFailures(value=>value+1);
     if(partialResult){setResult({...partialResult,failed:true,failureMessage:/^ai_(budget|attempt|input|output|price)/u.test(error.message)?
       reportErrorMessage(error.message):"아직 완성하지 못한 이야기가 있습니다. 같은 접수에서 이어서 받으실 수 있습니다."});setScreen("reportError");}
     else setScreen("reportError");
-  }finally{if(readingLock.current===running){readingLock.current=null;setBusy(false);}}
+  }finally{
+    if(waitController&&annualWait.current===waitController)annualWait.current=null;
+    if(readingLock.current===running){readingLock.current=null;setBusy(false);}
+  }
 }
 function startLocalPremium(){
   if(!livePremium||p?.[0]!=="premium"||!validPerson(form)||futureBirth(form)||readingLock.current)return;
@@ -876,7 +884,7 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
 {screen==="tarotReveal"&&<TarotReveal cards={selectedCards} topic={tarotReadingTitle} effects={tarotEffects} demo={PAYMENT_TEST_MODE&&!paidOrder?.rehearsalLive} read={()=>{if(voiceAllowed&&settings.filmVoiceDefault!==false)void narration.unlock();void sendReport(PAYMENT_TEST_MODE?"demo":"live");}} />}
 {intro&&p&&<Suspense fallback={productLoading}><ConsultationOpening kind={p[0]} review={KIOSK_REVIEW||REHEARSAL&&!paidOrder?.rehearsalLive} narration={narration} voice={voiceAllowed&&settings.filmVoiceDefault!==false} finish={enabled=>{setFilmVoice(enabled);setIntro(false);}}/></Suspense>}
 {!intro&&screen==="loading"&&busy&&p?.[0]!=="annual"&&<p className="analysis-request-status" role="status">지금 상담을 작성하고 있습니다.</p>}
-{!intro&&screen==="loading"&&p&&(p[0]==="couple"?<Suspense fallback={productLoading}><CoupleCinema result={result} person={form} partner={partner} enabled={settings.storyEnabled!==false} sound={soundOn} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={showReport}/></Suspense>:p[0]==="annual"?<Suspense fallback={productLoading}><AnnualWaiting ready={Boolean(result&&!result.partial)} result={result} narration={voiceAllowed&&settings.filmVoiceDefault!==false?narration:undefined} onReady={showReport}/></Suspense>:p[0]==="premium"?<Suspense fallback={productLoading}><PremiumCinema ready={premiumJourneyReady(result)} preparedCount={result?.partial?result.report?.sections?.length:undefined} previewHeadline={result?.partial&&result.report?.mode==="ai"?result.report.sections.find(s=>s.key==="summary")?.headline:undefined} previewVoice={voiceAllowed&&voiceVolume>0} previewVolume={voiceVolume} onPreviewPlaying={()=>{const timing=reportTiming.current;if(timing?.kind!=="premium"||timing.previewSpokenAt)return;timing.previewSpokenAt=performance.now();console.info("[REPORT UI]",{kind:"premium",stage:"ai-preview-spoken",requestMs:Math.round(timing.previewSpokenAt-timing.requestedAt)});}} chart={result?.charts?.[0]} person={form} enabled={settings.storyEnabled!==false} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={()=>{if(soundOn&&!voiceAllowed)void loadPremium().then(m=>m.playPremiumCue("reveal"));showReport();}}/></Suspense>:<FortuneStory kind={p[0]} topic={p[0]==="tarot"?tarotTopics[tarotTopic]:undefined} storyIndex={storyIndex} resultReady={Boolean(result)} narration={false} volume={voiceVolume} onReady={()=>{stopVoice();stopBgm();showReport();}} />)}
+{!intro&&screen==="loading"&&p&&(p[0]==="couple"?<Suspense fallback={productLoading}><CoupleCinema result={result} person={form} partner={partner} enabled={settings.storyEnabled!==false} sound={soundOn} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={showReport}/></Suspense>:p[0]==="annual"?<Suspense fallback={productLoading}><AnnualWaiting ready={Boolean(result&&!result.partial)} result={result} onCancel={cancelAnnualWait} narration={voiceAllowed&&settings.filmVoiceDefault!==false?narration:undefined} onReady={showReport}/></Suspense>:p[0]==="premium"?<Suspense fallback={productLoading}><PremiumCinema ready={premiumJourneyReady(result)} preparedCount={result?.partial?result.report?.sections?.length:undefined} previewHeadline={result?.partial&&result.report?.mode==="ai"?result.report.sections.find(s=>s.key==="summary")?.headline:undefined} previewVoice={voiceAllowed&&voiceVolume>0} previewVolume={voiceVolume} onPreviewPlaying={()=>{const timing=reportTiming.current;if(timing?.kind!=="premium"||timing.previewSpokenAt)return;timing.previewSpokenAt=performance.now();console.info("[REPORT UI]",{kind:"premium",stage:"ai-preview-spoken",requestMs:Math.round(timing.previewSpokenAt-timing.requestedAt)});}} chart={result?.charts?.[0]} person={form} enabled={settings.storyEnabled!==false} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={()=>{if(soundOn&&!voiceAllowed)void loadPremium().then(m=>m.playPremiumCue("reveal"));showReport();}}/></Suspense>:<FortuneStory kind={p[0]} topic={p[0]==="tarot"?tarotTopics[tarotTopic]:undefined} storyIndex={storyIndex} resultReady={Boolean(result)} narration={false} volume={voiceVolume} onReady={()=>{stopVoice();stopBgm();showReport();}} />)}
 {screen==="reportError"&&<Stage className="fortune-report-error" label="PERSONAL READING" title="상담 보고서를 준비하지 못했습니다" subtitle="결제 승인과 입력 정보는 이 상담에 유지됩니다.">
   <section className="fortune-error-panel" role="alert">
     {paymentError&&<p>{paymentError}</p>}

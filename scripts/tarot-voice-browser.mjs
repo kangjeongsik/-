@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import {existsSync} from "node:fs";
-import {mkdtemp,readFile} from "node:fs/promises";
+import {mkdtemp,readFile,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import path from "node:path";
 import {spawn} from "node:child_process";
 import {createServer} from "vite";
 
 const root=process.cwd();
-const local=await createServer({server:{host:"127.0.0.1",port:0},plugins:[{
+const local=await createServer({server:{host:"127.0.0.1",port:0,hmr:false},plugins:[{
  name:"tarot-voice-browser-qa",configureServer(server){server.middlewares.use((req,res,next)=>{
    if(req.url==="/api/dev/photo-readiness"&&req.method==="GET"){
     res.setHeader("Content-Type","application/json");res.end(JSON.stringify({fieldCheck:true,localPhotoAvailable:false}));return;
@@ -62,6 +62,7 @@ async function start(slow,width) {
  await at("summary-0");assert(await click("nav button:last-child"));
  await at("past-0");
 }
+if(!process.env.FORTUNE_DOOR_LAYOUT_ONLY){
 await cdp("Emulation.setDeviceMetricsOverride",{width:390,height:850,deviceScaleFactor:1,mobile:true});
 await cdp("Page.navigate",{url:origin+"scripts/tarot-voice-fixture.html?opening=1"});
 await get(()=>click("#start"),"start live opening");
@@ -104,8 +105,9 @@ console.log("390 slow asset uses prepared branded voice "+elapsed+"ms");
 await start("offline",390);
 await get(()=>evaluate("!!document.querySelector('footer [role=status]')"),"visible narration error");
 assert.equal(await evaluate("window.qa.actual.some(x=>x.mode==='local')"),false);
-for(const width of [390,1280]){
- await cdp("Emulation.setDeviceMetricsOverride",{width,height:850,deviceScaleFactor:1,mobile:width===390});
+}
+for(const width of [390,1280,844]){
+ await cdp("Emulation.setDeviceMetricsOverride",{width,height:width===844?390:850,deviceScaleFactor:1,mobile:width!==1280});
  await cdp("Page.navigate",{url:origin+"scripts/tarot-voice-fixture.html?depth=1"});
  await get(()=>click("#start"),"start expanded");
  await at("summary-0");
@@ -118,6 +120,27 @@ for(const width of [390,1280]){
    if(/^(past|present|direction)-/u.test(current.key))assert(current.card,current.key);
    assert(current.aboveNav,width+" "+current.key+" reading touches controls");
    if(current.key==="tarot-doors"){
+
+     const geometry=await evaluate(`(() => {
+       const host=document.querySelector('[data-tarot-door-choice]'),stage=host.querySelector('.tarot-door-stage');
+       const boxes=[...stage.querySelectorAll('.tarot-door-arch')].map(e=>e.getBoundingClientRect());
+       const labels=[...stage.querySelectorAll('.tarot-door-label')].map(e=>e.getBoundingClientRect());
+       const footer=host.querySelector('.film-controls').getBoundingClientRect();
+       const bleed=host.querySelector('.tarot-door-bleed').getBoundingClientRect();
+       return {width:stage.clientWidth,view:innerWidth,height:boxes[0].height,
+         fits:boxes.every(b=>b.left>=0&&b.right<=innerWidth)&&labels.every(b=>b.bottom<=footer.top+1),
+         floor:bleed.bottom>=host.getBoundingClientRect().bottom-1,
+         wide:boxes.at(-1).right-boxes[0].left};
+     })()`);
+     assert(geometry.width>=geometry.view-2&&geometry.fits&&geometry.floor,JSON.stringify(geometry));
+     assert(geometry.height>=Math.min(width===390?250:width===1280?375:105,geometry.view*.72),JSON.stringify(geometry));
+     assert(geometry.wide>=geometry.view*(width===390?.92:width===1280?.58:.32),JSON.stringify(geometry));
+     console.log(width+"px full-width door selection; art height "+Math.round(geometry.height)+"px");
+     if(process.env.FORTUNE_DOOR_QA_SHOTS){
+       await evaluate("Promise.all([...document.images].map(img=>img.decode().catch(()=>{})))");
+       const shot=await cdp("Page.captureScreenshot",{format:"png"});
+       await writeFile(path.join(process.env.FORTUNE_DOOR_QA_SHOTS,"fortune-doors-rc26-"+width+".png"),Buffer.from(shot.data,"base64"));
+     }
      assert.equal(await evaluate("document.querySelectorAll('[data-tarot-door]').length"),3);
      assert.equal(await evaluate("document.querySelectorAll('[data-tarot-ending]').length"),0);
      assert.equal(await click("nav button:last-child"),false);

@@ -132,3 +132,61 @@
     animation:none!important; transition:none!important;
   }
 }
+
+/* The choice is an edge-to-edge scene; the three hit targets remain separate. */
+.consultation-film[data-tarot-door-choice] .film-stage {
+  padding-inline:0;
+}
+.consultation-film[data-tarot-door-choice] .film-header {
+  padding-block:clamp(8px,1.5dvh,16px);
+}
+.consultation-film[data-tarot-door-choice] .film-controls {
+  padding-block:clamp(5px,1dvh,12px);
+}
+.consultation-film[data-tarot-door-choice] .film-controls nav { margin-top:0; }
+.tarot-door-bleed {
+  filter:blur(clamp(7px,1.5vw,16px)); transform:scale(1.045);
+  background:linear-gradient(0deg,#100b1ff2 0%,#100b1f42 25%,#100b1f44 70%,#100b1fe0 100%),
+    url("/tarot-finale/hall.webp") center 47%/cover no-repeat,#120b22;
+}
+.consultation-film[data-tarot-door-choice] .tarot-door-stage {
+  --choice-door-height:min(69cqh,38rem);
+  min-width:0; width:100%; border-radius:0; background:transparent;
+  grid-template-rows:auto minmax(0,1fr);
+}
+.consultation-film[data-tarot-door-choice] .tarot-door-chamber {
+  background:radial-gradient(ellipse at 50% 50%,#120c2316 15%,#120c2360 78%);
+}
+.consultation-film[data-tarot-door-choice] .tarot-door-header {
+  padding:clamp(4px,1.3cqh,12px) .65rem .2rem;
+  text-shadow:0 2px 5px #090511,0 0 16px #090511;
+}
+.consultation-film[data-tarot-door-choice] .tarot-door-grid {
+  box-sizing:border-box; width:min(98cqw,calc(var(--choice-door-height) * 1.84),77rem);
+  padding:.25rem clamp(5px,1.25cqw,18px) .65rem; gap:clamp(7px,2.1cqw,32px);
+}
+.consultation-film[data-tarot-door-choice] .tarot-door-arch {
+  height:var(--choice-door-height); max-height:none; aspect-ratio:auto;
+}
+.consultation-film[data-tarot-door-choice] .tarot-door-label {
+  min-height:2.7rem; padding:.3rem .12rem;
+}
+@media (orientation:portrait) {
+  .consultation-film[data-tarot-door-choice] .tarot-door-stage {
+    --choice-door-height:min(64cqh,calc(100cqw * .86),31rem);
+  }
+  .consultation-film[data-tarot-door-choice] .tarot-door-grid { width:100cqw; padding-inline:8px; }
+  .tarot-door-bleed { background-position:center,center 43%,center; }
+}
+@media (max-height:580px) and (orientation:portrait) {
+  .consultation-film[data-tarot-door-choice] .tarot-door-stage { --choice-door-height:min(50cqh,calc(100cqw * .73)); }
+}
+@media (max-height:510px) and (orientation:landscape) {
+  .consultation-film[data-tarot-door-choice] .tarot-door-stage {
+    --choice-door-height:min(58cqh,14rem);
+  }
+  .consultation-film[data-tarot-door-choice] .tarot-door-header h1 { margin:.08em 0; }
+  .consultation-film[data-tarot-door-choice] .tarot-door-header p { margin:.15em auto; }
+  .consultation-film[data-tarot-door-choice] .tarot-door-grid { width:min(96cqw,calc(var(--choice-door-height) * 2.3),48rem); padding-block:.1rem .2rem; }
+  .consultation-film[data-tarot-door-choice] .tarot-door-label { min-height:1.85rem; padding:.15rem .1rem; }
+}

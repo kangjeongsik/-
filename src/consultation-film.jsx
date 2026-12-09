@@ -186,6 +186,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const activeDoorVisit=doorVisit?.result===tarotDoorId?doorVisit:null;
   const tarotEnding=tarotChoices.find(({id})=>id===activeDoorVisit?.choice);
   const tarotOpening=Boolean(tarotDoors&&tarotEnding&&!activeDoorVisit.revealed);
+  const tarotDoorChoice=tarotDoors&&!activeDoorVisit?.revealed;
   const tarotDoorReady=Boolean(tarotDoors&&tarotEnding&&activeDoorVisit.revealed);
   const tarotEndingText=tarotDoorReady?tarotEnding.body:null;
   const routeSelectionPending=Boolean(scene?.fork&&firstDoor&&!visited.length);
@@ -359,8 +360,9 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const phase=scene?.fork?"choice":visualization?"visualization":"consultation";
   const endingVista=scene?.finale&&activeDoorVisit?.revealed?tarotDoorVista(tarotEnding):null;
   const background=endingVista||(!visualization&&!scene?.fork&&(scene?.still??(result.type!=="premium"&&scene?.art?"/fortune-art/"+scene.art:null)));
-  return <main className="consultation-film continuity-film" data-premium={premium||undefined} data-phase={phase} data-speaking={speaking||undefined} style={{"--film-accent":scene?.color,"--element-light":strongest?.[1]>0?colors[strongest[0]]:undefined}}>
+  return <main className="consultation-film continuity-film" data-premium={premium||undefined} data-phase={phase} data-tarot-door-choice={tarotDoorChoice||undefined} data-speaking={speaking||undefined} style={{"--film-accent":scene?.color,"--element-light":strongest?.[1]>0?colors[strongest[0]]:undefined}}>
     <div className="film-world" aria-hidden="true">
+      {tarotDoorChoice&&<div className="tarot-door-bleed"/>}
       {background&&<div key={background} className="film-art" style={{backgroundImage:`url("${background}")`}}/>}
       {!!background&&<div className="continuity-vignette"/>}
       {outgoing&&<div key={scene?.key} className="premium-outgoing" style={{backgroundImage:`url("${outgoing}")`}}/>}

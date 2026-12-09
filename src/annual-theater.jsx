@@ -4,6 +4,7 @@ import {ReportQrCode} from "./report-qr";
 import "./annual-theater.css";
 import {AnnualMedia} from "./annual-theater-media.jsx";
 import {useAnnualScore} from "./use-annual-score.jsx";
+import {annualWaitBeat,annualWaitBeatTimes} from "./annual-theater-wait.js";
 
 function Set({season="prologue",scene,month,waiting=false}){
   return <div className="time-set" data-season={season} aria-hidden="true">
@@ -15,26 +16,38 @@ function Set({season="prologue",scene,month,waiting=false}){
   </div>;
 }
 
-export function AnnualWaiting({ready,result,narration,onReady}){
-  const [line,setLine]=useState(0),voiceApi=useRef(narration),done=useRef(onReady);
+export function AnnualWaiting({ready,result,narration,onReady,onCancel,onRetry}){
+  const [line,setLine]=useState(0),voiceApi=useRef(narration),done=useRef(onReady),released=useRef(false);
   voiceApi.current=narration;done.current=onReady;
+  const failed=Boolean(result?.failed);
   const summary=annualTheaterProgram(result)?.script[0];
   const opening=annualCinematicSpeech(result,summary);
   useEffect(()=>{
-    const timers=[setTimeout(()=>setLine(1),8500),setTimeout(()=>setLine(2),20000),setTimeout(()=>setLine(3),35000)];
+    const timers=annualWaitBeatTimes.slice(1).map((ms,i)=>setTimeout(()=>setLine(i+1),ms));
     return()=>timers.forEach(clearTimeout);
   },[]);
-  useEffect(()=>{if(opening)void voiceApi.current?.prepareScene(opening);},[opening]);
-  // Text is ready independently of audio. Never delay the first reading to
-  // buffer every highlight and the epilogue.
-  useEffect(()=>{if(ready)done.current();},[ready]);
+  useEffect(()=>{if(opening&&!failed)void voiceApi.current?.prepareScene?.(opening);},[opening,failed]);
+  // A ready report always wins over the video and over voice preparation.
+  useEffect(()=>{
+    if(!ready||failed||released.current)return;
+    released.current=true;
+    done.current();
+  },[ready,failed]);
   const year=result?.annualYear??2027;
-  const lines=["시간의 극장이 열립니다.",year+"년, 당신의 흐름이 달라지는 달을 살펴보고 있어요.","기회가 열리는 때와 한 번 더 생각해 볼 때를 살펴보고 있어요.","계절별 풀이를 이어서 준비하고 있어요."];
-  return <main className="time-theater time-wait"><Set scene={{id:"summary"}} waiting/>
-    <section className="time-copy" aria-live="polite"><p className="time-kicker">FORTUNE · 시간의 극장</p>
-      <h1 key={opening?"opening":line}>{opening?year+"년, 먼저 보는 한 해의 흐름":lines[line]}</h1>
-      {opening&&<div className="time-reading"><p>{opening}</p></div>}
-      {(line===3||opening)&&<p className="time-foot">풀이가 준비되면 자동으로 다음 화면으로 넘어갑니다.</p>}
+  const beat=annualWaitBeat(year,line,opening,failed);
+  return <main className="time-theater time-wait" data-wait-beat={line} data-wait-failed={failed||undefined}>
+    <Set scene={{id:"summary"}} waiting={!failed}/>
+    <section className="time-copy"><p className="time-kicker">FORTUNE · 시간의 극장</p>
+      <div key={failed?"failed":line} className="time-wait-beat">
+        <small>{beat.tag}</small><h1>{beat.title}</h1>
+        {beat.preview&&<div className="time-reading"><p>{beat.preview}</p></div>}
+        <p className="time-wait-detail">{beat.detail}</p>
+      </div>
+      <p role={failed?"alert":"status"} className="time-foot">{failed?"신년운세 분석이 중단되었습니다.":"분석이 끝나면 자동으로 다음 장면이 열립니다."}</p>
+      {(failed&&onRetry||line>=5&&onCancel)&&<nav className="time-actions" aria-label="신년운세 분석">
+        {failed&&onRetry&&<button type="button" className="time-primary" onClick={onRetry}>같은 접수에서 다시 시도</button>}
+        {onCancel&&<button type="button" className="time-quiet" onClick={onCancel}>대기 중단</button>}
+      </nav>}
     </section>
   </main>;
 }
