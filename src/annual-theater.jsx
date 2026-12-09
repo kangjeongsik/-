@@ -6,6 +6,8 @@ import {AnnualMedia} from "./annual-theater-media.jsx";
 import {useAnnualScore} from "./use-annual-score.jsx";
 import {annualWaitBeat,annualWaitBeatTimes} from "./annual-theater-wait.js";
 
+const sceneryLeadMs=1100;
+
 function Set({season="prologue",scene,month,waiting=false}){
   return <div className="time-set" data-season={season} aria-hidden="true">
     <div className="time-matte"/>
@@ -64,6 +66,8 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,music=fa
   const month=scene?.month??null;
   const speech=annualCinematicSpeech(result,scene);
   const key=scene?.cue??scene?.id;
+  const scenic=Boolean(theaterMediaFor(scene,month));
+  const scenicIntro=scenic&&index<choiceIndex;
   const score=month?theaterMediaFor(scene,month):scene?.id==="summary"?"opening":scene?.id==="closing"?"closing":null;
   useAnnualScore({id:score,music:music&&!scoreOff,volume,narrationState:narration?.state,audioContext:narration?.audioContext?.()});
   useEffect(()=>{
@@ -90,9 +94,10 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,music=fa
   useEffect(()=>{
     if(!visible||!voice||!speech)return;
     if(requested.current===key){requested.current=null;return()=>voiceApi.current?.stop();}
-    const timer=setTimeout(start,250);
+    const scenicLead=scenicIntro&&!window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer=setTimeout(start,scenicLead?sceneryLeadMs:250);
     return()=>{clearTimeout(timer);voiceApi.current?.stop();};
-  },[key,speech,voice,visible]);
+  },[key,speech,voice,visible,scenicIntro]);
   useEffect(()=>{
     const upcoming=annualCinematicSpeech(result,nextScene);
     if(voice&&upcoming)voiceApi.current?.prepareScene(upcoming);
@@ -113,7 +118,8 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,music=fa
   }
   const title=scene?.title??(index===choiceIndex?"가장 궁금한 질문 하나를 골라주세요":program.year+"년, 이야기를 이어가고 있어요");
   const season=month?month<3?"winter":month<6?"spring":month<9?"summer":month<12?"autumn":"winter":scene?.id;
-  return <main ref={theater} className="time-theater time-consultation" data-annual-cue={key} data-annual-result-qr={showQr||undefined}>
+  return <main ref={theater} className="time-theater time-consultation" data-annual-cue={key} data-annual-result-qr={showQr||undefined}
+    data-annual-scenery={scenic||undefined} data-annual-intro={scenicIntro||undefined} style={scenicIntro?{"--annual-intro-ms":sceneryLeadMs+"ms"}:undefined}>
     <Set season={season} scene={scene} month={month}/>
     <header className="time-header"><span>FORTUNE <b>시간의 극장</b></span>{program.sample&&<span className="time-sample">예시 풀이</span>}
       {music&&<button className="time-quiet" type="button" aria-pressed={!scoreOff} onClick={()=>setScoreOff(v=>!v)}>배경음 {!scoreOff?"켜짐":"꺼짐"}</button>}

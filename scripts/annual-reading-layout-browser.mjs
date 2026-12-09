@@ -7,7 +7,7 @@ import {spawn} from "node:child_process";
 import {createServer} from "vite";
 
 const root=process.cwd();
-const local=await createServer({server:{host:"127.0.0.1",port:0},plugins:[{
+const local=await createServer({server:{host:"127.0.0.1",port:5319,strictPort:true,hmr:false},plugins:[{
  name:"annual-reading-layout-qa",configureServer(server){server.middlewares.use((req,res,next)=>{
    if(req.url==="/api/dev/photo-readiness"&&req.method==="GET"){
     res.setHeader("Content-Type","application/json");res.end(JSON.stringify({fieldCheck:true,localPhotoAvailable:false}));return;
@@ -18,6 +18,7 @@ const local=await createServer({server:{host:"127.0.0.1",port:0},plugins:[{
 }]});
 await local.listen();
 const origin=local.resolvedUrls.local[0];
+const qaPage=process.env.ANNUAL_LAYOUT_URL??(origin+"scripts/annual-qr-fixture.html?mode=sample");
 const edge=path.join(process.env["ProgramFiles(x86)"]??"C:/Program Files (x86)","Microsoft/Edge/Application/msedge.exe");
 assert(existsSync(edge),"Microsoft Edge not installed");
 const profile=await mkdtemp(path.join(tmpdir(),"fortune-annual-qr-"));
@@ -25,7 +26,7 @@ const browser=spawn(edge,["--headless=new","--disable-gpu","--disable-background
   "--remote-debugging-port=0","--user-data-dir="+profile,"about:blank"],{windowsHide:true,stdio:"ignore"});
 let socket;
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-const get=async(fn,label)=>{for(let i=0;i<100;i++){const val=await fn();if(val)return val;await delay(120);}throw Error("Timed out: "+label);};
+const get=async(fn,label)=>{for(let i=0;i<180;i++){const val=await fn();if(val)return val;await delay(120);}throw Error("Timed out: "+label);};
 try{
  const port=(await get(()=>readFile(path.join(profile,"DevToolsActivePort"),"utf8").catch(()=>null),"Edge startup")).split(/\r?\n/u)[0];
  const tab=(await (await fetch("http://127.0.0.1:"+port+"/json/list")).json()).find(t=>t.type==="page");
@@ -67,26 +68,32 @@ const measure=()=>evaluate(`(()=>{
  return {theaterCenter:theater.x+theater.width/2,cardCenter:card.x+card.width/2,headingCenter:header.x+header.width/2,bodyTop:b.top,bodyBottom:b.bottom,
    bodySize:parseFloat(getComputedStyle(body).fontSize),headingSize:parseFloat(getComputedStyle(q(".time-copy h1")).fontSize),
    overflow:getComputedStyle(reading).overflowY,filmOpacity:Number(getComputedStyle(q(".time-film-layer")).opacity),
-   width:document.documentElement.scrollWidth};
+   filmBottom:box(q(".time-set")).bottom,copyTop:card.top,copyRight:card.right,copyOpacity:Number(getComputedStyle(q(".time-copy")).opacity),width:document.documentElement.scrollWidth};
 })()`);
 for(const width of [390,1280]){
  const height=width===390?844:800;
  await cdp("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width===390});
- await cdp("Page.navigate",{url:origin+"scripts/annual-qr-fixture.html?mode=sample"});
+ await cdp("Page.navigate",{url:qaPage});
  await exists('[data-annual-cue="opening"] .time-reading p');
  await click('.time-actions button[aria-pressed]');
  await click('.time-actions button:last-child');
  await get(()=>evaluate("document.querySelector('main').dataset.annualCue==='m04'"),"April reading");
- await delay(480);
+ await get(()=>evaluate("Number(getComputedStyle(document.querySelector('.time-copy')).opacity)<.25"),"scenery before the copy");
+ await delay(1650);
  const metrics=await measure();
- assert(Math.abs(metrics.cardCenter-metrics.theaterCenter)<=2);
- assert(Math.abs(metrics.headingCenter-metrics.theaterCenter)<=2);
+ if(width===390){
+   assert(Math.abs(metrics.cardCenter-metrics.theaterCenter)<=2);
+   assert(metrics.bodyTop>metrics.filmBottom&&metrics.copyTop>metrics.filmBottom-75&&metrics.copyTop<metrics.filmBottom+55);
+ }else{
+   assert(metrics.headingCenter<metrics.theaterCenter*.68&&metrics.copyRight<width*.54);
+ }
+ assert(metrics.copyOpacity>.99);
  assert(metrics.bodyTop<height*.72);
  assert(metrics.bodyBottom<height);
  assert(metrics.bodySize>= (width===390?18:23));
  assert(metrics.headingSize>metrics.bodySize*1.6);
  assert(metrics.width<=width+1);
- assert(metrics.filmOpacity<.65);
+ assert(metrics.filmOpacity===1);
  await screen(width+"-month");
  for(let i=0;i<4;i++){await click('.time-actions button:last-child');await delay(120);}
  await exists('.time-doors button');
