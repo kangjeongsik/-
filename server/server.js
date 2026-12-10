@@ -1074,6 +1074,27 @@ app.post("/api/rehearsal/face-voice",asyncRoute(async(q,s)=>{
  if(result?.type!=="face"||!(Date.parse(result.expiresAt)>Date.now()))return s.sendStatus(404);
  try{s.json(await rehearsalFaceVoice.get(id,result));}catch(err){sendFaceVoiceError(s,err);}
 }));
+const eventPortraitDir=process.env.FORTUNE_EVENT_PORTRAITS_DIR?path.resolve(process.env.FORTUNE_EVENT_PORTRAITS_DIR):fileURLToPath(new URL("./face-event-portraits/",import.meta.url));
+const eventPortraitFile=/^[a-z0-9_-]+\.(?:jpg|png|webp)$/i;
+function eventPortraitCatalog(){
+ try{
+  const entries=JSON.parse(fs.readFileSync(path.join(eventPortraitDir,"catalog.json"),"utf8"));
+  if(!Array.isArray(entries))return [];
+  return entries.slice(0,24).filter(row=>row?.approvedForEvent===true&&typeof row.name==="string"&&row.name.length<=48&&
+    typeof row.file==="string"&&eventPortraitFile.test(row.file)).map(({name,file})=>({name,file,approvedForEvent:true}));
+ }catch{return [];}
+}
+function checkEventPortraitSession(q,s,next){
+ s.set({"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Cross-Origin-Resource-Policy":"same-origin"});
+ if(!publicPrelaunch||!rehearsalSessionsActive.get(q)||!["same-origin",undefined].includes(q.get("sec-fetch-site")))return s.sendStatus(403);
+ next();
+}
+app.get("/api/rehearsal/face-event/catalog",checkEventPortraitSession,(_q,s)=>s.json(eventPortraitCatalog()));
+app.get("/api/rehearsal/face-event/photo/:file",checkEventPortraitSession,(q,s,next)=>{
+ const {file}=q.params;
+ if(!eventPortraitFile.test(file)||!eventPortraitCatalog().some(row=>row.file===file))return s.sendStatus(404);
+ s.sendFile(file,{root:eventPortraitDir,dotfiles:"deny",cacheControl:false},error=>{if(error&&!s.headersSent)return error.status===404?s.sendStatus(404):next(error);});
+});
 const paidFaceVoice=createFaceVoiceService({transaction:work=>budgetTransaction(work)});
 app.post("/api/face-voice",asyncRoute(async(q,s)=>{
  s.set({"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"});

@@ -37,3 +37,5 @@
 @media(prefers-reduced-motion:reduce){.face-event-reveal,.face-event-match-name{animation:none}.face-event-source,.face-event-sweep{display:none}}
 
 .face-event-morph{display:block;position:absolute;inset:0;width:100%;height:100%}
+
+.finale-connected{margin:24px auto;display:block;box-sizing:border-box}.finale-connected .face-event-frame{margin-bottom:1.5rem}

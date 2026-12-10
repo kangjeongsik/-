@@ -48,16 +48,20 @@ function patch(ctx,im,src,dst){
  for(let i=0;i<3;i++){const [px,py]=dst[i],dx=px-mx,dy=py-my,L=Math.hypot(dx,dy)||1;ctx[i?"lineTo":"moveTo"](px+.72*dx/L,py+.72*dy/L);}
  ctx.closePath();ctx.clip();ctx.transform(a,b,c,d,u-a*x-c*y,v-b*x-d*y);ctx.drawImage(im,0,0);ctx.restore();
 }
-export function FaceEventMorph({source,target,animate=true}){
+export function prepareFaceMorph(source,target){
+ const x=prep(source.image,source.marks),y=prep(target.image,target.marks);
+ const mix=t=>x.points.map(([a,b],i)=>[a+(y.points[i][0]-a)*t,b+(y.points[i][1]-b)*t]);
+ return {x,y,mix,tris:triangulate(mix(.5))};
+}
+export function FaceEventMorph({source,target,animate=true,prepared}){
  const ref=useRef(null);
  useLayoutEffect(()=>{
   if(!source.marks||!target.marks)return;
   let running=true,raf;
   function run(){
    if(!running||!ref.current)return;
-   const x=prep(source.image,source.marks),y=prep(target.image,target.marks);
-   const mix=t=>x.points.map(([a,b],i)=>[a+(y.points[i][0]-a)*t,b+(y.points[i][1]-b)*t]);
-   const tris=triangulate(mix(.5)),ctx=ref.current.getContext("2d"),back=canvas(),bctx=back.getContext("2d");
+   const {x,y,mix,tris}=prepared??prepareFaceMorph(source,target);
+   const ctx=ref.current.getContext("2d"),back=canvas(),bctx=back.getContext("2d");
    const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
    if(!animate){ctx.drawImage(x.c,0,0);return;}
    if(reduced){ctx.drawImage(y.c,0,0);return;}
@@ -83,6 +87,6 @@ export function FaceEventMorph({source,target,animate=true}){
   }
   try{run();}catch{const ctx=ref.current?.getContext("2d");if(ctx)ctx.drawImage(target.image,0,0,size,size);}
   return ()=>{running=false;cancelAnimationFrame(raf);const node=ref.current;if(node)node.getContext("2d")?.clearRect(0,0,size,size);};
- },[source,target,animate]);
+ },[source,target,animate,prepared]);
  return <canvas ref={ref} width={size} height={size} className="face-event-morph" aria-label="두 사진의 얼굴 윤곽이 천천히 바뀌는 장면"/>;
 }

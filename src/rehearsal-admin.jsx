@@ -1,4 +1,3 @@
-import {FaceEventControl} from "./face-event-preview.jsx";
 import React,{useState} from "react";
 import {products} from "./product-catalog.js";
 import {FaceFinaleSettings} from "./face-finale-settings.jsx";
@@ -14,7 +13,7 @@ async function setLiveSession(pin,live){
  if(!r.ok)throw Error(r.status===503?"AI 제공사 또는 테스트 원가 한도를 확인해 주세요.":"AI 실연결 설정을 바꾸지 못했습니다. 관리자 화면을 다시 열어 주세요.");
  return r.json();
 }
-export default function RehearsalAdmin({pin,initial,onSaved,close,onLiveSession,faceFinaleMode}){
+export default function RehearsalAdmin({pin,initial,onSaved,close,onLiveSession,faceFinaleMode,eventSwitch}){
  const [selection,setSelection]=useState(initial),[busy,setBusy]=useState(false),[notice,setNotice]=useState("");
  const {session,failed,begin,finish,refresh}=useRehearsalAdminSession(onLiveSession);
  const status=rehearsalStatus(session,failed);
@@ -33,7 +32,7 @@ export default function RehearsalAdmin({pin,initial,onSaved,close,onLiveSession,
  {failed&&<button type="button" className="secondary" disabled={busy} onClick={refresh}>상태 다시 확인</button>}
  {session?.ready===false&&<p>서버가 실제 AI 연결을 준비하지 못했습니다.</p>}
  {session?.enabled&&session.ready&&!session.photoReady&&<p>사진 분석은 현재 테스트할 수 없습니다.</p>}</section>
- <FaceFinaleSettings pin={pin} value={faceFinaleMode} onSaved={onSaved}/><FaceEventControl/>
+ <FaceFinaleSettings pin={pin} value={faceFinaleMode} onSaved={onSaved}/>{eventSwitch}
  <fieldset disabled={busy}><legend>고객 화면에 표시</legend>{products.map(item=><label className="check" key={item.key}><input type="checkbox" checked={selection.includes(item.key)} onChange={e=>setSelection(e.target.checked?[...selection,item.key]:selection.filter(key=>key!==item.key))}/>{item.name}</label>)}</fieldset>
  <button className="primary" type="button" disabled={busy} onClick={save}>{busy?"저장 중…":"콘텐츠 선택 저장"}</button>{notice&&<p role="status">{notice}</p>}</main></div>;
 }
