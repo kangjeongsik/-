@@ -65,7 +65,8 @@ try{
  const read=()=>evaluate("Array.from(document.querySelectorAll('.photo-story-caption p'),p=>p.textContent)");
  const click=css=>evaluate("(()=>{const b=document.querySelector("+JSON.stringify(css)+");if(!b)return false;b.click();return true})()");
  await route("off");
- await get(()=>click(".photo-story-primary"),"start muted");
+ await get(()=>evaluate("Boolean(document.querySelector('.photo-story-caption'))"),"caption on entry without a click");
+ assert.ok(await evaluate("!document.body.innerText.includes('자막으로 보기')&&!document.body.innerText.includes('상담 시작')"));
  await get(async()=> (await read()).length===1,"immediate muted caption");
  assert.equal(calls.length,0);
  assert.deepEqual(await read(),["첫 문단을 맨 위부터 읽습니다."]);
@@ -74,20 +75,29 @@ try{
  await get(async()=> (await read()).length===2,"second caption");
  assert.deepEqual(await read(),["첫 문단을 맨 위부터 읽습니다.","두 번째 문단이 그 아래에 이어집니다."]);
  await route("failure");
- await get(()=>evaluate("Boolean(document.querySelector('.photo-story-primary'))"),"reset");
+ await cdp("Emulation.setDeviceMetricsOverride",{width:412,height:915,deviceScaleFactor:1,mobile:true});
+ await get(()=>evaluate("Boolean(document.querySelector('.photo-story-caption'))"),"mobile caption on entry");
  await click("button[aria-label*='음성 켜기']");
- assert.equal(calls.length,0);await click(".photo-story-primary");
+
  await get(async()=> (await read()).length===1&&calls.includes("failure"),"caption while provider pending");
  await get(()=>evaluate("document.querySelector('.photo-story-voice-options')?.textContent.includes('재생하지 못했어요')"),"fallback notice");
  assert.equal((await read())[0],"첫 문단을 맨 위부터 읽습니다.");
  await route("delay");
- await get(()=>evaluate("Boolean(document.querySelector('.photo-story-primary'))"),"reset for playback");
- await click("button[aria-label*='음성 켜기']");await click(".photo-story-primary");
+ await get(()=>evaluate("Boolean(document.querySelector('.photo-story-caption'))"),"reset for playback");
+ await click("button[aria-label*='음성 켜기']");
  await get(async()=> (await read()).length===1&&calls.includes("delay"),"caption before delayed audio");
  await get(()=>evaluate("(()=>{const a=document.querySelector('audio');return a&&!a.paused&&a.currentTime>0.2})()"),"audio advancing");
  await get(async()=> (await read()).length===2,"audio-synchronized second caption");
  await click(".consultation-narration-mute");
  assert.ok(await evaluate("document.querySelector('audio').paused"));
  assert.equal((await read()).length,2);
- console.log("PASS: opt-in + no request while muted, top-down captions, failure continuation, delayed audio, cue sync, mute");
+
+ await route("blocked");
+ await get(async()=> (await read()).length===1,"caption on entry while testing browser block");
+ await click("button[aria-label*='음성 켜기']");
+ await get(()=>evaluate("document.querySelector('.photo-story-voice-options button')?.textContent==='상담가 음성 재생'"),"explicit audio play after rejection");
+ await click(".photo-story-voice-options button");
+ await get(()=>evaluate("(()=>{const a=document.querySelector('audio');return a&&!a.paused&&a.currentTime>0.15})()"),"retry plays cached selected voice");
+ assert.equal(calls.filter(x=>x==="blocked").length,1);
+ console.log("PASS: automatic captions on desktop/mobile, no request while muted, failure continuation, delayed audio, cue sync, mute, blocked autoplay retry without refetch");
 }finally{socket?.close();browser.kill();await local.close();}

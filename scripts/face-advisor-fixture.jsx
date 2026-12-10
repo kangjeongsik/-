@@ -2,6 +2,15 @@ import React,{useState} from "react";
 import {createRoot} from "react-dom/client";
 import {FaceAdvisorPlayer} from "../src/face-advisor-player.jsx";
 const params=new URLSearchParams(location.search);
+
+if(params.get("mode")==="blocked"){
+ const realPlay=HTMLMediaElement.prototype.play;
+ let deny=true;
+ HTMLMediaElement.prototype.play=function(){
+   if(deny){deny=false;return Promise.reject(new DOMException("Needs a gesture","NotAllowedError"));}
+   return realPlay.call(this);
+ };
+}
 const report={faceAdvisorId:"female",faceConsultationStatus:"ready",sections:[]};
 const consultation={scenes:[
   {text:"첫 문단을 맨 위부터 읽습니다.",label:"지각 · 턱",anchor:"chin",rate:.94,pause:0},

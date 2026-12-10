@@ -84,7 +84,7 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
     capturedPhoto={capturedPhoto} sound={sound} onVoiceChange={onVoiceChange} volume={faceVoiceVolume} advisor={advisor}
     onReport={()=>openReport(true)} onComplete={completeConsultation} focusRef={stageHeading}/>;
   if(hasTheater&&!showReport)return <PhotoConsultationPlayer kind={kind} report={result.report} consultation={consultation}
-    speak={speak} stop={stop} sound={faceBrief?false:sound} onVoiceChange={faceBrief?undefined:onVoiceChange} faceNotice={faceNotice} theater portrait={mobile?null:portrait} capturedPhoto={mobile?null:capturedPhoto} advisor={advisor} onReport={()=>openReport(true)} onComplete={completeConsultation} sample={sample} focusRef={stageHeading}/>;
+    speak={speak} stop={stop} sound={faceBrief?false:sound} onVoiceChange={faceBrief?undefined:onVoiceChange} faceNotice={faceNotice} autoStart={kind==="face"} theater portrait={mobile?null:portrait} capturedPhoto={mobile?null:capturedPhoto} advisor={advisor} onReport={()=>openReport(true)} onComplete={completeConsultation} sample={sample} focusRef={stageHeading}/>;
   const localUrl=localValidation&&/^[a-f0-9]{48}$/.test(result.viewToken??"")?
     new URL("/view/"+result.viewToken+"?source=photo-local",location.origin).href:null;
   return <PhotoStage kind={kind} phase="result">

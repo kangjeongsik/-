@@ -5,13 +5,16 @@ import {PhotoConsultationTheater} from "./photo-consultation-theater.jsx";
 import {photoStoryCaptionSchedule} from "./photo-stage-cues.js";
 
 export function FaceAdvisorPlayer({report,consultation,request,portrait,capturedPhoto,sound,onVoiceChange,volume,advisor,onReport,onComplete=onReport,focusRef}){
-  const [shown,setShown]=useState(-1),[playing,setPlaying]=useState(false),[mode,setMode]=useState("idle");
+  const [shown,setShown]=useState(0),[playing,setPlaying]=useState(false),[mode,setMode]=useState("idle");
   const [captionOnly,setCaptionOnly]=useState(false),[visible,setVisible]=useState(()=>!document.hidden);
   const media=useRef(null),loaded=useRef([]),pending=useRef(null),clipIndex=useRef(-1),seekTarget=useRef(null);
-  const active=useRef(-1),run=useRef(0),wantsVoice=useRef(sound),callbacks=useRef({});
+  const active=useRef(0),run=useRef(0),wantsVoice=useRef(sound),callbacks=useRef({});
   const {scenes}=consultation,profile=faceAdvisors[report.faceAdvisorId];
   const enabled=Boolean(request&&sound&&!captionOnly);
-  callbacks.current={start:playCurrent,onComplete};
+  callbacks.current={prepare,onComplete,resume:()=>{
+    if(!wantsVoice.current||mode==="blocked")return;
+    if(loaded.current.length)playCurrent({resume:true});else if(mode==="idle")void prepare();
+  }};
   function move(index){active.current=index;setShown(index);}
   function stopAudio(){
     run.current++;media.current?.pause();setPlaying(false);
@@ -44,11 +47,15 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
     void el.play().then(()=>{
       if(token!==run.current)return;
       if(document.hidden||!wantsVoice.current){el.pause();return;}
-      setPlaying(true);
-    }).catch(()=>{if(token===run.current&&!document.hidden&&wantsVoice.current)captionMode(true);});
+      setPlaying(true);setMode("ready");
+    }).catch(error=>{
+      if(token!==run.current||document.hidden||!wantsVoice.current)return;
+      if(error?.name==="NotAllowedError"){setMode("blocked");setPlaying(false);}
+      else captionMode(true);
+    });
   }
   async function prepare(){
-    if(!request||pending.current||!wantsVoice.current)return;
+    if(!request||pending.current||!wantsVoice.current||document.hidden)return;
     if(loaded.current.length){playCurrent();return;}
     const operation=new AbortController();
     pending.current=operation;setMode("loading");
@@ -69,8 +76,7 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
       clearTimeout(timeout);if(pending.current===operation)pending.current=null;
     }
   }
-  function selectCaption(start=false){
-    if(start&&active.current<0)move(0);
+  function selectCaption(){
     captionMode();onVoiceChange?.(false);
   }
   function selectVoice(){
@@ -82,18 +88,20 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
   function go(index){
     if(index<0||index>=scenes.length)return;
     move(index);
-    if(wantsVoice.current&&request){if(loaded.current.length)playCurrent();else void prepare();}
+    if(wantsVoice.current&&request&&mode!=="blocked"){if(loaded.current.length)playCurrent();else void prepare();}
   }
   useEffect(()=>{
+    // Wait one task so a transient mount cannot make a second paid request.
+    const kickoff=setTimeout(()=>{if(wantsVoice.current)void callbacks.current.prepare();},0);
     const el=media.current;
     const visibility=()=>{
       setVisible(!document.hidden);
       if(document.hidden)stopAudio();
-      else if(wantsVoice.current&&active.current>=0)callbacks.current.start({resume:true});
+      else callbacks.current.resume();
     };
     document.addEventListener("visibilitychange",visibility);
     return ()=>{
-      run.current++;pending.current?.abort();pending.current=null;el?.pause();
+      clearTimeout(kickoff);run.current++;pending.current?.abort();pending.current=null;el?.pause();
       document.removeEventListener("visibilitychange",visibility);
       for(const clip of loaded.current)URL.revokeObjectURL(clip.url);
       loaded.current=[];
@@ -141,8 +149,8 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
     else onComplete?.();
   }
   const note=captionOnly&&mode==="unavailable"?"상담가 음성을 재생하지 못했어요. 풀이는 자막으로 계속 이어집니다.":
-    enabled&&mode==="loading"?"상담가 음성을 준비 중이에요. 먼저 자막을 읽을 수 있어요.":
-    shown<0?(enabled?"상담 시작을 누르면 먼저 자막이 나오고, 준비되면 선택한 상담가 음성이 재생됩니다. 음성 생성에는 완성된 풀이 대본만 ElevenLabs로 전송됩니다.":"음성은 꺼져 있어요. 상담을 시작하면 자막으로 볼 수 있어요."):"";
+    enabled&&mode==="loading"?"상담가 음성을 준비 중이에요. 음성 생성에는 풀이 대본만 ElevenLabs로 전송됩니다.":
+    enabled&&mode==="blocked"?"휴대폰에서 자동 재생이 막혔어요. 아래 버튼을 누르면 현재 문단부터 들을 수 있어요.":"";
   return <>
     <audio ref={media} preload="auto" hidden onTimeUpdate={updateCue} onEnded={finish} onPause={()=>setPlaying(false)}
       onError={()=>{if(wantsVoice.current)captionMode(true);}}
@@ -154,12 +162,12 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
       }}/>
     <PhotoConsultationTheater kind="face" report={report} consultation={consultation} portrait={portrait} capturedPhoto={capturedPhoto}
       scene={scenes[shown]} index={shown} playing={shown>=0&&visible} audio={playing}
-      toggle={()=>go(0)} go={go} onReport={onReport} onComplete={onComplete} advisor={advisor} focusRef={focusRef}
-      voiceEnabled={enabled} onMute={request&&onVoiceChange?()=>selectCaption():undefined} onEnable={request&&onVoiceChange?selectVoice:undefined}
-      voiceOptions={note||shown<0||report.faceConsultationStatus==="shortened"?<div className="photo-story-voice-options">
+      canStart={false} toggle={()=>go(0)} go={go} onReport={onReport} onComplete={onComplete} advisor={advisor} focusRef={focusRef}
+      voiceEnabled={enabled} onMute={request&&onVoiceChange?selectCaption:undefined} onEnable={request&&onVoiceChange?selectVoice:undefined}
+      voiceOptions={note||report.faceConsultationStatus==="shortened"?<div className="photo-story-voice-options">
         {report.faceConsultationStatus==="shortened"&&<small>확인된 부분만 짧게 읽어 드립니다.</small>}
         {note&&<small role="status">{note}</small>}
-        {shown<0&&enabled&&<button type="button" className="photo-story-text-button" onClick={()=>selectCaption(true)}>자막으로 보기</button>}
+        {enabled&&mode==="blocked"&&<button type="button" className="photo-story-text-button" onClick={()=>playCurrent()}>상담가 음성 재생</button>}
       </div>:null}/>
   </>;
 }
