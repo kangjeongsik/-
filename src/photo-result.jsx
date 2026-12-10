@@ -13,11 +13,13 @@ import {composePhotoNarration} from "./photo-consultation";
 import {photoScenarioTitles} from "./photo-scenarios";
 import {faceAdvisorId} from "./face-advisors.js";
 import {FaceAdvisorPlayer} from "./face-advisor-player.jsx";
+import {FaceFinale} from "./face-finale.jsx";
+import {shouldShowFaceFinale} from "./face-finale-mode.js";
 import {alternateFacePlayback,facePlaybackForReport} from "./face-stage-reading.js";
 import {palmLineStory} from "./palm-line-story.js";
 import {photoTestPresentation} from "./fortune-photo-test-presentation.js";
 
-export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,previewUrl,mobile,allowLan,finish,localValidation,shareLocalValidation=false,speak,stop,sound,onVoiceChange,advisor,faceVoiceRequest,faceVoiceVolume,photoStoryTest=false}){
+export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,previewUrl,mobile,allowLan,finish,localValidation,shareLocalValidation=false,speak,stop,sound,onVoiceChange,advisor,faceVoiceRequest,faceVoiceVolume,faceFinaleMode,photoStoryTest=false}){
   const kind=result.type,d=photoDesign[kind];
   const sample=Boolean(previewUrl)||result.report.mode==="demo";
   const liveFace=kind==="face"&&localValidation&&!sample&&result.report.mode==="ai";
@@ -59,7 +61,8 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
     "전체 상담 대본은 준비되지 않아, 이 사진과 대조해 확인된 해설만 자막으로 보여 드립니다.":
     "이번에는 맞춤 해설 대본을 준비하지 못했습니다. 이 사진에서 실제로 확인한 부위와 관찰을 먼저 보여 드립니다."):"";
   const hasTheater=!mobile&&consultation?.version===3&&Array.isArray(consultation.scenes)&&consultation.scenes.length>0;
-  const [showReport,setShowReport]=useState(false);
+  const [showReport,setShowReport]=useState(false),[showFinale,setShowFinale]=useState(false);
+  const finalePlayed=useRef(false);
   const stageHeading=useRef(null),reportHeading=useRef(null),transition=useRef(false);
   useEffect(()=>{
     if(!hasTheater||!transition.current)return;
@@ -68,13 +71,20 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
     heading?.focus({preventScroll:true});
     window.scrollTo(0,0);
   },[hasTheater,showReport]);
-  function openReport(open){transition.current=true;setShowReport(open);}
+  function openReport(open){setShowFinale(false);transition.current=true;setShowReport(open);}
+  function completeConsultation(){
+    if(shouldShowFaceFinale({mode:faceFinaleMode,kind,mobile,sample,complete:true,alreadyShown:finalePlayed.current})){
+      finalePlayed.current=true;setShowFinale(true);return;
+    }
+    openReport(true);
+  }
+  if(showFinale)return <FaceFinale onContinue={()=>openReport(true)}/>;
   if(hasTheater&&!showReport&&!sample&&kind==="face"&&(!faceBrief||Boolean(faceVoiceRequest))&&faceAdvisorId(result.report.faceAdvisorId))return <FaceAdvisorPlayer
     report={result.report} consultation={consultation} request={faceVoiceRequest} portrait={portrait}
     capturedPhoto={capturedPhoto} sound={sound} onVoiceChange={onVoiceChange} volume={faceVoiceVolume} advisor={advisor}
-    onReport={()=>openReport(true)} focusRef={stageHeading}/>;
+    onReport={()=>openReport(true)} onComplete={completeConsultation} focusRef={stageHeading}/>;
   if(hasTheater&&!showReport)return <PhotoConsultationPlayer kind={kind} report={result.report} consultation={consultation}
-    speak={speak} stop={stop} sound={faceBrief?false:sound} onVoiceChange={faceBrief?undefined:onVoiceChange} faceNotice={faceNotice} theater portrait={mobile?null:portrait} capturedPhoto={mobile?null:capturedPhoto} advisor={advisor} onReport={()=>openReport(true)} sample={sample} focusRef={stageHeading}/>;
+    speak={speak} stop={stop} sound={faceBrief?false:sound} onVoiceChange={faceBrief?undefined:onVoiceChange} faceNotice={faceNotice} theater portrait={mobile?null:portrait} capturedPhoto={mobile?null:capturedPhoto} advisor={advisor} onReport={()=>openReport(true)} onComplete={completeConsultation} sample={sample} focusRef={stageHeading}/>;
   const localUrl=localValidation&&/^[a-f0-9]{48}$/.test(result.viewToken??"")?
     new URL("/view/"+result.viewToken+"?source=photo-local",location.origin).href:null;
   return <PhotoStage kind={kind} phase="result">

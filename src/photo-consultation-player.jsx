@@ -7,7 +7,7 @@ import {localPhotoVoices} from "./photo-narration-voice.js";
 import "./photo-consultation-player.css";
 import {ConsultationSkip,NarrationMute} from "./consultation-playback-controls.jsx";
 
-export function PhotoConsultationPlayer({portrait,capturedPhoto,kind,report,consultation,speak,stop,sound,onVoiceChange,onSceneChange,theater=false,onReport,sample,focusRef,advisor,faceNotice="",autoStart=false,startIndex=0}){
+export function PhotoConsultationPlayer({portrait,capturedPhoto,kind,report,consultation,speak,stop,sound,onVoiceChange,onSceneChange,theater=false,onReport,onComplete,sample,focusRef,advisor,faceNotice="",autoStart=false,startIndex=0}){
   const [index,setIndex]=useState(startIndex),[playing,setPlaying]=useState(autoStart||Boolean(faceNotice)),[audio,setAudio]=useState(false);
   const [muted,setMuted]=useState(false);
   const voiceEnabled=sound&&!muted;
@@ -15,8 +15,8 @@ export function PhotoConsultationPlayer({portrait,capturedPhoto,kind,report,cons
   const enable=onVoiceChange?()=>{onVoiceChange(true);setMuted(false);}:undefined;
   const [started,setStarted]=useState(autoStart||Boolean(faceNotice)),[shown,setShown]=useState(autoStart||faceNotice?startIndex:null);
   const [voices,setVoices]=useState([]),[chosen,setChosen]=useState(undefined);
-  const voice=useRef({speak,stop,onReport});
-  voice.current={speak,stop,onReport};
+  const voice=useRef({speak,stop,onReport,onComplete});
+  voice.current={speak,stop,onReport,onComplete};
   useEffect(()=>{
     if(!theater||!window.speechSynthesis)return;
     const synth=window.speechSynthesis;
@@ -37,7 +37,7 @@ export function PhotoConsultationPlayer({portrait,capturedPhoto,kind,report,cons
     const advance=delay=>{
       if(!active||waiting!==undefined)return;
       waiting=setTimeout(()=>{
-        if(last){setPlaying(false);if(theater)voice.current.onReport?.();}
+        if(last){setPlaying(false);if(theater)(voice.current.onComplete??voice.current.onReport)?.();}
         else setIndex(index+1);
       },delay);
     };

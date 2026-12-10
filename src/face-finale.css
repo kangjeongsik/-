@@ -1,0 +1,14 @@
+.face-finale{background:#131417;color:#f3dec0;display:grid;grid-template-columns:1.1fr 1fr;align-items:center;justify-items:center;gap:clamp(16px,4vw,70px);min-height:min(720px,85vh);padding:clamp(18px,5vw,80px);isolation:isolate;box-shadow:0 0 100px #4e3a2e inset}
+.face-finale-art{width:100%;max-width:750px;aspect-ratio:720/470;position:relative;overflow:hidden;border:1px solid #a17d4b;border-radius:17px;background:#172321}
+.face-finale-art::after{content:"";position:absolute;inset:-25%;pointer-events:none;background:linear-gradient(112deg,transparent 33%,transparent 41%,#fff1bc44 47%,#fdd68aab 50%,#fff1bc33 53%,transparent 62%);transform:translateX(-100%);animation:face-final-reveal 2.8s .25s cubic-bezier(.3,.55,.4,.9) both}
+.face-finale-art svg{display:block;width:100%}
+.face-finale-deer{animation:face-final-deer 2.8s .2s both}
+.face-finale-copy{text-align:left;width:100%;max-width:520px;line-height:1.55}
+.face-finale-copy h2{font-size:clamp(27px,4.2vw,64px);font-family:Georgia,serif;margin:.45em 0;line-height:1.2}
+.face-finale-copy h2:focus{outline:none}
+.face-finale-copy small{display:block;color:#ceb79e;margin:1rem 0 1.35rem}
+.face-finale-copy button{min-height:48px}
+@keyframes face-final-reveal{to{transform:translateX(110%)}}
+@keyframes face-final-deer{0%,24%{opacity:0;filter:blur(6px)}65%{filter:blur(0)}100%{opacity:1}}
+@media(max-width:760px){.face-finale{grid-template-columns:1fr;min-height:0;gap:16px}.face-finale-copy{text-align:center}}
+@media(prefers-reduced-motion:reduce){.face-finale-art::after{display:none}.face-finale-deer{animation:none}}

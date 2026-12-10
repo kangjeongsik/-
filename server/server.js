@@ -95,7 +95,8 @@ function sajuEvidence(saju){
  return `일간 ${saju?.dayMaster||"미상"}(${saju?.dayElement||""}). 오행에서 상대적으로 두드러진 축: ${top||"자료 부족"}. 비어 있거나 낮은 축은 결핍 단정이 아니라 의식적으로 보완하는 영역으로만 해석: ${low||"없음"}. 반복 십성 신호: ${topGods||"자료 부족"}. 현재 대운: ${current?`${current.ganZhi} ${current.startYear}-${current.endYear}`:"자료 없음"}; 다음 대운: ${next?`${next.ganZhi} ${next.startYear}-${next.endYear}`:"자료 없음"}. 이 팩은 전통 명리의 해석 보조 신호이며 성격·미래의 과학적 측정값이 아니다.`;
 }
 
-const defaultSettings={storeName:"오늘의 운세",idleSeconds:120,prices:Object.fromEntries(products.map(item=>[item.key,item.price])),paymentProvider:"mock",resultRetentionDays:30,autoCleanup:true};
+import {isAvailableFaceFinaleMode,publicFaceFinaleMode} from "../src/face-finale-mode.js";
+const defaultSettings={faceFinaleMode:"off",storeName:"오늘의 운세",idleSeconds:120,prices:Object.fromEntries(products.map(item=>[item.key,item.price])),paymentProvider:"mock",resultRetentionDays:30,autoCleanup:true};
 const configuredStore=kioskId(process.env.FORTUNE_STORE_ID)??"default";
 const configuredDevice=kioskId(process.env.FORTUNE_DEVICE_ID)??"default";
 let lastDeviceContact=null;
@@ -280,7 +281,7 @@ app.get("/api/settings",asyncRoute(async(q,s)=>{
  const offers=menuOffers.filter(item=>item.sellable);
  if(q.headers["x-fortune-kiosk"]==="1")lastDeviceContact=new Date().toISOString();
  const {stores,catalog,exchangeRate,technicalCosts,aiBudgetByProduct,...publicSettings}=settings;
- s.json({...publicSettings,storeName:stores?.[configuredStore]?.name??settings.storeName,offers,menuOffers,
+ s.json({...publicSettings,faceFinaleMode:publicFaceFinaleMode(settings.faceFinaleMode),storeName:stores?.[configuredStore]?.name??settings.storeName,offers,menuOffers,
    shareOrigin:configuredShareOrigin,shareStatus,mockPayments,
    paymentStatus:paymentReadiness(settings.paymentProvider??"mock",mockPayments),
    resultVoiceAvailable:Boolean(!localReports&&resultVoice(settings)),
@@ -390,6 +391,7 @@ function catalogSettingsError(changes){
 app.post("/api/admin/settings",asyncRoute(async(q,s)=>{
  if(!validPin(q.body.pin))return s.status(401).json({ok:false});
  const {menuOffers:derivedMenu,...changes}=q.body.settings??{};
+ if(changes.faceFinaleMode!==undefined&&!isAvailableFaceFinaleMode(changes.faceFinaleMode))return s.status(400).json({ok:false,error:"지원하지 않거나 아직 열 수 없는 관상 엔딩입니다."});
  const catalogError=catalogSettingsError(changes);
  if(catalogError)return s.status(400).json({ok:false,error:catalogError});
  if(changes.filmSpeed!==undefined&&![.75,1,1.25].includes(changes.filmSpeed))return s.status(400).json({ok:false,error:"상담 재생 속도를 확인해 주세요."});
