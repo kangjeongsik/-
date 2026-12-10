@@ -1,162 +1,165 @@
 import React,{useEffect,useRef,useState} from "react";
 import {faceAdvisors} from "./face-advisors.js";
 import {decodeFaceVoice} from "./face-advisor-audio.js";
-import {PhotoConsultationPlayer} from "./photo-consultation-player.jsx";
 import {PhotoConsultationTheater} from "./photo-consultation-theater.jsx";
-
-const statusText={
-  loading:"선택한 상담가의 음성을 준비하고 있습니다.",
-  ready:"음성이 준비되었습니다. 상담 시작을 누르면 이어집니다.",
-  unavailable:"같은 목소리의 음성을 준비하지 못했습니다. 다른 목소리로 바꾸지 않고 자막으로 읽을 수 있어요."
-};
+import {photoStoryCaptionSchedule} from "./photo-stage-cues.js";
 
 export function FaceAdvisorPlayer({report,consultation,request,portrait,capturedPhoto,sound,onVoiceChange,volume,advisor,onReport,focusRef}){
-  const [mode,setMode]=useState(request?"idle":"unavailable"),[shown,setShown]=useState(-1),[playing,setPlaying]=useState(false);
-  const [captions,setCaptions]=useState(false);
-  const [muted,setMuted]=useState(false);
-  const loaded=useRef(null),pending=useRef(null),player=useRef(null),activeClip=useRef(-1),seekOnLoad=useRef(null);
-  const current=useRef(0),attempt=useRef(0),resume=useRef(false);
-  const profile=faceAdvisors[report.faceAdvisorId];
-
-  useEffect(()=>{
-    const media=player.current;
-    const pauseHidden=()=>{
-      if(document.hidden&&media&&!media.paused){resume.current=true;media.pause();setPlaying(false);}
-      else if(!document.hidden&&resume.current)start(current.current,true);
-    };
-    document.addEventListener("visibilitychange",pauseHidden);
-    return ()=>{
-      ++attempt.current;pending.current?.abort();
-      media?.pause();
-      document.removeEventListener("visibilitychange",pauseHidden);
-      for(const clip of loaded.current??[])URL.revokeObjectURL(clip.url);
-      loaded.current=null;
-    };
-  },[]);
-  useEffect(()=>{
-    if(!sound&&playing)useCaptions();
-    if(player.current)player.current.volume=Number.isFinite(volume)?Math.min(1,Math.max(0,volume)):1;
-  },[sound,volume,playing]);
-
-  function useCaptions(){
-    player.current?.pause();pending.current?.abort();++attempt.current;
-    activeClip.current=-1;seekOnLoad.current=null;
-    resume.current=false;
-    setPlaying(false);setMuted(true);setCaptions(true);
+  const [shown,setShown]=useState(-1),[playing,setPlaying]=useState(false),[mode,setMode]=useState("idle");
+  const [captionOnly,setCaptionOnly]=useState(false),[visible,setVisible]=useState(()=>!document.hidden);
+  const media=useRef(null),loaded=useRef([]),pending=useRef(null),clipIndex=useRef(-1),seekTarget=useRef(null);
+  const active=useRef(-1),run=useRef(0),wantsVoice=useRef(sound),callbacks=useRef({});
+  const {scenes}=consultation,profile=faceAdvisors[report.faceAdvisorId];
+  const enabled=Boolean(request&&sound&&!captionOnly);
+  callbacks.current={start:playCurrent,onReport};
+  function move(index){active.current=index;setShown(index);}
+  function stopAudio(){
+    run.current++;media.current?.pause();setPlaying(false);
   }
-  function setVoicePreference(value){
-    if(!value){onVoiceChange?.(false);useCaptions();return;}
-    if(!request||!onVoiceChange)return;
-    onVoiceChange(true);setMuted(false);setCaptions(false);
-    setMode(loaded.current?"ready":"idle");
+  function captionMode(unavailable=false){
+    wantsVoice.current=false;stopAudio();
+    pending.current?.abort();pending.current=null;
+    if(unavailable)setMode("unavailable");
+    setCaptionOnly(true);
   }
   function locate(index){
-    const clips=loaded.current??[];
-    for(let file=0;file<clips.length;file++){
-      const point=clips[file].points.find(item=>item.index===index);
-      if(point)return {file,clip:clips[file],point};
+    for(let file=0;file<loaded.current.length;file++){
+      const clip=loaded.current[file],point=clip.points.find(item=>item.index===index);
+      if(point)return {file,clip,point};
     }
     return null;
   }
-  function seek(file,clip,time){
-    const media=player.current;
-    if(!media)return;
-    if(activeClip.current!==file){
-      activeClip.current=file;
-      seekOnLoad.current={file,time};
-      media.src=clip.url;
-      media.load();
+  function playCurrent({resume=false}={}){
+    const el=media.current,found=locate(active.current);
+    if(!el||!found||document.hidden||!wantsVoice.current)return;
+    const token=++run.current;
+    if(!resume||clipIndex.current!==found.file){
+      if(clipIndex.current!==found.file){
+        clipIndex.current=found.file;seekTarget.current={file:found.file,time:found.point.start};
+        el.src=found.clip.url;el.load();
+      }else if(el.readyState===0)seekTarget.current={file:found.file,time:found.point.start};
+      try{el.currentTime=found.point.start;}catch{}
     }
-    media.defaultPlaybackRate=profile.rate;
-    media.playbackRate=profile.rate;
-    try{media.currentTime=time;}catch{}
-  }
-  function start(index,resuming=false){
-    const found=locate(index),media=player.current;
-    if(!found||!media)return;
-    if(!resuming||activeClip.current!==found.file)seek(found.file,found.clip,found.point.start);
-    current.current=index;resume.current=false;setShown(index);
-    if(document.hidden){setMode("ready");return;}
-    void media.play().then(()=>{setPlaying(true);setMode("ready");}).catch(()=>useCaptions());
+    el.defaultPlaybackRate=profile.rate;el.playbackRate=profile.rate;
+    void el.play().then(()=>{
+      if(token!==run.current)return;
+      if(document.hidden||!wantsVoice.current){el.pause();return;}
+      setPlaying(true);
+    }).catch(()=>{if(token===run.current&&!document.hidden&&wantsVoice.current)captionMode(true);});
   }
   async function prepare(){
-    if(pending.current||mode==="unavailable")return;
-    const signal=new AbortController(),token=++attempt.current;
-    pending.current=signal;setMode("loading");
+    if(!request||pending.current||!wantsVoice.current)return;
+    if(loaded.current.length){playCurrent();return;}
+    const operation=new AbortController();
+    pending.current=operation;setMode("loading");
+    const timeout=setTimeout(()=>operation.abort(),60000);
     try{
       const {endpoint,orderId,reportProof}=request;
-      const response=await fetch(endpoint,{
-        method:"POST",cache:"no-store",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({orderId,...(reportProof?{reportProof}:{})}),
-        signal:AbortSignal.any([signal.signal,AbortSignal.timeout(60000)])
-      });
+      const response=await fetch(endpoint,{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({orderId,...(reportProof?{reportProof}:{})}),signal:operation.signal});
       if(!response.ok)throw Error("face_voice_unavailable");
-      const clips=decodeFaceVoice(await response.json(),consultation.scenes.length,report.faceAdvisorId);
-      if(token!==attempt.current||signal.signal.aborted)return;
-      loaded.current=clips.map(({blob,points})=>({url:URL.createObjectURL(blob),points}));
+      const parts=decodeFaceVoice(await response.json(),scenes.length,report.faceAdvisorId);
+      if(pending.current!==operation||operation.signal.aborted||!wantsVoice.current)return;
+      loaded.current=parts.map(({blob,points})=>({url:URL.createObjectURL(blob),points}));
       setMode("ready");
-      start(current.current);
+      playCurrent();
     }catch{
-      if(token===attempt.current&&!signal.signal.aborted)useCaptions();
-    }finally{if(pending.current===signal)pending.current=null;}
+      if(pending.current===operation&&wantsVoice.current)captionMode(true);
+    }finally{
+      clearTimeout(timeout);if(pending.current===operation)pending.current=null;
+    }
   }
-  function updateCue(){
-    const media=player.current,clip=loaded.current?.[activeClip.current];
-    if(!media||!clip||media.paused||seekOnLoad.current)return;
-    const point=clip.points.findLast(cue=>cue.start<=media.currentTime+.025);
-    if(point&&current.current!==point.index){current.current=point.index;setShown(point.index);}
+  function selectCaption(start=false){
+    if(start&&active.current<0)move(0);
+    captionMode();onVoiceChange?.(false);
   }
-  function manualGo(index){
-    if(index<0||index>=consultation.scenes.length)return;
-    current.current=index;resume.current=false;
-    setShown(index);
-    if(loaded.current)start(index);
+  function selectVoice(){
+    if(!request||!onVoiceChange)return;
+    wantsVoice.current=true;setCaptionOnly(false);onVoiceChange(true);
+    setMode(loaded.current.length?"ready":"idle");
+    if(active.current>=0)void prepare();
   }
-  function toggle(){
-    if(!sound){useCaptions();return;}
-    if(loaded.current){start(current.current,resume.current);return;}
-    if(mode==="idle")void prepare();
-    else if(mode==="unavailable")useCaptions();
-  }
-  function finish(){
-    setPlaying(false);
-    const next=loaded.current?.[activeClip.current+1]?.points[0];
-    if(next)start(next.index);
-    else onReport?.();
+  function go(index){
+    if(index<0||index>=scenes.length)return;
+    move(index);
+    if(wantsVoice.current&&request){if(loaded.current.length)playCurrent();else void prepare();}
   }
   useEffect(()=>{
+    const el=media.current;
+    const visibility=()=>{
+      setVisible(!document.hidden);
+      if(document.hidden)stopAudio();
+      else if(wantsVoice.current&&active.current>=0)callbacks.current.start({resume:true});
+    };
+    document.addEventListener("visibilitychange",visibility);
+    return ()=>{
+      run.current++;pending.current?.abort();pending.current=null;el?.pause();
+      document.removeEventListener("visibilitychange",visibility);
+      for(const clip of loaded.current)URL.revokeObjectURL(clip.url);
+      loaded.current=[];
+    };
+  },[]);
+  useEffect(()=>{
+    if(!sound&&wantsVoice.current)captionMode();
+    if(media.current)media.current.volume=Number.isFinite(volume)?Math.min(1,Math.max(0,volume)):1;
+  },[sound,volume]);
+  useEffect(()=>{
+    if(shown<0||playing||!visible)return;
+    const scene=scenes[shown];
+    if(!scene)return;
+    const plan=photoStoryCaptionSchedule(scenes,consultation.readingTargetMs);
+    const delay=plan?.[shown]??Math.min(45000,Math.max(3800,Array.from(scene.text).length*150));
+    const t=setTimeout(()=>{
+      if(document.hidden||active.current!==shown||!media.current?.paused)return;
+      if(shown+1<scenes.length)move(shown+1);
+      else callbacks.current.onReport?.();
+    },delay);
+    return()=>clearTimeout(t);
+  },[shown,playing,visible,scenes,consultation.readingTargetMs]);
+  useEffect(()=>{
     if(!playing)return;
-    const media=player.current;
-    let prior=media?.currentTime,lastProgress=performance.now();
+    const el=media.current;
+    let prior=el?.currentTime,lastProgress=performance.now();
     const timer=setInterval(()=>{
-      if(!media||document.hidden){lastProgress=performance.now();return;}
-      if(media.currentTime!==prior){prior=media.currentTime;lastProgress=performance.now();}
-      else if(performance.now()-lastProgress>=12000)useCaptions();
+      if(!el||document.hidden)return;
+      if(el.currentTime!==prior){prior=el.currentTime;lastProgress=performance.now();}
+      else if(performance.now()-lastProgress>=12000)captionMode(true);
     },1000);
     return()=>clearInterval(timer);
   },[playing]);
-  if(captions)return <PhotoConsultationPlayer kind="face" report={report} consultation={{...consultation,welcome:[]}} portrait={portrait}
-    capturedPhoto={capturedPhoto} theater sound={false} onVoiceChange={request&&onVoiceChange?setVoicePreference:undefined} onSceneChange={i=>{current.current=i;}} autoStart startIndex={current.current} advisor={advisor} onReport={onReport} focusRef={focusRef}/>;
-
+  function updateCue(){
+    const el=media.current,clip=loaded.current[clipIndex.current];
+    if(!el||!clip||el.paused||seekTarget.current||!wantsVoice.current)return;
+    const point=clip.points.findLast(cue=>cue.start<=el.currentTime+.025);
+    if(point&&active.current!==point.index)move(point.index);
+  }
+  function finish(){
+    if(!wantsVoice.current)return;
+    setPlaying(false);
+    const next=loaded.current[clipIndex.current+1]?.points[0];
+    if(next){move(next.index);playCurrent();}
+    else onReport?.();
+  }
+  const note=captionOnly&&mode==="unavailable"?"상담가 음성을 재생하지 못했어요. 풀이는 자막으로 계속 이어집니다.":
+    enabled&&mode==="loading"?"상담가 음성을 준비 중이에요. 먼저 자막을 읽을 수 있어요.":
+    shown<0?(enabled?"상담 시작을 누르면 먼저 자막이 나오고, 준비되면 선택한 상담가 음성이 재생됩니다. 음성 생성에는 완성된 풀이 대본만 ElevenLabs로 전송됩니다.":"음성은 꺼져 있어요. 상담을 시작하면 자막으로 볼 수 있어요."):"";
   return <>
-    <audio ref={player} preload="auto" hidden onTimeUpdate={updateCue} onEnded={finish}
+    <audio ref={media} preload="auto" hidden onTimeUpdate={updateCue} onEnded={finish} onPause={()=>setPlaying(false)}
+      onError={()=>{if(wantsVoice.current)captionMode(true);}}
       onLoadedMetadata={()=>{
-        const next=seekOnLoad.current;
-        if(next&&next.file===activeClip.current&&player.current){
-          seekOnLoad.current=null;
-          try{player.current.currentTime=next.time;}catch{}
+        const target=seekTarget.current;
+        if(target&&target.file===clipIndex.current&&media.current){
+          seekTarget.current=null;try{media.current.currentTime=target.time;}catch{}
         }
-      }}
-      onPause={()=>setPlaying(false)}
-      onError={()=>useCaptions()}/>
+      }}/>
     <PhotoConsultationTheater kind="face" report={report} consultation={consultation} portrait={portrait} capturedPhoto={capturedPhoto}
-      scene={consultation.scenes[shown]} index={shown} playing={playing} audio={playing}
-      toggle={toggle} go={manualGo} onReport={onReport} advisor={advisor} focusRef={focusRef} voiceEnabled={sound&&!muted} onMute={()=>setVoicePreference(false)} onEnable={request&&onVoiceChange?()=>setVoicePreference(true):undefined}
-      voiceOptions={<div className="photo-story-voice-options">
-        {report.faceConsultationStatus==="shortened"&&<small role="status">{'\ud655\uc778\ub41c \ubd80\ubd84\ub9cc \uc9e7\uac8c \uc77d\uc5b4 \ub4dc\ub9bd\ub2c8\ub2e4.'}</small>}
-        {mode==="idle"||mode==="ready"&&!playing?<small>{sound?advisor+"의 목소리로 읽습니다. 상담을 시작하면 이미 완성된 대본만 ElevenLabs에 전달됩니다.": "음향이 꺼져 있어 자막으로 읽을 수 있습니다."}</small>:
-          <small role="status">{(!playing||mode!=="ready")&&statusText[mode]}</small>}
-        {!playing&&<button type="button" className="photo-story-text-button" onClick={useCaptions}>자막으로 보기</button>}
-      </div>}/>
+      scene={scenes[shown]} index={shown} playing={shown>=0&&visible} audio={playing}
+      toggle={()=>go(0)} go={go} onReport={onReport} advisor={advisor} focusRef={focusRef}
+      voiceEnabled={enabled} onMute={request&&onVoiceChange?()=>selectCaption():undefined} onEnable={request&&onVoiceChange?selectVoice:undefined}
+      voiceOptions={note||shown<0||report.faceConsultationStatus==="shortened"?<div className="photo-story-voice-options">
+        {report.faceConsultationStatus==="shortened"&&<small>확인된 부분만 짧게 읽어 드립니다.</small>}
+        {note&&<small role="status">{note}</small>}
+        {shown<0&&enabled&&<button type="button" className="photo-story-text-button" onClick={()=>selectCaption(true)}>자막으로 보기</button>}
+      </div>:null}/>
   </>;
 }

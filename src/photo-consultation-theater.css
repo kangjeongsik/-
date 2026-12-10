@@ -161,3 +161,13 @@
 .photo-story-theater .palm-topic-strip button{min-height:32px;padding:.32em .2em;font-size:clamp(11px,1.65vmin,16px);letter-spacing:-.02em}
 .photo-story-theater .palm-topic-strip button[aria-current="step"]{background:#cf9d482b;border-color:#d8ab62;color:#ffe7b1}
 .photo-story-theater[data-kind="palm"] .photo-story-current:has(.palm-topic-strip):has(.photo-story-voice-options){grid-template-rows:auto auto auto minmax(0,1fr)}
+
+.photo-story-theater[data-kind="face"] .photo-story-current{grid-template-rows:auto minmax(0,1fr)}
+.photo-story-theater[data-kind="face"] .photo-story-current:has(.photo-story-voice-options){grid-template-rows:auto auto minmax(0,1fr)}
+.photo-story-theater[data-kind="face"] .photo-story-legend{min-block-size:0}
+.photo-story-theater[data-kind="face"] .photo-story-legend li{font-size:clamp(19px,2.8vmin,32px)}
+.photo-story-theater[data-kind="face"] .photo-story-legend small{font-size:.92em}
+.photo-story-theater[data-kind="face"] .photo-story-dialogue{align-content:start}
+.photo-story-theater[data-kind="face"] .photo-story-transcript{position:relative}
+.photo-story-theater[data-kind="face"] .photo-story-caption > p{mask-image:none;animation:none}
+@media(max-width:520px){.photo-story-theater[data-kind="face"] .photo-story-legend li{font-size:clamp(16px,4.4vw,22px)}}

@@ -34,9 +34,13 @@ export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,con
       following.current=true;
       panel.scrollTop=0;
     }else if(following.current){
-      panel.scrollTop=panel.scrollHeight;
+      if(kind==="face"){
+        const line=panel.querySelector("[data-current]");
+        if(line&&line.offsetTop+line.offsetHeight>panel.scrollTop+panel.clientHeight)
+          panel.scrollTop=Math.min(line.offsetTop,Math.max(0,line.offsetTop+line.offsetHeight-panel.clientHeight));
+      }else panel.scrollTop=panel.scrollHeight;
     }
-  },[first,index]);
+  },[first,index,kind]);
   const last=index===consultation.scenes.length-1;
   const stageTitle=kind==="face"?"운명의 거울":"손금의 비밀";
   const speaker=advisor??(kind==="face"?"관상가양반":"손금 보는 명인");
