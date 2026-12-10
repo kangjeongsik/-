@@ -660,7 +660,7 @@ useEffect(()=>{
 function begin(){
   if(!paidOrder||busy)return;
   if(p[0]!=="tarot"){if(p[0]==="annual")void narration.unlock();void sendReport();return;}
-  if(tarotEffects){setScreen("tarotStart");return;}
+  if(tarotEffects){cueTarot("shuffle");setScreen("tarotStart");return;}
   beginTarotDraw();
 }
 function beginTarotDraw(){
@@ -669,12 +669,11 @@ function beginTarotDraw(){
   shuffleStarted.current=null;
   shuffleRendererReady.current=false;
   setShuffleFallback(false);
-  if(!tarotEffects)startTarotShuffle();
   if(bgmOn!==false&&settings.storyMusic!==false){
     tarotAudio.musicVolume(musicVolume/.025,voiceActive);
     tarotAudio.cue("music");
   }
-  setTarotOrder(shuffleDeck(deck));setSelectedCards([]);setScreen("tarotShuffle");
+  setTarotOrder(shuffleDeck(deck));setSelectedCards([]);setScreen("tarotPick");
 
 }
 function previewTarot(card){
