@@ -7,11 +7,12 @@ import {localPhotoVoices} from "./photo-narration-voice.js";
 import "./photo-consultation-player.css";
 import {ConsultationSkip,NarrationMute} from "./consultation-playback-controls.jsx";
 
-export function PhotoConsultationPlayer({portrait,capturedPhoto,kind,report,consultation,speak,stop,sound,theater=false,onReport,sample,focusRef,advisor,faceNotice="",autoStart=false,startIndex=0}){
+export function PhotoConsultationPlayer({portrait,capturedPhoto,kind,report,consultation,speak,stop,sound,onVoiceChange,onSceneChange,theater=false,onReport,sample,focusRef,advisor,faceNotice="",autoStart=false,startIndex=0}){
   const [index,setIndex]=useState(startIndex),[playing,setPlaying]=useState(autoStart||Boolean(faceNotice)),[audio,setAudio]=useState(false);
   const [muted,setMuted]=useState(false);
   const voiceEnabled=sound&&!muted;
-  const mute=()=>{voice.current.stop?.();setMuted(true);};
+  const mute=()=>{voice.current.stop?.();setMuted(true);onVoiceChange?.(false);};
+  const enable=onVoiceChange?()=>{onVoiceChange(true);setMuted(false);}:undefined;
   const [started,setStarted]=useState(autoStart||Boolean(faceNotice)),[shown,setShown]=useState(autoStart||faceNotice?startIndex:null);
   const [voices,setVoices]=useState([]),[chosen,setChosen]=useState(undefined);
   const voice=useRef({speak,stop,onReport});
@@ -28,6 +29,7 @@ export function PhotoConsultationPlayer({portrait,capturedPhoto,kind,report,cons
   const captionSchedule=useMemo(()=>theater?photoStoryCaptionSchedule(playback.scenes,playback.readingTargetMs):null,
     [theater,playback]);
   const scene=playback.scenes[index];
+  useEffect(()=>{onSceneChange?.(index);},[index,onSceneChange]);
   const last=index===playback.scenes.length-1;
   useEffect(()=>{
     if(!playing||!scene)return;
@@ -86,11 +88,11 @@ export function PhotoConsultationPlayer({portrait,capturedPhoto,kind,report,cons
     </div>;
     return <PhotoConsultationTheater portrait={portrait} capturedPhoto={capturedPhoto} kind={kind} report={report} consultation={playback}
     scene={visibleIndex>=0?playback.scenes[visibleIndex]:null} index={visibleIndex} playing={playing} audio={audio}
-    toggle={()=>go(index)} go={go} canStart={!started} voiceEnabled={voiceEnabled} onMute={mute} onReport={onReport} sample={sample} focusRef={focusRef} advisor={advisor} voiceOptions={options}/>;
+    toggle={()=>go(index)} go={go} canStart={!started} voiceEnabled={voiceEnabled} onMute={mute} onEnable={enable} onReport={onReport} sample={sample} focusRef={focusRef} advisor={advisor} voiceOptions={options}/>;
   }
   return <section aria-label="명인 상담" className="photo-consultation-player">
     <header><div><small>FORTUNE 명인</small><h2>{consultation.title}</h2></div>
-      <span>{index+1} / {consultation.scenes.length}</span><NarrationMute voice={voiceEnabled} onMute={mute}/></header>
+      <span>{index+1} / {consultation.scenes.length}</span><NarrationMute voice={voiceEnabled} onMute={mute} onEnable={enable}/></header>
     <PhotoAtlas kind={kind} report={report} activeKey={scene.anchor}/>
     <div aria-live={playing?"off":"polite"} className="photo-consultation-caption">
       <small>{scene.label}{playing&&!audio?" · 자막 안내":""}</small>

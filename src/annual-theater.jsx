@@ -30,7 +30,8 @@ export function AnnualWaiting({ready,result,narration,onReady,onCancel,onRetry})
     const timers=annualWaitBeatTimes.slice(1).map((ms,i)=>setTimeout(()=>setLine(i+1),ms));
     return()=>timers.forEach(clearTimeout);
   },[]);
-  useEffect(()=>{if(opening&&!failed)void voiceApi.current?.prepareScene?.(opening);},[opening,failed]);
+  const canPrepare=Boolean(narration);
+  useEffect(()=>{if(canPrepare&&opening&&!failed)void voiceApi.current?.prepareScene?.(opening);},[opening,failed,canPrepare]);
   // A ready report always wins over the video and over voice preparation.
   useEffect(()=>{
     if(!ready||failed||released.current)return;
@@ -55,14 +56,14 @@ export function AnnualWaiting({ready,result,narration,onReady,onCancel,onRetry})
     </section>
   </main>;
 }
-export function AnnualTheater({result,allowLan,finish,narration,soundOn,music=false,volume=.78,demoExit,legacy}){
+export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceChange,music=false,volume=.78,demoExit,legacy}){
   const {program,timeline}=useMemo(()=>{
     const program=annualTheaterProgram(result);
     return {program,timeline:annualHighlightTimeline(program,result)};
   },[result]);
   const choiceIndex=timeline.length-2,closingIndex=timeline.length-1;
   const [index,setIndex]=useState(0),[door,setDoor]=useState(null);
-  const [voice,setVoice]=useState(Boolean(narration&&soundOn!==false));
+  const [voice,setVoice]=useState(Boolean(narration&&soundOn===true));
   const [readKey,setReadKey]=useState(null),[visible,setVisible]=useState(()=>!document.hidden);
   const theater=useRef(null), heading=useRef(null), voiceApi=useRef(narration);
   voiceApi.current=narration;
@@ -138,7 +139,7 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,music=fa
     data-annual-scenery={scenic||undefined} data-annual-intro={scenicIntro||undefined} style={scenicIntro?{"--annual-intro-ms":sceneryLeadMs+"ms"}:undefined}>
     <Set season={season} scene={scene} month={month}/>
     <header className="time-header"><span>FORTUNE <b>시간의 극장</b></span>{program.sample&&<span className="time-sample">예시 풀이</span>}
-      {narration&&<NarrationMute voice={voice} onMute={()=>{voiceApi.current.stop();setVoice(false);}}/>}
+      {narration&&<NarrationMute voice={voice} onMute={()=>{voiceApi.current.stop();setVoice(false);onVoiceChange?.(false);}} onEnable={onVoiceChange?()=>{onVoiceChange(true);setVoice(true);}:undefined}/>}
       {narration?.state==="unavailable"&&voice&&<span role="status">음성을 재생하지 못했어요. 자막으로 계속 진행됩니다.</span>}
     </header>
     <section key={key??"topic"} className="time-copy" aria-label="신년운세 이야기">

@@ -18,5 +18,10 @@ const result={type:"annual",annualYear:2027,readingDate:"2026-12-08",report:{mod
  ...(sample?{previewReportUrl:"https://saju-tarot-kiosk.onrender.com/kiosk-demo?case=a&report=1"}:{}),
  ...(!sample&&mode!=="missing"?{viewToken:"a".repeat(48)}:{})};
 window.qaVoice={plays:0,stops:0};
-const stalledNarration=mode==="voice-hangs"?{enabled:true,state:"loading",prepareScene(){},playScene(){window.qaVoice.plays++;},stop(){window.qaVoice.stops++;}}:undefined;
-createRoot(document.getElementById("root")).render(<AnnualTheater result={result} finish={()=>{}} soundOn narration={stalledNarration}/>);
+const stalledNarration=(mode==="voice-hangs"||mode==="voice-optin")?{enabled:true,state:"loading",prepareScene(){},playScene(){window.qaVoice.plays++;},stop(){window.qaVoice.stops++;}}:undefined;
+function Fixture(){
+ const optIn=mode==="voice-optin";
+ const [voice,setVoice]=React.useState(!optIn);
+ return <AnnualTheater result={result} finish={()=>{}} soundOn={voice} onVoiceChange={optIn?setVoice:undefined} narration={stalledNarration}/>;
+}
+createRoot(document.getElementById("root")).render(<Fixture/>);

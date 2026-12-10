@@ -68,10 +68,11 @@ window.fetch=async(url,opts)=>{
  return new Response(new Blob([Uint8Array.of(id,...new Array(512).fill(0))]),{status:200,headers:{"content-type":"audio/mpeg"}});
 };
 function Fixture(){
- const [show,setShow]=useState(false);
+ const [show,setShow]=useState(false),[voice,setVoice]=useState(!params.has("optin"));
  const narration=useResultNarration({order,result,enabled:true,volume:.7,rate:1,sceneVoice:true,onActive:connect,beforePlay:connect});
- useEffect(()=>{for(const text of tarotPriorityScripts(scenes))void narration.prepareTarotScene(text);},[]);
- return show?(params.has("opening")?<ConsultationOpening kind="tarot" narration={narration} voice={true} finish={connect}/>:<ConsultationFilm result={result} settings={{}} soundOn={true} narration={narration} finish={connect}/>):
-  <button id="start" onClick={()=>{void narration.unlock();setShow(true);}}>Start</button>;
+ const changeVoice=value=>{if(value)void narration.unlock();else narration.stop();setVoice(value);};
+ useEffect(()=>{if(voice)for(const text of tarotPriorityScripts(scenes))void narration.prepareTarotScene(text);},[voice]);
+ return show?(params.has("opening")?<ConsultationOpening kind="tarot" narration={narration} voice={voice} onVoiceChange={params.has("optin")?changeVoice:undefined} finish={connect}/>:<ConsultationFilm result={result} settings={{}} soundOn={voice} onVoiceChange={params.has("optin")?changeVoice:undefined} narration={narration} finish={connect}/>):
+  <button id="start" onClick={()=>{if(voice)void narration.unlock();setShow(true);}}>Start</button>;
 }
 createRoot(document.getElementById("root")).render(<Fixture/>);

@@ -10,7 +10,7 @@ import {photoStageChapters,photoStageCue} from "./photo-stage-cues";
 import "./photo-consultation-theater.css";
 
 export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,consultation,scene,index,playing,audio,
-  toggle,go,onReport,sample,focusRef,advisor,voiceOptions,voiceEnabled,onMute,canStart=true}){
+  toggle,go,onReport,sample,focusRef,advisor,voiceOptions,voiceEnabled,onMute,onEnable,canStart=true}){
   const titleId=useId(),{regions,details}=scene?photoStageCue(kind,scene):{regions:[],details:[]};
   const [usePortrait,setUsePortrait]=useState(false);
   const useLivePhoto=kind==="face"&&!sample;
@@ -61,7 +61,7 @@ export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,con
           </nav>
         </details>
         <button type="button" className="photo-story-text-button" onClick={onReport}>리포트 보기 <span aria-hidden="true">↗</span></button>
-        {onMute&&<NarrationMute voice={voiceEnabled} onMute={onMute}/>}
+        {onMute&&<NarrationMute voice={voiceEnabled} onMute={onMute} onEnable={onEnable}/>}
       </div>
     </header>
     <div className="photo-story-grid">

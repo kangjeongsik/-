@@ -17,7 +17,7 @@ import {alternateFacePlayback,facePlaybackForReport} from "./face-stage-reading.
 import {palmLineStory} from "./palm-line-story.js";
 import {photoTestPresentation} from "./fortune-photo-test-presentation.js";
 
-export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,previewUrl,mobile,allowLan,finish,localValidation,shareLocalValidation=false,speak,stop,sound,advisor,faceVoiceRequest,faceVoiceVolume,photoStoryTest=false}){
+export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,previewUrl,mobile,allowLan,finish,localValidation,shareLocalValidation=false,speak,stop,sound,onVoiceChange,advisor,faceVoiceRequest,faceVoiceVolume,photoStoryTest=false}){
   const kind=result.type,d=photoDesign[kind];
   const sample=Boolean(previewUrl)||result.report.mode==="demo";
   const liveFace=kind==="face"&&localValidation&&!sample&&result.report.mode==="ai";
@@ -71,10 +71,10 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
   function openReport(open){transition.current=true;setShowReport(open);}
   if(hasTheater&&!showReport&&!sample&&kind==="face"&&(!faceBrief||Boolean(faceVoiceRequest))&&faceAdvisorId(result.report.faceAdvisorId))return <FaceAdvisorPlayer
     report={result.report} consultation={consultation} request={faceVoiceRequest} portrait={portrait}
-    capturedPhoto={capturedPhoto} sound={sound} volume={faceVoiceVolume} advisor={advisor}
+    capturedPhoto={capturedPhoto} sound={sound} onVoiceChange={onVoiceChange} volume={faceVoiceVolume} advisor={advisor}
     onReport={()=>openReport(true)} focusRef={stageHeading}/>;
   if(hasTheater&&!showReport)return <PhotoConsultationPlayer kind={kind} report={result.report} consultation={consultation}
-    speak={speak} stop={stop} sound={faceBrief?false:sound} faceNotice={faceNotice} theater portrait={mobile?null:portrait} capturedPhoto={mobile?null:capturedPhoto} advisor={advisor} onReport={()=>openReport(true)} sample={sample} focusRef={stageHeading}/>;
+    speak={speak} stop={stop} sound={faceBrief?false:sound} onVoiceChange={faceBrief?undefined:onVoiceChange} faceNotice={faceNotice} theater portrait={mobile?null:portrait} capturedPhoto={mobile?null:capturedPhoto} advisor={advisor} onReport={()=>openReport(true)} sample={sample} focusRef={stageHeading}/>;
   const localUrl=localValidation&&/^[a-f0-9]{48}$/.test(result.viewToken??"")?
     new URL("/view/"+result.viewToken+"?source=photo-local",location.origin).href:null;
   return <PhotoStage kind={kind} phase="result">

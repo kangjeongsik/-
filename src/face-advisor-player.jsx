@@ -10,7 +10,7 @@ const statusText={
   unavailable:"같은 목소리의 음성을 준비하지 못했습니다. 다른 목소리로 바꾸지 않고 자막으로 읽을 수 있어요."
 };
 
-export function FaceAdvisorPlayer({report,consultation,request,portrait,capturedPhoto,sound,volume,advisor,onReport,focusRef}){
+export function FaceAdvisorPlayer({report,consultation,request,portrait,capturedPhoto,sound,onVoiceChange,volume,advisor,onReport,focusRef}){
   const [mode,setMode]=useState(request?"idle":"unavailable"),[shown,setShown]=useState(-1),[playing,setPlaying]=useState(false);
   const [captions,setCaptions]=useState(false);
   const [muted,setMuted]=useState(false);
@@ -40,7 +40,15 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
 
   function useCaptions(){
     player.current?.pause();pending.current?.abort();++attempt.current;
+    activeClip.current=-1;seekOnLoad.current=null;
+    resume.current=false;
     setPlaying(false);setMuted(true);setCaptions(true);
+  }
+  function setVoicePreference(value){
+    if(!value){onVoiceChange?.(false);useCaptions();return;}
+    if(!request||!onVoiceChange)return;
+    onVoiceChange(true);setMuted(false);setCaptions(false);
+    setMode(loaded.current?"ready":"idle");
   }
   function locate(index){
     const clips=loaded.current??[];
@@ -128,7 +136,7 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
     return()=>clearInterval(timer);
   },[playing]);
   if(captions)return <PhotoConsultationPlayer kind="face" report={report} consultation={{...consultation,welcome:[]}} portrait={portrait}
-    capturedPhoto={capturedPhoto} theater sound={false} autoStart startIndex={current.current} advisor={advisor} onReport={onReport} focusRef={focusRef}/>;
+    capturedPhoto={capturedPhoto} theater sound={false} onVoiceChange={request&&onVoiceChange?setVoicePreference:undefined} onSceneChange={i=>{current.current=i;}} autoStart startIndex={current.current} advisor={advisor} onReport={onReport} focusRef={focusRef}/>;
 
   return <>
     <audio ref={player} preload="auto" hidden onTimeUpdate={updateCue} onEnded={finish}
@@ -143,10 +151,10 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
       onError={()=>useCaptions()}/>
     <PhotoConsultationTheater kind="face" report={report} consultation={consultation} portrait={portrait} capturedPhoto={capturedPhoto}
       scene={consultation.scenes[shown]} index={shown} playing={playing} audio={playing}
-      toggle={toggle} go={manualGo} onReport={onReport} advisor={advisor} focusRef={focusRef} voiceEnabled={sound&&!muted} onMute={useCaptions}
+      toggle={toggle} go={manualGo} onReport={onReport} advisor={advisor} focusRef={focusRef} voiceEnabled={sound&&!muted} onMute={()=>setVoicePreference(false)} onEnable={request&&onVoiceChange?()=>setVoicePreference(true):undefined}
       voiceOptions={<div className="photo-story-voice-options">
         {report.faceConsultationStatus==="shortened"&&<small role="status">{'\ud655\uc778\ub41c \ubd80\ubd84\ub9cc \uc9e7\uac8c \uc77d\uc5b4 \ub4dc\ub9bd\ub2c8\ub2e4.'}</small>}
-        {mode==="idle"?<small>{sound?advisor+"의 목소리로 읽습니다. 상담을 시작하면 이미 완성된 대본만 ElevenLabs에 전달됩니다.": "음향이 꺼져 있어 자막으로 읽을 수 있습니다."}</small>:
+        {mode==="idle"||mode==="ready"&&!playing?<small>{sound?advisor+"의 목소리로 읽습니다. 상담을 시작하면 이미 완성된 대본만 ElevenLabs에 전달됩니다.": "음향이 꺼져 있어 자막으로 읽을 수 있습니다."}</small>:
           <small role="status">{(!playing||mode!=="ready")&&statusText[mode]}</small>}
         {!playing&&<button type="button" className="photo-story-text-button" onClick={useCaptions}>자막으로 보기</button>}
       </div>}/>

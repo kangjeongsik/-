@@ -28,7 +28,7 @@ function playFilmCue(cue,volume){
 }
 const keepsakes={premium:"운명서",saju:"하루 운세서",tarot:"타로 상담서",couple:"인연 증서",annual:"올해의 운세서"};
 
-export function ConsultationOpening({kind,narration,voice,finish,review=false}){
+export function ConsultationOpening({kind,narration,voice,onVoiceChange,finish,review=false}){
   const keepsake=keepsakes[kind];
   const title=kind==="annual"?"시간의 극장이 열립니다.":"지금부터 당신의 이야기가 시작됩니다.";
   const keepsakeLine=review?"지금은 예시 풀이입니다. 이 예시에서는 QR이 제공되지 않아요.":`상담이 끝나면 QR코드로 당신만의 ${keepsake}를 받아보실 수 있습니다.`;
@@ -92,7 +92,7 @@ export function ConsultationOpening({kind,narration,voice,finish,review=false}){
     {premium&&<video data-cinema-fit="cover" className={gateReady?"journey-gate opening":"journey-gate"} preload="auto" src="/premium-media/journey/gate.mp4"
       muted playsInline ref={gate} onPlaying={()=>setGateReady(true)}
       onEnded={closeGate} onError={()=>{if(opening)closeGate();}}/>}
-    <NarrationMute voice={enabled} onMute={()=>{enabledRef.current=false;callbacks.current.stop();setEnabled(false);}}/>
+    <NarrationMute voice={enabled} onMute={()=>{enabledRef.current=false;callbacks.current.stop();setEnabled(false);onVoiceChange?.(false);}} onEnable={onVoiceChange?()=>{enabledRef.current=true;onVoiceChange(true);setEnabled(true);}:undefined}/>
     <div className="consultation-opening-copy" data-opening={gateReady||undefined}><span>FORTUNE · {premium?journeyBrand:"운명의 문"} <small>V{packageInfo.version}</small></span>
       <h1>{premium?"당신의 운명 여행이 시작됩니다.":title}</h1>
       {premium?<><p>과거의 나를 만나고, 현재의 나를 이해하며, 미래의 나를 발견하는 여정.</p><p>{keepsakeLine}</p></>:lines.map(line=><p key={line}>{line}</p>)}
@@ -177,7 +177,7 @@ function Arrival({scene,complete,music,volume,premium,outgoing,controls}){
   </main>;
 }
 
-export function ConsultationFilm({result,settings,allowLan,finish,retry,music,volume,soundOn,narration}){
+export function ConsultationFilm({result,settings,allowLan,finish,retry,music,volume,soundOn,narration,onVoiceChange}){
   const premium=result.type==="premium";
   const [outgoing,setOutgoing]=useState(null);
   const [firstDoor,setFirstDoor]=useState(null);
@@ -212,7 +212,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const share=Boolean(/^[a-f0-9]{48}$/u.test(result.viewToken??"")||result.previewUrl);
   const waitingForChoice=(tarotDoors&&!tarotEnding)||(scene?.fork&&!firstDoor);
   const [voiceOverride,setVoiceOverride]=useState(null);
-  const voice=voiceOverride??soundOn??(settings.filmVoiceDefault!==false);
+  const voice=voiceOverride??soundOn??false;
   const [elapsed,setElapsed]=useState(0);
   const [delayed,setDelayed]=useState(false);
   const reachedAt=useRef(performance.now());
@@ -380,8 +380,8 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
     choiceLock.current=true;
     setFirstDoor(id);
   }
-  const mute=()=>{callbacks.current.stop();setVoiceOverride(false);};
-  const narrationControl=<NarrationMute voice={voice} onMute={mute}/>;
+  const mute=()=>{callbacks.current.stop();setVoiceOverride(false);onVoiceChange?.(false);};
+  const narrationControl=<NarrationMute voice={voice} onMute={mute} onEnable={onVoiceChange?()=>{onVoiceChange(true);setVoiceOverride(true);}:undefined}/>;
   const transitionControls=<div className="consultation-transition-controls">{narrationControl}{next&&<ConsultationSkip onClick={()=>move(next)}/>}</div>;
   if(scene?.branchDirection){
     const door=journeyDoorsForStage(result.lifeStage).find(item=>item.id===scene.theme);
