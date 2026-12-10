@@ -660,7 +660,6 @@ useEffect(()=>{
 function begin(){
   if(!paidOrder||busy)return;
   if(p[0]!=="tarot"){if(p[0]==="annual")void narration.unlock();void sendReport();return;}
-  if(tarotEffects){cueTarot("shuffle");setScreen("tarotStart");return;}
   beginTarotDraw();
 }
 function beginTarotDraw(){
@@ -669,11 +668,12 @@ function beginTarotDraw(){
   shuffleStarted.current=null;
   shuffleRendererReady.current=false;
   setShuffleFallback(false);
+  if(!tarotEffects)startTarotShuffle();
   if(bgmOn!==false&&settings.storyMusic!==false){
     tarotAudio.musicVolume(musicVolume/.025,voiceActive);
     tarotAudio.cue("music");
   }
-  setTarotOrder(shuffleDeck(deck));setSelectedCards([]);setScreen("tarotPick");
+  setTarotOrder(shuffleDeck(deck));setSelectedCards([]);setScreen("tarotShuffle");
 
 }
 function previewTarot(card){
@@ -838,8 +838,7 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
 {!mobileView&&screen==="attract"&&<AttractScreen start={openLobby} posterOnly={posterOnly}/>}
 {!mobileView&&screen==="home"&&<HomeScreen products={shownOffers} price={price} choose={chooseProduct} effects={lobbyEffects} available={available} saleStatusKnown={Array.isArray(settings.offers)} recoverable={recoverable} recoveryUnlocked={recoveryUnlocked} unlockRecovery={()=>setScreen("admin")}/>}
 
-{screen==="tarotBook"&&<FortuneOrbitInterlude key="book" kind="book" onDone={()=>setScreen(current=>current==="tarotBook"?"tarotTopics":current)}/>}
-{screen==="tarotStart"&&<FortuneOrbitInterlude key="start" kind="start" onDone={beginTarotDraw}/>}
+{screen==="tarotBook"&&<FortuneOrbitInterlude onDone={()=>setScreen(current=>current==="tarotBook"?"tarotTopics":current)}/>}
 {screen==="tarotTopics"&&<TarotTopics back={reset} cue={cueTarot} effects={tarotEffects} choose={key=>{
   setTarotTopic(key);setTarotQuestionId(null);setScreen("tarotQuestions");
 }} />}

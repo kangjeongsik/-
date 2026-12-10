@@ -132,28 +132,25 @@ export function FortuneOrbit({items,label,kind,confirmText,onConfirm,locked=fals
   </section>;
 }
 
-const choreography={book:{ms:1810,cards:9,caption:"어떤 운세를 만나볼까요?"},start:{ms:2390,cards:11,caption:"이제, 당신의 세 장을 골라보세요."}};
-export function FortuneOrbitInterlude({kind,onDone}){
-  const sent=useRef(false),done=useRef(onDone),def=choreography[kind];done.current=onDone;
+const bookReveal={ms:1740,caption:"어떤 운세를 만나볼까요?"};
+// Each trajectory leaves the open page in one direction. No crossing or restacking.
+const bookFlights=[[-32,-22,-23],[29,-25,21],[-21,-34,-13],[20,-36,13],[-8,-34,-5],[8,-34,5],[0,-39,0]];
+export function FortuneOrbitInterlude({onDone}){
+  const sent=useRef(false),done=useRef(onDone);done.current=onDone;
   function finish(){if(!sent.current){sent.current=true;done.current();}}
   useEffect(()=>{
     if(matchMedia("(prefers-reduced-motion: reduce)").matches){finish();return;}
-    const id=setTimeout(finish,def.ms);return()=>clearTimeout(id);
-  },[kind]);
-  return createPortal(<main className="fortune-orbit-interlude fortune-shuffle-theatre" data-orbit-film={kind} aria-label={def.caption} style={{"--sequence":def.ms+"ms"}}>
-    <div className="fortune-shuffle-halo" aria-hidden="true"/><div className="fortune-shuffle-floor" aria-hidden="true"/>
-    {kind==="book"&&<div className="fortune-shuffle-hero" aria-hidden="true"><span className="fortune-shuffle-leaves"/><span className="fortune-shuffle-cover"/></div>}
-    <div className="fortune-shuffle-cast" aria-hidden="true">
-      {Array.from({length:def.cards},(_,i)=>{
-        const offset=i-(def.cards-1)/2, side=Math.sign(offset)||1, set=Math.abs(offset);
-        return <span key={i} className="fortune-shuffle-card" style={{"--i":i,"--delay":(set*20+(kind==="book"?140:0))+"ms",
-          "--launch":side*(36+set*7)+"cqw","--launch-y":(-20+(i%4)*14)+"cqh","--tilt":(offset*11)+"deg",
-          "--cross":(-side*(11+set*2.1))+"cqw","--x":offset*(kind==="book"?8.8:7.05)+"cqw",
-          "--y":(set*2.15-3)+"cqh","--twist":offset*6+"deg","--end":offset*5+"cqw"}}><img src={officialDeckBack} alt="" draggable="false"/></span>;
-      })}
+    const id=setTimeout(finish,bookReveal.ms);return()=>clearTimeout(id);
+  },[]);
+  return createPortal(<main className="fortune-orbit-interlude fortune-book-theatre" data-orbit-film="book" aria-label={bookReveal.caption} style={{"--sequence":bookReveal.ms+"ms"}}>
+    <div className="fortune-book-halo" aria-hidden="true"/><div className="fortune-book-floor" aria-hidden="true"/>
+    <div className="fortune-book-hero" aria-hidden="true"><span className="fortune-book-leaves"/><span className="fortune-book-cover"/></div>
+    <div className="fortune-book-cast" aria-hidden="true">
+      {bookFlights.map(([x,y,yaw],i)=><span key={i} className="fortune-book-ejected-card" style={{"--delay":(350+i*82)+"ms","--out-x":x+"cqw","--out-y":y+"cqh","--bank":yaw+"deg"}}>
+        <img src={officialDeckBack} alt="" draggable="false"/>
+      </span>)}
     </div>
-    <div className="fortune-shuffle-veil" aria-hidden="true"/>
-    <div className="fortune-shuffle-caption"><small>FORTUNE · 운명의 문</small><p>{def.caption}</p></div>
+    <div className="fortune-book-caption"><small>FORTUNE · 운명의 문</small><p>{bookReveal.caption}</p></div>
     <button className="secondary" type="button" onClick={finish}>바로 이동</button>
   </main>,document.body);
 }

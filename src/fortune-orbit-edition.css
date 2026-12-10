@@ -44,29 +44,6 @@
 .fortune-orbit-rim{top:40%;height:52%;background:radial-gradient(ellipse at 50% 60%,#583a56,#24192d 58%,#18121f);box-shadow:inset 0 0 0 5px #2a172a,inset 0 0 0 7px #a67752bb,inset 0 0 66px #df975135,0 9px 0 #120b18,0 10px 0 #ac7d59,0 26px 46px #08040da8}
 .fortune-stage.tarot-orbit-stage,.fortune-stage.tarot-question-stage.tarot-question-orbit{background:radial-gradient(ellipse at 50% 49%,#51304d,#21162c 48%,#110b19 77%)}
 .fortune-question-chosen .fortune-orbit-plate small{display:block}
-.fortune-orbit-interlude.fortune-shuffle-theatre{position:fixed;z-index:9000;inset:0;width:100%;height:100%;min-height:0;max-width:none;container-type:size;display:block;box-sizing:border-box;padding:0;background:radial-gradient(ellipse at 50% 49%,#51304d,#21162c 48%,#110b19 77%);overflow:hidden;color:#ffecca}
-.fortune-shuffle-halo,.fortune-shuffle-floor,.fortune-shuffle-veil{position:absolute;pointer-events:none}
-.fortune-shuffle-halo{inset:0;background:radial-gradient(ellipse at 50% 52%,#e09d6670,transparent 53%),repeating-conic-gradient(from 26deg at 50% 54%,transparent 0 14deg,#dd9b5530 16deg,transparent 18deg 28deg);animation:fortune-shuffle-halo var(--sequence) ease both;mask-image:radial-gradient(ellipse,#000 12%,transparent 67%)}
-.fortune-shuffle-floor{inset:49% 4% 9%;border-radius:50%;border:1px solid #c99761a6;box-shadow:0 0 0 5px #f5be7820,0 0 0 10px #f7bc752c,inset 0 0 60px #a7666080,0 15px 60px #05030ba0;opacity:.65;background:radial-gradient(ellipse,#cd976f4b,transparent 73%)}
-.fortune-shuffle-cast{position:absolute;inset:0;perspective:1250px}
-.fortune-shuffle-card{position:absolute;left:50%;top:51%;width:clamp(125px,32cqw,365px);height:min(66cqh,570px);border-radius:12px;border:2px solid #edbc77;background:#29192d;box-shadow:inset 0 0 0 4px #b28855,0 8px 22px #0a0613c9,0 0 17px #ffc98b49;
- overflow:hidden;animation:fortune-shuffle-flight calc(var(--sequence) - var(--delay)) cubic-bezier(.40,0,.28,1) var(--delay) both;will-change:transform,opacity;transform-origin:center 70%}
-.fortune-shuffle-card img{width:100%;height:100%;display:block;object-fit:cover;object-position:center;border-radius:10px}
-@keyframes fortune-shuffle-flight{
- 0%{transform:translate(-50%,-50%) translate3d(calc(var(--launch)*.05),35cqh,-260px) rotateZ(calc(var(--tilt)*.5)) rotateY(-12deg) scale(.92);opacity:0}
- 14%{opacity:1}
- 26%{transform:translate(-50%,-50%) translate3d(var(--launch),var(--launch-y),-90px) rotateZ(var(--tilt)) rotateY(28deg) scale(.87)}
- 49%{transform:translate(-50%,-50%) translate3d(var(--cross),-5cqh,40px) rotateZ(calc(var(--twist)*-1.6)) rotateY(-17deg) scale(.92)}
- 72%,84%{transform:translate(-50%,-50%) translate3d(var(--x),var(--y),0px) rotateZ(var(--twist)) rotateY(0deg) scale(.91);opacity:1}
- 100%{transform:translate(-50%,-50%) translate3d(var(--end),1cqh,0px) rotateZ(calc(var(--twist)*.3)) scale(.86);opacity:0}
-}
-@keyframes fortune-shuffle-halo{0%,100%{opacity:0}42%{opacity:.8}78%{opacity:1}}
-.fortune-shuffle-veil{inset:0;background:radial-gradient(ellipse at 50% 52%,#ffe1a298,transparent 59%);animation:fortune-shuffle-flash var(--sequence) both;mix-blend-mode:screen}
-@keyframes fortune-shuffle-flash{0%,68%,100%{opacity:0}80%{opacity:.55}93%{opacity:.19}}
-.fortune-shuffle-caption{position:absolute;left:0;right:0;bottom:9%;text-align:center;text-shadow:0 2px 12px #100716;pointer-events:none}
-.fortune-shuffle-caption small{font:600 clamp(10px,1.1cqw,16px) Georgia,serif;letter-spacing:.18em;color:#eab781}
-.fortune-shuffle-caption p{margin:7px auto;background:none;border:0;font-family:"Noto Serif KR","Batang",serif;font-size:clamp(20px,3.2cqw,43px)}
-.fortune-shuffle-theatre button{position:absolute;right:clamp(10px,3vw,52px);bottom:clamp(12px,3vh,36px);min-height:44px}
 @media(max-width:650px){
  .fortune-orbit-lobby .fortune-orbit-viewport,.fortune-orbit-topic .fortune-orbit-viewport{height:clamp(240px,44vh,450px)}
  .fortune-orbit-object{width:clamp(90px,33cqw,185px);height:clamp(138px,31vh,285px)}
@@ -75,22 +52,42 @@
  .fortune-orbit-book .fortune-orbit-front{padding:5px 5px 5px 8px}
  .fortune-orbit-book .fortune-orbit-front::before{left:4px}
  .fortune-orbit-plate strong{font-size:clamp(12px,3.2cqw,23px)}
- .fortune-shuffle-card{width:clamp(130px,47cqw,275px);height:min(46cqh,455px);top:49%}
- .fortune-shuffle-caption{bottom:13%}
 }
-@media(prefers-reduced-motion:reduce){.fortune-shuffle-theatre{display:none!important}}
 .fortune-orbit-topic .fortune-orbit-plate img,.fortune-question-chosen .fortune-orbit-plate img{top:1%;height:77%;object-fit:cover;object-position:center}
 .fortune-orbit-topic .fortune-orbit-plate strong,.fortune-question-chosen .fortune-orbit-plate strong{bottom:7%}
-.fortune-shuffle-theatre[data-orbit-film=start]{background:radial-gradient(ellipse at 50% 55%,#160e1d00 5%,#100819a8 90%),url("/fortune-art/cinematic/chamber.jpg") center 58% / cover}
-.fortune-shuffle-theatre[data-orbit-film=start] .fortune-shuffle-floor{opacity:.27}
 
 .fortune-orbit-book .fortune-orbit-plate img[src*="/orbit-books/"]{object-fit:fill}
 .fortune-orbit-book .fortune-orbit-plate:has(img[src*="/orbit-books/"])::after{background:linear-gradient(0deg,#140a1be6,transparent 35%,transparent 91%,#170c1945);box-shadow:inset 0 0 0 2px #180f2266}
 .fortune-orbit-book .fortune-orbit-plate:has(img[src*="/orbit-books/"]) small{top:7%}
-.fortune-orbit-interlude.fortune-shuffle-theatre button.secondary{width:auto;min-width:92px;padding:8px 14px;margin:0;background:#190f23dd}
-.fortune-shuffle-hero{position:absolute;z-index:0;left:50%;top:48%;width:clamp(136px,24cqw,325px);height:min(57cqh,530px);perspective:900px;transform:translate(-50%,-50%) rotate(-5deg);animation:fortune-hero-exit 1.08s ease both}
-.fortune-shuffle-hero span{position:absolute;inset:0;border-radius:7px 13px 13px 7px;border:1px solid #b68d61}
-.fortune-shuffle-leaves{background:repeating-linear-gradient(0deg,#dbb582 0 2px,#f7deb0 2px 5px);box-shadow:12px 12px 1px #574052,0 0 32px #daa46888}
-.fortune-shuffle-cover{transform-origin:left center;background:url("/fortune-art/orbit-books/tarot.jpg") center /100% 100%;box-shadow:inset 0 0 0 4px #b38552;animation:fortune-hero-open .76s cubic-bezier(.5,.1,.16,1) both}
-@keyframes fortune-hero-open{0%{transform:rotateY(0)}100%{transform:rotateY(-126deg)}}
-@keyframes fortune-hero-exit{0%,34%{opacity:1}100%{opacity:0;scale:.92}}
+.fortune-orbit-interlude.fortune-book-theatre{position:fixed;z-index:9000;inset:0;width:100%;height:100%;min-height:0;max-width:none;container-type:size;display:block;box-sizing:border-box;padding:0;background:radial-gradient(ellipse at 50% 49%,#51304d,#21162c 48%,#110b19 77%);overflow:hidden;color:#ffecca}
+.fortune-book-halo,.fortune-book-floor{position:absolute;pointer-events:none}
+.fortune-book-halo{inset:0;background:radial-gradient(ellipse at 50% 60%,#e09d6662,transparent 55%);animation:fortune-book-halo var(--sequence) ease both}
+@keyframes fortune-book-halo{0%,100%{opacity:.18}40%,69%{opacity:1}}
+.fortune-book-floor{inset:52% 7% 10%;border-radius:50%;border:1px solid #c99761a6;box-shadow:0 0 0 5px #f5be7820,0 0 0 9px #f7bc752c,inset 0 0 60px #a7666080,0 15px 60px #05030ba0;opacity:.65;background:radial-gradient(ellipse,#cd976f4b,transparent 73%)}
+.fortune-book-hero{position:absolute;z-index:1;left:50%;top:57%;width:clamp(136px,22cqw,320px);height:min(55cqh,520px);perspective:1050px;transform:translate(-46%,-48%) rotate(-5deg);animation:fortune-book-resolve var(--sequence) ease both}
+.fortune-book-hero span{position:absolute;inset:0;border-radius:7px 13px 13px 7px;border:1px solid #b68d61}
+.fortune-book-leaves{background:radial-gradient(ellipse at 5% 42%,#ac733a75,transparent 38%),linear-gradient(96deg,#543449,#be956a 8%,#edd7ae 19%,#fae7bf 92%,#b4895d);box-shadow:8px 9px 0 #77563f,10px 11px 0 #412a3f,0 0 32px #daa46888}
+.fortune-book-leaves::after{content:"";position:absolute;inset:9% 8%;border:1px solid #9a6d459c;background:radial-gradient(ellipse at 50% 38%,#ffdf9990,transparent 56%),repeating-linear-gradient(0deg,transparent 0 15px,#8f65412e 15px 16px)}
+.fortune-book-cover{transform-origin:left center;background:url("/fortune-art/orbit-books/tarot.jpg") center /100% 100%;box-shadow:inset 0 0 0 4px #b38552;animation:fortune-book-hinge .68s cubic-bezier(.45,.03,.18,1) both}
+@keyframes fortune-book-hinge{0%,11%{transform:rotateY(0)}100%{transform:rotateY(-117deg)}}
+@keyframes fortune-book-resolve{0%,66%{opacity:1}100%{opacity:0;scale:.98}}
+.fortune-book-cast{position:absolute;z-index:2;inset:0;perspective:1320px;pointer-events:none}
+.fortune-book-ejected-card{position:absolute;left:52%;top:55%;width:clamp(90px,17cqw,234px);height:min(41cqh,355px);border-radius:8px;border:1px solid #edbc77;background:#29192d;box-shadow:0 7px 16px #0a0613a8,0 0 17px #ffc98b60;overflow:hidden;
+ animation:fortune-book-eject 860ms cubic-bezier(.14,.57,.26,1) var(--delay) both;will-change:transform,opacity}
+.fortune-book-ejected-card img{width:100%;height:100%;display:block;object-fit:cover;object-position:center;border-radius:7px}
+@keyframes fortune-book-eject{
+ 0%{transform:translate(-50%,-50%) translate3d(0,1cqh,-85px) rotateX(-23deg) rotateZ(0) scale(.68);opacity:0;clip-path:inset(92% 0 0)}
+ 15%{opacity:1;clip-path:inset(0)}
+ 64%{transform:translate(-50%,-50%) translate3d(calc(var(--out-x)*.85),calc(var(--out-y)*.82),10px) rotateX(-4deg) rotateZ(var(--bank)) scale(.92);opacity:1}
+ 100%{transform:translate(-50%,-50%) translate3d(var(--out-x),var(--out-y),16px) rotateX(0) rotateZ(var(--bank)) scale(1);opacity:0}
+}
+.fortune-book-caption{position:absolute;z-index:3;left:0;right:0;bottom:9%;text-align:center;text-shadow:0 2px 12px #100716;pointer-events:none}
+.fortune-book-caption small{font:600 clamp(10px,1.1cqw,16px) Georgia,serif;letter-spacing:.18em;color:#eab781}
+.fortune-book-caption p{margin:7px auto;background:none;border:0;font-family:"Noto Serif KR","Batang",serif;font-size:clamp(20px,3.2cqw,43px)}
+.fortune-orbit-interlude.fortune-book-theatre button.secondary{position:absolute;right:clamp(10px,3vw,52px);bottom:clamp(12px,3vh,36px);min-height:44px;width:auto;min-width:92px;padding:8px 14px;margin:0;background:#190f23dd}
+@media(max-width:650px){
+ .fortune-book-hero{width:clamp(118px,39cqw,190px);height:min(32cqh,285px);top:55%}
+ .fortune-book-ejected-card{width:clamp(72px,28cqw,145px);height:min(24cqh,220px);top:53%}
+ .fortune-book-caption{bottom:14%}
+}
+@media(prefers-reduced-motion:reduce){.fortune-book-theatre{display:none!important}}
