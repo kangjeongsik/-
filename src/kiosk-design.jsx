@@ -3,6 +3,7 @@ import assets from "./fortune-art.json";
 import "./kiosk-design.css";
 import { tarotMedia } from "./tarot-media";
 import { tarotCategories, tarotPositions, tarotTopics } from "./tarot-topics";
+import { FortuneOrbit, topicArt, officialDeckBack } from "./fortune-orbit.jsx";
 
 export const artwork = key => `/fortune-art/${(assets[key]??assets.premium).file}`;
 
@@ -27,7 +28,7 @@ export function Stage({ className = "", label, title, subtitle, step, children }
   </main>;
 }
 
-const tarotBack = "/fortune-art/deck/back.webp";
+const tarotBack = officialDeckBack;
 export const tarotRevealArt = card => `/fortune-art/reveal/${card.artKey.slice("cards/".length)}.webp`;
 
 export function TarotFace({card, className}) {
@@ -38,27 +39,15 @@ export function TarotFace({card, className}) {
     }}/>;
 }
 
-export function TarotTopics({ choose, back, cue, effects }) {
-  const [active, setActive] = useState(null);
-  const pending = useRef(null);
-  useEffect(() => () => clearTimeout(pending.current), []);
-  function chooseTopic(key) {
-    if (pending.current !== null) return;
-    setActive(key);
-    cue("topic");
-    pending.current = setTimeout(() => choose(key), effects ? 440 : 0);
-  }
-  return <Stage className={`tarot-topics-screen${active ? " tarot-topics-leaving" : ""}`} label="운명의 타로" title="어떤 운세가 궁금하신가요?" subtitle="관심 있는 분야를 하나 선택해 주세요.">
-    <div className="tarot-topic-tiles" aria-label="타로 관심 분야">
-      {Object.entries(tarotTopics).map(([key,label]) => <button key={key} type="button"
-        className="tarot-topic-tile" data-topic={key} data-active={active===key} aria-disabled={Boolean(active)} onClick={() => chooseTopic(key)}>
-        <img src={key==="crush"?"/fortune-art/reveal/cups-1.webp":`/fortune-art/topics/${key}.webp`} alt=""/>
-        <span><strong>{label}</strong><small>{tarotCategories[key]?.description??"다가갈 타이밍과 마음 표현"}</small></span>
-      </button>)}
-    </div>
-    <button type="button" className="secondary tarot-topics-back" disabled={Boolean(active)} onClick={back}>처음으로</button>
+export function TarotTopics({choose,back,cue,effects}) {
+  const locked=useRef(false);
+  const choices=Object.entries(tarotTopics).map(([key,label])=>({key,label,art:topicArt(key),description:tarotCategories[key]?.description??"다가갈 타이밍과 마음 표현"}));
+  return <Stage className="tarot-orbit-stage" label="운명의 타로" title="어떤 운세가 궁금하세요?" subtitle="카드를 좌우로 돌려 상담 주제를 골라보세요.">
+    <FortuneOrbit kind="topic" items={choices} label="타로 관심 분야" confirmText="이 운세 고르기" opening={effects} onConfirm={({key})=>{if(locked.current)return;locked.current=true;cue("topic");choose(key);}}/>
+    <button type="button" className="secondary tarot-topics-back" onClick={back}>처음으로</button>
   </Stage>;
 }
+
 export function CardBack() {
   return <img className="fortune-card-back" src={tarotBack} alt="" draggable="false" />;
 }

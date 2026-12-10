@@ -27,6 +27,7 @@ import { createLobbyAudio, lobbyCanAnimate } from "./lobby-media";
 import { tarotDeck, tarotTopics } from "./tarot-data";
 import {tarotQuestion,tarotQuestions} from "./tarot-question-bank.js";
 import {TarotQuestionPick} from "./tarot-question-pick.jsx";
+import {FortuneOrbitInterlude} from "./fortune-orbit.jsx";
 import { createTarotAudio } from "./tarot-media";
 import { tarotShuffleTime } from "./tarot-shuffle.js";
 import { BirthInput, birthTimeLabel, futureBirth, validPerson } from "./birth-input";
@@ -323,8 +324,8 @@ function chooseProduct(x,effects){
   stopVoice();
   menuTransition.current=setTimeout(()=>{
     menuTransition.current=null;
-    setScreen(x[0]==="tarot"?"tarotTopics":isPhotoProduct(x[0])?"pay":"input");
-  },effects?lobbyTransitionMs:0);
+    setScreen(x[0]==="tarot"?(effects&&tarotEffects&&!recoverable?"tarotBook":"tarotTopics"):isPhotoProduct(x[0])?"pay":"input");
+  },effects?(x[0]==="tarot"?220:lobbyTransitionMs):0);
 }
 function toggleSound(){const n=!soundOn;setSoundOn(n);localStorage.setItem("kioskSound",n?"on":"off");if(!n){stopAnalysisSound();stopVoice();tarotAudio.stopEffects();lobbyAudio.stopEffects();}}
 function toggleBgm(){
@@ -659,6 +660,11 @@ useEffect(()=>{
 function begin(){
   if(!paidOrder||busy)return;
   if(p[0]!=="tarot"){if(p[0]==="annual")void narration.unlock();void sendReport();return;}
+  if(tarotEffects){setScreen("tarotStart");return;}
+  beginTarotDraw();
+}
+function beginTarotDraw(){
+  if(!paidOrder||p?.[0]!=="tarot")return;
   stopBgm();
   shuffleStarted.current=null;
   shuffleRendererReady.current=false;
@@ -833,10 +839,12 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
 {!mobileView&&screen==="attract"&&<AttractScreen start={openLobby} posterOnly={posterOnly}/>}
 {!mobileView&&screen==="home"&&<HomeScreen products={shownOffers} price={price} choose={chooseProduct} effects={lobbyEffects} available={available} saleStatusKnown={Array.isArray(settings.offers)} recoverable={recoverable} recoveryUnlocked={recoveryUnlocked} unlockRecovery={()=>setScreen("admin")}/>}
 
+{screen==="tarotBook"&&<FortuneOrbitInterlude key="book" kind="book" onDone={()=>setScreen(current=>current==="tarotBook"?"tarotTopics":current)}/>}
+{screen==="tarotStart"&&<FortuneOrbitInterlude key="start" kind="start" onDone={beginTarotDraw}/>}
 {screen==="tarotTopics"&&<TarotTopics back={reset} cue={cueTarot} effects={tarotEffects} choose={key=>{
   setTarotTopic(key);setTarotQuestionId(null);setScreen("tarotQuestions");
 }} />}
-{screen==="tarotQuestions"&&<TarotQuestionPick topic={tarotTopics[tarotTopic]} questions={tarotQuestions(tarotTopic)} picked={tarotQuestionId}
+{screen==="tarotQuestions"&&<TarotQuestionPick topicKey={tarotTopic} topic={tarotTopics[tarotTopic]} questions={tarotQuestions(tarotTopic)} picked={tarotQuestionId}
   onBack={()=>{setTarotQuestionId(null);setPaymentError("");setScreen("tarotTopics");}}
   onPick={id=>{
     if(!tarotQuestion(tarotTopic,id))return;

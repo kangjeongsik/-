@@ -1,0 +1,133 @@
+.fortune-orbit-lobby,.tarot-orbit-stage,.tarot-question-stage.tarot-question-orbit {
+  background:radial-gradient(ellipse at 50% 52%,#5b3a46 0%,#29182e 35%,#130d20 70%,#0d0a15 100%);
+  color:#fff0d2
+}
+.fortune-orbit-shell{--orbit-gold:#efc180;--orbit-glow:#f6b968;width:min(1190px,100%);margin:auto;isolation:isolate;min-width:0}
+.fortune-orbit-viewport{height:clamp(250px,53vh,530px);position:relative;touch-action:pan-y;user-select:none;overflow:hidden;isolation:isolate;
+ background:radial-gradient(ellipse at 50% 83%,#d28b4b35 0%,#843a6652 24%,#190d2130 52%,transparent 75%);
+}
+.fortune-orbit-rim{position:absolute;z-index:0;top:43%;left:5%;right:5%;height:49%;border:2px solid #dfa667a8;
+ border-radius:50%;background:radial-gradient(ellipse at 50% 68%,#56354a 0%,#25172c 54%,#180e1c 100%);box-shadow:inset 0 0 0 4px #2a1828,inset 0 0 0 6px #96633985,inset 0 0 60px #f4ae6040,0 7px 0 #1a101b,0 8px 1px #97663d,0 22px 44px #08040b9a;pointer-events:none}
+.fortune-orbit-rim::before,.fortune-orbit-rim::after{content:"";position:absolute;inset:6% 6%;border:1px solid #ebbc7c54;border-radius:50%}
+.fortune-orbit-rim::after{inset:15% 17%;border-style:dotted;opacity:.72}
+.fortune-orbit-object{appearance:none;margin:0!important;border:0!important;background:none!important;padding:0!important;color:#ffeac6!important;
+ position:absolute;left:calc(50% + var(--x));top:var(--y);z-index:var(--depth);
+ width:clamp(84px,24vw,268px);height:clamp(132px,35vh,335px);min-height:0!important;
+ transform:translate(-50%,-63%) scale(var(--size));perspective:1180px;opacity:var(--dim);outline-offset:4px;box-shadow:none!important;}
+.fortune-orbit-topic .fortune-orbit-object{width:clamp(76px,22vw,220px)}
+.fortune-orbit-object[data-focused=true]{opacity:1}
+.fortune-orbit-object:disabled{cursor:default}
+.fortune-orbit-object:focus-visible{outline:2px solid #ffd58c!important;border-radius:8px}
+.fortune-orbit-model{display:block;isolation:auto;position:relative;width:100%;height:100%;color:#fff1d8;transform-style:preserve-3d;
+ transform:rotateY(var(--yaw,0deg));--leaf:9px;--bound:17px;--cover-gap:5px;}
+.fortune-orbit-model.fortune-orbit-book{--leaf:17px;--bound:32px;--cover-gap:10px}
+.fortune-orbit-front,.fortune-orbit-rear{position:absolute;inset:0;padding:6px;border-radius:8px;
+ background:linear-gradient(113deg,#271619,#6d4842 38%,#1d1423 65%,#39243a);border:1px solid #e6b06d;
+ box-shadow:inset 0 0 0 2px #2f1b2e,inset 0 0 0 4px #a7714b9b,0 9px 24px #09040da6;
+ transform:translateZ(var(--leaf));backface-visibility:hidden;overflow:hidden}
+.fortune-orbit-front::after{content:"";position:absolute;pointer-events:none;inset:0;border-radius:8px;
+ background:linear-gradient(113deg,transparent 36%,#fff0b26e 49%,transparent 62%);transform:translateX(-105%);opacity:0}
+.fortune-orbit-object[data-focused=true] .fortune-orbit-front::after{animation:fortune-foil-sweep 3.1s ease-out 1}
+@keyframes fortune-foil-sweep{0%{transform:translateX(-105%);opacity:0}20%{opacity:.65}45%,100%{transform:translateX(110%);opacity:0}}
+.fortune-orbit-plate{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;align-items:center;text-align:center;
+ gap:5px;width:100%;height:100%;border:1px solid #ac794b;padding:clamp(4px,1vw,12px);border-radius:5px;
+ background:radial-gradient(ellipse at 50% 20%,#5d3a507a,transparent 75%),linear-gradient(161deg,#321d35,#191221 77%);
+ box-shadow:inset 0 0 0 2px #be8c4f35}
+.fortune-orbit-plate small,.fortune-orbit-rear small{font-size:clamp(8px,1vw,13px);letter-spacing:.10em;color:#edc587;line-height:1.2}
+.fortune-orbit-plate img{width:100%;height:100%;min-height:0;display:block;object-fit:cover;border:1px solid #aa7e548a;border-radius:4px;pointer-events:none}
+.fortune-orbit-plate strong{font-size:clamp(12px,2.15vw,25px);line-height:1.19;word-break:keep-all;color:#fff0ce}
+.fortune-orbit-plate b{font-size:clamp(10px,1.4vw,16px);color:#ecc58c;line-height:1.1}
+.fortune-orbit-rear{transform:rotateY(180deg) translateZ(var(--leaf));display:grid;place-items:center}
+.fortune-orbit-rear img{width:100%;height:100%;object-fit:cover;border-radius:5px;pointer-events:none}
+.fortune-orbit-book .fortune-orbit-rear img{opacity:.42}
+.fortune-orbit-rear small{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%)}
+.fortune-orbit-pages,.fortune-orbit-spine{position:absolute;left:100%;top:1%;width:var(--bound);height:98%;transform-origin:left;transform:translateZ(var(--leaf)) rotateY(90deg);
+ border:1px solid #dba76a;background:repeating-linear-gradient(90deg,#855334 0 1px,#e3b77f 1px 3px,#ab764b 3px 4px);
+ box-shadow:inset 0 0 8px #1f101abf;pointer-events:none}
+.fortune-orbit-spine{left:0;transform:translateZ(var(--leaf)) rotateY(90deg);border-color:#be8e56;
+ background:linear-gradient(0deg,#362032 0 17%,#a87a4a 17% 18%,#362032 18% 77%,#a87a4a 77% 78%,#362032 78%)}
+.fortune-orbit-shell[data-fan] .fortune-orbit-model{animation:fortune-fan-appear .72s cubic-bezier(.16,.72,.29,1) both;animation-delay:var(--delay)}
+@keyframes fortune-fan-appear{from{opacity:0;scale:.64;translate:0 38px}to{opacity:1;scale:1;translate:0 0}}
+.fortune-orbit-arrow{z-index:104;position:absolute;top:59%;width:clamp(43px,5.8vw,62px);height:clamp(43px,5.8vw,62px);
+ border-radius:50%;background:#28172eee;color:#f2c380;border:1px solid #be8d5a;font:bold 34px/1 Georgia,sans-serif;
+ box-shadow:0 4px 15px #0007;padding:0;display:grid;place-items:center;}
+.fortune-orbit-arrow.prev{left:1%}.fortune-orbit-arrow.next{right:1%}
+.fortune-orbit-actions{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:clamp(6px,1.7vw,20px);
+ width:min(900px,96%);margin:2px auto 0;padding:clamp(8px,1.4vw,16px);text-align:left;background:#1a1125eb;border:1px solid #ad795668;border-radius:17px}
+.fortune-orbit-actions strong{color:#fff0cc;font-size:clamp(1rem,2vw,1.45rem)}
+.fortune-orbit-actions small{display:block;margin-top:3px;color:#d6b9aa;font-size:clamp(.72rem,1.4vw,.92rem)}
+.fortune-orbit-count{font-size:.78rem;letter-spacing:.12em;color:#edbd7f;white-space:nowrap}
+.fortune-orbit-confirm.primary{font-size:clamp(.84rem,1.55vw,1.05rem);white-space:nowrap;min-height:44px;margin:0}
+.fortune-orbit-lobby .lobby-menu-heading{position:relative;z-index:1}
+.fortune-orbit-lobby .lobby-orbit-legal,.tarot-orbit-stage .fortune-disclaimer{display:block;margin:12px auto 0;text-align:center;color:#c0a9ac;}
+.tarot-orbit-stage .tarot-topics-back{margin:12px auto;}
+.fortune-orbit-topic .fortune-orbit-viewport{height:clamp(235px,48vh,500px)}
+.fortune-orbit-interlude{position:relative;isolation:isolate;min-height:min(77vh,750px);display:grid;align-content:end;justify-items:center;
+ background:radial-gradient(ellipse at 50% 60%,#5a382d,#15101e 69%);overflow:hidden;padding:18px;gap:8px}
+.fortune-orbit-interlude video,.fortune-orbit-interlude-still{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.fortune-orbit-interlude video{opacity:0;transition:opacity .18s;}
+.fortune-orbit-interlude video[data-playing=true]{opacity:1}
+.fortune-orbit-interlude-still{display:grid;place-items:center;}
+.fortune-orbit-interlude-still img{grid-area:1/1;width:min(20vw,168px);border-radius:7px;box-shadow:0 0 30px #d79b5b67;
+ transform:translateX(calc(var(--fan)*102%)) rotate(calc(var(--fan)*9deg))}
+.fortune-orbit-interlude p,.fortune-orbit-interlude button{position:relative;z-index:2;}
+.fortune-orbit-interlude p{background:#180e1adc;margin:0;color:#fff0c8;border:1px solid #af794a90;border-radius:18px;padding:7px 18px;line-height:1.24}
+.tarot-question-orbit .fortune-question-layout{display:grid;grid-template-columns:minmax(152px,1fr) minmax(0,2fr);
+ width:min(1040px,100%);margin:10px auto;gap:clamp(14px,5vw,72px);align-items:center}
+.tarot-question-orbit .fortune-question-chosen{position:relative;z-index:0;display:grid;place-items:center;height:clamp(166px,40vh,365px);padding:8px;}
+.fortune-question-chosen .fortune-orbit-model{width:min(100%,225px);height:100%;--yaw:-7deg;animation:fortune-slide-topic .8s cubic-bezier(.25,.65,.28,1) both}
+@keyframes fortune-slide-topic{from{translate:50% 0;opacity:.6}to{translate:0 0;opacity:1}}
+.fortune-question-chosen video{position:absolute;inset:-15%;width:130%;height:130%;object-fit:contain;z-index:1;pointer-events:none;mix-blend-mode:screen;}
+.fortune-question-chosen::before{content:"";position:absolute;pointer-events:none;inset:0;background:radial-gradient(ellipse,#f0ad6a50,transparent 68%);
+ animation:fortune-topic-afterglow 2.42s ease both;}
+@keyframes fortune-topic-afterglow{0%,100%{opacity:0}34%{opacity:1}}
+.tarot-question-orbit .tarot-question-picker{width:100%;margin:0;padding:clamp(9px,2vw,18px);border-radius:20px;
+ border:1px solid #bd8b5499;background:linear-gradient(138deg,#352133ec,#1c1327eb);box-shadow:0 14px 34px #0c0615a3;
+ animation:fortune-panel-arrival .7s ease-out both}
+@keyframes fortune-panel-arrival{from{translate:11px 0;opacity:.5}to{translate:0 0;opacity:1}}
+@media(max-width:650px){
+ .fortune-orbit-lobby .lobby-menu-heading{padding-block:5px}
+ .fortune-orbit-viewport{height:clamp(230px,43vh,430px)}
+ .fortune-orbit-topic .fortune-orbit-viewport{height:clamp(230px,40vh,430px)}
+ .fortune-orbit-object{width:clamp(78px,29vw,165px);height:clamp(105px,25vh,245px)}
+ .fortune-orbit-topic .fortune-orbit-object{width:clamp(70px,26vw,148px)}
+ .fortune-orbit-front,.fortune-orbit-rear{padding:3px;}
+ .fortune-orbit-model.fortune-orbit-book{--leaf:10px;--bound:18px;}
+ .fortune-orbit-plate{gap:2px}
+ .fortune-orbit-actions{grid-template-columns:auto minmax(0,1fr);padding:8px;line-height:1.3}
+ .fortune-orbit-confirm.primary{grid-column:1/-1;width:100%}
+ .tarot-question-orbit .fortune-question-layout{grid-template-columns:1fr;gap:5px}
+ .tarot-question-orbit .fortune-question-chosen{height:106px;}
+ .fortune-question-chosen .fortune-orbit-model{width:93px;}
+ .fortune-question-chosen .fortune-orbit-plate small{display:none}
+ .fortune-question-chosen .fortune-orbit-plate{grid-template-rows:minmax(0,1fr) auto}
+}
+@media(prefers-reduced-motion:reduce){
+ .fortune-orbit-shell *,.fortune-orbit-interlude *,.tarot-question-orbit *,.tarot-question-orbit *::before{animation:none!important;transition:none!important}
+ .fortune-question-chosen video,.fortune-question-chosen::before{display:none}
+}
+
+.fortune-stage.tarot-orbit-stage,.fortune-stage.tarot-question-stage.tarot-question-orbit{
+  width:min(100%,1440px);min-height:min(75vh,680px);aspect-ratio:auto;display:block;
+  overflow:hidden;padding:clamp(14px,2.4vw,36px) clamp(12px,3.7vw,56px);
+  background:radial-gradient(ellipse at 50% 52%,#5b3a46 0%,#29182e 35%,#130d20 70%,#0d0a15 100%);
+}
+.tarot-orbit-stage :is(.fortune-brand,.fortune-title,.fortune-subtitle,.fortune-disclaimer),
+.fortune-stage.tarot-question-orbit :is(.fortune-brand,.fortune-title,.fortune-subtitle,.fortune-disclaimer){
+  position:relative;inset:auto;margin:5px auto;overflow-wrap:anywhere
+}
+.tarot-orbit-stage .fortune-title,.tarot-question-orbit.tarot-question-stage .fortune-title{font-size:clamp(24px,3vw,43px);line-height:1.25}
+.tarot-orbit-stage .fortune-subtitle,.tarot-question-orbit.tarot-question-stage .fortune-subtitle{font-size:clamp(14px,1.55vw,21px);line-height:1.35}
+.tarot-orbit-stage :is(.fortune-brand,.fortune-disclaimer),.tarot-question-orbit :is(.fortune-brand,.fortune-disclaimer){font-size:clamp(11px,1.23vw,15px)}
+.tarot-question-orbit .fortune-question-layout .tarot-question-picker{position:relative;inset:auto;grid-template-columns:minmax(0,1fr);grid-template-rows:none;}
+.tarot-question-orbit .tarot-question-picker .tarot-question-option{padding:clamp(10px,1.2vw,19px);min-height:50px}
+.tarot-question-orbit .tarot-question-option strong{font-size:clamp(16px,1.55vw,24px)}
+.tarot-question-orbit .tarot-question-back,.tarot-orbit-stage .tarot-topics-back{position:static;inset:auto;margin:10px 0!important;min-height:44px;padding:7px 14px;font-size:.91rem}
+.fortune-stage.tarot-question-orbit .fortune-disclaimer{display:block;text-align:center;}
+.lobby-menu.fortune-orbit-lobby{grid-template-rows:auto auto auto;align-content:start;min-height:0;overflow:hidden;background:radial-gradient(ellipse at 50% 53%,#4a2b43,#130b1f 70%);}
+@media(max-width:650px){
+ .fortune-stage.tarot-orbit-stage,.fortune-stage.tarot-question-stage.tarot-question-orbit{padding:12px;min-height:0;}
+ .tarot-orbit-stage .fortune-brand,.tarot-question-orbit .fortune-brand{top:auto;}
+ .tarot-question-orbit .tarot-question-picker .tarot-question-option{min-height:46px}
+ .tarot-question-orbit .fortune-question-layout .tarot-question-picker{gap:6px}
+}
