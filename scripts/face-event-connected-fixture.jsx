@@ -8,7 +8,7 @@ const read=async()=>({ratios:Array(9).fill(.6),marks:[1]});
 const portraits=[{name:"배우 A",file:"a.jpg",approvedForEvent:true},{name:"배우 B",file:"b.png",approvedForEvent:true},{name:"제외",file:"z.jpg",approvedForEvent:false}];
 const scenes=[{text:"첫 번째 실제 상담 문단",label:"첫째",anchor:"nose",rate:.95,pause:0},{text:"두 번째 실제 상담 문단",label:"둘째",anchor:"eyes",rate:.95,pause:0}];
 const setup=async()=>{
- const refs=await loadEventPortraits({fetcher:async()=>({ok:true,json:async()=>portraits}),read,decode:async()=>image});
+ const refs=await loadEventPortraits({fetcher:async(url)=>({ok:url==="/api/rehearsal/face-event/catalog",json:async()=>portraits}),read,decode:async()=>image});
  const blended=await prepareEventPortrait({image:"data:image/jpeg;base64,AAAA"},Promise.resolve(refs),{read,decode:async()=>image,prepare:()=>({fixture:true,x:{c,points:[]},y:{c,points:[]},mix:()=>[],tris:[]})});
  window.proof={gallery:refs.map(t=>t.name),precomputed:blended.prepared.fixture,onlyFree:freeFaceEvent({rehearsal:true,enabled:true,order:{rehearsalLive:true},kind:"face"}),paid:freeFaceEvent({rehearsal:false,enabled:true,order:{rehearsalLive:true},kind:"face"}),demo:freeFaceEvent({rehearsal:true,enabled:true,order:{},kind:"face"})};
  return blended;

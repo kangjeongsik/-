@@ -8,7 +8,7 @@ export const freeFaceEvent=({rehearsal,enabled,order,kind,preview})=>Boolean(reh
 
 function imageAt(url){const img=new Image();img.src=url;return img.decode().then(()=>img);}
 export async function loadEventPortraits({signal,fetcher=fetch,read=readEventFace,decode=imageAt}={}){
- const r=await fetcher(directory+"catalog.json",{cache:"no-cache",signal});
+ const r=await fetcher(directory+"catalog",{cache:"no-cache",signal});
  if(!r.ok)return [];
  const data=await r.json();
  if(!Array.isArray(data)||data.length<2)return [];
