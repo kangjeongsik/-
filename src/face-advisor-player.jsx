@@ -4,14 +4,14 @@ import {decodeFaceVoice} from "./face-advisor-audio.js";
 import {PhotoConsultationTheater} from "./photo-consultation-theater.jsx";
 import {photoStoryCaptionSchedule} from "./photo-stage-cues.js";
 
-export function FaceAdvisorPlayer({report,consultation,request,portrait,capturedPhoto,sound,onVoiceChange,volume,advisor,onReport,focusRef}){
+export function FaceAdvisorPlayer({report,consultation,request,portrait,capturedPhoto,sound,onVoiceChange,volume,advisor,onReport,onComplete=onReport,focusRef}){
   const [shown,setShown]=useState(-1),[playing,setPlaying]=useState(false),[mode,setMode]=useState("idle");
   const [captionOnly,setCaptionOnly]=useState(false),[visible,setVisible]=useState(()=>!document.hidden);
   const media=useRef(null),loaded=useRef([]),pending=useRef(null),clipIndex=useRef(-1),seekTarget=useRef(null);
   const active=useRef(-1),run=useRef(0),wantsVoice=useRef(sound),callbacks=useRef({});
   const {scenes}=consultation,profile=faceAdvisors[report.faceAdvisorId];
   const enabled=Boolean(request&&sound&&!captionOnly);
-  callbacks.current={start:playCurrent,onReport};
+  callbacks.current={start:playCurrent,onComplete};
   function move(index){active.current=index;setShown(index);}
   function stopAudio(){
     run.current++;media.current?.pause();setPlaying(false);
@@ -112,7 +112,7 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
     const t=setTimeout(()=>{
       if(document.hidden||active.current!==shown||!media.current?.paused)return;
       if(shown+1<scenes.length)move(shown+1);
-      else callbacks.current.onReport?.();
+      else callbacks.current.onComplete?.();
     },delay);
     return()=>clearTimeout(t);
   },[shown,playing,visible,scenes,consultation.readingTargetMs]);
@@ -138,7 +138,7 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
     setPlaying(false);
     const next=loaded.current[clipIndex.current+1]?.points[0];
     if(next){move(next.index);playCurrent();}
-    else onReport?.();
+    else onComplete?.();
   }
   const note=captionOnly&&mode==="unavailable"?"상담가 음성을 재생하지 못했어요. 풀이는 자막으로 계속 이어집니다.":
     enabled&&mode==="loading"?"상담가 음성을 준비 중이에요. 먼저 자막을 읽을 수 있어요.":
@@ -154,7 +154,7 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
       }}/>
     <PhotoConsultationTheater kind="face" report={report} consultation={consultation} portrait={portrait} capturedPhoto={capturedPhoto}
       scene={scenes[shown]} index={shown} playing={shown>=0&&visible} audio={playing}
-      toggle={()=>go(0)} go={go} onReport={onReport} advisor={advisor} focusRef={focusRef}
+      toggle={()=>go(0)} go={go} onReport={onReport} onComplete={onComplete} advisor={advisor} focusRef={focusRef}
       voiceEnabled={enabled} onMute={request&&onVoiceChange?()=>selectCaption():undefined} onEnable={request&&onVoiceChange?selectVoice:undefined}
       voiceOptions={note||shown<0||report.faceConsultationStatus==="shortened"?<div className="photo-story-voice-options">
         {report.faceConsultationStatus==="shortened"&&<small>확인된 부분만 짧게 읽어 드립니다.</small>}

@@ -10,7 +10,7 @@ import {photoStageChapters,photoStageCue} from "./photo-stage-cues";
 import "./photo-consultation-theater.css";
 
 export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,consultation,scene,index,playing,audio,
-  toggle,go,onReport,sample,focusRef,advisor,voiceOptions,voiceEnabled,onMute,onEnable,canStart=true}){
+  toggle,go,onReport,onComplete=onReport,sample,focusRef,advisor,voiceOptions,voiceEnabled,onMute,onEnable,canStart=true}){
   const titleId=useId(),{regions,details}=scene?photoStageCue(kind,scene):{regions:[],details:[]};
   const [usePortrait,setUsePortrait]=useState(false);
   const useLivePhoto=kind==="face"&&!sample;
@@ -130,7 +130,7 @@ export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,con
       </div>
       <div className="photo-story-controls consultation-bottom-action">
         {!ready&&canStart?<button type="button" className="photo-story-primary" onClick={toggle}>상담 시작</button>:
-          <ConsultationSkip onClick={last?onReport:()=>go(index+1)}/>}
+          <ConsultationSkip onClick={last?onComplete:()=>go(index+1)}/>}
       </div>
     </footer>
   </main>;
