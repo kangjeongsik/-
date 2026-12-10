@@ -43,36 +43,44 @@ try{
 
 
 
+
  await cdp("Emulation.setDeviceMetricsOverride",{width:412,height:915,deviceScaleFactor:1,mobile:true});
  await cdp("Page.navigate",{url:origin+"scripts/face-event-fixture.html"});
  const click=(selector,index=0)=>evaluate("(()=>{const button=document.querySelectorAll("+JSON.stringify(selector)+")["+index+"];if(!button||button.disabled)return false;button.click();return true})()");
  const until=(expr,label)=>get(()=>evaluate(expr),label);
- const file=(index)=>evaluate("(async()=>{const c=document.createElement('canvas');c.width=32;c.height=40;const ctx=c.getContext('2d');ctx.fillStyle='#9b6a45';ctx.fillRect(0,0,32,40);const b=await new Promise(r=>c.toBlob(r,'image/png'));const dt=new DataTransfer();dt.items.add(new File([b],'synthetic.png',{type:'image/png'}));const field=document.querySelectorAll('dialog input[type=file]')["+index+"];field.files=dt.files;field.dispatchEvent(new Event('change',{bubbles:true}));return true;})()");
- await until("document.querySelector('.face-event-entry input')?.checked===false","event defaults to off");
+ const file=(index,variants)=>evaluate("(async()=>{const dt=new DataTransfer();for(const [color,name] of "+JSON.stringify(variants)+"){const c=document.createElement('canvas');c.width=150;c.height=180;const ctx=c.getContext('2d');ctx.fillStyle=color;ctx.fillRect(0,0,150,180);const b=await new Promise(r=>c.toBlob(r,'image/png'));dt.items.add(new File([b],name,{type:'image/png'}));}const field=document.querySelector("+JSON.stringify(index===0?"dialog input[type=file][multiple]":"dialog input[type=file]:not([multiple])")+");field.files=dt.files;field.dispatchEvent(new Event('change',{bubbles:true}));return true;})()");
+ await until("document.querySelector('.face-event-entry input')?.checked===false","event defaults off");
  assert.equal(await evaluate("Boolean(document.querySelector('dialog'))"),false);
- await click(".face-event-entry input");await click(".face-event-entry button");
- await until("document.querySelector('dialog')?.open","private admin event opened");
- assert.equal(await evaluate("[...document.querySelectorAll('dialog input[type=file]')].every(x=>x.disabled)"),true);
- await click("dialog input[type=checkbox]",0);await file(0);
- await until("!document.querySelector('.face-event-actions button:nth-child(2)').disabled","approved reference enables no-photo mode");
- assert.equal(await evaluate("document.querySelector('.face-event-actions button').disabled"),true);
- await click(".face-event-actions button",1);
- await until("document.querySelector('.face-event-show img')?.naturalWidth===32","no-photo reveal plays");
- assert.equal(await evaluate("!!document.querySelector('.face-event-source')"),false);
- await click(".face-event-show button");
- await click("dialog input[type=checkbox]",1);
- assert.equal(await evaluate("document.querySelectorAll('dialog input[type=file]')[1].disabled"),true);
- await click("dialog input[type=checkbox]",2);await file(1);
- await until("!document.querySelector('.face-event-actions button').disabled","both consent checks required");
- await click(".face-event-actions button");
- await until("document.querySelector('.face-event-source')?.naturalWidth===32","participant photo appears locally");
- const guest=await evaluate("document.querySelector('.face-event-source').src");
+ await click(".face-event-entry input");
+ await until("document.querySelector('dialog')?.open","single checkbox opens event");
+ assert.ok(await evaluate("document.querySelectorAll('dialog input[type=file]')[1].disabled"));
+ await file(0,[["#bc1010","행사 사진 A.png"],["#187e90","행사 사진 B.png"]]);
+ await until("document.querySelector('dialog').innerText.includes('등록 사진 2장')","two references analyzed once");
+ await file(1,[["#bc2020","합성 참가자.png"]]);
+ await until("document.querySelector('.face-event-intro h3')?.textContent==='오늘의 얼굴 풀이'","reading starts first");
+ assert.equal(await evaluate("!!document.querySelector('.face-event-match-name')"),false);
+ const guest=await evaluate("window.created.at(-1)");
+ await click(".face-event-intro button");
+ await until("document.querySelector('.face-event-intro h3')?.textContent==='나랑 닮은 연예인은 누구일까요?'","question appears before result");
+ await click(".face-event-intro button");
+ await until("document.querySelector('.face-event-match-name')?.textContent.includes('행사 사진 A')","nearest actual candidate selected");
+ const pixels=()=>evaluate("Array.from(document.querySelector('.face-event-morph').getContext('2d').getImageData(210,210,1,1).data)");
+ const initial=await pixels();assert.ok(initial[3]===255&&initial[1]>25);
+ await get(async()=>{const rgba=await pixels();return rgba[1]>17&&rgba[1]<30&&rgba[3]===255;},"intermediate mixed frame not blank");
+ await get(async()=>{const rgba=await pixels();return rgba[1]<=17&&rgba[3]===255;},"final portrait");
  await click(".face-event-show button");
  assert.ok(await evaluate("window.revoked.includes("+JSON.stringify(guest)+")"));
- assert.equal(await evaluate("document.querySelectorAll('dialog input[type=file]')[1].disabled"),true);
- assert.equal(await evaluate("!!document.querySelector('.face-event-source')"),false);
+ assert.ok(await evaluate("document.querySelector('dialog').innerText.includes('등록 사진 2장')"));
+ await click(".face-event-setup > button");
+ await file(0,[["#000000","얼굴 없는 예시.png"]]);
+ await until("document.querySelector('dialog [role=status]')?.textContent.includes('정면 얼굴')","invalid imagery is not advertised as a match");
  await evaluate("Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'));true");
- await until("!document.querySelector('dialog')&&!document.querySelector('.face-event-entry input').checked","hide closes and resets mode");
+ await click("dialog header button");
+ await until("!document.querySelector('dialog')&&!document.querySelector('.face-event-entry input').checked","exit flips switch off");
  assert.equal(requests.filter(x=>x.method==="POST"||x.url.includes("/api/")).length,0);
- console.log("PASS: off by default, reference rights, photo opt-in, no-photo reveal, next-guest clearing, no network writes, hidden closes");
+
+ const real=await evaluate("(async()=>{const mod=await import('/src/face-event-match.js');const pair=new Image();pair.src='/src/assets/advisors/advisor-pair.webp';await pair.decode();const mk=async(side,delta)=>{const c=document.createElement('canvas');c.width=320;c.height=390;const ctx=c.getContext('2d');ctx.drawImage(pair,side*768+80+delta,12,620,740,0,0,320,390);const image=new Image();image.src=c.toDataURL('image/jpeg');await image.decode();return mod.readEventFace(image);};const a=await mk(0,0),b=await mk(1,0),guest=await mk(1,13);const best=mod.pickClosestFace(guest?.ratios,[{...a,name:'A'},{...b,name:'B'}]);return [!!a?.marks,!!b?.marks,!!guest?.marks,best?.name];})()");
+ assert.deepEqual(real,[true,true,true,"B"]);
+ console.log("PASS: actual on-device model processes two fictional advisor assets and matches a re-cropped test portrait");
+ console.log("PASS: one checkbox, registered references once, nearest scored match, reading–question–morph, real intermediate canvas frame, next guest and no uploads");
 }finally{socket?.close();browser.kill();await local.close();}

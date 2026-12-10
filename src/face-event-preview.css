@@ -23,3 +23,17 @@
 @keyframes event-out{0%,20%{opacity:1}82%,100%{opacity:0}}
 @keyframes event-sweep{0%{transform:translateX(-105%)}100%{transform:translateX(105%)}}
 @media(prefers-reduced-motion:reduce){.face-event-reveal{animation:none}.face-event-source,.face-event-sweep{display:none}}
+
+.face-event-frame{background:radial-gradient(ellipse,#77563d,#16131d 70%)}
+.face-event-reveal{animation:event-local-in 3.2s ease-in-out both}
+.face-event-source{animation:none}
+.face-event-sweep{animation:event-sweep 3.2s ease-in-out both}
+.face-event-match-name{animation:event-name 3.2s ease both}
+.face-event-setup video{display:block;width:min(100%,390px);max-height:42vh;object-fit:contain;background:#0c0b10;margin:12px auto;border-radius:10px}
+.face-event-actions{margin-top:12px}
+.face-event-file{font-size:.88rem}
+@keyframes event-local-in{0%,22%{opacity:0;filter:blur(5px)}84%,100%{opacity:1;filter:none}}
+@keyframes event-name{0%,61%{opacity:0;transform:translateY(4px)}90%,100%{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.face-event-reveal,.face-event-match-name{animation:none}.face-event-source,.face-event-sweep{display:none}}
+
+.face-event-morph{display:block;position:absolute;inset:0;width:100%;height:100%}
