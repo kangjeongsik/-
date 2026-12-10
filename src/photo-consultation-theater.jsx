@@ -1,3 +1,4 @@
+import {ConsultationSkip,NarrationMute} from "./consultation-playback-controls.jsx";
 import {SessionFacePortrait} from "./face-portrait.jsx";
 import React,{useId,useLayoutEffect,useRef,useState} from "react";
 import {CapturedPalmFrame} from "./captured-palm-frame.jsx";
@@ -9,7 +10,7 @@ import {photoStageChapters,photoStageCue} from "./photo-stage-cues";
 import "./photo-consultation-theater.css";
 
 export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,consultation,scene,index,playing,audio,
-  toggle,go,onReport,sample,focusRef,advisor,voiceOptions}){
+  toggle,go,onReport,sample,focusRef,advisor,voiceOptions,voiceEnabled,onMute,canStart=true}){
   const titleId=useId(),{regions,details}=scene?photoStageCue(kind,scene):{regions:[],details:[]};
   const [usePortrait,setUsePortrait]=useState(false);
   const useLivePhoto=kind==="face"&&!sample;
@@ -60,6 +61,7 @@ export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,con
           </nav>
         </details>
         <button type="button" className="photo-story-text-button" onClick={onReport}>리포트 보기 <span aria-hidden="true">↗</span></button>
+        {onMute&&<NarrationMute voice={voiceEnabled} onMute={onMute}/>}
       </div>
     </header>
     <div className="photo-story-grid">
@@ -122,10 +124,9 @@ export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,con
           주요 선 {palmCount}/4 확인{report.palmWriter&&(palmWriterCount?" · Astra 적용 "+palmWriterCount+"개":" · Astra 미적용")}
         </small>}
       </div>
-      <div className="photo-story-controls">
-        <button type="button" disabled={index<=0} onClick={()=>go(index-1)}>이전 대목</button>
-        <button type="button" className="photo-story-primary" onClick={toggle}>{playing?"일시 정지":!ready?"상담 시작":"이어서 보기"}</button>
-        <button type="button" disabled={!ready} onClick={last?onReport:()=>go(index+1)}>{last?"상세 리포트":"다음 대목"}</button>
+      <div className="photo-story-controls consultation-bottom-action">
+        {!ready&&canStart?<button type="button" className="photo-story-primary" onClick={toggle}>상담 시작</button>:
+          <ConsultationSkip onClick={last?onReport:()=>go(index+1)}/>}
       </div>
     </footer>
   </main>;

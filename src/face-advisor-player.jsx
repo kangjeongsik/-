@@ -13,13 +13,17 @@ const statusText={
 export function FaceAdvisorPlayer({report,consultation,request,portrait,capturedPhoto,sound,volume,advisor,onReport,focusRef}){
   const [mode,setMode]=useState(request?"idle":"unavailable"),[shown,setShown]=useState(-1),[playing,setPlaying]=useState(false);
   const [captions,setCaptions]=useState(false);
+  const [muted,setMuted]=useState(false);
   const loaded=useRef(null),pending=useRef(null),player=useRef(null),activeClip=useRef(-1),seekOnLoad=useRef(null);
   const current=useRef(0),attempt=useRef(0),resume=useRef(false);
   const profile=faceAdvisors[report.faceAdvisorId];
 
   useEffect(()=>{
     const media=player.current;
-    const pauseHidden=()=>{if(document.hidden){resume.current=true;media?.pause();setPlaying(false);}};
+    const pauseHidden=()=>{
+      if(document.hidden&&media&&!media.paused){resume.current=true;media.pause();setPlaying(false);}
+      else if(!document.hidden&&resume.current)start(current.current,true);
+    };
     document.addEventListener("visibilitychange",pauseHidden);
     return ()=>{
       ++attempt.current;pending.current?.abort();
@@ -30,13 +34,13 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
     };
   },[]);
   useEffect(()=>{
-    if(!sound){player.current?.pause();setPlaying(false);}
+    if(!sound&&playing)useCaptions();
     if(player.current)player.current.volume=Number.isFinite(volume)?Math.min(1,Math.max(0,volume)):1;
-  },[sound,volume]);
+  },[sound,volume,playing]);
 
   function useCaptions(){
     player.current?.pause();pending.current?.abort();++attempt.current;
-    setPlaying(false);setCaptions(true);
+    setPlaying(false);setMuted(true);setCaptions(true);
   }
   function locate(index){
     const clips=loaded.current??[];
@@ -65,7 +69,7 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
     if(!resuming||activeClip.current!==found.file)seek(found.file,found.clip,found.point.start);
     current.current=index;resume.current=false;setShown(index);
     if(document.hidden){setMode("ready");return;}
-    void media.play().then(()=>{setPlaying(true);setMode("ready");}).catch(()=>{setPlaying(false);setMode("ready");});
+    void media.play().then(()=>{setPlaying(true);setMode("ready");}).catch(()=>useCaptions());
   }
   async function prepare(){
     if(pending.current||mode==="unavailable")return;
@@ -85,7 +89,7 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
       setMode("ready");
       start(current.current);
     }catch{
-      if(token===attempt.current&&!signal.signal.aborted)setMode("unavailable");
+      if(token===attempt.current&&!signal.signal.aborted)useCaptions();
     }finally{if(pending.current===signal)pending.current=null;}
   }
   function updateCue(){
@@ -98,11 +102,10 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
     if(index<0||index>=consultation.scenes.length)return;
     current.current=index;resume.current=false;
     setShown(index);
-    if(playing)start(index);
+    if(loaded.current)start(index);
   }
   function toggle(){
     if(!sound){useCaptions();return;}
-    if(playing){resume.current=true;player.current?.pause();setPlaying(false);return;}
     if(loaded.current){start(current.current,resume.current);return;}
     if(mode==="idle")void prepare();
     else if(mode==="unavailable")useCaptions();
@@ -113,8 +116,19 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
     if(next)start(next.index);
     else onReport?.();
   }
+  useEffect(()=>{
+    if(!playing)return;
+    const media=player.current;
+    let prior=media?.currentTime,lastProgress=performance.now();
+    const timer=setInterval(()=>{
+      if(!media||document.hidden){lastProgress=performance.now();return;}
+      if(media.currentTime!==prior){prior=media.currentTime;lastProgress=performance.now();}
+      else if(performance.now()-lastProgress>=12000)useCaptions();
+    },1000);
+    return()=>clearInterval(timer);
+  },[playing]);
   if(captions)return <PhotoConsultationPlayer kind="face" report={report} consultation={{...consultation,welcome:[]}} portrait={portrait}
-    capturedPhoto={capturedPhoto} theater sound={false} advisor={advisor} onReport={onReport} focusRef={focusRef}/>;
+    capturedPhoto={capturedPhoto} theater sound={false} autoStart startIndex={current.current} advisor={advisor} onReport={onReport} focusRef={focusRef}/>;
 
   return <>
     <audio ref={player} preload="auto" hidden onTimeUpdate={updateCue} onEnded={finish}
@@ -126,10 +140,10 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
         }
       }}
       onPause={()=>setPlaying(false)}
-      onError={()=>{setPlaying(false);setMode("unavailable");}}/>
+      onError={()=>useCaptions()}/>
     <PhotoConsultationTheater kind="face" report={report} consultation={consultation} portrait={portrait} capturedPhoto={capturedPhoto}
       scene={consultation.scenes[shown]} index={shown} playing={playing} audio={playing}
-      toggle={toggle} go={manualGo} onReport={onReport} advisor={advisor} focusRef={focusRef}
+      toggle={toggle} go={manualGo} onReport={onReport} advisor={advisor} focusRef={focusRef} voiceEnabled={sound&&!muted} onMute={useCaptions}
       voiceOptions={<div className="photo-story-voice-options">
         {report.faceConsultationStatus==="shortened"&&<small role="status">{'\ud655\uc778\ub41c \ubd80\ubd84\ub9cc \uc9e7\uac8c \uc77d\uc5b4 \ub4dc\ub9bd\ub2c8\ub2e4.'}</small>}
         {mode==="idle"?<small>{sound?advisor+"의 목소리로 읽습니다. 상담을 시작하면 이미 완성된 대본만 ElevenLabs에 전달됩니다.": "음향이 꺼져 있어 자막으로 읽을 수 있습니다."}</small>:

@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from "react";
 import {tarotDoorMedia,tarotDoorsByLane} from "./tarot-door-media.js";
 import "./tarot-doors.css";
+import "./tarot-door-focus.css";
 
 const base="/premium-media/journey/continuity/";
 const finale="/tarot-finale/";
@@ -19,7 +20,11 @@ const backdrop=choice=>{
 };
 export const tarotDoorAnswerCue=4.3;
 const tarotDoorPovCue={summit:5.9,garden:5.9,lake:5.9};
-const clipWaitMs=3200;
+// The source clips share a wide three-door approach, followed by a centered close-up.
+export const tarotDoorOpeningClipStart=3.05;
+const selectionLeadMs=720;
+const clipWaitMs=3600;
+const selectedDoorCaption={summit:"왼쪽 문",garden:"가운데 문",lake:"오른쪽 문"};
 const maxRevealMs=8800;
 const prefersStill=()=>Boolean(globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
 
@@ -37,7 +42,8 @@ export function TarotDoors({choices,question,selectedId,revealed,playbackActive=
   callback.current=onReveal;
   const fallback=reduced||media==="fallback";
   const visibleVideo=media==="playing";
-  const useVideo=Boolean(lane&&!fallback&&media!=="ended"&&(!revealed||visibleVideo));
+  // An early skip goes to the still vista, not an in-progress door shot.
+  const useVideo=Boolean(lane&&!fallback&&media!=="ended"&&(!revealed||(visibleVideo&&video.current?.currentTime>=answerCue)));
   function reveal(){
     if(!selectedId||signaled.current===selectedId||revealed)return;
     signaled.current=selectedId;
@@ -52,21 +58,37 @@ export function TarotDoors({choices,question,selectedId,revealed,playbackActive=
   useEffect(()=>{
     if(!useVideo||!video.current)return;
     const element=video.current;
-    let obsolete=false;
+    let obsolete=false,leadComplete=false;
     const resume=()=>{
       if(document.hidden||!playbackActive){element.pause();return;}
+      if(!leadComplete||element.seeking||element.readyState<2||element.currentTime<tarotDoorOpeningClipStart)return;
       if(!element.ended)void element.play().catch(error=>{
         if(!obsolete&&!document.hidden&&error?.name!=="AbortError")setMedia("fallback");
       });
     };
-    resume();
+    const seek=()=>{
+      if(element.duration<=tarotDoorOpeningClipStart+.25){setMedia("fallback");return;}
+      if(element.currentTime<tarotDoorOpeningClipStart)element.currentTime=tarotDoorOpeningClipStart;
+      resume();
+    };
+    const timer=setTimeout(()=>{leadComplete=true;resume();},selectionLeadMs);
+    if(element.readyState>=1)seek();
+    element.addEventListener("loadedmetadata",seek);
+    element.addEventListener("loadeddata",resume);
+    element.addEventListener("seeked",resume);
     document.addEventListener("visibilitychange",resume);
-    return ()=>{obsolete=true;element.pause();document.removeEventListener("visibilitychange",resume);};
+    return ()=>{
+      obsolete=true;clearTimeout(timer);element.pause();
+      element.removeEventListener("loadedmetadata",seek);
+      element.removeEventListener("loadeddata",resume);
+      element.removeEventListener("seeked",resume);
+      document.removeEventListener("visibilitychange",resume);
+    };
   },[useVideo,lane,playbackActive]);
   useEffect(()=>{
     if(phase!=="opening"||!playbackActive)return;
     if(fallback){
-      const timer=setTimeout(reveal,reduced?30:1650);
+      const timer=setTimeout(reveal,reduced?650:1650);
       return ()=>clearTimeout(timer);
     }
     const timer=setTimeout(()=>{
@@ -107,6 +129,7 @@ export function TarotDoors({choices,question,selectedId,revealed,playbackActive=
           const path=paths[visual];
           if(!path)return null;
           const active=selected?.id===id;
+          if(phase==="opening"&&!active)return null;
           return <button key={id} type="button" className="tarot-door" data-tarot-door={id}
             data-door-lane={visual}
             data-active={active||undefined} aria-label={title+" 문 열기"} disabled={Boolean(selected)}
@@ -119,7 +142,7 @@ export function TarotDoors({choices,question,selectedId,revealed,playbackActive=
               </span>)}
             </span>
             <span className="tarot-door-label">
-              <small aria-hidden="true">{["I","II","III"][i]}</small><strong>{title}</strong>
+              <small aria-hidden="true">{active?selectedDoorCaption[visual]:["I","II","III"][i]}</small><strong>{title}</strong>
             </span>
           </button>;
         })}

@@ -1,0 +1,31 @@
+/* Keep the selected lane centered before the clip cuts to its matching close-up. */
+.consultation-film .tarot-door-stage[data-phase="opening"] .tarot-door-grid {
+  --focused-door-height:min(59cqh,32rem);
+  grid-template-columns:minmax(0,1fr);
+  width:clamp(7rem,calc(var(--focused-door-height) * .59),19rem);
+  padding-inline:0;
+}
+.consultation-film .tarot-door-stage[data-phase="opening"] .tarot-door-arch {
+  height:var(--focused-door-height);
+  border-color:var(--edge);
+  box-shadow:0 0 32px var(--shadow),inset 0 0 14px #f6d99b4d;
+}
+.consultation-film .tarot-door-stage[data-phase="opening"] .tarot-door-chamber {
+  background:radial-gradient(ellipse at 50% 54%,#241839c7 0%,#100b1cf8 75%);
+}
+@media (orientation:landscape) and (min-width:780px) {
+  .tarot-door-stage[data-phase="vista"] .tarot-door-ending {
+    box-sizing:border-box;
+    width:min(86cqw,66rem);
+    max-width:none;
+    padding-inline:clamp(.75rem,2.5cqw,2rem);
+  }
+  .tarot-door-stage[data-phase="vista"] .tarot-door-ending p {
+    max-width:58rem;
+    font-size:clamp(1.15rem,calc(1rem + .35cqw),1.375rem);
+    line-height:1.52;
+  }
+}
+@media (max-height:510px) and (orientation:landscape) and (min-width:780px) {
+  .tarot-door-stage[data-phase="vista"] .tarot-door-ending p {line-height:1.4;}
+}

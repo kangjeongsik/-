@@ -10,7 +10,7 @@ import {Certificate} from "./couple-result";
 import {reportParagraphs} from "./report-pagination";
 import AnnualMobileReport from "./annual-mobile-report.jsx";
 import {mobileReportChapters} from "./mobile-report-chapters.js";
-import {overviewRows} from "./mobile-report-overview";
+import {mobileReportStory} from "./mobile-report-story.js";
 import {compactPremium,compactTimeline} from "./premium-compact";
 import "./mobile-report.css";
 
@@ -54,16 +54,14 @@ export default function MobileReport({result,error,clearResult,preview=false,bac
   const title=kind==="annual"&&Number.isInteger(result.annualYear)?result.annualYear+"년 신년운세":titles[kind]??result.title??"상담 리포트";
   const sample=preview||result.report?.mode==="demo";
   const cover=photo?photoPoster(kind):kind==="annual"?"/fortune-art/lobby/annual.webp":artwork(kind);
-  const sections=entries(result.report?.sections);
+  const {sections,question,overview}=mobileReportStory(result);
   const groups=kind==="annual"?[]:mobileReportChapters(kind,sections);
-  const question=result.report?.tarotQuestion?.title??result.question;
   const photoConsultation=photo?photoReportMetadata(kind,result.report,result.id):null;
   const cards=entries(result.cards);
   const timing=compactTimeline(result)??{};
   const compact=compactPremium(result);
   const charts=result.charts??[result.saju,result.person1?.saju,result.person2?.saju].filter(Boolean);
   const periods=timing.periods??charts[0]?.luck?.periods;
-  const overview=overviewRows(result.report?.overview);
   const timelines=[["대운",periods],["연도별 운세",timing.years],["월별 운세",timing.months]].filter(([,items])=>entries(items).length);
   async function save(){
     setSaving(true);setStatus("");
@@ -88,7 +86,7 @@ export default function MobileReport({result,error,clearResult,preview=false,bac
     {groups.map(group=><section key={group.id} className="mobile-reader-reading" id={"report-"+group.id} aria-labelledby={"heading-"+group.id}>
       <h2 id={"heading-"+group.id} tabIndex={-1}>{group.title}</h2>
       {group.description&&<p className="mobile-reader-description">{group.description}</p>}
-      {group.items.map(({section,index,label})=><details key={index} id={"chapter-"+index} data-detail-key={section.key} open={!photo&&index===0}>
+      {group.items.map(({section,index,label})=><details key={index} id={"chapter-"+index} data-detail-key={section.key} open={kind==="tarot"||(!photo&&index===0)}>
         <summary><span>{label||section.title}</span></summary>
         <div className="mobile-reader-chapter">
           {section.title&&section.title!==label&&<p className="mobile-reader-original-title">{section.title}</p>}
@@ -121,11 +119,12 @@ export default function MobileReport({result,error,clearResult,preview=false,bac
       <h2>바로 읽기</h2><div>{groups.map(({id,title})=><a key={id} href={"#report-"+id} onClick={event=>goToChapter(event,"report-"+id)}>{title}</a>)}</div>
     </nav>}
     {result.certificate&&<section className="mobile-reader-extra"><h2>인연 기념 증서</h2><Certificate certificate={result.certificate}/></section>}
+    {kind==="tarot"&&question&&<section className="mobile-reader-note"><h2>내가 고른 질문</h2><p>{question}</p></section>}
     {cards.length>0&&<section className="mobile-reader-extra"><h2>선택한 카드</h2><ul className="mobile-reader-cards">
       {cards.map((card,index)=><li key={index}><span>{card.position}</span><TarotFace card={card} className={card.reversed?"fortune-reversed":undefined}/>
         <strong>{card.name}</strong><span>{card.reversed?"역방향":"정방향"}</span></li>)}
     </ul></section>}
-    {question&&<section className="mobile-reader-note"><h2>내가 고른 질문</h2><p>{question}</p></section> }
+    {kind!=="tarot"&&question&&<section className="mobile-reader-note"><h2>내가 고른 질문</h2><p>{question}</p></section> }
     {result.annualBasis&&<p className="mobile-reader-note">{result.annualBasis}</p>}
     {overview.length>0&&<section className="mobile-reader-note"><h2>상담 핵심</h2>{overview.map(([label,value])=>
       <div key={label}><strong>{label}</strong><p>{value}</p></div>)}</section>}

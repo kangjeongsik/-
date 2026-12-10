@@ -17,9 +17,10 @@ function reportFor(i){
  const kind=kinds[i];
  const time={createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+10*60*1000).toISOString()};
  if(kind==="face"||kind==="palm")return {...photoCultureSample(kind),...time,type:kind};
- const input=kind==="tarot"?{topic:"love",cards:tarotDeck.slice(0,3).map(({id},j)=>({id,reversed:j===1}))}:{person,partner,relationship:"dating"};
+ const input=kind==="tarot"?{topic:"work",questionId:"recognition",cards:tarotDeck.slice(0,3).map(({id},j)=>({id,reversed:j===1}))}:{person,partner,relationship:"dating"};
  const p=prepareReport(kind,input,"2026-12-09","10:00:00");
- return {...time,type:kind,title:p.config.title,annualYear:kind==="annual"?p.evidence.annualYear:undefined,cards:p.cards,charts:[],report:{...demoReport(p),mode:"ai"}};
+ const {tarotEndings,...publicReport}=demoReport({...p,curatedTarot:kind==="tarot"});
+ return {...time,type:kind,title:p.config.title,annualYear:kind==="annual"?p.evidence.annualYear:undefined,cards:p.cards,charts:[],report:{...publicReport,mode:"ai"}};
 }
 const data=kinds.map((_,i)=>reportFor(i));
 
@@ -85,7 +86,20 @@ for(let i=0;i<kinds.length;i++){
    assert(await evaluateValue("document.querySelector('#annual-month-07').open && document.activeElement===document.querySelector('#annual-month-07 summary')"));
  }else{
    const count=await evaluateValue("document.querySelectorAll('[data-detail-key]').length");
-   assert.equal(count,data[i].report.sections.length);
+   if(kind==="tarot"){
+    const story=await evaluateValue(`({
+      body:document.querySelector(".mobile-reader").innerText,
+      keys:[...document.querySelectorAll("[data-detail-key]")].map(row=>row.dataset.detailKey),
+      open:[...document.querySelectorAll("[data-detail-key]")].every(row=>row.open),
+      beforeCards:Boolean(document.querySelector(".mobile-reader-note").compareDocumentPosition(document.querySelector(".mobile-reader-cards"))&Node.DOCUMENT_POSITION_FOLLOWING)
+    })`);
+    assert.deepEqual(story.keys,["past","present","direction","connection","caution","advice"]);
+    assert(story.open&&story.beforeCards);
+    for(const copy of [data[i].report.tarotQuestion.title,data[i].report.overview.opportunity,data[i].report.overview.caution,data[i].report.overview.closing])
+      assert.equal(story.body.split(copy).length-1,1,copy);
+    assert(!story.body.includes("상담 핵심"));
+    assert(!story.body.includes("내가 선택한 문"));
+   }else assert.equal(count,data[i].report.sections.length);
    await evaluateValue("document.querySelector('.mobile-reader-index a:nth-child(2)').click()");
    assert(await evaluateValue("document.activeElement.matches('.mobile-reader-reading h2')"));
    if(kind==="face"||kind==="palm")assert(await evaluateValue("document.querySelector('.photo-plain-original').open"));

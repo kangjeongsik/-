@@ -5,10 +5,14 @@ import {photoStoryCaptionSchedule,photoStoryPause,photoStoryPlayback} from "./ph
 import {palmSpeech} from "./palm-speech.js";
 import {localPhotoVoices} from "./photo-narration-voice.js";
 import "./photo-consultation-player.css";
+import {ConsultationSkip,NarrationMute} from "./consultation-playback-controls.jsx";
 
-export function PhotoConsultationPlayer({portrait,capturedPhoto,kind,report,consultation,speak,stop,sound,theater=false,onReport,sample,focusRef,advisor,faceNotice=""}){
-  const [index,setIndex]=useState(0),[playing,setPlaying]=useState(false),[audio,setAudio]=useState(false);
-  const [started,setStarted]=useState(!theater||Boolean(faceNotice)),[shown,setShown]=useState(faceNotice?0:null);
+export function PhotoConsultationPlayer({portrait,capturedPhoto,kind,report,consultation,speak,stop,sound,theater=false,onReport,sample,focusRef,advisor,faceNotice="",autoStart=false,startIndex=0}){
+  const [index,setIndex]=useState(startIndex),[playing,setPlaying]=useState(autoStart||Boolean(faceNotice)),[audio,setAudio]=useState(false);
+  const [muted,setMuted]=useState(false);
+  const voiceEnabled=sound&&!muted;
+  const mute=()=>{voice.current.stop?.();setMuted(true);};
+  const [started,setStarted]=useState(autoStart||Boolean(faceNotice)),[shown,setShown]=useState(autoStart||faceNotice?startIndex:null);
   const [voices,setVoices]=useState([]),[chosen,setChosen]=useState(undefined);
   const voice=useRef({speak,stop,onReport});
   voice.current={speak,stop,onReport};
@@ -26,17 +30,17 @@ export function PhotoConsultationPlayer({portrait,capturedPhoto,kind,report,cons
   const scene=playback.scenes[index];
   const last=index===playback.scenes.length-1;
   useEffect(()=>{
-    if(!playing)return;
+    if(!playing||!scene)return;
     let active=true,waiting,guard,submitted=false,voiceStarted=false,settled=false;
     const advance=delay=>{
       if(!active||waiting!==undefined)return;
       waiting=setTimeout(()=>{
-        if(last){setPlaying(false);if(theater&&!faceNotice)voice.current.onReport?.();}
+        if(last){setPlaying(false);if(theater)voice.current.onReport?.();}
         else setIndex(index+1);
       },delay);
     };
     const opening=index===0||scene.label!==playback.scenes[index-1].label;
-    const readingMs=Math.max(3200,Array.from(scene.text).length*230);
+    const readingMs=Math.min(45000,Math.max(3200,Array.from(scene.text).length*230));
     const finishSpeech=()=>{
       if(!active||settled)return;
       if(!voiceStarted){fallback();return;}
@@ -60,7 +64,7 @@ export function PhotoConsultationPlayer({portrait,capturedPhoto,kind,report,cons
       guard=setTimeout(fallback,readingMs+9000);
     };
     setAudio(false);
-    submitted=sound&&Boolean(voice.current.speak?.(kind==="palm"?palmSpeech(scene.text):scene.text,scene.rate,finishSpeech,{
+    submitted=voiceEnabled&&Boolean(voice.current.speak?.(kind==="palm"?palmSpeech(scene.text):scene.text,scene.rate,finishSpeech,{
       ...(theater&&chosen!==undefined?{voiceURI:chosen}:{}),onStart:voiceBegan,onError:fallback
     }));
     if(!submitted)fallback();
@@ -69,12 +73,8 @@ export function PhotoConsultationPlayer({portrait,capturedPhoto,kind,report,cons
       active=false;clearTimeout(waiting);clearTimeout(guard);
       if(submitted)voice.current.stop?.();
     };
-  },[index,last,playing,scene,sound,theater,playback,captionSchedule,chosen,kind,faceNotice]);
-  useEffect(()=>{
-    const hide=()=>{if(document.hidden)setPlaying(false);};
-    document.addEventListener("visibilitychange",hide);
-    return()=>document.removeEventListener("visibilitychange",hide);
-  },[]);
+  },[index,last,playing,scene,voiceEnabled,theater,playback,captionSchedule,chosen,kind,faceNotice]);
+  const go=next=>{if(next>=playback.scenes.length){setPlaying(false);voice.current.onReport?.();return;}setStarted(true);setShown(next);setIndex(next);setPlaying(true);};
   if(theater){
     const visibleIndex=started?(shown??-1):-1;
     const options=faceNotice?<p className="photo-face-verified-note" role="status">{faceNotice}</p>:!started&&<div className="photo-story-voice-options">
@@ -86,21 +86,19 @@ export function PhotoConsultationPlayer({portrait,capturedPhoto,kind,report,cons
     </div>;
     return <PhotoConsultationTheater portrait={portrait} capturedPhoto={capturedPhoto} kind={kind} report={report} consultation={playback}
     scene={visibleIndex>=0?playback.scenes[visibleIndex]:null} index={visibleIndex} playing={playing} audio={audio}
-    toggle={()=>{setStarted(true);if(playing)setShown(index);setPlaying(value=>!value);}}
-    go={next=>{setStarted(true);if(!playing)setShown(next);setIndex(next);}} onReport={onReport} sample={sample} focusRef={focusRef} advisor={advisor} voiceOptions={options}/>;
+    toggle={()=>go(index)} go={go} canStart={!started} voiceEnabled={voiceEnabled} onMute={mute} onReport={onReport} sample={sample} focusRef={focusRef} advisor={advisor} voiceOptions={options}/>;
   }
   return <section aria-label="명인 상담" className="photo-consultation-player">
     <header><div><small>FORTUNE 명인</small><h2>{consultation.title}</h2></div>
-      <span>{index+1} / {consultation.scenes.length}</span></header>
+      <span>{index+1} / {consultation.scenes.length}</span><NarrationMute voice={voiceEnabled} onMute={mute}/></header>
     <PhotoAtlas kind={kind} report={report} activeKey={scene.anchor}/>
     <div aria-live={playing?"off":"polite"} className="photo-consultation-caption">
       <small>{scene.label}{playing&&!audio?" · 자막 안내":""}</small>
       <p>{scene.text}</p>
     </div>
     <div className="photo-actions">
-      <button type="button" className="photo-primary" onClick={()=>setPlaying(!playing)}>{playing?"일시 정지":"상담 듣기"}</button>
-      <button type="button" className="photo-secondary" disabled={index===0} onClick={()=>setIndex(index-1)}>이전 장면</button>
-      <button type="button" className="photo-secondary" disabled={last} onClick={()=>setIndex(index+1)}>다음 장면</button>
+      {!started&&!playing?<button type="button" className="photo-primary" onClick={()=>go(index)}>상담 시작</button>:
+        !last&&<ConsultationSkip onClick={()=>go(index+1)}/>}
     </div>
   </section>;
 }

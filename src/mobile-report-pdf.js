@@ -1,6 +1,6 @@
 import {jsPDF} from "jspdf";
 import {reportParagraphs} from "./report-pagination";
-import {overviewRows} from "./mobile-report-overview";
+import {mobileReportStory} from "./mobile-report-story.js";
 import {photoReportMetadata} from "./photo-report-metadata.js";
 import {palmNames} from "./palm-feature-reading.js";
 import {palmLineNarratives} from "./palm-line-story.js";
@@ -73,6 +73,7 @@ export async function saveMobileReport({result,title,cover,created,returnBlob=fa
   text(title,{size:43,weight:700});
   text(created,{size:23});
   const photo=result.type==="face"||result.type==="palm";
+  const {sections,question,overview}=mobileReportStory(result);
   if(photo&&result.report?.mode!=="ai")text("샘플 · 실제 촬영 및 분석 결과가 아닙니다.");
   if(result.type==="face"&&result.report?.schemaVersion===photoReportVersion){
     const {headline,cards}=faceDigestForReport(result.report);
@@ -105,6 +106,7 @@ export async function saveMobileReport({result,title,cover,created,returnBlob=fa
   if(preview){picture(preview,margin,y,width,220);y+=246;}
   const certificate=document.querySelector(".mobile-reader .couple-certificate canvas");
   if(certificate){room(480);picture(certificate,margin,y,width,440);y+=468;}
+  if(result.type==="tarot"&&question)text([result.topic,question].filter(Boolean).join(" · "));
   const cards=Array.from(document.querySelectorAll(".mobile-reader-cards img"));
   if(cards.length){
     room(224);
@@ -113,8 +115,8 @@ export async function saveMobileReport({result,title,cover,created,returnBlob=fa
     text(result.cards.map(card=>[card.position,card.name,card.reversed?"역방향":"정방향"].filter(Boolean).join(" ")).join(" · "));
   }
   text(result.annualBasis);
-  text(result.question&&[result.topic,result.question].filter(Boolean).join(" · "));
-  for(const [label,value] of overviewRows(result.report?.overview))text(label+" · "+value);
+  if(result.type!=="tarot")text(question&&[result.topic,question].filter(Boolean).join(" · "));
+  for(const [label,value] of overview)text(label+" · "+value);
   const plainPhoto=photo&&result.report?.schemaVersion===photoReportVersion;
   if(plainPhoto){
     text("한눈에 보는 풀이",{size:33,weight:700});
@@ -152,13 +154,13 @@ export async function saveMobileReport({result,title,cover,created,returnBlob=fa
     text(consultation.takeaway);
   }
   const compact=compactPremium(result);
-  if(!plainPhoto)for(const [index,section] of (result.report?.sections??[]).entries()){
+  if(!plainPhoto)for(const [index,section] of sections.entries()){
     room(126);
     text((compact?String(index+1).padStart(2,"0")+" · ":"")+section.title,{size:31,weight:700,after:7});
     if(compact)text(section.headline,{weight:700});
     text(section.observation);
     if(photo)text(section.glossary,{weight:700});
-    for(const paragraph of reportParagraphs(section.body))text(paragraph);
+    if(typeof section.body==="string")for(const paragraph of reportParagraphs(section.body))text(paragraph);
   }
   if(consultation?.sources?.length){
     room(126);

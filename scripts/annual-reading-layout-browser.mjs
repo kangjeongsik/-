@@ -75,8 +75,8 @@ for(const width of [390,1280]){
  await cdp("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width===390});
  await cdp("Page.navigate",{url:qaPage});
  await exists('[data-annual-cue="opening"] .time-reading p');
- await click('.time-actions button[aria-pressed]');
- await click('.time-actions button:last-child');
+
+ await click('.consultation-skip');
  await get(()=>evaluate("document.querySelector('main').dataset.annualCue==='m04'"),"April reading");
  await get(()=>evaluate("Number(getComputedStyle(document.querySelector('.time-copy')).opacity)<.25"),"scenery before the copy");
  await delay(1650);
@@ -95,13 +95,13 @@ for(const width of [390,1280]){
  assert(metrics.width<=width+1);
  assert(metrics.filmOpacity===1);
  await screen(width+"-month");
- for(let i=0;i<4;i++){await click('.time-actions button:last-child');await delay(120);}
+ for(let i=0;i<4;i++){await click('.consultation-skip');await delay(120);}
  await exists('[data-annual-cue="remember"] .time-remember-cards');
  const memories=await evaluate("[...document.querySelectorAll('.time-remember-cards li>strong')].map(x=>x.textContent)");
  assert(memories.length>=1&&memories.length<=2&&memories.every(m=>["4월","7월","9월","12월"].includes(m)));
  assert.equal(await has(".time-doors button"),false);
  await screen(width+"-remember");
- await click('.time-actions button:last-child');
+ await click('.consultation-skip');
  await exists('.time-doors button');
  assert.equal(await has(".time-qr"),false);
  await click('.time-doors button:first-child');
@@ -122,7 +122,7 @@ for(const width of [390,1280]){
  assert(long.qrTop>=0&&long.qrBottom<=height+1);
  assert(long.width<=width+1);
  await screen(width+"-long-copy-qr");
- await click('.time-actions button.time-primary');
+ await click('.consultation-skip');
  await exists('[data-annual-cue="closing"]');
  await exists(".time-qr img");
  assert(await evaluate("document.querySelector('.time-exit')!==null"));

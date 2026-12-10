@@ -84,7 +84,9 @@ try{
  for(const [width,lane] of [[390,"summit"],[1280,"garden"],[390,"lake"]]){
   await enter(width);
   assert(await click("[data-door-lane="+lane+"]"));
+  assert(await js("(()=>{const stage=document.querySelector('[data-tarot-doors]');const doors=stage?.querySelectorAll('[data-door-lane]');if(doors?.length!==1)return false;const a=doors[0].getBoundingClientRect(),b=stage.getBoundingClientRect();return doors[0].dataset.doorLane==="+JSON.stringify(lane)+"&&Math.abs((a.left+a.width/2)-(b.left+b.width/2))<2})()"),"one centered chosen door "+lane);
   const frame=await until(async()=>{const r=await videoSnapshot();return r.playing==="playing"&&r.time>.2&&r;},"playing "+lane);
+  assert(frame.time>=3.05&&frame.time<4.25,"first visible frame starts after the wide hall: "+frame.time);
   assert.equal(frame.lane,lane);assert.equal(frame.muted,true);assert.equal(frame.loop,false);
   if(actual){assert.equal(frame.width,1280);assert.equal(frame.height,720);assert(frame.duration>=10&&frame.duration<=11);}
   if(width===390)assert.equal(frame.fit,"contain");
@@ -94,6 +96,7 @@ try{
   const reveal=await videoSnapshot();
   const cue=5.9; assert(reveal.time>=cue&&reveal.time<=cue+.56,reveal.time);
   assert.equal(await js("document.querySelectorAll('[data-tarot-ending]').length"),1);
+  if(width===1280)assert(await js("(()=>{const p=document.querySelector('[data-tarot-ending]');return p.getBoundingClientRect().width>=720&&parseFloat(getComputedStyle(p).fontSize)>=18})()"),"landscape ending copy wider and readable");
   const voice=await until(()=>js("window.qa.actual.find(x=>x.key==='tarot-doors')"),"chosen answer voice "+lane);
   const voiceId=40+names.indexOf(lane);
   assert.equal(voice.id,voiceId);
@@ -103,12 +106,18 @@ try{
   await until(()=>js("!!document.querySelector('.film-keepsake svg,.film-keepsake canvas,.film-keepsake img')"),"QR "+lane);
   assert((await js("document.querySelector('.film-world .film-art')?.style.backgroundImage")).includes(lane+".webp"));
   if(actual)assert(await js("(()=>{const i=new Image();i.src='/tarot-finale/"+lane+".webp';return i.decode().then(()=>i.naturalWidth>0)})()"));
-  assert(await click("nav button:first-child"));
-  await until(()=>sceneOf("vista"),"return to chosen still "+lane);
-  assert(!(await videoSnapshot()).lane);
   assert.deepEqual(requestLanes(),[lane]);
-  console.log(width+"px "+lane+" cue "+reveal.time.toFixed(2)+"s, one muted clip, only selected ending, QR poster matched");
+  console.log(width+"px "+lane+" centered opening and cue "+reveal.time.toFixed(2)+"s, one muted clip, only selected ending, QR poster matched");
  }
+ await enter(390);
+ assert(await click("[data-door-lane=summit]"));
+ assert(await click("nav .consultation-skip"));
+ await until(()=>sceneOf("vista"),"early skip reveals selected vista");
+ assert(!(await videoSnapshot()).lane,"an unfinished opening shot does not play beneath the answer");
+ assert.equal(await js("document.querySelector('[data-tarot-vista]')!==null"),true);
+ assert(await click("nav .consultation-skip"));
+ await until(()=>js("!!document.querySelector('.film-keepsake svg,.film-keepsake canvas,.film-keepsake img')"),"early skip final QR");
+ console.log("Early skip: selected still answer first, then QR");
  await enter(390,true);
  assert(await click("[data-door-lane=garden]"));
  await until(()=>sceneOf("vista"),"reduced still");

@@ -2,6 +2,8 @@ import React,{useEffect,useMemo,useRef,useState} from "react";
 import {annualTheaterProgram,annualHighlightTimeline,annualCinematicSpeech,seasons,theaterMediaFor} from "./annual-theater.js";
 import {ReportQrCode} from "./report-qr";
 import "./annual-theater.css";
+import {ConsultationSkip,NarrationMute} from "./consultation-playback-controls.jsx";
+import {annualReadLimit,CONSULTATION_CHOICE_HINT,CONSULTATION_CHOICE_MS} from "./consultation-playback-timing.js";
 import {AnnualMedia} from "./annual-theater-media.jsx";
 import {useAnnualScore} from "./use-annual-score.jsx";
 import {annualWaitBeat,annualWaitBeatTimes} from "./annual-theater-wait.js";
@@ -60,9 +62,9 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,music=fa
   },[result]);
   const choiceIndex=timeline.length-2,closingIndex=timeline.length-1;
   const [index,setIndex]=useState(0),[door,setDoor]=useState(null);
-  const [voice,setVoice]=useState(Boolean(soundOn)),[auto,setAuto]=useState(true),[scoreOff,setScoreOff]=useState(false);
+  const [voice,setVoice]=useState(Boolean(narration&&soundOn!==false));
   const [readKey,setReadKey]=useState(null),[visible,setVisible]=useState(()=>!document.hidden);
-  const theater=useRef(null), heading=useRef(null), voiceApi=useRef(narration),requested=useRef(null);
+  const theater=useRef(null), heading=useRef(null), voiceApi=useRef(narration);
   voiceApi.current=narration;
   const scene=index===choiceIndex?program?.branches.find(x=>x.id===door):timeline[index];
   const nextScene=timeline[index+1];
@@ -72,7 +74,7 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,music=fa
   const scenic=Boolean(theaterMediaFor(scene,month));
   const scenicIntro=scenic&&index<choiceIndex;
   const score=month?theaterMediaFor(scene,month):scene?.id==="summary"?"opening":scene?.id==="closing"?"closing":null;
-  useAnnualScore({id:score,music:music&&!scoreOff,volume,narrationState:narration?.state,audioContext:narration?.audioContext?.()});
+  useAnnualScore({id:score,music,volume,narrationState:narration?.state,audioContext:narration?.audioContext?.()});
   useEffect(()=>{
     const changed=()=>setVisible(!document.hidden);
     document.addEventListener("visibilitychange",changed);
@@ -84,9 +86,10 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,music=fa
     const image=new Image();
     image.src="/annual-theater-media/posters/"+upcomingMedia+".jpg";
   },[upcomingMedia]);
-  const canAdvance=index>=0&&index<choiceIndex;
+  const canAdvance=index>=0&&(index<choiceIndex||(index===choiceIndex&&Boolean(door)));
+  const waitingForChoice=index===choiceIndex&&!door;
   const remembrance=scene?.id==="remember";
-  function go(n){setReadKey(null);setIndex(n);}
+  function go(n){voiceApi.current?.stop();setReadKey(null);setIndex(n);}
   useEffect(()=>{
     if(theater.current?.getBoundingClientRect().top<-16)theater.current.scrollIntoView({block:"start",behavior:"instant"});
     heading.current?.focus({preventScroll:true});
@@ -98,7 +101,6 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,music=fa
   };
   useEffect(()=>{
     if(!visible||!voice||!speech)return;
-    if(requested.current===key){requested.current=null;return()=>voiceApi.current?.stop();}
     const scenicLead=scenicIntro&&!window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const timer=setTimeout(start,scenicLead?sceneryLeadMs:250);
     return()=>{clearTimeout(timer);voiceApi.current?.stop();};
@@ -107,14 +109,23 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,music=fa
     const upcoming=annualCinematicSpeech(result,nextScene);
     if(voice&&upcoming)voiceApi.current?.prepareScene(upcoming);
   },[key,nextScene?.body,voice,result.partial]);
+  const voiced=Boolean(narration?.enabled&&voice&&speech);
   useEffect(()=>{
-    if(!visible||!auto||!canAdvance)return;
-    const silent=!narration?.enabled||!voice||!speech||narration?.state==="unavailable";
-    if(!silent&&readKey!==key)return;
-    const delay=silent?Math.min(20000,Math.max(7000,Array.from(scene?.body??"").length*100)):1000;
-    const timer=setTimeout(()=>go(index+1),delay);
+    if(!visible||!canAdvance)return;
+    const limit=annualReadLimit({speech,body:scene?.body,voice:voiced,leadMs:scenicIntro?sceneryLeadMs:0});
+    const timer=setTimeout(()=>go(index+1),limit);
     return()=>clearTimeout(timer);
-  },[visible,auto,canAdvance,voice,narration?.enabled,narration?.state,speech,readKey,key,index]);
+  },[visible,canAdvance,voiced,speech,index,scenicIntro]);
+  useEffect(()=>{
+    if(!visible||!canAdvance||!voiced||readKey!==key)return;
+    const timer=setTimeout(()=>go(index+1),1000);
+    return()=>clearTimeout(timer);
+  },[visible,canAdvance,voiced,readKey,key,index]);
+  useEffect(()=>{
+    if(!visible||!waitingForChoice)return;
+    const timer=setTimeout(()=>go(closingIndex),CONSULTATION_CHOICE_MS);
+    return()=>clearTimeout(timer);
+  },[visible,waitingForChoice,closingIndex]);
   if(!program)return legacy??null;
   const showQr=index===closingIndex||index===choiceIndex&&Boolean(door);
   let sampleQr;
@@ -127,12 +138,8 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,music=fa
     data-annual-scenery={scenic||undefined} data-annual-intro={scenicIntro||undefined} style={scenicIntro?{"--annual-intro-ms":sceneryLeadMs+"ms"}:undefined}>
     <Set season={season} scene={scene} month={month}/>
     <header className="time-header"><span>FORTUNE <b>시간의 극장</b></span>{program.sample&&<span className="time-sample">예시 풀이</span>}
-      {music&&<button className="time-quiet" type="button" aria-pressed={!scoreOff} onClick={()=>setScoreOff(v=>!v)}>배경음 {!scoreOff?"켜짐":"꺼짐"}</button>}
-      {narration&&speech&&<button className="time-quiet" type="button" aria-pressed={voice} onClick={()=>{
-        if(["playing","loading"].includes(narration.state)){setVoice(false);narration.stop();return;}
-        void narration.unlock?.();if(!voice)requested.current=key;setVoice(true);start();
-      }}>{narration.state==="playing"?"음성 끄기":narration.state==="loading"?"음성 준비 중 · 끄기":"음성 듣기"}</button>}
-      {narration?.state==="unavailable"&&voice&&<span role="status">음성을 재생하지 못했어요. ‘음성 듣기’로 다시 시도하거나 자막으로 보실 수 있어요.</span>}
+      {narration&&<NarrationMute voice={voice} onMute={()=>{voiceApi.current.stop();setVoice(false);}}/>}
+      {narration?.state==="unavailable"&&voice&&<span role="status">음성을 재생하지 못했어요. 자막으로 계속 진행됩니다.</span>}
     </header>
     <section key={key??"topic"} className="time-copy" aria-label="신년운세 이야기">
       <p className="time-kicker">{month?scene.phase:scene?.label??"한 해 돌아보기"}</p>
@@ -145,13 +152,7 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,music=fa
       {index===choiceIndex&&!door&&<div className="time-doors" aria-label="관심 분야">
         {program.branches.map(x=><button key={x.id} type="button" onClick={()=>{setReadKey(null);setDoor(selected=>selected??x.id);}}><span>{x.mark} · {x.label}</span><strong>{x.title}</strong></button>)}
       </div>}
-      <nav className="time-actions" aria-label="상담 화면 이동">
-        {index>0&&<button type="button" className="time-quiet" onClick={()=>{setAuto(false);go(index-1);}}>이전</button>}
-        {index<choiceIndex&&<button type="button" className="time-quiet" aria-pressed={!auto} onClick={()=>setAuto(v=>!v)}>{auto?"자동 전환 멈춤":"자동 전환 켜기"}</button>}
-        {canAdvance&&<button type="button" className="time-quiet" onClick={()=>go(index+1)}>{index===choiceIndex-1?"관심 분야 보기":nextScene?.id==="remember"?"기억할 장면 보기":"다음"}</button>}
-        {index===choiceIndex&&door&&<button type="button" className="time-primary" onClick={()=>go(closingIndex)}>마지막 이야기 듣기</button>}
-      </nav>
-      {index===choiceIndex&&!door&&<p className="time-foot">질문에 답을 들은 뒤 12개월 전체 풀이를 받을 수 있어요.</p>}
+      {waitingForChoice&&<p className="time-foot">{CONSULTATION_CHOICE_HINT} QR로 12개월 전체 풀이를 볼 수 있어요.</p>}
     </section>
     {showQr&&<aside className="time-qr" aria-label={program.sample?"예시 전체 풀이 받기":"휴대전화로 전체 풀이 받기"}>
       <h2>{program.sample?"예시 전체 풀이 받기":"휴대전화로 전체 풀이 받기"}</h2>
@@ -162,6 +163,7 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,music=fa
     {index===closingIndex&&<nav className="time-actions time-exit" aria-label="체험 종료"><button type="button" className="time-primary" onClick={demoExit??finish}>체험 종료</button></nav>}
     <footer className="time-timeline" aria-label="계절별 상담 진행">
       {seasons.map((x,i)=><span key={x.id} aria-current={season===x.id?"step":undefined} data-visited={Boolean(month&&month>[5,8,11,12][i]||index>=choiceIndex)||undefined}><small>{x.mark}</small> {x.label}</span>)}
+      {canAdvance&&<ConsultationSkip onClick={()=>go(index+1)}/>}
     </footer>
   </main>;
 }

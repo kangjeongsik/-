@@ -60,8 +60,8 @@ async function choose(mode,width=390){
   await cdp("Emulation.setDeviceMetricsOverride",{width,height:844,deviceScaleFactor:1,mobile:width===390});
   await cdp("Page.navigate",{url:origin+"scripts/annual-qr-fixture.html?mode="+mode});
   await exists('[data-annual-cue="opening"]');
-  await click('.time-actions button[aria-pressed]');
-  for(let i=0;i<6&&!(await has('.time-doors button'));i++){await click('.time-actions button:last-child');await delay(90);}
+
+  for(let i=0;i<6&&!(await has('.time-doors button'));i++){await click('.consultation-skip');await delay(90);}
   await exists('.time-doors button');
   assert.equal(await has(".time-qr"),false);
   await click('.time-doors button:first-child');
@@ -74,7 +74,7 @@ for(const width of [390,1280]){
  assert((await evaluate("document.querySelector('.time-qr img').src")).startsWith("data:image/png"));
  const sample=await evaluate("({href:document.querySelector('.time-qr a').href,label:document.querySelector('.time-qr h2').textContent,args:window.qaQrInputs,rel:document.querySelector('.time-qr a').rel})");
  assert.match(sample.label,/예시/);assert(sample.href.startsWith("https:"));assert.deepEqual(sample.args,[sample.href]);assert.equal(sample.rel,"noreferrer");
- await click('.time-actions button.time-primary');
+ await click('.consultation-skip');
  await exists('[data-annual-cue="closing"]');
  await exists(".time-qr img");
  assert.equal(await evaluate("document.querySelector('.time-qr a').href"),sample.href);
@@ -92,4 +92,28 @@ assert.equal(await has(".time-qr img"),false);
 await choose("missing");await exists(".time-qr [role=alert]");assert.equal(await has(qrLink),false);
 await choose("http");await exists(".time-qr [role=alert]");assert.equal(await has(qrLink),false);
 console.log("Synthetic live HTTPS URL parity; no-token/http rejection; encoding failure retains direct link");
+const choiceClock=await cdp("Page.addScriptToEvaluateOnNewDocument",{source:`(()=>{const schedule=window.setTimeout;window.setTimeout=(f,ms,...args)=>schedule(f,ms===22000?600:ms,...args)})()`});
+await cdp("Page.navigate",{url:origin+"scripts/annual-qr-fixture.html?mode=valid"});
+await exists('[data-annual-cue="opening"]');
+assert.equal(await evaluate("document.querySelectorAll('.time-timeline button').length"),1);
+assert.equal(await evaluate("document.querySelector('.time-timeline button').textContent"),"미리 넘기기");
+for(let i=0;i<7&&!(await has(".time-doors button"));i++){await click(".consultation-skip");await delay(55);}
+await exists(".time-doors button");
+assert.equal(await has(".time-timeline button"),false);
+assert.match(await evaluate("document.querySelector('.time-foot').textContent"),/선택하지 않고/);
+await exists('[data-annual-cue="closing"] .time-qr img');
+await cdp("Page.removeScriptToEvaluateOnNewDocument",{identifier:choiceClock.identifier});
+console.log("Only one skip control; untouched choice times out to QR without selecting a door.");
+const muteClock=await cdp("Page.addScriptToEvaluateOnNewDocument",{source:`(()=>{const schedule=window.setTimeout;window.setTimeout=(f,ms,...args)=>schedule(f,document.querySelector(".consultation-narration-muted")&&ms>=7000&&ms<=20000?450:ms,...args)})()`});
+await cdp("Page.navigate",{url:origin+"scripts/annual-qr-fixture.html?mode=voice-hangs"});
+await exists('.time-header .consultation-narration-mute');
+await get(()=>evaluate("window.qaVoice.plays>0"),"narration never finishes");
+assert.equal(await evaluate("document.querySelector('.time-header .consultation-narration-mute').textContent"),"음성 끄기");
+await click(".time-header .consultation-narration-mute");
+await exists(".time-header .consultation-narration-muted");
+await get(()=>evaluate("document.querySelector('.time-consultation').dataset.annualCue!=='opening'"),"automatic progress after muting a hanging voice");
+assert.equal(await evaluate("window.qaVoice.plays"),1);
+assert(await evaluate("window.qaVoice.stops>0"));
+await cdp("Page.removeScriptToEvaluateOnNewDocument",{identifier:muteClock.identifier});
+console.log("Mute stops narration, no restart, and the next scene advances automatically even without a speech-completed event.");
 }finally{socket?.close();browser.kill();await local.close()}

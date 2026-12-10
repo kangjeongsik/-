@@ -9,7 +9,8 @@ const chapters={
   tarot:[
     group("answer","질문에 대한 답","고른 질문과 세 카드의 큰 흐름을 읽어요.",["summary","answer"]),
     group("cards","세 카드의 이야기","과거와 현재, 앞으로의 가능성을 차례로 볼 수 있어요.",["past","present","direction","connection"]),
-    group("choice","다음 선택","주의할 점과 마지막 메시지를 확인해요.",["caution","advice","choice","choices","closing"]),
+    group("choice","카드가 남기는 질문","마지막으로 카드가 건넨 질문과 조언을 읽어요.",["caution","advice","choice","choices","closing"]),
+    group("ending","내가 선택한 문","상담에서 직접 고른 문에 담긴 메시지예요.",["selected-door"]),
   ],
   couple:[
     group("people","두 사람의 성향","각자의 성향과 함께 있을 때의 특징을 읽어요.",["summary","first","second","elements","strengths"]),

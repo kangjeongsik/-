@@ -17,4 +17,6 @@ window.fetch=(url,...args)=>url==="/api/settings"?Promise.resolve(Response.json(
 const result={type:"annual",annualYear:2027,readingDate:"2026-12-08",report:{mode:sample?"demo":"ai",sections},
  ...(sample?{previewReportUrl:"https://saju-tarot-kiosk.onrender.com/kiosk-demo?case=a&report=1"}:{}),
  ...(!sample&&mode!=="missing"?{viewToken:"a".repeat(48)}:{})};
-createRoot(document.getElementById("root")).render(<AnnualTheater result={result} finish={()=>{}}/>);
+window.qaVoice={plays:0,stops:0};
+const stalledNarration=mode==="voice-hangs"?{enabled:true,state:"loading",prepareScene(){},playScene(){window.qaVoice.plays++;},stop(){window.qaVoice.stops++;}}:undefined;
+createRoot(document.getElementById("root")).render(<AnnualTheater result={result} finish={()=>{}} soundOn narration={stalledNarration}/>);
