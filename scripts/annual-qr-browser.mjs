@@ -100,7 +100,7 @@ assert.equal(await evaluate("document.querySelector('.time-timeline button').tex
 for(let i=0;i<7&&!(await has(".time-doors button"));i++){await click(".consultation-skip");await delay(55);}
 await exists(".time-doors button");
 assert.equal(await has(".time-timeline button"),false);
-assert.match(await evaluate("document.querySelector('.time-foot').textContent"),/선택하지 않고/);
+assert.match(await evaluate("document.querySelector('.time-foot').textContent"),/마지막 핵심 조언으로/);
 await exists('[data-annual-cue="closing"] .time-qr img');
 await cdp("Page.removeScriptToEvaluateOnNewDocument",{identifier:choiceClock.identifier});
 console.log("Only one skip control; untouched choice times out to QR without selecting a door.");

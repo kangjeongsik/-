@@ -3,12 +3,14 @@ import {annualTheaterProgram,annualHighlightTimeline,annualCinematicSpeech,seaso
 import {ReportQrCode} from "./report-qr";
 import "./annual-theater.css";
 import {ConsultationSkip,NarrationMute} from "./consultation-playback-controls.jsx";
-import {annualReadLimit,CONSULTATION_CHOICE_HINT,CONSULTATION_CHOICE_MS} from "./consultation-playback-timing.js";
+import {annualReadLimit,CONSULTATION_CHOICE_MS} from "./consultation-playback-timing.js";
 import {AnnualMedia} from "./annual-theater-media.jsx";
 import {useAnnualScore} from "./use-annual-score.jsx";
 import {annualWaitBeat,annualWaitBeatTimes} from "./annual-theater-wait.js";
 
 const sceneryLeadMs=1100;
+const voiceStartupMs=11000;
+const qrHoldMs=60000;
 
 function Set({season="prologue",scene,month,waiting=false}){
   return <div className="time-set" data-season={season} aria-hidden="true">
@@ -63,6 +65,12 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
   },[result]);
   const choiceIndex=timeline.length-2,closingIndex=timeline.length-1;
   const [index,setIndex]=useState(0),[door,setDoor]=useState(null);
+  const [choiceSeconds,setChoiceSeconds]=useState(CONSULTATION_CHOICE_MS/1000);
+  const [qrSeconds,setQrSeconds]=useState(qrHoldMs/1000);
+  const [closingReady,setClosingReady]=useState(false);
+  const voiceRun=useRef(0),exited=useRef(false),exitRef=useRef(null);
+  exitRef.current=demoExit??finish;
+  function exit(){if(exited.current)return;exited.current=true;voiceRun.current++;voiceApi.current?.stop();exitRef.current?.();}
   const [voice,setVoice]=useState(Boolean(narration&&soundOn===true));
   const [readKey,setReadKey]=useState(null),[visible,setVisible]=useState(()=>!document.hidden);
   const theater=useRef(null), heading=useRef(null), voiceApi=useRef(narration);
@@ -90,7 +98,7 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
   const canAdvance=index>=0&&(index<choiceIndex||(index===choiceIndex&&Boolean(door)));
   const waitingForChoice=index===choiceIndex&&!door;
   const remembrance=scene?.id==="remember";
-  function go(n){voiceApi.current?.stop();setReadKey(null);setIndex(n);}
+  function go(n){voiceRun.current++;voiceApi.current?.stop();setReadKey(null);setIndex(n);}
   useEffect(()=>{
     if(theater.current?.getBoundingClientRect().top<-16)theater.current.scrollIntoView({block:"start",behavior:"instant"});
     heading.current?.focus({preventScroll:true});
@@ -98,35 +106,57 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
   const start=()=>{
     if(!speech||!key)return;
     setReadKey(null);
-    voiceApi.current?.playScene(speech,{onFinished:()=>setReadKey(key)});
+    const token=++voiceRun.current;
+    voiceApi.current?.playScene(speech,{onFinished:()=>{if(token===voiceRun.current)setReadKey(key);}});
   };
   useEffect(()=>{
     if(!visible||!voice||!speech)return;
     const scenicLead=scenicIntro&&!window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const timer=setTimeout(start,scenicLead?sceneryLeadMs:250);
-    return()=>{clearTimeout(timer);voiceApi.current?.stop();};
+    return()=>{clearTimeout(timer);voiceRun.current++;voiceApi.current?.stop();};
   },[key,speech,voice,visible,scenicIntro]);
   useEffect(()=>{
     const upcoming=annualCinematicSpeech(result,nextScene);
     if(voice&&upcoming)voiceApi.current?.prepareScene(upcoming);
   },[key,nextScene?.body,voice,result.partial]);
   const voiced=Boolean(narration?.enabled&&voice&&speech);
+  const closing=index===closingIndex;
+  const voiceState=narration?.state;
+  const finished=voiced&&readKey===key;
+  // Start the playback budget when narration is audible, not when its fetch starts.
+  // A separate fixed deadline keeps retry/stall loops from trapping the customer.
   useEffect(()=>{
-    if(!visible||!canAdvance)return;
-    const limit=annualReadLimit({speech,body:scene?.body,voice:voiced,leadMs:scenicIntro?sceneryLeadMs:0});
-    const timer=setTimeout(()=>go(index+1),limit);
+    if(!visible||(!canAdvance&&!closing)||closing&&closingReady)return;
+    const lead=scenicIntro?sceneryLeadMs:250;
+    const settle=()=>{if(closing){voiceRun.current++;voiceApi.current?.stop();setClosingReady(true);}else go(index+1);};
+    const timer=setTimeout(settle,finished?(closing?0:1000):!voiced||voiceState==="unavailable"
+      ?annualReadLimit({body:speech||scene?.body})+lead
+      :voiceState==="playing"?annualReadLimit({speech,voice:true}):voiceStartupMs+lead);
     return()=>clearTimeout(timer);
-  },[visible,canAdvance,voiced,speech,index,scenicIntro]);
+  },[visible,canAdvance,closing,closingReady,finished,voiced,voiceState,speech,key,index,scenicIntro]);
   useEffect(()=>{
-    if(!visible||!canAdvance||!voiced||readKey!==key)return;
-    const timer=setTimeout(()=>go(index+1),1000);
+    if(!visible||!voiced||(!canAdvance&&!closing)||closing&&closingReady)return;
+    const timer=setTimeout(()=>{
+      if(closing){voiceRun.current++;voiceApi.current?.stop();setClosingReady(true);}
+      else go(index+1);
+    },voiceStartupMs+sceneryLeadMs+annualReadLimit({speech,voice:true}));
     return()=>clearTimeout(timer);
-  },[visible,canAdvance,voiced,readKey,key,index]);
+  },[visible,voiced,canAdvance,closing,closingReady,speech,index]);
   useEffect(()=>{
     if(!visible||!waitingForChoice)return;
+    const deadline=Date.now()+CONSULTATION_CHOICE_MS;
+    setChoiceSeconds(CONSULTATION_CHOICE_MS/1000);
+    const ticker=setInterval(()=>setChoiceSeconds(Math.max(0,Math.ceil((deadline-Date.now())/1000))),1000);
     const timer=setTimeout(()=>go(closingIndex),CONSULTATION_CHOICE_MS);
-    return()=>clearTimeout(timer);
+    return()=>{clearTimeout(timer);clearInterval(ticker);};
   },[visible,waitingForChoice,closingIndex]);
+  useEffect(()=>{
+    if(!closingReady||program?.sample||!exitRef.current)return;
+    const deadline=Date.now()+qrHoldMs;
+    const ticker=setInterval(()=>setQrSeconds(Math.max(0,Math.ceil((deadline-Date.now())/1000))),1000);
+    const timer=setTimeout(exit,qrHoldMs);
+    return()=>{clearTimeout(timer);clearInterval(ticker);};
+  },[closingReady,program?.sample]);
   if(!program)return legacy??null;
   const showQr=index===closingIndex||index===choiceIndex&&Boolean(door);
   let sampleQr;
@@ -153,7 +183,7 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
       {index===choiceIndex&&!door&&<div className="time-doors" aria-label="관심 분야">
         {program.branches.map(x=><button key={x.id} type="button" onClick={()=>{setReadKey(null);setDoor(selected=>selected??x.id);}}><span>{x.mark} · {x.label}</span><strong>{x.title}</strong></button>)}
       </div>}
-      {waitingForChoice&&<p className="time-foot">{CONSULTATION_CHOICE_HINT} QR로 12개월 전체 풀이를 볼 수 있어요.</p>}
+      {waitingForChoice&&<p className="time-foot"><strong>{choiceSeconds}초</strong> 안에 선택하지 않으면 마지막 핵심 조언으로 넘어갑니다. QR로 12개월 전체 풀이를 볼 수 있어요.</p>}
     </section>
     {showQr&&<aside className="time-qr" aria-label={program.sample?"예시 전체 풀이 받기":"휴대전화로 전체 풀이 받기"}>
       <h2>{program.sample?"예시 전체 풀이 받기":"휴대전화로 전체 풀이 받기"}</h2>
@@ -161,7 +191,7 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
       <ReportQrCode result={program.sample?{previewUrl:sampleQr}:{viewToken:result.viewToken}} allowLan={allowLan} requireHttps
         openLabel={program.sample?"예시 전체 풀이 열기":"전체 풀이 열기"}/>
     </aside>}
-    {index===closingIndex&&<nav className="time-actions time-exit" aria-label="체험 종료"><button type="button" className="time-primary" onClick={demoExit??finish}>체험 종료</button></nav>}
+    {index===closingIndex&&<nav className="time-actions time-exit" aria-label="체험 종료"><button type="button" className="time-primary" onClick={exit}>처음으로</button>{closingReady&&!program.sample&&<p className="time-foot">남은 시간 {qrSeconds}초 · 시간 종료 후 첫 화면으로 돌아갑니다.</p>}</nav>}
     <footer className="time-timeline" aria-label="계절별 상담 진행">
       {seasons.map((x,i)=><span key={x.id} aria-current={season===x.id?"step":undefined} data-visited={Boolean(month&&month>[5,8,11,12][i]||index>=choiceIndex)||undefined}><small>{x.mark}</small> {x.label}</span>)}
       {canAdvance&&<ConsultationSkip onClick={()=>go(index+1)}/>}
