@@ -1,0 +1,22 @@
+/* Isolated prototype only. Never loaded by production entry. */
+@media (min-width:500px) and (max-aspect-ratio: 2/3) {
+  .tarot-portrait-review .tarot-door-header {top:16%;}
+  .tarot-portrait-review .tarot-door-header h1 {font-size:clamp(30px,5.2cqw,72px);}
+  .tarot-portrait-review .tarot-door-question {font-size:clamp(19px,3.1cqw,42px);}
+  .tarot-portrait-review .tarot-door-hint {bottom:10%; font-size:clamp(19px,3.15cqw,44px);}
+  .tarot-portrait-review .tarot-door-hint small {font-size:.76em;}
+  .tarot-portrait-review .tarot-door-label {font-size:clamp(16px,2.65cqw,42px);}
+  .tarot-portrait-review .tarot-door-stage[data-preview-guidance] .tarot-door-frame {
+    top:calc(47% + 10cqw); height:calc(67.5cqw + 20cqw + 96px);
+  }
+  .tarot-portrait-review .tarot-door-stage[data-preview-guidance] .tarot-door-label {bottom:20cqw;}
+  .tarot-portrait-review .tarot-door-stage[data-preview-guidance] .tarot-door-guidance {
+    display:block; position:absolute; top:calc(100% - 19cqw); inset-inline:4%;
+    color:#fff3df; font:500 2cqw/1.45 system-ui,sans-serif; text-align:left; word-break:keep-all;
+  }
+  .tarot-portrait-review .tarot-door-stage[data-phase="opening"] .tarot-door-guidance {visibility:hidden;}
+  .tarot-portrait-review .tarot-door-ending {padding:3cqw; bottom:8%;}
+  .tarot-portrait-review .tarot-door-ending small {font-size:2.1cqw;}
+  .tarot-portrait-review .tarot-door-ending h1 {font-size:3.7cqw;}
+  .tarot-portrait-review .tarot-door-ending p {font-size:2.85cqw;}
+}

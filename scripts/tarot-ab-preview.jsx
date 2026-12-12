@@ -4,9 +4,11 @@ import {ConsultationFilm} from "../src/consultation-film.jsx";
 import MobileReport from "../src/mobile-report.jsx";
 import {project} from "./tarot-ab-view.mjs";
 import "../src/style.css";
+import "./tarot-portrait-review.css";
 const pause=()=>{};
 const narration={enabled:false,state:"idle",stop:pause,playScene:pause};
 const query=new URLSearchParams(location.search);
+if(query.get("profile")==="portrait43")document.documentElement.classList.add("tarot-portrait-review");
 const sample=await fetch("/tarot-ab-example.json",{cache:"no-store"}).then(r=>r.ok?r.json():null).catch(()=>null);
 function Preview(){
  const [model,setModel]=useState(["astra","sol"].includes(query.get("model"))?query.get("model"):"astra");
