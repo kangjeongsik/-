@@ -389,8 +389,18 @@ export function consultationScenes(result,firstDoor){
     }
   }
   if(!result.partial){
-    if(expandedTarot&&Array.isArray(report.tarotEndings)&&report.tarotEndings.length===3)
+    if(expandedTarot&&Array.isArray(report.tarotEndings)&&report.tarotEndings.length===3){
       scenes.push({key:"tarot-doors",title:"선택의 갈림길",theme:"closing",color:"#ddbc83",art:"lobby/tarot.webp",tarotDoors:true});
+      if(liveTarot||previewTarot){
+        const lines=key=>narrationUnits(report.sections.find(section=>section.key===key)?.body);
+        const synthesis=lines("connection"),present=lines("present");
+        const practical=text=>/(?:세요|십시오)[.!?]?$/u.test(text);
+        const oneLine=synthesis.findLast(practical)??present.findLast(practical)
+          ??synthesis.at(-1)??present.at(-1)??lines("summary")[0]??"세 카드에서 가장 마음에 남은 조언 하나를 오늘 작은 행동으로 옮겨 보세요.";
+        scenes.push({key:"tarot-key-advice",title:"세 카드의 핵심 조언",theme:"closing",color:"#ddbc83",
+          art:"lobby/tarot.webp",text:oneLine,tarotNoChoice:true,tarotExpandedBeat:true});
+      }
+    }
     if(type==="couple"&&!result.partial&&typeof report.coupleClosingLine==="string"&&report.coupleClosingLine.trim()&&report.sections.some(section=>section.key==="advice")){
       const closing=groups.find(group=>group.id==="closing");
       if(closing)scenes.push({...closing.base,key:"couple-last-word",text:report.coupleClosingLine});

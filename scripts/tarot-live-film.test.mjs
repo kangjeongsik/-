@@ -47,7 +47,7 @@ function cabinet(t){
  };
  const finishes=[],choices=[],spoken=[];
  const result={id:"test",type:"tarot",viewToken:"a".repeat(48),report:{mode:"ai",editorialVersion:"card-answers-v3-live",
-   sections:[{key:"summary",body:"첫 장면입니다."},{key:"advice",body:"두 번째 장면입니다."}],
+   sections:[{key:"summary",body:"첫 장면입니다."},{key:"advice",body:"두 번째 장면입니다."},{key:"connection",body:"세 카드를 종합합니다. 먼저 작은 행동 하나를 정해 보세요."}],
    tarotEndings:["first","second","third"].map(id=>({id,title:id,body:id+" 문에 담긴 이야기입니다."}))}};
  const narration={enabled:true,state:"idle",stop:()=>spoken.push("stop"),playScene:text=>spoken.push(text),playTarotOpening:()=>spoken.push("opening")};
  const render=(state,opening=false)=>{
@@ -68,8 +68,8 @@ test("Live tarot speaks only the selected answer after reveal; QR clock starts w
  const {render,tick,skip,byType,choices,spoken,finishes,result}=cabinet(t);
  render("playing");tick(16000);
  assert.equal(spoken.at(-1),"첫 장면입니다.");
- skip();assert.equal(spoken.at(-1),"stop");tick(1000);assert.equal(spoken.at(-1),"두 번째 장면입니다.");
- skip();tick(2000);assert.equal(byType("doors").secondsLeft,20);
+ skip();assert.equal(spoken.at(-1),"stop");tick(1000);assert.equal(spoken.at(-1),"세 카드를 종합합니다. 먼저 작은 행동 하나를 정해 보세요.");
+ while(!byType("doors"))skip();tick(2000);assert.equal(byType("doors").secondsLeft,20);
  const choose=byType("doors").onSelect;
  choose("second");choose("third");tick(2000);
  assert.deepEqual(choices,["second"]);assert.equal(spoken.at(-1),"stop");
@@ -79,18 +79,25 @@ test("Live tarot speaks only the selected answer after reveal; QR clock starts w
  assert.ok([...bomisoriAllowedScripts(result).values()].includes(exact));
  assert.ok(!byType("qr"));
  render("ended");tick(1300);assert.ok(byType("qr"));assert.equal(byType("qr").openLabel,undefined);
+ assert.ok(!spoken.includes("먼저 작은 행동 하나를 정해 보세요."));
  tick(5000);byType("qr").onImageReady(true);tick(59000);assert.equal(finishes.length,0);
  tick(1300);assert.deepEqual(finishes,[false]);
 });
-test("No tap after 22s goes directly to QR without claiming a selection",t=>{
- const {render,tick,skip,byType,choices}=cabinet(t);
- render("playing");skip();skip();tick(21900);assert.equal(byType("doors").secondsLeft,1);
- tick(200);assert.ok(byType("qr"));assert.deepEqual(choices,[]);
+test("No tap after 22s speaks one authorized caption before the unselected QR",t=>{
+ const {render,tick,skip,byType,choices,spoken,result}=cabinet(t);
+ render("playing");while(!byType("doors"))skip();tick(21900);assert.equal(byType("doors").secondsLeft,1);
+ const late=byType("doors").onSelect;
+ tick(200);late("second");assert.deepEqual(choices,[]);assert.ok(!byType("qr"));
+ const text="먼저 작은 행동 하나를 정해 보세요.";
+ assert.equal(byType("p",p=>p.className==="film-reading").children,text);
+ tick(1200);assert.equal(spoken.at(-1),text);
+ assert.ok([...bomisoriAllowedScripts(result).values()].includes(text));
+ render("ended");tick(1300);assert.ok(byType("qr"));
 });
 test("Retry reads the exact caption; a permanently stalled player still advances",t=>{
  const {render,tick,byType,spoken}=cabinet(t);
  render("playing");tick(1200);render("unavailable");
  byType("button",p=>p.children==="음성 다시 재생").onClick();
  assert.equal(spoken.at(-1),"첫 장면입니다.");
- render("playing");tick(36500);assert.equal(spoken.at(-1),"두 번째 장면입니다.");
+ render("playing");tick(36500);assert.equal(spoken.at(-1),"세 카드를 종합합니다. 먼저 작은 행동 하나를 정해 보세요.");
 });

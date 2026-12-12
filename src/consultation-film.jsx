@@ -212,12 +212,13 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const select=key=>setPosition({key,scope:selectionScope});
   const current=Math.max(0,scenes.findIndex(scene=>scene.key===selection));
   const scene=scenes[current];
-  const next=nextJourneyScene(scenes,current,firstDoor);
+  const nextScene=nextJourneyScene(scenes,current,firstDoor);
   const [doorVisit,setDoorVisit]=useState(null);
   const tarotChoices=result.type==="tarot"&&result.report?.tarotEndings?.length===3?result.report.tarotEndings:[];
   const tarotDoors=Boolean(scene?.tarotDoors&&tarotChoices.length===3);
   const activeDoorVisit=doorVisit?.result===tarotDoorId?doorVisit:null;
   const tarotEnding=tarotChoices.find(({id})=>id===activeDoorVisit?.choice);
+  const next=nextScene?.tarotNoChoice&&tarotEnding?scenes[current+2]:nextScene;
   const tarotOpening=Boolean(tarotDoors&&tarotEnding&&!activeDoorVisit.revealed);
   const tarotDoorChoice=tarotDoors&&!activeDoorVisit?.revealed;
   const tarotDoorReady=Boolean(tarotDoors&&tarotEnding&&activeDoorVisit.revealed);
@@ -348,7 +349,10 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
     const countdown=defaultPremiumPath?setInterval(()=>setForkSeconds(Math.max(0,Math.ceil((deadline-performance.now())/1000))),175):null;
     const timer=setTimeout(()=>{
       if(defaultPremiumPath){chooseDoor(PREMIUM_DEFAULT_DOOR);return;}
-      if(countdownTarot&&tarotChoiceLock.current===tarotDoorId)return;
+      if(countdownTarot){
+        if(tarotChoiceLock.current===tarotDoorId)return;
+        tarotChoiceLock.current=tarotDoorId;
+      }
       const ending=tarotDoors?next:scenes.find(item=>item.finale);
       if(ending)move(ending,true);
       else if(share)setQr(true);

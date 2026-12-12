@@ -148,7 +148,7 @@ export function TarotDoors({choices,question,selectedId,revealed,secondsLeft,pla
       </div>
       <div className="tarot-door-hint">
         {phase==="choose"?<>
-          <span>마음이 가는 문을 눌러 주세요.{Number.isFinite(secondsLeft)&&<small>시간이 지나면 선택 없이 전체 풀이로 넘어가요.</small>}</span>
+          <span>마음이 가는 문을 눌러 주세요.{Number.isFinite(secondsLeft)&&<small>문을 선택하지 않으면 핵심 조언 한 문장으로 넘어갑니다.</small>}</span>
           {Number.isFinite(secondsLeft)&&<strong role="timer" aria-label="남은 선택 시간">{secondsLeft}초</strong>}
         </>:<span role="status">{selected.title} · 문이 열립니다</span>}
       </div>
