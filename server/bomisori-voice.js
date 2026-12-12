@@ -59,7 +59,7 @@ export function bomisoriAllowedScripts(result){
     for(const ending of result.report.tarotEndings)add(ending.body);
   return allowed;
 }
-export function reserveBomisori(ledger,{scope,orderId,hash,characters,now=Date.now(),date=day()}){
+export function reserveBomisori(ledger,{scope,orderId,hash,characters,premiumQrNudge=false,now=Date.now(),date=day()}){
   const store=ledger.bomisoriVoice??={days:{},orders:{}};
   for(const d of Object.keys(store.days))if(d<date)delete store.days[d];
   for(const [key,value] of Object.entries(store.orders))if(now-value.when>86400000)delete store.orders[key];
@@ -68,9 +68,10 @@ export function reserveBomisori(ledger,{scope,orderId,hash,characters,now=Date.n
   const batch=store.days[date]??={characters:0};
   if(order.scenes[hash])return "already_requested";
   const cap=scope==="rehearsal"?bomisoriUsageLimits.rehearsalDay:bomisoriUsageLimits.productionDay;
-  if(order.calls>=bomisoriUsageLimits.calls||order.characters+characters>bomisoriUsageLimits.order||
+  const isQrNudge=premiumQrNudge&&hash===digest(PREMIUM_QR_SPOKEN);
+  if((!isQrNudge&&order.calls>=bomisoriUsageLimits.calls)||order.characters+characters>bomisoriUsageLimits.order||
     batch.characters+characters>cap)return "budget_limit";
-  order.scenes[hash]=true;order.characters+=characters;order.calls++;batch.characters+=characters;
+  order.scenes[hash]=true;order.characters+=characters;if(!isQrNudge)order.calls++;batch.characters+=characters;
   return "ok";
 }
 
@@ -124,7 +125,7 @@ export function createBomisoriVoice({scope,env=process.env,transaction,synthesiz
     try{text=bomisoriAllowedScripts(result).get(hash);}catch{throw err("bomisori_missing",404);}
     if(!text)throw err("bomisori_missing",404);
     const job=(async()=>{
-      const outcome=await transaction(ledger=>reserveBomisori(ledger,{scope,orderId,hash,characters:count(text)}));
+      const outcome=await transaction(ledger=>reserveBomisori(ledger,{scope,orderId,hash,characters:count(text),premiumQrNudge:result.type==="premium"&&text===PREMIUM_QR_SPOKEN}));
       if(outcome!=="ok")throw err("bomisori_"+outcome,outcome==="already_requested"?409:429);
       let bytes;
       if(key){try{bytes=await synthesize({key,text});}catch(error){if(result?.type==="tarot"||!fallbackVoice)throw error;}}

@@ -92,3 +92,16 @@ test("Tarot never silently switches to a different provider voice",async()=>{
   await assert.rejects(service.get("tarot-exact",result,hash(text),expiry()),/provider unavailable/);
   assert.equal(fallbackCalls,0);
 });
+
+test("Premium QR has one dedicated call without expanding other scripts' cap",async()=>{
+  const {createHash}=await import("node:crypto");
+  const {PREMIUM_QR_SPOKEN}=await import("../src/consultation-playback-timing.js");
+  const hash=createHash("sha256").update(PREMIUM_QR_SPOKEN).digest("hex");
+  const ledger={},order={scope:"production",orderId:"premium-qr-quota",date:"2031-01-01",now:1,characters:24};
+  for(let n=0;n<18;n++)assert.equal(reserveBomisori(ledger,{...order,hash:String(n)}),"ok");
+  assert.equal(reserveBomisori(ledger,{...order,hash}),"budget_limit");
+  assert.equal(reserveBomisori(ledger,{...order,hash:"unrelated",premiumQrNudge:true}),"budget_limit");
+  assert.equal(reserveBomisori(ledger,{...order,hash,premiumQrNudge:true}),"ok");
+  assert.equal(reserveBomisori(ledger,{...order,hash,premiumQrNudge:true}),"already_requested");
+  assert.equal(reserveBomisori(ledger,{...order,hash:"nineteenth-reading"}),"budget_limit");
+});
