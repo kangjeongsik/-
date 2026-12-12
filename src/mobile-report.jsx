@@ -108,11 +108,10 @@ export default function MobileReport({result,error,clearResult,preview=false,bac
     </header>
     <div className="mobile-reader-actions">
       {backHref&&<a href={backHref}>예시 상담으로 돌아가기</a>}
-      {kind==="premium"&&!preview&&<a href="/">운명의 문 첫 화면으로</a>}
-      {kind!=="premium"&&!preview&&<button type="button" disabled={saving} onClick={save}>{saving?"PDF 준비 중…":"PDF 저장하기"}</button>}
+      {!preview&&<button type="button" disabled={saving} onClick={save}>{saving?"PDF 준비 중…":"PDF 저장하기"}</button>}
       {format(result.expiresAt,seoulTime)&&<details><summary>열람 기간</summary>
         <p><time dateTime={result.expiresAt}>{format(result.expiresAt,seoulTime)}</time>까지 (한국 시간)</p>
-        {kind!=="premium"&&<p>휴대폰에 저장한 PDF는 열람 기간이 끝난 뒤에도 기기에 남아요.</p>}
+        <p>휴대폰에 저장한 PDF는 열람 기간이 끝난 뒤에도 기기에 남아요.</p>
       </details>}
       {status&&<p role="status">{status}</p>}
     </div>
@@ -152,6 +151,6 @@ export default function MobileReport({result,error,clearResult,preview=false,bac
         {Object.entries(chart.counts).map(([element,count])=><div key={element}><dt>{element}</dt><dd><progress max={Math.max(8,count)} value={count}/><span>{count}</span></dd></div>)}
       </dl>)}
     </section>}
-    <footer><a className="mobile-reader-top" href="#report-top">맨 위로</a>{kind==="premium"&&!preview&&<a className="mobile-reader-top" href="/">운명의 문 첫 화면으로</a>} 전통문화에 기반한 오락용 콘텐츠입니다. {photo&&"외모나 손금으로 실제 성격, 건강, 수명, 재산, 능력 또는 미래를 판단할 수 없습니다."}</footer>
+    <footer><a className="mobile-reader-top" href="#report-top">맨 위로</a> 전통문화에 기반한 오락용 콘텐츠입니다. {photo&&"외모나 손금으로 실제 성격, 건강, 수명, 재산, 능력 또는 미래를 판단할 수 없습니다."}</footer>
   </main>;
 }

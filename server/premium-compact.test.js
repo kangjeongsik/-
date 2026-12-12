@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {prepareReport,createReport,premiumOutputLimit} from "./report.js";
 import {destinyGroups} from "./destiny-evidence.js";
-import {compactGroups,compactRequest,premiumFocus} from "./premium-compact.js";
+import {compactGroups,premiumFocus} from "./premium-compact.js";
 import {compactPremium,compactTimeline} from "../src/premium-compact.js";
 import {consultationScenes,timingScenes} from "../src/consultation-scenes.js";
 
@@ -56,52 +56,6 @@ test("compact premium uses three guarded-compatible requests and feeds the exist
   assert.equal(resumed.usage.attempts.length,1);
   assert.deepEqual(resumed.sections,result.sections);
   console.log(`legacy maximum output ${oldCaps}; compact maximum output ${compactGroups.reduce((sum,group)=>sum+group.tokens,0)}`);
-});
-
-test("grounded timing contrasts stay tied to selected evidence, age and chapter",()=>{
-  const adult=prepare(person),focus=premiumFocus(adult);
-  const timing=compactGroups.find(({id})=>id==="timing");
-  const full=compactRequest(adult,timing,focus);
-  const annual=compactRequest(adult,{...timing,keys:["annual","monthly"]},focus);
-  const decade=compactRequest(adult,{...timing,keys:["decade"]},focus);
-  const identity=compactRequest(adult,compactGroups[0],focus);
-  assert.match(full.instructions,/targetLife의 당시 나이·생활 단계/);
-  assert.match(full.instructions,/다른 시기에 그대로 붙여도 자연스러운 결론/);
-  assert.match(full.instructions,/계산 자료에 없는 시점이나 분야는 덧붙이지 않는다/);
-  assert.match(full.instructions,/첫 문장은 듣는 사람이 바로 알아들을 판단부터/);
-  assert.match(full.instructions,/실제로 겪었다고 단정하지 말고/);
-  assert.match(decade.instructions,/지금의 근거로 막히는 이유와 바꿔 볼 조치/);
-  assert.match(decade.instructions,/다음 시기의 별도 근거로 다시 시도할 조건과 풀린 신호/);
-  assert.match(decade.instructions,/근거가 한쪽뿐이면 다른 쪽은 시기나 사건을 꾸며 메우지 않는다/);
-  assert.match(annual.instructions,/문의보다 유료 수요가 확인되는지/);
-  assert.match(annual.instructions,/보수 조건을 바꿀 때인지 새 수입원을 비교/);
-  assert.match(annual.instructions,/시기·전통 풀이의 이유 한 줄·생활 대안을 앞에 둔다/);
-  assert.match(annual.instructions,/감기·질환·발병·회복·수명이나 의학적 인과는 예측하지 않는다/);
-  assert.match(annual.instructions,/권하는 선택 하나, 지금 미룰 선택 하나, 판단을 바꿀 신호 하나/);
-  assert.doesNotMatch(annual.instructions,/맡을 일의 범위를 넓힐 조건/);
-  assert.match(decade.instructions,/맡을 일의 범위를 넓힐 조건/);
-  assert.doesNotMatch(decade.instructions,/보수 조건을 바꿀 때인지 새 수입원을 비교/);
-  assert.doesNotMatch(identity.instructions,/시기별 풀이 점검/);
-  assert.match(identity.instructions,/현재 자리에서 역할·근무 조건을 안정시키는 경우/);
-  assert.match(identity.instructions,/이직에 필요한 경험을 준비하는 경우와 실제 지원/);
-  assert.match(identity.instructions,/기존 수입을 끊지 않고 작은 규모로 사업 수요를 시험/);
-  assert.match(identity.instructions,/직무군은 근거로 설명할 수 있는 것만/);
-  assert.match(identity.instructions,/자율성·협업 환경에서 계산상 강점/);
-  assert.match(identity.instructions,/보수나 단가를 바꿀 여지, 새 수입원을 시험할 여지, 고정비·수입 변동/);
-  assert.match(annual.instructions,/고정비·수입 공백을 조심할 시기/);
-  assert.match(annual.instructions,/근거가 약하면 시점을 찍지 않는다/);
-  for(const key of timing.keys){
-    const slots=Object.keys(full.schema.properties.sections.properties[key].properties.highlights.properties);
-    const evidence=full.input[key];
-    assert.deepEqual(slots,evidence.map(item=>item.key));
-    for(const item of evidence)assert.ok(full.input.targetLife[item.key]);
-  }
-  const youth=prepare({birth:"2009-02-02",gender:"male",timeUnknown:true});
-  const youthRequest=compactRequest(youth,timing,premiumFocus(youth));
-  assert.match(youthRequest.instructions,/현재 미성년이라면 수입·직책 예시는 쓰지 않고/);
-  assert.doesNotMatch(compactRequest(youth,compactGroups[0],premiumFocus(youth)).instructions,/직업·근로소득 구분/);
-  assert.equal(youthRequest.input.birthTimeUnknown,true);
-  assert.deepEqual(youthRequest.input.decade,[]);
 });
 
 test("computed highlights vary across charts and preserve an unknown birth time",()=>{

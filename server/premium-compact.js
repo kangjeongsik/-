@@ -63,18 +63,6 @@ const cues={
 };
 const support=new Set(["천간합","육합","삼합","반합"]);
 const caution=new Set(["충","형","파","해"]);
-const adultWorkGuidance={
-  career:"세 방향을 구분한다: 현재 자리에서 역할·근무 조건을 안정시키는 경우, 이직에 필요한 경험을 준비하는 경우와 실제 지원이 맞는 경우, 기존 수입을 끊지 않고 작은 규모로 사업 수요를 시험하는 경우. 어느 쪽이 맞는지는 제공 근거와 확인할 현실 조건을 연결해 말하고, 직무군은 근거로 설명할 수 있는 것만 제안한다. 직함만 나열하지 말고 어떤 일·자율성·협업 환경에서 계산상 강점이 드러나는지와 이를 실제로 확인할 장면을 들려준다.",
-  wealth:"근로·사업에서 버는 돈은 기존 보수나 단가를 바꿀 여지, 새 수입원을 시험할 여지, 고정비·수입 변동을 감당해야 할 경우로 구분한다. 해당 근거가 있을 때만 무엇이 다를지 말하고, 수익 규모나 투자 성과는 예언하거나 보장하지 않는다."
-};
-const timingPrinciple="시기마다 그 키의 계산 근거와 targetLife의 당시 나이·생활 단계를 먼저 확인한다. 가장 다른 생활 변화 하나를 골라 「왜 이 시기인지 → 앞뒤 시기와 무엇이 다른지 → 그때 놓치지 않을 기준」으로, 다정하지만 분명하게 말한다. 다른 시기에 그대로 붙여도 자연스러운 결론(기록하기·차근차근 준비하기 등)은 다시 쓴다. 계산 자료에 없는 시점이나 분야는 덧붙이지 않는다.";
-const timingHook="첫 문장은 듣는 사람이 바로 알아들을 판단부터 말한다. 실제로 겪었다고 단정하지 말고, 해당 근거가 있을 때만 ‘요즘 일이 막혀 있다면, 같은 제안을 한 번 더 하는 것보다 상대가 결정을 미루는 이유부터 확인할 때입니다’처럼 막힌 지점과 다른 시도를 짚는다. 권하는 선택 하나, 지금 미룰 선택 하나, 판단을 바꿀 신호 하나를 비교한다. 「좋을 수 있으니 잘 살펴보세요」로 끝내지 말고, 증거가 있는 행동은 「먼저 바꾸세요」「지금은 미루세요」로 분명하게 말한다. 확신은 선택의 순서에만 두고 실제 사건·수익·건강 결과는 단정하지 않는다. 예시 문장은 답변에 복사하지 않는다.";
-const timingExamples={
-  decade:"예시 방향(복사 금지): 지금과 다음의 근거가 역할의 확대에서 정리로 바뀐다면, 지금은 맡을 일의 범위를 넓힐 조건, 다음은 역할을 덜어도 유지되는 활동을 대비한다. 지금의 근거로 막히는 이유와 바꿔 볼 조치를, 다음 시기의 별도 근거로 다시 시도할 조건과 풀린 신호를 구분한다. 근거가 한쪽뿐이면 다른 쪽은 시기나 사건을 꾸며 메우지 않는다. 생애 단계에 맞춰 역할 자체를 바꾼다.",
-  annual:"예시 대비(해당 근거가 있을 때만, 복사 금지): 수입 기회라면 기존 일의 보수 조건을 바꿀 때인지 새 수입원을 비교할 때인지 구분한다. 관계의 변화라면 새 책임을 맡기 전 역할을 맞출 때인지, 이미 가까운 사이에서 연락·만남의 방식부터 바꿀 때인지 구분한다. 건강은 「[근거가 확인된 시기]에는 일정을 더 늘리기보다 잠자는 시간을 먼저 지키세요」처럼 시기·전통 풀이의 이유 한 줄·생활 대안을 앞에 둔다. 토 등 요소 변화는 해당 기간의 자료가 그 변화를 뒷받침할 때만 언급하며, 감기·질환·발병·회복·수명이나 의학적 인과는 예측하지 않는다. 근거가 맞는 시기에만 현 직장 안정, 이직 준비, 실제 지원, 소규모 사업 시험을 구분한다. 수입 기회 시기와 고정비·수입 공백을 조심할 시기가 다르면 그 차이를 설명한다. 근거가 약하면 시점을 찍지 않는다. 보수 조건이면 단가나 업무 범위가 실제로 합의되는지, 사업 시험이면 문의보다 유료 수요가 확인되는지처럼 분야에 맞는 전환 신호를 준다. 관계는 누가 무엇을 결정할지, 건강은 어떤 생활 리듬이 깨질 때 조정할지로 바로 말한다. 수입 증가·투자 성과·사건은 보장하지 않는다.",
-  monthly:"예시 방향(복사 금지): 연간 주제와 이어도 달마다 다른 행동을 말한다. 앞선 달에 일정 조정이 맞다면 다음 달은 실제로 달라진 부담을 보고 유지 여부를 정하는 식이다. 앞선 달의 행동을 새 달의 조언처럼 반복하지 않는다."
-};
-
 function signals(entry){
   return [...(entry.interaction?.natalRelations??[]),...(entry.decades??[])].flatMap(item=>item.relations??[]);
 }
@@ -171,11 +159,7 @@ ${template}`;
     +(everyday?"\n[각 편에서 달리 말할 내용]\n"+group.keys.map(k=>sectionTitles[k]+": "+(youth&&youthCues[k]?youthCues[k]:everydayChapters[k][1])).join("\n")+
       "\n문단을 닫는 조언을 다른 편에 그대로 옮겨도 자연스러우면, 그 편에서만 쓸 수 있는 생활 장면이나 다른 결론으로 고친다. 한 편을 들은 사람이 제목을 보지 않아도 무엇에 대한 이야기인지 알게 쓴다.":"")
     +(prepared.plainJargon?"\n고객에게 보이면 안 되는 직전 답변 속 표현: "+prepared.plainJargon+". 그대로 쓰거나 인용하지 않는다.":"");
-  const timingGuidance=group.id==="timing"?
-    "\n[시기별 풀이 점검]\n"+timingPrinciple+"\n"+timingHook+"\n"+group.keys.map(key=>timingExamples[key]).filter(Boolean).join("\n")+
-    (youth?"\n현재 미성년이라면 수입·직책 예시는 쓰지 않고, 해당 시기의 배움·또래·가족·생활 리듬으로만 설명한다.":""):"";
-  const workGuidance=youth?"":group.keys.map(key=>adultWorkGuidance[key]).filter(Boolean).join("\n");
-  return {schema,instructions:instructions+timingGuidance+(workGuidance?"\n[직업·근로소득 구분]\n"+workGuidance:"")+guidance+customerEditorial(prepared)+reviewBudget+(timingRetry?
+  return {schema,instructions:instructions+guidance+customerEditorial(prepared)+reviewBudget+(timingRetry?
     "\n직전 시도 분량에 적용할 교정: "+timingRetry+". 길게 나온 편은 도입과 반복되는 문장을 덜고 모든 세부 키와 각 핵심 근거·행동은 남긴다. 잰 분량과 목표는 참고이며, 날짜·월 라벨·조판을 본문에 쓰지 않는다."
     :"")+(retryGuide?"\n"+retryGuide:""),input:{...evidence,charts:natalCharts,
     ...(yearOpening?{currentYearForOpening:yearOpening,monthlyBridge:premiumMonthlyBridge(timing,focus.months)}:{}),life,today:prepared.today,
