@@ -165,5 +165,5 @@ export function selectCoupleClosing(evidence,{ages}={}){
 export function attachCoupleClosing(prepared,report){
   if(prepared.kind!=="couple"||!report.sections?.some(section=>section.key==="advice"))return report;
   const ages=prepared.adaptation?.people?.map(person=>person.age);
-  return {...report,coupleClosingLine:selectCoupleClosing(prepared.evidence,{ages})};
+  return {...report,editorialVersion:"couple-dialogue-v1",coupleClosingLine:selectCoupleClosing(prepared.evidence,{ages})};
 }

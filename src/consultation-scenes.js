@@ -263,11 +263,36 @@ const journeyBridges={
   closing:"다가오는 변화의 단서를 바탕으로, 지금 준비할 방향을 정리합니다."
 };
 
+// Keep the setup and both voices. Only narration is condensed, never the QR text.
+function coupleHighlights(selected,lastWord){
+  return selected.filter(({key})=>
+    !(key==="strengths"&&selected.some(item=>item.key==="conflict"))&&
+    !(key==="story"&&lastWord&&selected.some(item=>item.key==="marriage"))
+  ).map(section=>{
+    const paragraphs=section.body.trim().split(/\n\s*\n/u);
+    if(section.key==="story"&&lastWord)return {...section,body:paragraphs[0]};
+    if(section.body.length<=170||paragraphs.length!==2)return section;
+    if(["summary","elements","marriage"].includes(section.key))return section;
+    const highlights=paragraphs.flatMap((paragraph,i)=>{
+      const lines=narrationUnits(paragraph);
+      if(i===1&&["first","second"].includes(section.key))return lines;
+      // Never remove the setup for a later line of dialogue.
+      const lastQuote=lines.findLastIndex(line=>/[“‘「『"]|출생 시각|태어난 (시각|날)|미확정/u.test(line));
+      return lines.slice(0,Math.max(1,lastQuote+1));
+    });
+    return {...section,body:highlights.join(" ")};
+  });
+}
+
 export function consultationScenes(result,firstDoor){
   const {type,report}=result;
   const premium=type==="premium";
   const shortFilm=fiveMinutePremium(result);
-  const completeQuotes=["premium","saju","annual"].includes(type);
+  const dialogue=type==="couple"&&report.editorialVersion==="couple-dialogue-v1";
+  const story=dialogue?report.sections.find(section=>section.key==="story")?.body?.trim().split(/\n\s*\n/u):null;
+  const ending=story?.length>1?narrationUnits(story.at(-1)).join(" "):"";
+  const lastWord=ending.length<=170?ending:"";
+  const completeQuotes=dialogue||["premium","saju","annual"].includes(type);
   const photo=type==="face"||type==="palm";
   const youth=["child","teen"].includes(result.lifeStage);
   const adaptedCategories=youth?youthCategory:(Object.hasOwn(laterCategories,result.lifeStage)?laterCategories[result.lifeStage]:{});
@@ -295,7 +320,7 @@ export function consultationScenes(result,firstDoor){
         facts:selected.map(({title,body})=>[title,body])}]};
     }
     const card=type==="tarot"&&index>=1&&index<=3?result.cards?.[index-1]:null;
-    const focused=premium&&id==="present"?[]:
+    const focused=dialogue?coupleHighlights(selected,lastWord):premium&&id==="present"?[]:
       premium&&id==="bonds"?selected.filter(section=>section.key==="love"||section.key==="benefactors"):selected;
     const opening=focused.slice(0,premium&&id!=="bonds"?1:type==="annual"||type==="couple"?3:2).flatMap(section=>(
       expandedTarot&&/^(past|present|direction)$/u.test(section.key)
@@ -411,7 +436,7 @@ export function consultationScenes(result,firstDoor){
     }
     if(type==="couple"&&!result.partial&&typeof report.coupleClosingLine==="string"&&report.coupleClosingLine.trim()&&report.sections.some(section=>section.key==="advice")){
       const closing=groups.find(group=>group.id==="closing");
-      if(closing)scenes.push({...closing.base,key:"couple-last-word",text:report.coupleClosingLine});
+      if(closing)scenes.push({...closing.base,key:"couple-last-word",text:lastWord||report.coupleClosingLine});
     }
     if(premium)scenes.push(...premiumCuts("final",actor).map((cut,index)=>({
       key:index?"cut-book-lights":"arrival-final",title:"운명의 서",...cut,art:"lobby/premium.webp"
