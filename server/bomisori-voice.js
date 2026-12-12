@@ -1,3 +1,4 @@
+import {PREMIUM_QR_SPOKEN} from "../src/consultation-playback-timing.js";
 import {createHash} from "node:crypto";
 import {annualNarrationText,annualTheaterProgram,annualTimeline,annualCinematicSpeech,annualHighlightTimeline} from "../src/annual-theater.js";
 import {consultationScenes,sceneNarrationText} from "../src/consultation-scenes.js";
@@ -51,6 +52,7 @@ export function bomisoriAllowedScripts(result){
       add(result.type==="tarot"?[scene.bridge,scene.text].filter(Boolean).join(" "):sceneNarrationText(scene));
     }
   }
+  if(result.type==="premium"&&!result.partial&&/^[a-f0-9]{48}$/u.test(result.viewToken??""))add(PREMIUM_QR_SPOKEN);
   const summary=result.report.overview?.hook||result.report.sections[0]?.body;
   add(summary);
   if(result.type==="tarot"&&result.report.tarotEndings?.length===3)

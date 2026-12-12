@@ -9,7 +9,7 @@ import {crossroadsArt,journeyBrand,journeyDoors,journeyDoorsForStage} from "./jo
 import {photoFilm} from "./photo-film.js";
 import {vettedJourneyScene,nextJourneyScene,isTimedFilmScene} from "./journey-continuity.js";
 import {TarotDoors,tarotDoorVista} from "./tarot-doors.jsx";
-import {CONSULTATION_CHOICE_HINT,CONSULTATION_CHOICE_MS,PREMIUM_CHOICE_MS,PREMIUM_QR_VIEW_MS,PREMIUM_DEFAULT_DOOR,PREMIUM_CHOICE_HINT} from "./consultation-playback-timing.js";
+import {CONSULTATION_CHOICE_HINT,CONSULTATION_CHOICE_MS,PREMIUM_CHOICE_MS,PREMIUM_QR_VIEW_MS,PREMIUM_DEFAULT_DOOR,PREMIUM_CHOICE_HINT,PREMIUM_QR_SPOKEN,premiumReadingFinished,premiumNarrationLimit} from "./consultation-playback-timing.js";
 import {ConsultationSkip,NarrationMute} from "./consultation-playback-controls.jsx";
 import "./journey-choice.css";
 import "./consultation-film.css";
@@ -260,7 +260,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const strongest=Object.entries(counts??{}).sort((a,b)=>b[1]-a[1])[0];
   const callbacks=useRef(narration);
   callbacks.current=narration;
-  const script=tarotDoors?tarotEndingText:["premium","saju","annual"].includes(result.type)?sceneNarrationText(scene):tarotNarrationText(scene);
+  const script=premiumEnd&&share&&qrScannable?PREMIUM_QR_SPOKEN:tarotDoors?tarotEndingText:["premium","saju","annual"].includes(result.type)?sceneNarrationText(scene):tarotNarrationText(scene);
   const tarotPriority=result.type==="tarot"&&(isTarotPriorityScene(scene)||scene?.tarotExpandedBeat===true||tarotDoors);
   const tarotScript=tarotPriority?script:null;
   const duration=scene?.branchDirection?1800:scene?.fiveMinute?premiumFilmSceneMs(scene,script,{speed:settings.filmSpeed,voice}):sceneDuration({...scene,text:script},settings.filmSpeed)+(voice&&script?(scene?.clock?5000:2500):0);
@@ -268,7 +268,8 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   // Never advance on a guessed text duration while the matching audio is in flight.
   // Allow a bounded recovery from a stalled player, even at accelerated film speed.
   const narratedTarot=Boolean(tarotV3&&voice&&script&&narration.enabled&&isTimedFilmScene(scene));
-  const audioLimit=narratedTarot?Math.min(150000,Math.max(35000,Array.from(script).length*260+15000)):duration+voiceGrace;
+  const narratedPremium=Boolean(premium&&voice&&script&&narration.enabled&&isTimedFilmScene(scene));
+  const audioLimit=narratedPremium?premiumNarrationLimit(duration,script):narratedTarot?Math.min(150000,Math.max(35000,Array.from(script).length*260+15000)):duration+voiceGrace;
   const speaking=["playing","loading"].includes(narration.state);
   const playing=!qr;
   const canNarrate=useRef(playing);
@@ -279,7 +280,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const unresolvedFork=firstDoor? -1:scenes.findIndex(item=>item.fork);
   const upcoming=(unresolvedFork>=current?scenes.slice(current+1,unresolvedFork):scenes.slice(current+1)).find(item=>item.clip);
   const upcomingClip=upcoming&&(upcoming.source??videoSource(upcoming.clip));
-  const finishedReading=narratedTarot?
+  const finishedReading=narratedPremium?premiumReadingFinished({elapsed,duration,limit:audioLimit,state:narration.state,settled:voiceFinished}):narratedTarot?
     (narration.state==="unavailable"?elapsed>=duration:(voiceFinished&&narration.state==="ended")||elapsed>=audioLimit):
     elapsed>=duration+voiceGrace||(!scene?.branchDirection&&voice&&narration.state==="ended"&&voiceFinished);
   const atBoundary=waiting&&(routeSelectionPending||finishedReading);
@@ -396,6 +397,18 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
       callbacks.current.stop();
     };
   },[scene?.key,voice,narration.enabled,playing,tarotScript,tarotEndingText,tarotV3,tarotV3?script:null]);
+  const spokeQrFor=useRef(null);
+  useEffect(()=>{
+    if(!premiumEnd||!share||!qrScannable||!voice||!narration.enabled)return;
+    const receipt=result.id??result.viewToken;
+    if(!receipt||spokeQrFor.current===receipt)return;
+    const timer=setTimeout(()=>{
+      if(document.hidden)return;
+      spokeQrFor.current=receipt;
+      callbacks.current.playScene(PREMIUM_QR_SPOKEN,{readyOnly:true});
+    },300);
+    return ()=>{clearTimeout(timer);callbacks.current.stop();};
+  },[premiumEnd,share,qrScannable,result.id,result.viewToken,voice,narration.enabled]);
   useEffect(()=>{
     if(!voice||narration.state!=="ended")return;
     const settle=setTimeout(()=>setVoiceFinished(true),1050);
@@ -533,7 +546,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
               {!tarotV3&&<strong>{keepsakes[result.type]} 받기</strong>}
               <ReportQrCode result={result} allowLan={allowLan} requireHttps={location.protocol==="https:"} openLabel={premiumEnd||tarotEnd?undefined:result.certificate?"증서 열기":"전체 풀이 열기"} onImageReady={premiumEnd||tarotEnd?setQrScannable:undefined}/>
               {result.detailToken&&<button type="button" onClick={()=>setQr("detail")}>개인 상담 전문 QR</button>}
-              <small>{tarotV3&&!tarotLive?"테스트 기기에서 전체 풀이를 열어 보세요.":"휴대전화 카메라로 QR코드를 스캔해 주세요."}</small>
+              <small>{tarotV3&&!tarotLive?"테스트 기기에서 전체 풀이를 열어 보세요.":premiumEnd?PREMIUM_QR_SPOKEN:"휴대전화 카메라로 QR코드를 스캔해 주세요."}</small>
               {result.type==="premium"&&<small>{result.partial?"상세 운명서를 작성 중입니다. 같은 QR에서 완성 상태와 월별 운세를 확인하세요.":"월별 운세와 전체 상세 풀이가 담겨 있습니다."}</small>}
             </div>}
             {result.partial&&result.failed&&<button type="button" onClick={retry}>같은 접수의 상담 이어가기</button>}

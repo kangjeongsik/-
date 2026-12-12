@@ -1,3 +1,4 @@
+import {PREMIUM_FORK_PROMPT} from "./consultation-playback-timing.js";
 import {chronicleChapters} from "./destiny-chronicle.js";
 import {readingBlocks} from "./premium-chapter-state.js";
 import {compactPremium} from "./premium-compact.js";
@@ -370,7 +371,14 @@ export function consultationScenes(result,firstDoor){
           const action=filmSentences([focus.flow,focus.advice].filter(Boolean).join(" "),null,
             {limit:focus.flow?.startsWith("이 시기에는 이렇게 해보세요.")?2:1,target:140});
           const text=sceneNarrationText({bridge:lead,text:action});
-          return {...item,text,timeReading:{topic:focus.topic,flow:action}};
+          // Separate the visible action from interpretation without changing the spoken excerpt.
+          const actionParts=narrationUnits(action);
+          const isAdvice=line=>/(?:보세요|좋습니다|도움|권합니다|준비|살펴|조언|해보세요|해야\s*해요|챙기세요)/u.test(line);
+          const actionIndex=actionParts.findIndex(line=>isAdvice(line)||
+            (focus.advice&&normalized(focus.advice)===normalized(line)));
+          const flow=actionIndex<0?action:actionParts.slice(0,actionIndex).join(" ");
+          const advice=actionIndex<0?undefined:actionParts.slice(actionIndex).join(" ");
+          return {...item,text,timeReading:{topic:focus.topic,flow,advice}};
         });
       }
       if(id==="seasons"&&compactPremium(result)&&opening.length){
@@ -385,7 +393,7 @@ export function consultationScenes(result,firstDoor){
       }else if(id==="seasons"&&scenes[entry]&&timing[0])scenes[entry]={...scenes[entry],facts:timing[0].facts};
       else scenes.push(...timing.map(scene=>({...base,category:timingCategory[id],...scene})));
       if(!shortFilm&&journeyBridges[id]&&scenes[entry])scenes[entry]={...scenes[entry],bridge:journeyBridges[id]};
-      if(id==="present")scenes.push({...base,key:"fork",fork:true,poster:actor.portrait,category:"먼저 걸어갈 길을 선택하세요"});
+      if(id==="present")scenes.push({...base,key:"fork",fork:true,poster:actor.portrait,category:PREMIUM_FORK_PROMPT});
     }
   }
   if(!result.partial){
