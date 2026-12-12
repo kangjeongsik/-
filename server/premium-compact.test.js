@@ -259,3 +259,36 @@ test("only personality chapter uses the brief screen cut, while its QR copy stay
   assert.ok(solo.find(s=>s.key==="blessings-1").text.length<scenes.find(s=>s.key==="summary-1").text.length);
   assert.equal(report.sections[1].body,body);
 });
+
+
+test("premium memory forest keeps the two calculated periods in order and leaves the QR body untouched",()=>{
+  const prepared=prepare(person);
+  const focus=premiumFocus(prepared);
+  for(const plainLanguage of [false,true]){
+    const request=compactRequest({...prepared,readingReview:{plainLanguage}},compactGroups[0],focus);
+    assert.match(request.instructions,/타고난 기질과 2장의 성격·강점·단점/);
+    assert.match(request.instructions,/과거 구간을 오래된 순서/);
+    assert.deepEqual(request.input.past,focus.past);
+  }
+  const copy=[
+    "처음엔 남의 설명을 듣기보다 손으로 직접 해볼 때 내 것이 되기 쉬운 시기였어요.",
+    "나중에는 익숙한 방법도 불편하면 순서를 바꾸는 쪽으로 강점이 넓어지는 시기예요. 같은 일을 여러 번 확인해야 한다면 더 빨리 끝내는 데서 멈추지 않고 누구나 확인할 수 있게 기준을 적어두는 식이에요. 다만 고칠 곳을 먼저 봤다고 해서 모든 일을 혼자 맡을 필요는 없어요.",
+    "두 시기를 잇는 기준은 직접 익힌 방법이 다음 사람도 쓸 수 있느냐는 거예요."
+  ];
+  const past={key:"past",body:copy.join("\n\n")};
+  const report={schemaVersion:"premium-12-v1",plainLanguage:true,sections:[past]};
+  const result={type:"premium",readingDate:prepared.today,timing:prepared.evidence.timing,report};
+  const scenes=consultationScenes(result).filter(scene=>scene.key.startsWith("past-"));
+  assert.equal(scenes.length,3);
+  assert.deepEqual(scenes.map(s=>s.category),["그때의 나","달라진 나","지금까지 이어진 힘"]);
+  assert.deepEqual(scenes.map(s=>s.facts?.[0]?.[1]),[...focus.past.map(p=>p.starts.slice(0,10)+" ~ "+p.endsAt.slice(0,10)),undefined]);
+  assert.ok(copy[1].startsWith(scenes[1].text));
+  assert.ok(scenes[1].text.length<copy[1].length);
+  assert.equal(past.body,copy.join("\n\n"));
+  const withoutClock=consultationScenes({...result,timing:undefined}).filter(scene=>scene.key.startsWith("past-"));
+  assert.equal(withoutClock.length,3);
+  assert.ok(withoutClock.every(s=>!s.facts));
+  const tarot=consultationScenes({type:"tarot",report:{sections:[past]}}).filter(scene=>scene.key.startsWith("past-"));
+  assert.ok(tarot.length<3);
+  assert.ok(tarot.every(s=>!s.facts));
+});

@@ -249,8 +249,8 @@ export function consultationScenes(result,firstDoor){
     const opening=focused.slice(0,premium&&id!=="bonds"?1:type==="annual"||type==="couple"?3:2).flatMap(section=>(
       expandedTarot&&/^(past|present|direction)$/u.test(section.key)
         ?readingBlocks(section.body).flatMap(({body})=>excerpts(body,Infinity,160,[],false))
-        :premium&&compactPremium(result)&&((id==="summary"&&section.key==="summary")||(id==="strength"&&section.key==="blessings"))
-          ?threeParagraphPlayback(section.body,shown,{brief:id==="strength"})
+        :premium&&compactPremium(result)&&((id==="summary"&&section.key==="summary")||(id==="strength"&&section.key==="blessings")||(id==="seasons"&&section.key==="past"))
+          ?threeParagraphPlayback(section.body,shown,{brief:id==="strength"||id==="seasons"})
           :excerpts(section.body,premium?1:2,type==="saju"?94:premium?(section.key==="love"?275:id==="present"?85:125):170,shown,completeQuotes))
       .map((text,j)=>({...base,art:experienceArt(type,id,section.key)??base.art,key:`${section.key}-${j}`,category:premium?adaptedCategories[section.key]??category[section.key]:undefined,
         heading:j===0&&section.headline&&!normalized(text).includes(normalized(section.headline))&&!text.startsWith(title)?section.headline:undefined,text,
@@ -298,7 +298,16 @@ export function consultationScenes(result,firstDoor){
     if(premium){
       const timingCategory={seasons:"이전 · 현재 · 다음 대운",turning:"재물운 · 성취운 · 인연운",present:"올해 운세 · 내년 운세"};
       const timing=timingScenes(result,id);
-      if(id==="seasons"&&scenes[entry]&&timing[0])scenes[entry]={...scenes[entry],facts:timing[0].facts};
+      if(id==="seasons"&&compactPremium(result)&&opening.length){
+        const readingAt=timestamp(result.readingDate&&`${result.readingDate} ${result.timing?.referenceTime??"00:00:00"}`);
+        const past=(result.timing?.periods??[]).filter(item=>range(item)&&timestamp(item.endsAt)<=readingAt).slice(-2);
+        opening.forEach((_,index)=>{
+          const subject=["그때의 나","달라진 나","지금까지 이어진 힘"][index];
+          const window=index===0?past[0]:index===1?past[1]:undefined;
+          scenes[entry+index]={...scenes[entry+index],category:subject,
+            ...(window?{facts:[["지나온 시기",range(window)]]}:{})};
+        });
+      }else if(id==="seasons"&&scenes[entry]&&timing[0])scenes[entry]={...scenes[entry],facts:timing[0].facts};
       else scenes.push(...timing.map(scene=>({...base,category:timingCategory[id],...scene})));
       if(journeyBridges[id]&&scenes[entry])scenes[entry]={...scenes[entry],bridge:journeyBridges[id]};
       if(id==="present")scenes.push({...base,key:"fork",fork:true,poster:actor.portrait,category:"먼저 걸어갈 길을 선택하세요"});
