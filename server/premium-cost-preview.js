@@ -40,11 +40,12 @@ function build(prepared,group,focus,accepted,repair){
   return {instructions,input,schema:request.schema};
 }
 
-export async function optimizedPremiumPreview(provider,prepared,{mode,progress,checkpoint={},stressAnnual=false}={}){
+export async function optimizedPremiumPreview(provider,prepared,{mode,progress,checkpoint={},journal={},persist,stressAnnual=false}={}){
   if(prepared.kind!=="premium"||!prepared.compactPremium||!["sol","astra","hybrid"].includes(mode))throw Error("preview_only");
   const starter=mode==="astra"?astra:sol;
   const focus=premiumFocus(prepared),year=prepared.evidence.timing.years[0]?.year;
-  const book={...checkpoint},attempts=[],sectionModels={},repairs={};
+  const book={...checkpoint},calls={...journal},attempts=[],sectionModels={},repairs={};
+  const save=()=>persist?.(book,calls);
   const rule={complete:false,customerVoice:true,plainLanguage:true,lifeStage:prepared.adaptation?.people?.[0]?.stage};
   const start=performance.now();let firstMs=null;
   const validate=(key,s)=>{
@@ -57,12 +58,18 @@ export async function optimizedPremiumPreview(provider,prepared,{mode,progress,c
   };
   const full=()=>compactReport(book,focus,{...rule,complete:true});
   async function generate(group,model,phase,repair){
+    const callKey=repair?group.id+":"+repair.key+":"+repairs[repair.key]:group.id+":initial";
+    const saved=calls[callKey];
+    if(saved?.state==="ready")return saved.sections;
+    if(saved)throw Error(saved.state==="pending"?"premium_attempt_unconfirmed":saved.code);
     if(attempts.length>=8||performance.now()-start>270000)throw Error("preview_budget_or_deadline");
     const {instructions,input,schema}=build(prepared,group,focus,book,repair);
     const body={model,store:false,reasoning:{effort:"low"},max_output_tokens:group.tokens,
       instructions,input:JSON.stringify(input),prompt_cache_key:"fortune-premium-12-v1",
       text:{format:{type:"json_schema",strict:true,name:"fortune_premium_12_v1",schema}}};
     if(Buffer.byteLength(JSON.stringify(body))>64000||group.tokens>5300)throw Error("preview_request_cap");
+    calls[callKey]={state:"pending"};
+    await save();
     const t=performance.now(),attempt={model,keys:group.keys,phase};attempts.push(attempt);
     try{
       const r=await provider.responses.create(body,{maxRetries:0,timeout:Math.min(90000,Math.max(2000,275000-(performance.now()-start)))});
@@ -73,8 +80,21 @@ export async function optimizedPremiumPreview(provider,prepared,{mode,progress,c
       attempt.usd=((n.input-n.cached)*normal+n.cached*cache+n.output*output)/1e6;
       const text=r.output_text||r.output?.flatMap(m=>m.content?.filter(c=>c.type==="output_text").map(c=>c.text)??[]).join("");
       if(r.status!=="completed"||!text)throw Error(r.incomplete_details?.reason??"response_missing_text");
-      return JSON.parse(text).sections??{};
-    }catch(e){attempt.error=e.status??e.code??e.message;throw e;}
+      const sections=JSON.parse(text).sections??{};
+      calls[callKey]={state:"ready",sections};
+      await save();
+      return sections;
+    }catch(e){
+      attempt.error=e.status??e.code??e.message;
+      if(calls[callKey]?.state==="pending"){
+        // No automatic replay after a timeout/unknown billable outcome.
+        const code=e.code??(typeof e.status==="number"?e.status===429?"provider_rate_limit":"provider_unavailable":
+          e.name==="APIConnectionTimeoutError"?"provider_timeout":e.message);
+        calls[callKey]={state:"failed",code};
+        await save();
+      }
+      throw e;
+    }
     finally{attempt.ms=Math.round(performance.now()-t);}
   }
   async function patch(key,group,problem,initial){
@@ -101,7 +121,11 @@ export async function optimizedPremiumPreview(provider,prepared,{mode,progress,c
   try{
     for(const group of compactGroups){
       const keys=group.keys.filter(key=>!book[key]);
-      if(!keys.length)continue;
+      if(!keys.length){
+        if(group.id==="identity")firstMs=Math.round(performance.now()-start);
+        if(group.id!=="timing")await progress?.({...book},{...compactReport(book,focus,rule),filmEdition:"highlights-5m-v1"},group.id);
+        continue;
+      }
       const output=await generate({...group,keys},starter,"initial");
       for(const key of keys){
         const candidate=stressAnnual&&mode==="hybrid"&&key==="annual"?
@@ -109,16 +133,22 @@ export async function optimizedPremiumPreview(provider,prepared,{mode,progress,c
         try{book[key]=validate(key,candidate);sectionModels[key]=starter;}
         catch(e){await patch(key,group,e,output[key]);}
       }
+      if(group.id!=="timing"){
+        for(let check=0;check<3;check++){
+          try{compactReport(book,focus,rule);break;}
+          catch(e){const k=e.sectionKeys?.findLast(key=>keys.includes(key));if(!k||check===2)throw e;await patch(k,group,e,book[k]);}
+        }
+      }
       // Ready chapters are the actual player contract, not just an HTTP success.
       if(group.id==="identity")firstMs=Math.round(performance.now()-start);
-      if(group.id!=="timing")await progress?.({...book},{...compactReport(book,focus,rule),filmEdition:"highlights-5m-v1"});
+      if(group.id!=="timing")await progress?.({...book},{...compactReport(book,focus,rule),filmEdition:"highlights-5m-v1"},group.id);
     }
     let report;
     for(let checks=0;checks<=3;checks++){
       try{report=full();break;}
       catch(e){
         if(checks===3)throw e;
-        let key=e.sectionKeys?.at(-1),target;
+        let key=e.sectionKeys?.findLast(key=>timed.includes(key)),target;
         if(!key&&e.reviewLength){
           const lens=e.reviewLength, other=lens.bodySize-lens.focusSize;
           const delta=Math.round(other*.426/(1-.426)-lens.focusSize);
@@ -134,7 +164,7 @@ export async function optimizedPremiumPreview(provider,prepared,{mode,progress,c
     }
     return {mode,report:{...report,filmEdition:"highlights-5m-v1"},firstMs,totalMs:Math.round(performance.now()-start),attempts,sectionModels};
   }catch(e){
-    return {mode,error:e.message,report:null,firstMs,totalMs:Math.round(performance.now()-start),attempts,sectionModels,
+    return {mode,error:e.code??e.message,report:null,firstMs,totalMs:Math.round(performance.now()-start),attempts,sectionModels,
       readyKeys:Object.keys(book),sample:book};
   }
 }

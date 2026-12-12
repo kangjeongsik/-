@@ -24,8 +24,9 @@ import {portraitConfig,portraitSaleReservation,makeLocalPortraitReservations,sta
 import {aiPrices,visionPrices,budgetError,guardedProvider,usec,reconcilePhotoAlias} from "./ai-budget.js";
 import {confirmPayment,paymentReadiness} from "./payment.js";
 import {validEquipmentSnapshot} from "../src/equipment-status.js";
-import {localProductModels,orderReportModel,premiumReportModel,resolveReportModel} from "./model-policy.js";
+import {localProductModels,orderReportModel,premiumReportModel,premiumStarterModel,premiumHybridPolicy,usePremiumHybrid,resolveReportModel} from "./model-policy.js";
 import {prepareReport, createReport, demoReport, reportModels, reportModelRates, reportProductKeys, reportFailure} from "./report.js";
+import {optimizedPremiumPreview} from "./premium-cost-preview.js";
 import {narrationScript,resultVoice,synthesizeNarration} from "./result-narration.js";
 import {paidSajuReview,sajuWordingVersion} from "./reading-quality-review.js";
 import {shareOrigin, reportRetentionDays, resultExpiry, stampResult, cleanResults, withoutPhotoOriginal, createLocalResultCache} from "./report-sharing.js";
@@ -194,8 +195,8 @@ function validationComparison(){
    process.env.FORTUNE_VALIDATION_PREMIUM_MODEL==="gpt-6.2-sol"&&kind!=="premium"&&reportProductKeys.includes(kind)&&!isPhotoProduct(kind)
    ?{kind,model:"gpt-6.2-sol"}:null;
 }
-app.get("/api/health",(q,s)=>s.json({ok:true,version,ai:!!ai,storage:usePg?"postgres":"local",
- ...(localReports?{isolated:Boolean(isolatedDir),validation:"local",...(fieldCheck?{fieldCheck:true}:{}),vision:Boolean(ai&&process.env.FORTUNE_VISION_MODEL),premiumSchema:"premium-12-v1",premiumModel:premiumReportModel}:{})}));
+app.get("/api/health",(q,s)=>s.json({ok:true,version,ai:!!ai,storage:usePg?"postgres":"local",premiumPolicy:premiumHybridPolicy,
+ ...(localReports?{isolated:Boolean(isolatedDir),validation:"local",...(fieldCheck?{fieldCheck:true}:{}),vision:Boolean(ai&&process.env.FORTUNE_VISION_MODEL),premiumSchema:"premium-12-v1",premiumModel:premiumStarterModel}:{})}));
 const recentAi={lastLiveSuccess:null,lastLiveError:null,lastDemo:null};
 function noteAi(kind,mode,error,usage){
  const event={kind,at:new Date().toISOString(),...(error?{code:error}:{}),...(usage?.model?{model:usage.model}:{})};
@@ -737,6 +738,7 @@ app.post("/api/payment/confirm",asyncRoute(async(q,s)=>{
    sales.push({orderId,amount,provider,product:productKey,productKey,reportProofHash:hash,createdAt:new Date().toISOString(),
      storeId:configuredStore,deviceId:configuredDevice,offerName:offer.name,businessDate:day,
      reportModelAtPayment:reportModel(cfg,productKey),
+     ...(productKey==="premium"?{premiumPolicyAtPayment:premiumHybridPolicy}:{}),
      annualYear:productKey==="annual"?annualSaleYear(day,offer.annualMode):undefined,
      settlement:settlementSnapshot(amount,cfg.stores?.[configuredStore]?.contract,cfg.exchangeRate??null),
      refund:null,cancellation:null});
@@ -785,6 +787,17 @@ async function recordReportAudit(orderId,code,usage,modelSelection){
 }
 const proofHash = proof => createHash("sha256").update(proof).digest("hex");
 const inFlightReports=new Set();
+
+async function claimPremiumReceipt(orderId){
+  if(!pool)return ()=>{};
+  const holder=randomBytes(16).toString("hex");
+  const sql="INSERT INTO premium_read_leases(order_id, holder, until_at) VALUES($1,$2,now()+interval '6 minutes') "+
+    "ON CONFLICT(order_id) DO UPDATE SET holder=EXCLUDED.holder, until_at=EXCLUDED.until_at "+
+    "WHERE premium_read_leases.until_at<=now() RETURNING holder";
+  const result=await pool.query(sql,[proofHash(orderId),holder]);
+  if(!result.rowCount)return null;
+  return ()=>pool.query("DELETE FROM premium_read_leases WHERE order_id=$1 AND holder=$2",[proofHash(orderId),holder]);
+}
 async function persistReport(id,data){
  const days=reportRetentionDays(await readSettings());
  return resultStore.change(stored=>{
@@ -891,8 +904,12 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
  }
  if(inFlightReports.has(id))return isPhotoProduct(kind)?rejectPhoto(409,"reading_in_progress"):s.status(409).json({code:"reading_in_progress"});
  inFlightReports.add(id);
- let modelSelection, streamHeartbeat;
+ let modelSelection, streamHeartbeat, releaseReceipt;
  try{
+  if(kind==="premium"&&sale?.premiumPolicyAtPayment===premiumHybridPolicy){
+    releaseReceipt=await claimPremiumReceipt(orderId);
+    if(!releaseReceipt)return s.status(409).json({code:"reading_in_progress"});
+  }
   let saved;
   if(mode==="live"){
     saved=rehearsal?rehearsalResults.get(id):(await read())[orderId];
@@ -977,7 +994,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
   const policy=dev?validationComparison():null;
   const comparison=policy?.kind===kind?policy.model:null;
   const resume=saved?.draftVersion===18&&saved.draftKind===kind||
-    kind==="premium"&&(saved?.draftVersion===15||saved?.draftVersion===19&&saved.draftKind===kind);
+    kind==="premium"&&(saved?.draftVersion===15||[19,20].includes(saved?.draftVersion)&&saved.draftKind===kind);
   const review=paidSajuReview({kind,enabled:process.env.FORTUNE_SAJU_PLAIN_LANGUAGE!=="0",saved,paid:Boolean(sale||trialSale)&&!dev});
   const timingSale=sale||trialSale;
   try{prepared=prepareReport(kind,kind==="annual"&&timingSale?{...input,annualYear:timingSale.annualYear}:input,
@@ -987,11 +1004,13 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     if(kind==="tarot"&&(prepared.evidence.questionId||process.env.FORTUNE_TAROT_CARD_ANSWERS!=="0"))prepared.curatedTarot=true;
     if(comparison&&kind==="premium")prepared.validationBaseline=true;
     if(kind==="annual"&&progressive===true&&mode==="live")prepared.progressiveAnnual=true;
-    if(kind==="premium"&&mode==="live")prepared.compactPremium=!saved?.draftVersion||saved.draftVersion===19;
+    if(kind==="premium"&&mode==="live")prepared.compactPremium=!saved?.draftVersion||[19,20].includes(saved.draftVersion);
   }catch{return s.status(400).json({code:"invalid_input"});}
+  const hybrid=usePremiumHybrid({kind,mode,compact:prepared.compactPremium,saved,sale,rehearsal,isolated:dev&&Boolean(isolatedDir)});
+  if(hybrid&&!review)prepared.readingReview={mode:"candidate-year",focus:"",plainLanguage:true};
   const reportSettings=await readSettings();
   const configured=rehearsal?resolveReportModel(reportSettings,kind,{local:true,environment:process.env.OPENAI_MODEL}):reportModel(reportSettings,kind);
-  const selected=orderReportModel(configured,{paidModel:sale?.reportModelAtPayment,comparison});
+  const selected=hybrid?premiumStarterModel:orderReportModel(kind==="premium"?premiumReportModel:configured,{paidModel:sale?.reportModelAtPayment,comparison});
   modelSelection={atPayment:sale?.reportModelAtPayment??null,atReading:configured,requested:selected};
   if(!(dev&&mode==="demo")&&!ai){
     noteAi(kind,mode,"ai_key_missing");
@@ -1012,8 +1031,9 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     (key,value)=>key==="unknownLuck"?undefined:value)):null;
   if(draftKey&&saved?.draftVersion&&(!resume||saved.draftKey!==draftKey))return s.status(400).json({code:"report_input_changed"});
   const onCheckpoint=draftKey?async(draft,sections,readyAreas,partialReport)=>{
-    await saveReport({draftVersion:prepared.compactPremium?19:18,draftKind:kind,draftKey,readingDate:prepared.today,referenceTime:prepared.evidence.timing?.referenceTime,
-      createdAt:context.createdAt,draft,...(review?{sajuWording:sajuWordingVersion}:{}),...(stream?{viewToken}: {})});
+    await saveReport({draftVersion:hybrid?20:prepared.compactPremium?19:18,draftKind:kind,draftKey,readingDate:prepared.today,referenceTime:prepared.evidence.timing?.referenceTime,
+      ...(hybrid?{premiumPolicy:premiumHybridPolicy}:{}),
+      createdAt:context.createdAt,draft,...(review?{sajuWording:sajuWordingVersion}:{}),...(stream||hybrid?{viewToken}: {})});
     if(!stream||s.destroyed||!sections.length)return;
     if(!s.headersSent)s.set({"Content-Type":"application/x-ndjson","X-Accel-Buffering":"no"});
     const chapter={...context,...(!rehearsal&&kind==="premium"?{viewToken}:{}),partial:true,readyAreas,report:partialReport??{mode:"ai",sections}};
@@ -1035,8 +1055,33 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     streamHeartbeat.unref();
     s.once("close",()=>clearInterval(streamHeartbeat));
   }
-  const report=dev&&mode==="demo"?demoReport(prepared):await createReport(
-    guardedProvider(ai,budget,policyFor(reportSettings)),selected,prepared,
+  const provider=mode==="live"?guardedProvider(ai,budget,policyFor(reportSettings)):null;
+  async function hybridReport(){
+    const checkpoint=resume?saved.draft:null;
+    let journal=checkpoint?.journal??{};
+    const outcome=await optimizedPremiumPreview(provider,prepared,{mode:"hybrid",
+      checkpoint:checkpoint?.chapters??{},journal,
+      persist:(chapters,calls)=>{
+        journal=calls;
+        return onCheckpoint({chapters,journal},[],[]);
+      },
+      progress:(chapters,partial,group)=>onCheckpoint({chapters,journal},partial.sections,
+        group==="identity"?["identity"]:["identity","relationships"],partial)});
+    const attempts=outcome.attempts.map(({tokens,keys,error,...a})=>({...a,sections:keys,input:tokens?.input??null,
+      output:tokens?.output??null,cached:tokens?.cached??null,code:error??null}));
+    const sum=key=>attempts.reduce((total,a)=>total+(a[key]??0),0);
+    const costs=attempts.filter(a=>Number.isFinite(a.usd));
+    const usage={model:premiumStarterModel,modelPolicy:premiumHybridPolicy,elapsedMs:outcome.totalMs,
+      firstChapterMs:outcome.firstMs,input:sum("input"),output:sum("output"),cached:sum("cached"),attempts,
+      retries:attempts.filter(a=>a.phase!=="initial").length,
+      astraRescues:attempts.filter(a=>a.phase==="astra_rescue").length,
+      unknownBilledAttempts:attempts.filter(a=>a.input===null&&!String(a.code).startsWith("ai_")).length,
+      estimatedUsd:costs.length?Math.round(sum("usd")*1e6)/1e6:attempts.length?null:0};
+    if(!outcome.report)throw Object.assign(Error(outcome.error),{code:outcome.error,reportUsage:usage});
+    return {...outcome.report,usage};
+  }
+  const report=dev&&mode==="demo"?demoReport(prepared):hybrid?await hybridReport():await createReport(
+    provider,selected,prepared,
     {onCheckpoint,checkpoint:resume?saved.draft:undefined,premiumTimingSplit:kind==="premium"&&(rehearsal||process.env.FORTUNE_PREMIUM_TIMING_SPLIT==="1")});
   const result={...context,report,createdAt:new Date().toISOString()};
   result.viewToken=viewToken;
@@ -1063,7 +1108,8 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
   const diagnostic=dev&&localReports&&e.reportUsage?{usage:e.reportUsage}:undefined;
   if(s.headersSent)return s.end(JSON.stringify({code:reason,...diagnostic})+"\n");
   if(!s.destroyed)return s.status(["photo_retake","palm_more_detail","invalid_input"].includes(reason)?422:502).json({code:reason,...diagnostic});
- }finally{clearInterval(streamHeartbeat);inFlightReports.delete(id);annualVoiceDrafts.delete(id);}
+ }finally{clearInterval(streamHeartbeat);try{await releaseReceipt?.();}catch{console.warn("[PREMIUM] receipt lease release failed");}
+   inFlightReports.delete(id);annualVoiceDrafts.delete(id);}
 }));
 const rehearsalFaceVoice=createFaceVoiceService({
  env:{...process.env,FORTUNE_FACE_VOICE_ENABLED:process.env.FORTUNE_FACE_REHEARSAL_VOICE==="0"?"0":"1",FORTUNE_FACE_VOICE_DAILY_LIMIT:"4"},
@@ -1451,7 +1497,7 @@ async function start(){
    const updated=await budgetTransaction(ledger=>reconcilePhotoAlias(ledger,audit));
    console.info("[PHOTO BUDGET]",updated?"historic snapshot reservation settled":"no eligible historic reservation");
  }
- if(pool){await pool.query("CREATE TABLE IF NOT EXISTS kiosk_data (name TEXT PRIMARY KEY, value JSONB NOT NULL)");await pool.query("SELECT 1");}
+ if(pool){await pool.query("CREATE TABLE IF NOT EXISTS kiosk_data (name TEXT PRIMARY KEY, value JSONB NOT NULL)");await pool.query("CREATE TABLE IF NOT EXISTS premium_read_leases (order_id TEXT PRIMARY KEY, holder TEXT NOT NULL, until_at TIMESTAMPTZ NOT NULL)");await pool.query("SELECT 1");}
  const sweep=()=>cleanupResults().catch(error=>console.error("[RESULT RETENTION]",error.code??"cleanup_failed"));
  if(!publicPrelaunch&&(!localReports||isolatedDir&&process.env.FORTUNE_ENABLE_RESULT_CLEANUP==="1")){
    void sweep();

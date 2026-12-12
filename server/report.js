@@ -755,6 +755,7 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
 }
 
 const reportValidationCodes=new Set([
+  "premium_attempt_unconfirmed",
   "response_refused","response_token_limit","response_missing_text","response_invalid_json","provider_response_failed",
   "missing_sections","length_outside_target","repeated_content","card_grounding_mismatch","raw_chart_repeated","invalid_overview","tarot_scope_mismatch",
   "report_evidence_missing","report_unfounded_prediction","report_generic","report_jargon","report_plain_jargon","report_plain_unclear","report_consultation_style","report_title_or_period_mismatch"

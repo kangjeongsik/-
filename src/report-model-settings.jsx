@@ -13,7 +13,7 @@ export function ReportModelSettings({settings,setSettings,status,products}){
         {choices.map(model=><option key={model} value={model}>{model}{availability(model)}</option>)}
       </select>
     </label>
-    {products.filter(([kind])=>kind!=="face"&&kind!=="palm").map(([kind,label])=>kind==="premium"?<p key={kind}>{label} · {status?.byProduct?.premium??"gpt-6.3-astra"} (프리미엄 전용){availability(status?.byProduct?.premium??"gpt-6.3-astra")}</p>:<label key={kind}>{label}
+    {products.filter(([kind])=>kind!=="face"&&kind!=="palm").map(([kind,label])=>kind==="premium"?<p key={kind}>{label} · {status?.byProduct?.premium??"gpt-6.2-sol"} 우선 · Sol 재검증 실패한 편만 Astra{availability(status?.byProduct?.premium??"gpt-6.2-sol")}</p>:<label key={kind}>{label}
       <select value={settings.reportModelsByProduct?.[kind]||""} onChange={event=>setSettings({...settings,
         reportModelsByProduct:{...settings.reportModelsByProduct,[kind]:event.target.value}})}>
         <option value="">상속{status?.byProduct?.[kind]? ` · 현재 적용 ${status.byProduct[kind]}`:""}{status?.localDefaults?.[kind]? ` · 로컬 기본 ${status.localDefaults[kind]}`:""}</option>

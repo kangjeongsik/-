@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {premiumReportModel,resolveReportModel,orderReportModel} from "./model-policy.js";
+import {premiumReportModel,premiumStarterModel,resolveReportModel,orderReportModel} from "./model-policy.js";
 import {estimateTextRequest} from "./ai-budget.js";
 import {prepareReport,createReport} from "./report.js";
 import {compactGroups,compactRequest,premiumFocus} from "./premium-compact.js";
@@ -11,10 +11,10 @@ const sample=()=>({...prepareReport("premium",{person:{birth:"1990-10-08",time:"
 function draft(key,len){
   return Array.from({length:20},(_,i)=>key+" "+i+"번째 선택에서 어떤 행동이 내 생활에 도움이 되는지 구체적으로 살펴보세요! ").join("").slice(0,len);
 }
-test("Astra 6.3 is pinned only to new Premium orders, with verified bounded pricing",()=>{
+test("Sol starts new Premium orders and Astra rescue retains verified bounded pricing",()=>{
   const old="gpt-6.2-sol";
   const settings={reportModel:old,reportModelsByProduct:{premium:old}};
-  assert.equal(resolveReportModel(settings,"premium"),premiumReportModel);
+  assert.equal(resolveReportModel(settings,"premium"),premiumStarterModel);
   for(const kind of ["annual","saju","tarot","couple"]) assert.equal(resolveReportModel(settings,kind),old);
   assert.equal(orderReportModel(premiumReportModel,{paidModel:old}),old);
   const priced=estimateTextRequest({model:premiumReportModel,input:"{}",instructions:"",store:false,max_output_tokens:5300});

@@ -65,3 +65,24 @@ test("a persistent wrong-year Sol chapter falls back only for that chapter",asyn
  assert.equal(solRun.report,null);
  assert.equal(solRun.error,"report_title_or_period_mismatch");
 });
+
+test("a recovered journal reuses completed requests and does not reissue an unconfirmed repair",async()=>{
+ const calls=[];
+ let captured;
+ const original=await optimizedPremiumPreview(provider(calls,{wrong:true}),p,{mode:"hybrid",persist:(book,journal)=>{
+   captured=structuredClone({book,journal});
+ }});
+ assert.ok(original.report);
+ const repeats=[];
+ const resumed=await optimizedPremiumPreview(provider(repeats,{wrong:true}),p,{mode:"hybrid",
+   checkpoint:captured.book,journal:captured.journal});
+ assert.deepEqual(resumed.report,original.report);
+ assert.equal(repeats.length,0);
+ const unsafe=structuredClone(captured);
+ // Snapshot where the Astra call had been dispatched but no reply was recorded.
+ unsafe.journal["timing:annual:2"]={state:"pending"};
+ const ambiguous=await optimizedPremiumPreview(provider(repeats,{wrong:true}),p,{mode:"hybrid",
+   checkpoint:unsafe.book,journal:unsafe.journal});
+ assert.equal(ambiguous.error,"premium_attempt_unconfirmed");
+ assert.equal(repeats.length,0);
+});

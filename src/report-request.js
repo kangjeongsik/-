@@ -1,4 +1,5 @@
 const messages = {
+  premium_attempt_unconfirmed:"이 접수의 이전 분석 상태를 확인하지 못해 중복 작업을 막았습니다. 접수 번호를 직원에게 알려 주세요.",
   rehearsal_login_required:"실제 AI 테스트 시간이 지났습니다. 관리자 메뉴에서 다시 시작해 주세요.",
   rehearsal_product_disabled:"관리자 설정에서 이 콘텐츠가 꺼져 있습니다. 운영 콘텐츠 선택에서 확인해 주세요.",
   ai_budget_exceeded:"상담 처리 한도에 도달했습니다. 결제한 접수는 보존됩니다. 직원에게 이어서 받기 또는 환불 검토를 요청해 주세요.",
