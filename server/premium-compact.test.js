@@ -320,3 +320,33 @@ test("premium crossroads speaks only the current takeaway before the three choic
   const legacy={...result,report:{...report,schemaVersion:undefined}};
   assert.notEqual(timingScenes(legacy,"present")[0].text,lead);
 });
+
+test("premium three paths keep topic-specific short narration, selected-first order, and the full QR text",()=>{
+  const p=prepare(person),focus=premiumFocus(p);
+  const identity=compactRequest({...p,readingReview:{plainLanguage:true}},compactGroups[0],focus);
+  const ties=compactRequest({...p,readingReview:{plainLanguage:true}},compactGroups[1],focus);
+  assert.match(identity.instructions,/다시 돈을 내는 이유/);
+  assert.match(identity.instructions,/실제 결정권/);
+  assert.match(ties.instructions,/놓친 점을 제때/);
+  assert.match(ties.instructions,/이야기를 마치고 싶은지/);
+  assert.doesNotMatch(compactRequest(p,compactGroups[2],focus).instructions,/재물·전환·인연 중 요청된 편/);
+  const youth=prepare({birth:"2013-07-19",gender:"male",time:"04:10"});
+  assert.match(compactRequest(youth,compactGroups[0],premiumFocus(youth)).instructions,/시간·도구·도움/);
+  assert.doesNotMatch(compactRequest(youth,compactGroups[0],premiumFocus(youth)).instructions,/작은 유료 시범/);
+  const copy={
+    wealth:"돈이 다시 들어오는 이유부터 확인해 보세요. 남는 돈과 내 시간을 함께 살펴보세요.",
+    career:"일을 바꿀 수 있는 자리가 더 어울릴 수 있어요. 결정할 수 있는 범위를 먼저 물어보세요.",
+    love:"가까운 관계에서는 의견을 한 박자 늦춰 보세요. 조언이 필요한지 먼저 물어보세요.",
+    benefactors:"놓친 점을 제때 말해 주는 사람이 힘이 돼요. 작은 일에서 서로 맡은 몫을 지키는지 보세요."
+  };
+  const details="이 뒤에 따라오는 자세한 설명은 화면에서는 줄이고 운명서 본문에는 그대로 남겨 둡니다.";
+  const report={schemaVersion:"premium-12-v1",plainLanguage:true,sections:Object.entries(copy).map(([key,text])=>({key,body:text+"\n\n"+details}))};
+  const result={type:"premium",readingDate:date,report};
+  for(const door of ["prosperity","career","bonds"]){
+    const scenes=consultationScenes(result,door);
+    const paths=scenes.filter(scene=>Object.hasOwn(copy,scene.key?.split("-")[0]));
+    assert.equal(paths[0]?.theme,door);
+    for(const path of paths)assert.equal(path.text,copy[path.key.split("-")[0]]);
+  }
+  assert.ok(report.sections.every(s=>s.body.endsWith(details)));
+});

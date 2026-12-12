@@ -105,6 +105,10 @@ function excerpts(body,limit,maxLength=170,used=[],completeQuotes=true){
   }
   return pages;
 }
+function shortChapterLead(body){
+  const first=readingBlocks(body??"")[0]?.body;
+  return excerpts(narrationUnits(first).slice(0,2).join(" "),1,140)[0];
+}
 function threeParagraphPlayback(body,used,{brief=false}={}){
   const blocks=readingBlocks(body??"").map(block=>block.body.replace(/\s+/gu," ").trim());
   // Three authored paragraphs map to three scenes. Recover missed breaks at
@@ -199,8 +203,7 @@ export function timingScenes(result,id){
     const currentNote=section(active?.key);
     const compactCurrent=result.type==="premium"&&compactPremium(result);
     const currentText=compactCurrent?[]:excerpts(currentNote?.body,12,1);
-    const firstParagraph=compactCurrent?readingBlocks(currentNote?.body??"")[0]?.body:undefined;
-    const compactLead=excerpts(narrationUnits(firstParagraph).slice(0,2).join(" "),1,140)[0];
+    const compactLead=compactCurrent?shortChapterLead(currentNote?.body):undefined;
     const legacyLead=currentText.find(line=>/(?:지금|현재|남은|앞으로)/u.test(line))??currentText[0];
     return active?.starts?[{key:"current-daeun",year:Number.isFinite(year)?year:undefined,category:"현재 대운 속 나의 위치",heading:active.ganZhi,
       period:{range:range(active),remaining:active.endsAt?.slice(0,16),progress:Number.isFinite(progress)?Math.max(0,Math.min(1,progress)):null},
@@ -256,7 +259,9 @@ export function consultationScenes(result,firstDoor){
         ?readingBlocks(section.body).flatMap(({body})=>excerpts(body,Infinity,160,[],false))
         :premium&&compactPremium(result)&&((id==="summary"&&section.key==="summary")||(id==="strength"&&section.key==="blessings")||(id==="seasons"&&section.key==="past"))
           ?threeParagraphPlayback(section.body,shown,{brief:id==="strength"||id==="seasons"})
-          :excerpts(section.body,premium?1:2,type==="saju"?94:premium?(section.key==="love"?275:id==="present"?85:125):170,shown,completeQuotes))
+          :premium&&compactPremium(result)&&["prosperity","career","bonds"].includes(id)
+              ?[shortChapterLead(section.body)].filter(Boolean)
+              :excerpts(section.body,premium?1:2,type==="saju"?94:premium?(section.key==="love"?275:id==="present"?85:125):170,shown,completeQuotes))
       .map((text,j)=>({...base,art:experienceArt(type,id,section.key)??base.art,key:`${section.key}-${j}`,category:premium?adaptedCategories[section.key]??category[section.key]:undefined,
         heading:j===0&&section.headline&&!normalized(text).includes(normalized(section.headline))&&!text.startsWith(title)?section.headline:undefined,text,
         ...(card?{card}:{}),
