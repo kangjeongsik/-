@@ -53,7 +53,7 @@ export const compactTitlesFor=(stage,plainLanguage=false)=>({...titles,...(plain
   Object.fromEntries(Object.entries(everydayChapters).map(([k,[title]])=>[k,title])):{}),
   ...(["child","teen"].includes(stage)?(plainLanguage?youthEverydayTitles:youthTitles):laterTitles[stage])});
 // Match the clinical vocabulary itself, not harmless words such as 합의, 책임 or 배우자.
-const technicalWords=/(?:[\p{Script=Han}]|천간|지장간|십성|명리|일간|(?<![가-힣])일지(?!라도|도|만큼)|월간|월지|월주|년간|연간지|년지|년주|시지|시주|시진|일주(?!일)|원국|(?:[축미자오묘유인신사해진술])(?:과|와)\s*(?:[축미자오묘유인신사해진술])(?:[이가은는]|\s|$)|[갑을병정무기경신임계][자축인묘진사오미신유술해](?:년|월|일지|\s*(?:대운|세운))|축미충|삼합|반합|육합|합화|해살|형살|충살|형충파해|화개|홍염|역마살|정관|편관|편재|정재|비견|겁재|편인|정인|식신|상관(?=격|이 드러|의 기운|은 드러|으로 읽)|절입|입춘|신강|신약|대운|세운|월운|용신|희신|오행)/u;
+const technicalWords=/(?:[\p{Script=Han}]|천간|지장간|십성|명리|일간|(?<![가-힣])일지(?!라도|도|만큼)|월간|월지|월주|년간|연간지|년지|년주|시지|시주|시진|일주(?!일)|원국|(?:[축미자오묘유인신사해진술])(?:과|와)\s*(?:[축미자오묘유인신사해진술])(?:[이가은는]|\s|$)|[갑을병정무기경신임계][자축인묘진사오미신유술해](?:년|월|일지|\s*(?:대운|세운))|축미충|삼합|반합|육합|합화|해살|형살|충살|형충파해|화개|홍염|역마살|정관|편관|편재|정재|비견|겁재|편인|정인|식신|상관(?=격|이 드러|의 기운|은 드러|으로 읽)|절입|입춘|신강|신약|대운|세운(?!\s+(?:계획|목표|기준|원칙|가설|전략|약속|일정|방향|예산|규칙))|월운|용신|희신|오행)/u;
 const premiumJargonHit=text=>typeof text==="string"?text.match(technicalWords)?.[0]:undefined;
 export const hasPremiumJargon=text=>Boolean(premiumJargonHit(text));
 export const compactGroups=[

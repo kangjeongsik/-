@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {prepareReport,createReport,premiumOutputLimit} from "./report.js";
 import {destinyGroups} from "./destiny-evidence.js";
-import {compactGroups,compactRequest,premiumFocus,compactReport} from "./premium-compact.js";
+import {compactGroups,compactRequest,premiumFocus,compactReport,hasPremiumJargon} from "./premium-compact.js";
 import {compactPremium,compactTimeline} from "../src/premium-compact.js";
 import {consultationScenes,timingScenes,sceneNarrationText} from "../src/consultation-scenes.js";
 
@@ -434,4 +434,11 @@ test("premium benchmark examples are only shown for requested sections and never
       assert.ok(!JSON.stringify(forA.input).includes("모범답안 기준"));
     }
   }
+});
+
+test("premium allows the ordinary Korean verb in 세운 계획 but still rejects astrology jargon",()=>{
+  assert.equal(hasPremiumJargon("함께 세운 계획을 바꿔야 한다면 물어보세요."),false);
+  assert.equal(hasPremiumJargon("내가 세운 목표를 다시 읽어 보세요."),false);
+  assert.equal(hasPremiumJargon("세운이 바뀌는 시기예요."),true);
+  assert.equal(hasPremiumJargon("병오 세운의 변화예요."),true);
 });
