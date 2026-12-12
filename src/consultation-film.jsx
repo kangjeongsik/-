@@ -181,7 +181,7 @@ function Arrival({scene,complete,music,volume,premium,outgoing,controls}){
   </main>;
 }
 
-export function ConsultationFilm({result,settings,allowLan,finish,retry,music,volume,soundOn,narration,onVoiceChange}){
+export function ConsultationFilm({result,settings,allowLan,finish,retry,music,volume,soundOn,narration,onVoiceChange,onPreviewTarotDoor}){
   const premium=result.type==="premium";
   const [outgoing,setOutgoing]=useState(null);
   const [firstDoor,setFirstDoor]=useState(null);
@@ -398,6 +398,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   }
   function chooseTarotDoor(id){
     if(!tarotDoors||!tarotChoices.some(choice=>choice.id===id))return;
+    onPreviewTarotDoor?.(id);
     setDoorVisit(previous=>previous?.result===tarotDoorId?previous:{result:tarotDoorId,choice:id,revealed:false});
   }
   function revealTarotDoor(id){
@@ -429,7 +430,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
       {outgoing&&<div key={scene?.key} className="premium-outgoing" style={{backgroundImage:`url("${outgoing}")`}}/>}
       {!scene?.fork&&<div className="film-dust"/>}
     </div>
-    <header className="film-header"><span>FORTUNE · 운명의 문 <small>V{packageInfo.version}</small></span><span>{result.report.mode==="demo"?"개발 예시 · AI 해석 없음":result.certificate?.names?.join(" · ")??(result.displayName&&result.displayName+" 님")}</span>{!premiumEnd&&narrationControl}</header>
+    <header className="film-header"><span>FORTUNE · 운명의 문 <small>{result.report.editorialVersion==="card-answers-v3-preview"?"타로 테스트판":"V"+packageInfo.version}</small></span><span>{result.report.mode==="demo"?"개발 예시 · AI 해석 없음":result.certificate?.names?.join(" · ")??(result.displayName&&result.displayName+" 님")}</span>{!premiumEnd&&narrationControl}</header>
     <div className={scene?.fork?"film-stage adventure-crossroads":"film-stage"}>
       {tarotDoors?<TarotDoors choices={tarotChoices} question={result.report.tarotQuestion?.title} selectedId={tarotEnding?.id} revealed={tarotDoorReady} playbackActive={playing}
         onSelect={chooseTarotDoor} onReveal={revealTarotDoor}/>:bridge&&(bridgeTimeline?.length||bridgeElements?.length)?<section className="film-scene film-bridge" aria-label="명리 계산 보기">

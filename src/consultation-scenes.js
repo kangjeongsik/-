@@ -271,13 +271,14 @@ export function consultationScenes(result,firstDoor){
   const youth=["child","teen"].includes(result.lifeStage);
   const adaptedCategories=youth?youthCategory:(Object.hasOwn(laterCategories,result.lifeStage)?laterCategories[result.lifeStage]:{});
   const actor=premium?explorerMedia(result.charts?.[0]?.gender):null;
-  const expandedTarot=type==="tarot"&&report.editorialVersion==="card-answers-v2";
+  const previewTarot=type==="tarot"&&report.editorialVersion==="card-answers-v3-preview";
+  const expandedTarot=previewTarot||type==="tarot"&&report.editorialVersion==="card-answers-v2";
   const chapters=premium?journeyOrder(firstDoor).map(id=>id==="career"?{id,sections:["career"],art:"reveal/major-7.webp"}:
     id==="prosperity"?{...chronicleChapters.find(chapter=>chapter.id===id),sections:["wealth"]}:
     chronicleChapters.find(chapter=>chapter.id===id)):
     (type==="saju"&&youth?youthDaily:photo?[["summary",type==="face"?"관상의 신전":"손금의 회랑",
       ...report.sections.map(({key})=>key)]]:programs[type]??report.sections.map(({key,title})=>["summary",title,key]))
-      .map(([theme,title,...sections],i)=>({id:theme,title,sections,index:i}));
+      .map(([theme,title,...sections],i)=>({id:theme,title:previewTarot&&theme==="closing"?"세 문을 고르는 기준":title,sections,index:i}));
   const used=new Set();
   const shown=[];
   const groups=chapters.map(({id,title,sections,art,index},chapter)=>{

@@ -190,3 +190,10 @@
   .consultation-film[data-tarot-door-choice] .tarot-door-grid { width:min(96cqw,calc(var(--choice-door-height) * 2.3),48rem); padding-block:.1rem .2rem; }
   .consultation-film[data-tarot-door-choice] .tarot-door-label { min-height:1.85rem; padding:.15rem .1rem; }
 }
+
+/* Bound to the isolated test payload; the existing screen has no guidance data. */
+.tarot-door-stage[data-preview-guidance][data-phase="choose"] {overflow:auto;}
+.tarot-door-stage[data-preview-guidance][data-phase="choose"] .tarot-door-grid {width:min(100%,820px);}
+.tarot-door-stage[data-preview-guidance][data-phase="choose"] .tarot-door-arch {max-height:min(32cqh,235px);}
+.tarot-door-guidance {display:grid; gap:.3em; padding:.18em .15em; font-size:clamp(.69rem,1.45vw,.9rem); text-wrap:pretty;}
+.tarot-door-guidance span+span {color:#e7cb9d;}

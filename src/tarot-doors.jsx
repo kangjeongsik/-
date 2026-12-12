@@ -104,7 +104,7 @@ export function TarotDoors({choices,question,selectedId,revealed,playbackActive=
     if(phase!=="opening")heading.current?.focus({preventScroll:true});
   },[phase]);
   return <section className="tarot-door-stage" data-scene="tarot-doors" data-tarot-doors
-    data-phase={phase} data-choice={selected?.id} data-media-lane={lane??undefined}
+    data-preview-guidance={choices.some(c=>c.when)||undefined} data-phase={phase} data-choice={selected?.id} data-media-lane={lane??undefined}
     data-media-state={fallback?"fallback":media} data-static-opening={phase==="opening"&&fallback||undefined}
     aria-busy={phase==="opening"} aria-labelledby="tarot-door-heading">
     <div className="tarot-door-chamber" aria-hidden="true" />
@@ -132,7 +132,7 @@ export function TarotDoors({choices,question,selectedId,revealed,playbackActive=
           if(phase==="opening"&&!active)return null;
           return <button key={id} type="button" className="tarot-door" data-tarot-door={id}
             data-door-lane={visual}
-            data-active={active||undefined} aria-label={title+" 문 열기"} disabled={Boolean(selected)}
+            data-active={active||undefined} aria-label={title+" 문 열기"} aria-describedby={phase==="choose"&&choice.when?"tarot-guidance-"+id:undefined} disabled={Boolean(selected)}
             onClick={()=>onSelect(id)}>
             <span className="tarot-door-arch" aria-hidden="true">
               <span className="tarot-door-under" />
@@ -143,6 +143,7 @@ export function TarotDoors({choices,question,selectedId,revealed,playbackActive=
             </span>
             <span className="tarot-door-label">
               <small aria-hidden="true">{active?selectedDoorCaption[visual]:["I","II","III"][i]}</small><strong>{title}</strong>
+              {phase==="choose"&&choice.when&&<span className="tarot-door-guidance" id={"tarot-guidance-"+id}><span>{choice.when}</span><span>{choice.tradeoff}</span></span>}
             </span>
           </button>;
         })}
