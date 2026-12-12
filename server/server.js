@@ -24,7 +24,7 @@ import {portraitConfig,portraitSaleReservation,makeLocalPortraitReservations,sta
 import {aiPrices,visionPrices,budgetError,guardedProvider,usec,reconcilePhotoAlias} from "./ai-budget.js";
 import {confirmPayment,paymentReadiness} from "./payment.js";
 import {validEquipmentSnapshot} from "../src/equipment-status.js";
-import {localProductModels,orderReportModel,resolveReportModel} from "./model-policy.js";
+import {localProductModels,orderReportModel,premiumReportModel,resolveReportModel} from "./model-policy.js";
 import {prepareReport, createReport, demoReport, reportModels, reportModelRates, reportProductKeys, reportFailure} from "./report.js";
 import {narrationScript,resultVoice,synthesizeNarration} from "./result-narration.js";
 import {paidSajuReview,sajuWordingVersion} from "./reading-quality-review.js";
@@ -191,7 +191,7 @@ function verifiedNarrationCeiling(){
 function validationComparison(){
  const kind=process.env.FORTUNE_VALIDATION_PRODUCT??"premium";
  return localReports&&isolatedDir&&process.env.FORTUNE_VALIDATION_PHASE==="recheck"&&
-   process.env.FORTUNE_VALIDATION_PREMIUM_MODEL==="gpt-6.2-sol"&&reportProductKeys.includes(kind)&&!isPhotoProduct(kind)
+   process.env.FORTUNE_VALIDATION_PREMIUM_MODEL==="gpt-6.2-sol"&&kind!=="premium"&&reportProductKeys.includes(kind)&&!isPhotoProduct(kind)
    ?{kind,model:"gpt-6.2-sol"}:null;
 }
 app.get("/api/health",(q,s)=>s.json({ok:true,version,ai:!!ai,storage:usePg?"postgres":"local",
@@ -802,7 +802,7 @@ app.post("/api/admin/report-model",asyncRoute(async(q,s)=>{
   try{
    const accessible=new Set();
    for await(const {id} of ai.models.list({timeout:5000,maxRetries:0}))accessible.add(id);
-   available=reportModels.filter(id=>accessible.has(id));connection="connected";
+   available=[...reportModels,premiumReportModel].filter(id=>accessible.has(id));connection="connected";
   }
   catch(e){console.error("[REPORT MODELS]",e.status||e.name);}
  }

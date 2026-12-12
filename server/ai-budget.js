@@ -4,6 +4,8 @@ const asOf="2026-11-30";
 const source="https://developers.openai.com/api/docs/pricing";
 // USD per million tokens is numerically equal to micro-USD per token.
 export const aiPrices={
+  "gpt-6.3-astra":{input:8,cached:.4,output:40,maxInputRate:20,asOf:"2026-12-12",
+    source:"https://developers.openai.com/api/docs/models/gpt-6.3-astra"},
   "gpt-6.2-astra":{input:8,cached:.4,output:40,maxInputRate:20,asOf,source},
   "gpt-6.2-sol":{input:2,cached:.1,output:10,maxInputRate:5,asOf,source}
 };

@@ -1,6 +1,6 @@
 export const premiumLivePath = "/premium-live";
 export const premiumLiveApi = "/api/premium-live";
-export const premiumLiveModel = "gpt-6.2-sol";
+export const premiumLiveModel = "gpt-6.3-astra";
 export const premiumMetricsKey = "fortune:premium-live:usage";
 
 export async function checkPremiumLive(send = fetch) {

@@ -177,7 +177,13 @@ ${template}${group.keys.some(key=>Object.hasOwn(doorCues,key))?"\n재물·전환
     +(everyday?"\n[각 편에서 달리 말할 내용]\n"+group.keys.map(k=>sectionTitles[k]+": "+(youth&&youthCues[k]?youthCues[k]:everydayChapters[k][1])).join("\n")+
       "\n문단을 닫는 조언을 다른 편에 그대로 옮겨도 자연스러우면, 그 편에서만 쓸 수 있는 생활 장면이나 다른 결론으로 고친다. 한 편을 들은 사람이 제목을 보지 않아도 무엇에 대한 이야기인지 알게 쓴다.":"")
     +(prepared.plainJargon?"\n고객에게 보이면 안 되는 직전 답변 속 표현: "+prepared.plainJargon+". 그대로 쓰거나 인용하지 않는다.":"");
-  return {schema,instructions:instructions+guidance+customerEditorial(prepared)+reviewBudget+(timingRetry?
+  const shortFilm=prepared.filmEdition?
+    "\n[영상과 QR] QR 본문은 생략하지 않는다. 각 편의 첫 문장에는 예시·직종을 전제하지 않는 개인의 핵심 답을 쓴다. 두 번째 문장은 고객이 확인해볼 구체적인 행동 한 가지다. 둘을 100자 안팎으로 작성한다. 탄생·강점·과거의 각 문단은 독립된 첫 문장(45~80자)을 두고 그 뒤에 예시를 둔다. 시간 편의 각 핵심 문장은 60자 안팎으로 먼저 답하고, QR에는 이유와 다음 행동을 남긴다. 직업 편은 직종명이 아닌 잘 쓰는 능력과 그 능력을 발휘할 환경부터 말한다. 마무리 제목은 앞 문장을 되풀이하지 않는 한 문장이다."+
+    (group.keys.includes("monthly")?" 월별은 12개월의 큰 흐름과 계산된 핵심 월을 구분한다. 모든 달을 개별 설명했다고 말하지 않는다.":""):
+    "";
+  const timingPacing=prepared.filmEdition&&group.id==="timing"?
+    "\n[QR 시기편 분량] 모든 세부 시기·핵심 근거·행동은 그대로 포함한다. 큰 흐름 본문은 220~270자, 각 세부 제목은 약 30자. 세부 본문은 decade 각각 250~275자, annual 각각 125~145자, monthly 각각 150~170자를 목표로 한다. 앞편과 세부 항목 사이에 반복을 만들지 않는다.":"";
+  return {schema,instructions:instructions+guidance+customerEditorial(prepared)+shortFilm+timingPacing+reviewBudget+(timingRetry?
     "\n직전 시도 분량에 적용할 교정: "+timingRetry+". 길게 나온 편은 도입과 반복되는 문장을 덜고 모든 세부 키와 각 핵심 근거·행동은 남긴다. 잰 분량과 목표는 참고이며, 날짜·월 라벨·조판을 본문에 쓰지 않는다."
     :"")+(retryGuide?"\n"+retryGuide:""),input:{...evidence,charts:natalCharts,
     ...(yearOpening?{currentYearForOpening:yearOpening,monthlyBridge:premiumMonthlyBridge(timing,focus.months)}:{}),life,today:prepared.today,

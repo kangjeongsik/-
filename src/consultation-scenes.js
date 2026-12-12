@@ -105,6 +105,18 @@ function excerpts(body,limit,maxLength=170,used=[],completeQuotes=true){
   }
   return pages;
 }
+// The QR report is the source of truth. Only the stage projection is shortened.
+const fiveMinutePremium=result=>result.type==="premium"&&result.report.filmEdition==="highlights-5m-v1"&&compactPremium(result);
+function filmSentences(body,fallback,{limit=2,target=125}={}){
+  const lines=narrationUnits(body);
+  if(!lines.length)return narrationUnits(fallback)[0];
+  if(lines[0].length>target){
+    const backup=narrationUnits(fallback)[0];
+    if(backup&&backup.length<lines[0].length)return backup;
+  }
+  // Never cut mid-sentence, and never skip a lead while keeping its dependent example.
+  return [lines[0],...(limit>1&&lines[1]&&lines[0].length+lines[1].length+1<=target?[lines[1]]:[])].join(" ");
+}
 function shortChapterLead(body){
   const first=readingBlocks(body??"")[0]?.body;
   return excerpts(narrationUnits(first).slice(0,2).join(" "),1,140)[0];
@@ -112,7 +124,7 @@ function shortChapterLead(body){
 function summitFinalLine(section){
   return narrationUnits(section.headline)[0]??narrationUnits(section.body)[0];
 }
-function threeParagraphPlayback(body,used,{brief=false}={}){
+function threeParagraphPlayback(body,used,{brief=false,film=false,fallback}={}){
   const blocks=readingBlocks(body??"").map(block=>block.body.replace(/\s+/gu," ").trim());
   // Three authored paragraphs map to three scenes. Recover missed breaks at
   // complete-sentence boundaries; never add copy or mutate the QR report.
@@ -121,7 +133,7 @@ function threeParagraphPlayback(body,used,{brief=false}={}){
   return Array.from({length:count},(_,i)=>{
     const paragraph=pieces.slice(Math.floor(i*pieces.length/count),Math.floor((i+1)*pieces.length/count)).join(" ");
     const short=paragraph.length>(brief?120:175)?excerpts(paragraph,1,brief?120:175)[0]:undefined;
-    const visible=brief?(short??paragraph):short&&short.length>=90&&short.length>=paragraph.length*.52?short:paragraph;
+    const visible=film?filmSentences(paragraph,i===0?fallback:null,{limit:1,target:100}):brief?(short??paragraph):short&&short.length>=90&&short.length>=paragraph.length*.52?short:paragraph;
     used.push(...narrationUnits(visible).map(normalized));
     return visible;
   });
@@ -133,6 +145,12 @@ export function sceneNarrationText(scene){
     if(!key||seen.has(key))return false;
     seen.add(key);return true;
   }).join(" ");
+}
+export function premiumFilmSceneMs(scene,script,{speed=1,voice=true}={}){
+  const spoken=Array.from(script??"").length;
+  const min=scene.facts?.length?10500:9000;
+  return Math.max(min,(spoken/8.4*1000+1350)/Math.min(1.25,Math.max(.85,speed||1)))+
+    (voice&&spoken?(scene.clock?3400:1100):0);
 }
 export function sceneDuration(scene,speed=1){
   const characters=Array.from(scene.text??"").length+(scene.facts??[]).reduce((sum,[,value])=>sum+Array.from(value??"").length*.55,0);
@@ -247,6 +265,7 @@ const journeyBridges={
 export function consultationScenes(result,firstDoor){
   const {type,report}=result;
   const premium=type==="premium";
+  const shortFilm=fiveMinutePremium(result);
   const completeQuotes=["premium","saju","annual"].includes(type);
   const photo=type==="face"||type==="palm";
   const youth=["child","teen"].includes(result.lifeStage);
@@ -279,11 +298,11 @@ export function consultationScenes(result,firstDoor){
       expandedTarot&&/^(past|present|direction)$/u.test(section.key)
         ?readingBlocks(section.body).flatMap(({body})=>excerpts(body,Infinity,160,[],false))
         :premium&&compactPremium(result)&&((id==="summary"&&section.key==="summary")||(id==="strength"&&section.key==="blessings")||(id==="seasons"&&section.key==="past"))
-          ?threeParagraphPlayback(section.body,shown,{brief:id==="strength"||id==="seasons"})
+          ?threeParagraphPlayback(section.body,shown,{brief:id==="strength"||id==="seasons",film:shortFilm,fallback:section.headline})
           :premium&&compactPremium(result)&&id==="closing"&&section.key==="closing"
               ?[summitFinalLine(section)].filter(Boolean)
               :premium&&compactPremium(result)&&["prosperity","career","bonds"].includes(id)
-              ?[shortChapterLead(section.body)].filter(Boolean)
+              ?[shortFilm?filmSentences(readingBlocks(section.body)[0]?.body,section.headline):shortChapterLead(section.body)].filter(Boolean)
               :excerpts(section.body,premium?1:2,type==="saju"?94:premium?(section.key==="love"?275:id==="present"?85:125):170,shown,completeQuotes))
       .map((text,j)=>({...base,art:experienceArt(type,id,section.key)??base.art,key:`${section.key}-${j}`,category:premium?adaptedCategories[section.key]??category[section.key]:undefined,
         heading:!(premium&&id==="closing"&&compactPremium(result))&&j===0&&section.headline&&!normalized(text).includes(normalized(section.headline))&&!text.startsWith(title)?section.headline:undefined,text,
@@ -327,10 +346,30 @@ export function consultationScenes(result,firstDoor){
     const secondaryHeld=!["saju","tarot","couple"].includes(type)?{seasons:"lake",prosperity:"treasure",career:"palace-inside",bonds:"red-thread",closing:"clouds"}[id]:null;
     const holdImage=premium?premiumReadingStill(id,actor):secondaryHeld?continuityMedia+secondaryHeld+"-hold.jpg":null;
     const entry=scenes.length;
-    scenes.push(...opening.map(scene=>holdImage?{...scene,still:holdImage}:scene));
+    scenes.push(...opening.filter(scene=>!shortFilm||id!=="turning").map(scene=>holdImage?{...scene,still:holdImage}:scene));
     if(premium){
       const timingCategory={seasons:"이전 · 현재 · 다음 대운",turning:"재물운 · 성취운 · 인연운",present:"올해 운세 · 내년 운세"};
-      const timing=timingScenes(result,id);
+      let timing=timingScenes(result,id);
+      if(shortFilm){
+        if(id==="turning"){
+          const annuals=timing.filter(item=>item.key.startsWith("corridor-"));
+          const wealth=annuals.find(item=>item.timeReading?.topic?.includes("재물운이 눈에 띄게"));
+          const chosen=new Set([annuals[0],wealth??annuals.find(item=>item.boundary)??annuals[1]].filter(Boolean));
+          timing=timing.filter(item=>chosen.has(item)||item.clock);
+        }
+        timing=timing.map(item=>{
+          if(!item.text)return item;
+          const focus=item.timeReading;
+          if(!focus)return {...item,text:filmSentences(item.text,item.heading,{target:125})};
+          // Keep the computed window and the actual next move, not both a long
+          // heading and a second introduction from the full written report.
+          const lead=focus.topic&&(!/[.!?。]$/u.test(focus.topic)?focus.topic+".":focus.topic);
+          const action=filmSentences([focus.flow,focus.advice].filter(Boolean).join(" "),null,
+            {limit:focus.flow?.startsWith("이 시기에는 이렇게 해보세요.")?2:1,target:140});
+          const text=sceneNarrationText({bridge:lead,text:action});
+          return {...item,text,timeReading:{topic:focus.topic,flow:action}};
+        });
+      }
       if(id==="seasons"&&compactPremium(result)&&opening.length){
         const readingAt=timestamp(result.readingDate&&`${result.readingDate} ${result.timing?.referenceTime??"00:00:00"}`);
         const past=(result.timing?.periods??[]).filter(item=>range(item)&&timestamp(item.endsAt)<=readingAt).slice(-2);
@@ -342,7 +381,7 @@ export function consultationScenes(result,firstDoor){
         });
       }else if(id==="seasons"&&scenes[entry]&&timing[0])scenes[entry]={...scenes[entry],facts:timing[0].facts};
       else scenes.push(...timing.map(scene=>({...base,category:timingCategory[id],...scene})));
-      if(journeyBridges[id]&&scenes[entry])scenes[entry]={...scenes[entry],bridge:journeyBridges[id]};
+      if(!shortFilm&&journeyBridges[id]&&scenes[entry])scenes[entry]={...scenes[entry],bridge:journeyBridges[id]};
       if(id==="present")scenes.push({...base,key:"fork",fork:true,poster:actor.portrait,category:"먼저 걸어갈 길을 선택하세요"});
     }
   }
@@ -361,6 +400,10 @@ export function consultationScenes(result,firstDoor){
     heading:result.certificate?.names?.join(" · ")||(result.displayName?`${result.displayName}님의 ${premium?"운명 연대기":"이야기"}`:premium?"나의 운명 연대기":undefined),
     finale:true,still:premium?continuityMedia+"book-lights-hold.jpg":undefined,color:"#e1b974",
      art:({saju:"topics/study.webp",tarot:"topics/general.webp",couple:"topics/love.webp"})[type]??`lobby/${["annual","face","palm"].includes(type)?"premium":type}.webp`});
+  }
+  if(shortFilm)for(const scene of scenes){
+    if(scene.clip)scene.previewLimitMs=4000;
+    else if(!scene.fork&&!scene.finale)scene.fiveMinute=true;
   }
   if(!premium||!report.plainLanguage)return scenes;
   return scenes.map(scene=>{

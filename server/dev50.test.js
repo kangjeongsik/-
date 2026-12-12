@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {localProductModels,orderReportModel,resolveReportModel} from "./model-policy.js";
+import {localProductModels,orderReportModel,premiumReportModel,resolveReportModel} from "./model-policy.js";
 import {modelComparisonSample,ownerOverview,productCostOverview} from "./operations.js";
 import {prepareReport} from "./report.js";
 import {destinyGroups} from "./destiny-evidence.js";
@@ -10,13 +10,13 @@ import {palmCaptureHasDetail} from "../src/kiosk-devices.js";
 const astra="gpt-6.2-astra",sol="gpt-6.2-sol";
 
 test("reviewed local product defaults respect overrides and paid order models",()=>{
-  assert.deepEqual(localProductModels,{saju:sol,premium:sol,tarot:sol,couple:sol,annual:astra});
+  assert.deepEqual(localProductModels,{saju:sol,premium:premiumReportModel,tarot:sol,couple:sol,annual:astra});
   for(const [kind,model] of Object.entries(localProductModels)){
     assert.equal(resolveReportModel({},kind,{local:true}),model);
-    assert.equal(resolveReportModel({},kind,{local:false}),astra);
-    assert.equal(resolveReportModel({reportModelsByProduct:{[kind]:astra}},kind,{local:true,environment:sol}),astra);
+    assert.equal(resolveReportModel({},kind,{local:false}),kind==="premium"?premiumReportModel:astra);
+    assert.equal(resolveReportModel({reportModelsByProduct:{[kind]:astra}},kind,{local:true,environment:sol}),kind==="premium"?premiumReportModel:astra);
   }
-  assert.equal(resolveReportModel({}, "premium",{local:true,environment:astra}),astra);
+  assert.equal(resolveReportModel({}, "premium",{local:true,environment:astra}),premiumReportModel);
   assert.equal(orderReportModel(sol,{paidModel:astra}),astra);
   assert.equal(orderReportModel(astra,{paidModel:astra,comparison:sol}),sol);
 });

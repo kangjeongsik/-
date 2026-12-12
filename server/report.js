@@ -15,8 +15,10 @@ import { reportSchema, validateOverview, validateEditorial, validatePremiumTimin
 import {plainSajuWording} from "./reading-quality-review.js";
 import {compactGroups,compactReport,compactRequest,premiumFocus} from "./premium-compact.js";
 
+import {premiumReportModel} from "./model-policy.js";
+
 export const reportModels = ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-5.2"];
-export const reportModelRates = {"gpt-6.2-astra":[8,40,.4],"gpt-6.2-sol":[2,10,.1],"gpt-5.2":[1.75,14,.175]};
+export const reportModelRates = {[premiumReportModel]:[8,40,.4],"gpt-6.2-astra":[8,40,.4],"gpt-6.2-sol":[2,10,.1],"gpt-5.2":[1.75,14,.175]};
 export const reportProductKeys=["tarot","saju","premium","couple","annual"];
 const relations={partners:"연인",married:"부부",dating:"썸",friends:"친구"};
 const configs = {
@@ -453,6 +455,8 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
         return {...result,usage:{...usage(),outputLimit:300}};
       }
       if(kind==="premium"&&prepared.compactPremium){
+        const filmEdition=model===premiumReportModel?"highlights-5m-v1":undefined;
+        if(filmEdition)prepared={...prepared,filmEdition};
         const focus=premiumFocus(prepared); const customerVoice=prepared.readingReview?.mode==="candidate-year";
         const plainLanguage=prepared.readingReview?.plainLanguage===true;
         const lifeStage=prepared.adaptation?.people?.[0]?.stage;
@@ -590,7 +594,7 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
           if(attempt.error){if(customerVoice) console.info("[LOCAL READING LENGTH]",attempt.error.reviewLength);throw attempt.error;}
           const {response,partial}=attempt;
           completed[group.id]={sections:response.sections,...(group.id==="timing"&&timingRetried?{timingRetried,timingEdited}: {})};
-          await onCheckpoint?.({...completed},partial.sections,Object.keys(completed),partial);
+          await onCheckpoint?.({...completed},partial.sections,Object.keys(completed),filmEdition?{...partial,filmEdition}:partial);
           if(group.id==="identity")onFirstChapter?.(partial.sections);
         }}catch(error){
           // Drain in-flight drafts before releasing the order. Store only unused,
@@ -611,7 +615,7 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
         }
         const report=compactReport(Object.assign({},...Object.values(completed).map(draft=>draft.sections)),focus,{customerVoice,plainLanguage,lifeStage,timingRetried,timingEdited});
         counters.generationMs=Math.round(performance.now()-drafting);
-        return {...report,usage:usage()};
+        return {...report,...(filmEdition?{filmEdition}:{}),usage:usage()};
       }
       if(kind==="premium"){
         const groups=destinyGroups(prepared);

@@ -1,7 +1,7 @@
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import {artwork,TarotFace} from "./kiosk-design";
 import {ReportQrDialog,ReportQrCode} from "./report-qr";
-import {consultationScenes,sceneDuration,sceneNarrationText} from "./consultation-scenes";
+import {consultationScenes,premiumFilmSceneMs,sceneDuration,sceneNarrationText} from "./consultation-scenes";
 import {isTarotPriorityScene,tarotNarrationText,TAROT_VOICE_START_DELAY_MS} from "./tarot-voice.js";
 import {Certificate} from "./couple-result";
 import packageInfo from "../package.json";
@@ -155,7 +155,7 @@ function Arrival({scene,complete,music,volume,premium,outgoing,controls}){
     return ()=>clearTimeout(timer);
   },[mediaState,finished]);
   useEffect(()=>{
-    const bound=setTimeout(finish,45000);
+    const bound=setTimeout(finish,scene.previewLimitMs?scene.previewLimitMs+3000:45000);
     return ()=>clearTimeout(bound);
   },[]);
   useEffect(()=>{
@@ -166,6 +166,7 @@ function Arrival({scene,complete,music,volume,premium,outgoing,controls}){
     if(started&&music&&scene.cue)return playFilmCue(scene.cue,volume);
   },[started,music,scene.cue,volume]);
   const videoVisible=started&&mediaState!=="error";
+  useEffect(()=>{if(!videoVisible||!scene.previewLimitMs)return;const timer=setTimeout(finish,scene.previewLimitMs);return ()=>clearTimeout(timer);},[videoVisible,scene.previewLimitMs]);
   const poster=scene.poster??(scene.art?"/fortune-art/"+scene.art:outgoing);
   if(mediaState==="error"&&scene.fallbackDirection)
     return <JourneyRouteTransition scene={scene} direction={scene.fallbackDirection} controls={controls}/>;
@@ -247,7 +248,8 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const script=tarotDoors?tarotEndingText:["premium","saju","annual"].includes(result.type)?sceneNarrationText(scene):tarotNarrationText(scene);
   const tarotPriority=result.type==="tarot"&&(isTarotPriorityScene(scene)||scene?.tarotExpandedBeat===true||tarotDoors);
   const tarotScript=tarotPriority?script:null;
-  const duration=scene?.branchDirection?1800:sceneDuration({...scene,text:script},settings.filmSpeed)+(voice&&script?(scene?.clock?5000:2500):0);
+  const duration=scene?.branchDirection?1800:scene?.fiveMinute?premiumFilmSceneMs(scene,script,{speed:settings.filmSpeed,voice}):sceneDuration({...scene,text:script},settings.filmSpeed)+(voice&&script?(scene?.clock?5000:2500):0);
+  const voiceGrace=scene?.fiveMinute&&voice&&script&&narration.state==="playing"?6500:0;
   const speaking=["playing","loading"].includes(narration.state);
   const playing=!qr;
   const canNarrate=useRef(playing);
@@ -258,7 +260,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const unresolvedFork=firstDoor? -1:scenes.findIndex(item=>item.fork);
   const upcoming=(unresolvedFork>=current?scenes.slice(current+1,unresolvedFork):scenes.slice(current+1)).find(item=>item.clip);
   const upcomingClip=upcoming&&(upcoming.source??videoSource(upcoming.clip));
-  const finishedReading=elapsed>=duration||(!scene?.branchDirection&&voice&&narration.state==="ended"&&voiceFinished);
+  const finishedReading=elapsed>=duration+voiceGrace||(!scene?.branchDirection&&voice&&narration.state==="ended"&&voiceFinished);
   const atBoundary=waiting&&(routeSelectionPending||finishedReading);
   const bridge=atBoundary&&!scene?.fork&&!result.failed&&playing&&result.type==="premium"&&!scene?.clip;
   const activePeriod=result.timing?.periods?.find(period=>period.key===result.timing.current);
@@ -306,10 +308,10 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
       const now=performance.now();
       const delta=Math.min(250,now-prior);
       prior=now;
-      if(!document.hidden)setElapsed(value=>Math.min(duration,value+delta));
+      if(!document.hidden)setElapsed(value=>Math.min(duration+voiceGrace,value+delta));
     },150);
     return ()=>clearInterval(timer);
-  },[playing,scene?.key,duration,tarotDoors,tarotDoorReady]);
+  },[playing,scene?.key,duration,voiceGrace,tarotDoors,tarotDoorReady]);
   useEffect(()=>{
     if(!playing||!next||(tarotDoors&&!tarotDoorReady))return;
     if(scene?.fork){if(routeSelectionPending)move(next);return;}
