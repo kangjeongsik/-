@@ -82,11 +82,11 @@ export function HomeScreen({products,price,choose,effects,recoverable,recoveryUn
   return <main className="lobby-menu fortune-orbit-lobby" data-offer-count={products.length} data-picking={locked}>
     <div className="lobby-menu-heading"><p className="lobby-brand">FORTUNE <span className="lobby-menu-tag">운명의 문</span></p>
       <h1>나의 운명을 만나는 곳</h1><p className="lobby-subtitle">운명서를 좌우로 돌려 원하는 상담을 골라보세요.</p>
-      {saleStatusKnown===false&&!recoverable&&<p role="status">현재 판매 상태를 확인할 수 없습니다.</p>}
+      {saleStatusKnown===false&&!recoverable&&<p role="status">판매 정보를 다시 불러오는 중입니다. 잠시만 기다려 주세요.</p>}
       {recoverable&&<p role="status">{recoveryUnlocked?"이전 접수의 상품을 골라 상담을 이어갈 수 있습니다.":"이전 접수를 확인하려면 직원을 불러 주세요."}
         {!recoveryUnlocked&&<button className="secondary" type="button" onClick={unlockRecovery}>직원 확인</button>}</p>}
     </div>
-    {entries.length?<FortuneOrbit items={entries} kind="book" label="운명서 선택" confirmText="이 운명서 열기" onConfirm={confirm} locked={locked}/>:<p role="status">현재 판매 중인 상담이 없습니다.</p>}
+    {entries.length?<FortuneOrbit items={entries} kind="book" label="운명서 선택" confirmText="이 운명서 열기" onConfirm={confirm} locked={locked}/>:saleStatusKnown!==false?<p role="status">현재 판매 중인 상담이 없습니다.</p>:null}
     <small className="lobby-orbit-legal">본 콘텐츠는 전통 사주·타로 해석과 AI 기술을 활용한 오락 및 참고용 콘텐츠입니다.</small>
   </main>;
 }
