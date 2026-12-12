@@ -4,11 +4,13 @@ import {decodeFaceVoice} from "./face-advisor-audio.js";
 import {PhotoConsultationTheater} from "./photo-consultation-theater.jsx";
 import {photoStoryCaptionSchedule} from "./photo-stage-cues.js";
 
+const playbackStartLimitMs=10000;
+
 export function FaceAdvisorPlayer({report,consultation,request,portrait,capturedPhoto,sound,onVoiceChange,volume,advisor,onReport,onComplete=onReport,focusRef}){
   const [shown,setShown]=useState(0),[playing,setPlaying]=useState(false),[mode,setMode]=useState("idle");
   const [captionOnly,setCaptionOnly]=useState(false),[visible,setVisible]=useState(()=>!document.hidden);
   const media=useRef(null),loaded=useRef([]),pending=useRef(null),clipIndex=useRef(-1),seekTarget=useRef(null);
-  const active=useRef(0),run=useRef(0),wantsVoice=useRef(sound),callbacks=useRef({});
+  const active=useRef(0),run=useRef(0),startup=useRef(null),wantsVoice=useRef(sound),callbacks=useRef({});
   const {scenes}=consultation,profile=faceAdvisors[report.faceAdvisorId];
   const enabled=Boolean(request&&sound&&!captionOnly);
   callbacks.current={prepare,onComplete,resume:()=>{
@@ -17,7 +19,7 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
   }};
   function move(index){active.current=index;setShown(index);}
   function stopAudio(){
-    run.current++;media.current?.pause();setPlaying(false);
+    run.current++;clearTimeout(startup.current);startup.current=null;media.current?.pause();setPlaying(false);
   }
   function captionMode(unavailable=false){
     wantsVoice.current=false;stopAudio();
@@ -44,12 +46,20 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
       try{el.currentTime=found.point.start;}catch{}
     }
     el.defaultPlaybackRate=profile.rate;el.playbackRate=profile.rate;
+    clearTimeout(startup.current);
+    // play() can leave paused=false without resolving when the decoder/network
+    // is stuck. Fall back even before the running-media watchdog can start.
+    startup.current=setTimeout(()=>{
+      if(token===run.current&&wantsVoice.current&&!document.hidden)captionMode(true);
+    },playbackStartLimitMs);
     void el.play().then(()=>{
       if(token!==run.current)return;
+      clearTimeout(startup.current);startup.current=null;
       if(document.hidden||!wantsVoice.current){el.pause();return;}
       setPlaying(true);setMode("ready");
     }).catch(error=>{
       if(token!==run.current||document.hidden||!wantsVoice.current)return;
+      clearTimeout(startup.current);startup.current=null;
       if(error?.name==="NotAllowedError"){setMode("blocked");setPlaying(false);}
       else captionMode(true);
     });
@@ -101,7 +111,7 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
     };
     document.addEventListener("visibilitychange",visibility);
     return ()=>{
-      clearTimeout(kickoff);run.current++;pending.current?.abort();pending.current=null;el?.pause();
+      clearTimeout(kickoff);clearTimeout(startup.current);run.current++;pending.current?.abort();pending.current=null;el?.pause();
       document.removeEventListener("visibilitychange",visibility);
       for(const clip of loaded.current)URL.revokeObjectURL(clip.url);
       loaded.current=[];
@@ -123,7 +133,7 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
       else callbacks.current.onComplete?.();
     },delay);
     return()=>clearTimeout(t);
-  },[shown,playing,visible,scenes,consultation.readingTargetMs]);
+  },[shown,playing,visible,captionOnly,scenes,consultation.readingTargetMs]);
   useEffect(()=>{
     if(!playing)return;
     const el=media.current;
@@ -142,7 +152,9 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
     if(point&&active.current!==point.index)move(point.index);
   }
   function finish(){
-    if(!wantsVoice.current)return;
+    // An already-queued ended event can fire after a skip loads/seeks a
+    // different cue. Advance only if the current element actually ended.
+    if(!wantsVoice.current||!media.current?.ended||media.current.seeking||startup.current!==null||seekTarget.current)return;
     setPlaying(false);
     const next=loaded.current[clipIndex.current+1]?.points[0];
     if(next){move(next.index);playCurrent();}
@@ -152,7 +164,7 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
     enabled&&mode==="loading"?"상담가 음성을 준비 중이에요. 음성 생성에는 풀이 대본만 ElevenLabs로 전송됩니다.":
     enabled&&mode==="blocked"?"휴대폰에서 자동 재생이 막혔어요. 아래 버튼을 누르면 현재 문단부터 들을 수 있어요.":"";
   return <>
-    <audio ref={media} preload="auto" hidden onTimeUpdate={updateCue} onEnded={finish} onPause={()=>setPlaying(false)}
+    <audio ref={media} preload="auto" hidden onTimeUpdate={updateCue} onEnded={finish} onPause={()=>{if(media.current?.paused)setPlaying(false);}}
       onError={()=>{if(wantsVoice.current)captionMode(true);}}
       onLoadedMetadata={()=>{
         const target=seekTarget.current;

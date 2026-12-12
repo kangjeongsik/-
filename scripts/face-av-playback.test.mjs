@@ -1,0 +1,72 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {build} from "esbuild";
+import React from "react";
+import Reconciler from "react-reconciler";
+import {createRequire} from "node:module";
+
+
+const noop=()=>{};
+const renderer=Reconciler({
+ supportsMutation:true,now:()=>performance.now(),getRootHostContext:()=>({}),getChildHostContext:c=>c,
+ prepareForCommit:noop,resetAfterCommit:noop,createInstance:(type,props)=>({type,props,focus:noop,getBoundingClientRect:()=>({top:0}),...audio}),createTextInstance:text=>({text}),
+ getPublicInstance:n=>n,appendInitialChild:noop,appendChild:noop,appendChildToContainer:noop,removeChild:noop,
+ removeChildFromContainer:noop,insertBefore:noop,insertInContainerBefore:noop,clearContainer:noop,detachDeletedInstance:noop,
+ prepareUpdate:()=>true,commitUpdate:noop,commitTextUpdate:noop,shouldSetTextContent:()=>false,finalizeInitialChildren:()=>false
+});
+let resolvePlayback;
+const audio={paused:true,pause(){this.paused=true;},load:noop,play(){this.paused=false;return new Promise(resolve=>{resolvePlayback=resolve;});}};
+const compiled=await build({entryPoints:["src/face-advisor-player.jsx"],bundle:true,platform:"node",write:false,
+ format:"cjs",external:["react"],loader:{".css":"empty"},plugins:[{name:"isolate-media",setup(b){
+  b.onResolve({filter:/^\.\/photo-consultation-theater.jsx$/},({path})=>({path,namespace:"mock"}));
+  b.onLoad({filter:/.*/,namespace:"mock"},()=>({contents:'export const PhotoConsultationTheater="theater";'}));
+ }}]});
+const mod={exports:{}};
+new Function("module","require",compiled.outputFiles[0].text)(mod,createRequire(import.meta.url));
+const {FaceAdvisorPlayer}=mod.exports;
+function cabinet(t){
+ const original={window:globalThis.window,document:globalThis.document,location:globalThis.location,Image:globalThis.Image};
+ Object.assign(globalThis,{window:{matchMedia:()=>({matches:false})},document:new EventTarget(),location:{protocol:"https:"},Image:class{}});
+ t.mock.method(console,"info",noop);
+ t.mock.timers.enable({apis:["setInterval","setTimeout","Date"],now:0});
+ t.mock.method(performance,"now",()=>Date.now());
+ const root=renderer.createContainer({},0,null,false,null,"",console.error,null);
+ const paint=element=>{renderer.updateContainer(element,root,null,null);renderer.flushPassiveEffects();};
+ t.after(()=>{paint(null);Object.assign(globalThis,original);});
+ const tick=ms=>{for(let i=0;i<ms;i+=100){t.mock.timers.tick(Math.min(ms-i,100));renderer.flushPassiveEffects();}};
+ const byType=(type,match=()=>true)=>{
+   function find(n){
+     if(!n)return;
+     if(n.type===type&&match(n.memoizedProps))return n.memoizedProps;
+     return find(n.child)??find(n.sibling);
+   }
+   return find(root.current);
+ };
+ const consultation={scenes:[{text:"first"},{text:"second"}]};
+ const finishes=[];
+ t.mock.method(globalThis,"fetch",async()=>({ok:true,json:async()=>({advisor:"female",clips:[{audio:"AA==",cues:[{start:0,end:2},{start:2,end:4}]}]})}));
+ paint(React.createElement(FaceAdvisorPlayer,{report:{faceAdvisorId:"female"},consultation,sound:true,onVoiceChange:noop,request:{endpoint:"/mock"},onComplete:()=>finishes.push(1)}));
+ return {tick,byType,finishes,host:(()=>{function find(n){if(n)return n.type==="audio"?n.stateNode:find(n.child)??find(n.sibling);}return find(root.current);})()};
+}
+test("face pending play() should recover and finish",async t=>{
+ const {tick,finishes}=cabinet(t);tick(100);await new Promise(r=>setImmediate(r));renderer.flushPassiveEffects();tick(70000);assert.equal(finishes.length,1);
+});
+test("face ignores late end from an older cue during seek",async t=>{
+ const {tick,byType,finishes,host}=cabinet(t);tick(100);await new Promise(r=>setImmediate(r));renderer.flushPassiveEffects();
+ byType("audio").onLoadedMetadata();host.ended=true;host.currentTime=4;
+ byType("theater").go(0);renderer.flushPassiveEffects();
+ host.ended=false;byType("audio").onEnded();renderer.flushPassiveEffects();
+ assert.equal(finishes.length,0);
+});
+test("face cancels speech while muted and continues captions",async t=>{
+ const {tick,byType,finishes,host}=cabinet(t);tick(100);await new Promise(r=>setImmediate(r));renderer.flushPassiveEffects();
+ byType("audio").onLoadedMetadata();byType("theater").onMute();renderer.flushPassiveEffects();
+ assert.ok(host.paused);assert.equal(byType("theater").voiceEnabled,false);tick(8000);assert.equal(finishes.length,1);
+});
+test("face advances the caption by cue and completes after the final clip",async t=>{
+ const {tick,byType,finishes,host}=cabinet(t);tick(100);await new Promise(r=>setImmediate(r));renderer.flushPassiveEffects();
+ byType("audio").onLoadedMetadata();resolvePlayback();await new Promise(r=>setImmediate(r));renderer.flushPassiveEffects();
+ host.currentTime=2.5;byType("audio").onTimeUpdate();renderer.flushPassiveEffects();assert.equal(byType("theater").index,1);
+ host.ended=true;host.paused=true;byType("audio").onEnded();renderer.flushPassiveEffects();assert.equal(finishes.length,1);
+});
+
