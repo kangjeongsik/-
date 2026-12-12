@@ -4,6 +4,7 @@ import {ReportQrDialog,ReportQrCode} from "./report-qr";
 import {consultationScenes,premiumFilmSceneMs,sceneDuration,sceneNarrationText} from "./consultation-scenes";
 import {isTarotPriorityScene,tarotNarrationText,TAROT_VOICE_START_DELAY_MS} from "./tarot-voice.js";
 import {Certificate} from "./couple-result";
+import {coupleNarrationLimit,coupleReadingFinished} from "./couple-film-timing.js";
 import packageInfo from "../package.json";
 import {crossroadsArt,journeyBrand,journeyDoors,journeyDoorsForStage} from "./journey-world";
 import {photoFilm} from "./photo-film.js";
@@ -260,7 +261,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const strongest=Object.entries(counts??{}).sort((a,b)=>b[1]-a[1])[0];
   const callbacks=useRef(narration);
   callbacks.current=narration;
-  const script=premiumEnd&&share&&qrScannable?PREMIUM_QR_SPOKEN:tarotDoors?tarotEndingText:["premium","saju","annual"].includes(result.type)?sceneNarrationText(scene):tarotNarrationText(scene);
+  const script=premiumEnd&&share&&qrScannable?PREMIUM_QR_SPOKEN:tarotDoors?tarotEndingText:["premium","saju","annual","couple"].includes(result.type)?sceneNarrationText(scene):tarotNarrationText(scene);
   const tarotPriority=result.type==="tarot"&&(isTarotPriorityScene(scene)||scene?.tarotExpandedBeat===true||tarotDoors);
   const tarotScript=tarotPriority?script:null;
   const duration=scene?.branchDirection?1800:scene?.fiveMinute?premiumFilmSceneMs(scene,script,{speed:settings.filmSpeed,voice}):sceneDuration({...scene,text:script},settings.filmSpeed)+(voice&&script?(scene?.clock?5000:2500):0);
@@ -268,8 +269,9 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   // Never advance on a guessed text duration while the matching audio is in flight.
   // Allow a bounded recovery from a stalled player, even at accelerated film speed.
   const narratedTarot=Boolean(tarotV3&&voice&&script&&narration.enabled&&isTimedFilmScene(scene));
+  const narratedCouple=result.type==="couple"&&Boolean(voice&&script&&narration.enabled&&isTimedFilmScene(scene));
   const narratedPremium=Boolean(premium&&voice&&script&&narration.enabled&&isTimedFilmScene(scene));
-  const audioLimit=narratedPremium?premiumNarrationLimit(duration,script):narratedTarot?Math.min(150000,Math.max(35000,Array.from(script).length*260+15000)):duration+voiceGrace;
+  const audioLimit=narratedCouple?coupleNarrationLimit(duration,script):narratedPremium?premiumNarrationLimit(duration,script):narratedTarot?Math.min(150000,Math.max(35000,Array.from(script).length*260+15000)):duration+voiceGrace;
   const speaking=["playing","loading"].includes(narration.state);
   const playing=!qr;
   const canNarrate=useRef(playing);
@@ -280,7 +282,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const unresolvedFork=firstDoor? -1:scenes.findIndex(item=>item.fork);
   const upcoming=(unresolvedFork>=current?scenes.slice(current+1,unresolvedFork):scenes.slice(current+1)).find(item=>item.clip);
   const upcomingClip=upcoming&&(upcoming.source??videoSource(upcoming.clip));
-  const finishedReading=narratedPremium?premiumReadingFinished({elapsed,duration,limit:audioLimit,state:narration.state,settled:voiceFinished}):narratedTarot?
+  const finishedReading=narratedCouple?coupleReadingFinished({elapsed,duration,limit:audioLimit,state:narration.state,settled:voiceFinished}):narratedPremium?premiumReadingFinished({elapsed,duration,limit:audioLimit,state:narration.state,settled:voiceFinished}):narratedTarot?
     (narration.state==="unavailable"?elapsed>=duration:(voiceFinished&&narration.state==="ended")||elapsed>=audioLimit):
     elapsed>=duration+voiceGrace||(!scene?.branchDirection&&voice&&narration.state==="ended"&&voiceFinished);
   const atBoundary=waiting&&(routeSelectionPending||finishedReading);
@@ -563,7 +565,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
       {narration.brandScene&&voice&&narration.state==="playing"&&<small className="film-voice-source" aria-label="풀이 낭독 음성">봄이소리 낭독 중</small>}
       {voice&&script&&narration.state==="unavailable"&&<div className="film-status" role="status">
         <span>상담 음성을 재생하지 못했어요. 풀이는 자막으로 계속됩니다.</span>
-        <button type="button" onClick={()=>{if(tarotV3){setElapsed(0);setVoiceFinished(false);}void callbacks.current.unlock?.();callbacks.current.playScene(script);}}>음성 다시 재생</button>
+        <button type="button" onClick={()=>{if(tarotV3||narratedCouple){setElapsed(0);setVoiceFinished(false);}void callbacks.current.unlock?.();callbacks.current.playScene(script);}}>음성 다시 재생</button>
       </div>}
       {next&&!routeSelectionPending&&(!scene?.fork||firstDoor)&&(!tarotDoors||tarotEnding)&&<nav className="consultation-bottom-action" aria-label="장면 이동">
         <ConsultationSkip onClick={()=>tarotOpening?revealTarotDoor(tarotEnding.id):move(next)}/>

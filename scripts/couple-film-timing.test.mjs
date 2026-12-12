@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {readFileSync} from "node:fs";
+import {coupleNarrationLimit,coupleReadingFinished} from "../src/couple-film-timing.js";
+
+const duration=5500,limit=coupleNarrationLimit(duration,"두 사람의 말을 끝까지 들으면 서로의 마음이 조금 더 분명해집니다.");
+const finished=(state,elapsed,settled=false)=>coupleReadingFinished({duration,limit,state,elapsed,settled});
+test("Couple keeps the matching captions through slow preparation and speech",()=>{
+  assert(!finished("idle",duration));
+  assert(!finished("loading",duration+1000));
+  assert(!finished("playing",duration+2000));
+  assert(!finished("ended",duration+2000));
+  assert(finished("ended",duration+3050,true));
+});
+test("Unavailable audio leaves reading time and stuck audio has a bounded exit",()=>{
+  assert(!finished("unavailable",duration-1));
+  assert(finished("unavailable",duration));
+  assert(limit>duration);
+  assert(!finished("playing",limit-1));
+  assert(finished("playing",limit));
+});
+test("Film waits for audio only while Couple narration is enabled on a timed scene",()=>{
+  const film=readFileSync(new URL("../src/consultation-film.jsx",import.meta.url),"utf8");
+  assert.match(film,/const narratedCouple=result.type==="couple"&&Boolean\(voice&&script&&narration.enabled&&isTimedFilmScene\(scene\)\)/u);
+  assert.match(film,/const finishedReading=narratedCouple\?coupleReadingFinished/u);
+});
+test("Couple uses the same normalized phrase as the authenticated voice endpoint",()=>{
+  const film=readFileSync(new URL("../src/consultation-film.jsx",import.meta.url),"utf8");
+  assert.match(film,/\["premium","saju","annual","couple"\]\.includes\(result.type\)\?sceneNarrationText\(scene\)/u);
+});
