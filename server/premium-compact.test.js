@@ -208,3 +208,22 @@ test("compact premium narrates the natal opening in order before strengths; dail
   const daily={sections:[{key:"today",title:"오늘의 종합운",body:lines.join("\n\n")}]};
   assert.equal(consultationScenes({type:"saju",report:daily}).filter(scene=>scene.key.startsWith("today-")).length,2);
 });
+
+test("long natal paragraph is shortened only for playback; QR report keeps every sentence",()=>{
+  const paragraphs=[
+    "태어날 때부터 차분하게 살피고 납득한 일에 오래 마음을 두는 기질로 읽혀요. 처음 시작할 때는 다른 때보다 자기 속도가 편해요.",
+    "태어난 날과 계절의 흙은 익숙한 것을 바탕으로 새로 들어온 생각을 하나씩 받아들이는 흐름을 보여 줘요.",
+    "답을 내기까지는 시간이 조금 걸려도, 이유가 분명해지면 주변 말에 따라 판단을 자주 바꾸지는 않아요. 이것저것 번갈아 살필 때보다 마음이 간 한 가지를 오래 들여다볼 때 생각이 더 또렷해지는 편이에요. 마지막에는 무엇이 낯설었는지 처음부터 다시 떠올리고, 전에 비슷한 선택을 해 본 적이 있는지 조용히 되짚어 볼 수 있는 성향으로도 읽힙니다."
+  ];
+  const summary={key:"summary",body:paragraphs.join("\n\n")};
+  const result={type:"premium",partial:true,report:{schemaVersion:"premium-12-v1",plainLanguage:true,sections:[summary]}};
+  const pages=consultationScenes(result).filter(scene=>scene.key.startsWith("summary-"));
+  assert.deepEqual(pages.map(scene=>scene.key),["summary-0","summary-1","summary-2"]);
+  assert.deepEqual(pages.slice(0,2).map(scene=>scene.text),paragraphs.slice(0,2));
+  assert.ok(paragraphs[2].startsWith(pages[2].text));
+  assert.ok(pages[2].text.length<paragraphs[2].length);
+  assert.ok(pages[2].text.endsWith("."));
+  assert.equal(result.report.sections[0].body,paragraphs.join("\n\n"));
+  const noBreaks={...result,report:{...result.report,sections:[{...summary,body:paragraphs.join(" ")}]}};
+  assert.equal(consultationScenes(noBreaks).filter(scene=>scene.key.startsWith("summary-")).length,3);
+});

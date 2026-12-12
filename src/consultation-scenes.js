@@ -106,11 +106,18 @@ function excerpts(body,limit,maxLength=170,used=[],completeQuotes=true){
   return pages;
 }
 function natalOpeningPages(body,used){
-  const blocks=readingBlocks(body??"");
-  if(blocks.length===3&&blocks.every(({body})=>body.length<=200)){
-    return blocks.flatMap(({body})=>excerpts(body,1,200,used));
-  }
-  return excerpts(body,3,160,used);
+  const blocks=readingBlocks(body??"").map(block=>block.body.replace(/\s+/gu," ").trim());
+  // Three authored paragraphs map to three scenes. Recover missed breaks at
+  // complete-sentence boundaries; never add copy or mutate the QR report.
+  const pieces=blocks.length>=3?blocks:narrationUnits(body);
+  const count=Math.min(3,pieces.length);
+  return Array.from({length:count},(_,i)=>{
+    const paragraph=pieces.slice(Math.floor(i*pieces.length/count),Math.floor((i+1)*pieces.length/count)).join(" ");
+    const short=paragraph.length>175?excerpts(paragraph,1,175)[0]:undefined;
+    const visible=short&&short.length>=90&&short.length>=paragraph.length*.52?short:paragraph;
+    used.push(...narrationUnits(visible).map(normalized));
+    return visible;
+  });
 }
 export function sceneNarrationText(scene){
   const seen=new Set();
