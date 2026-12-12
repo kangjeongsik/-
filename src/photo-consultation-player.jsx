@@ -106,6 +106,7 @@ export function PhotoConsultationPlayer({portrait,capturedPhoto,kind,report,cons
       <p>{scene.text}</p>
     </div>
     <div className="photo-actions">
+      {voiceEnabled&&voiceFailed&&<button type="button" className="photo-story-text-button" onClick={()=>retryCurrent.current?.()}>음성 다시 재생</button>}
       {!started&&!playing?<button type="button" className="photo-primary" onClick={()=>go(index)}>상담 시작</button>:
         !last&&<ConsultationSkip onClick={()=>go(index+1)}/>}
     </div>

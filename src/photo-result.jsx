@@ -113,7 +113,7 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
           {i>0&&" · "}<a href={"?"+new URLSearchParams({...Object.fromEntries(new URLSearchParams(location.search)),case:String(i+1)})}
             aria-label={title}>{i+1}</a></React.Fragment>)}</p></nav>}
       {hasTheater?<button type="button" className="photo-secondary" onClick={()=>openReport(false)}>{faceBrief?"사진 설명 다시 보기":"명인 상담 다시 보기"}</button>:
-        consultation&&consultation.version!==3?<PhotoConsultationPlayer kind={kind} report={result.report} consultation={consultation} speak={speak} stop={stop} sound={sound}/>:
+        consultation&&consultation.version!==3?<PhotoConsultationPlayer kind={kind} report={result.report} consultation={consultation} speak={speak} stop={stop} sound={sound} onVoiceChange={onVoiceChange}/>:
         <PhotoAtlas kind={kind} report={result.report}/>}
       {modern&&<PhotoPlainCards kind={kind} sections={sections} palmReading={result.report.palmReading} livePalm={!sample&&result.report.mode==="ai"} faceReport={kind==="face"?result.report:undefined}/>}
       <details className="photo-plain-original" open={!modern||faceScriptMissing}><summary>부위별 자세한 풀이</summary>
