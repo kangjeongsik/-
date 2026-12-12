@@ -12,11 +12,11 @@ const person={birth:"1985-04-17",gender:"female",time:"15:25"};
 const body=(id,length)=>Array.from({length:25},(_,i)=>
   `${id} 단계 ${i}에서 일상의 선택 기준을 기록하고 현실의 반응을 확인해 보세요! `).join("").slice(0,length);
 const replies=[];
-const ai={responses:{create:async(request,options)=>{
+function reply(request,options,log=[]){
   assert.equal(options.maxRetries,0);
   assert.equal(request.store,false);
   assert.equal(request.text.format.name,"fortune_premium_12_v1");
-  replies.push(request);
+  log.push(request);
   const props=request.text.format.schema.properties.sections.properties;
   const sections=Object.fromEntries(Object.entries(props).map(([key,section])=>{
     const slots=Object.keys(section.properties.highlights?.properties??{});
@@ -27,7 +27,8 @@ const ai={responses:{create:async(request,options)=>{
   }));
   return {model:request.model,status:"completed",output_text:JSON.stringify({sections}),
     usage:{input_tokens:2000,output_tokens:1900,input_tokens_details:{cached_tokens:500}}};
-}}};
+}
+const ai={responses:{create:async(request,options)=>reply(request,options,replies)}};
 
 test("compact premium uses three guarded-compatible requests and feeds the existing cinematic",async()=>{
   const prepared=prepare(person);
@@ -64,4 +65,70 @@ test("computed highlights vary across charts and preserve an unknown birth time"
   assert.notDeepEqual(first.months.map(item=>item.key),other.months.map(item=>item.key));
   assert.equal(other.current,undefined);
   assert.equal(other.next,undefined);
+});
+
+
+test("parallel compact drafts overlap, but checkpoint and opening order remain stable", {timeout:5000}, async()=>{
+  const requests=[],blocks=new Map(),progress=[];
+  let reached;
+  const started=new Promise(resolve=>{reached=resolve;});
+  const make={responses:{create:async(request,options)=>{
+    const key=Object.keys(request.text.format.schema.properties.sections.properties)[0];
+    requests.push(key);
+    await new Promise(resolve=>{blocks.set(key,resolve);if(blocks.size===3)reached();});
+    return reply(request,options);
+  }}};
+  const reading=createReport(make,"gpt-6.2-sol",prepare(person),{
+    onCheckpoint:(_draft,sections)=>progress.push("checkpoint:"+sections.length),
+    onFirstChapter:sections=>progress.push("opening:"+sections.length)
+  });
+  await started;
+  assert.deepEqual(requests,["summary","love","decade"]);
+  blocks.get("decade")();
+  blocks.get("love")();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(progress,[], "later drafts must not be visible before the opening");
+  blocks.get("summary")();
+  const result=await reading;
+  assert.deepEqual(progress,["checkpoint:5","opening:5","checkpoint:9","checkpoint:12"]);
+  assert.equal(result.usage.attempts.length,3);
+  assert.equal(result.usage.retries,0);
+});
+
+test("paid successful drafts are reused and validated in order when an earlier group fails", async()=>{
+  const firstCalls=[], retryCalls=[], progress=[];
+  let saved;
+  const failOpening={responses:{create:async(request,options)=>{
+    const key=Object.keys(request.text.format.schema.properties.sections.properties)[0];
+    firstCalls.push(key);
+    if(key==="summary")throw Object.assign(new Error("test provider authentication"),{status:401});
+    return reply(request,options);
+  }}};
+  await assert.rejects(createReport(failOpening,"gpt-6.2-sol",prepare(person),{
+    onCheckpoint:(draft,sections)=>{saved=draft;assert.deepEqual(sections,[]);}
+  }), error=>error.status===401&&error.reportUsage.attempts.length===3);
+  assert.deepEqual(firstCalls,["summary","love","decade"]);
+  assert.deepEqual(Object.keys(saved.__compactPrefetchedInitials),["relationships","timing"]);
+  const resume={responses:{create:async(request,options)=>{
+    retryCalls.push(Object.keys(request.text.format.schema.properties.sections.properties)[0]);
+    return reply(request,options);
+  }}};
+  const result=await createReport(resume,"gpt-6.2-sol",prepare(person),{
+    checkpoint:saved,onCheckpoint:(_draft,sections)=>progress.push(sections.length)
+  });
+  assert.deepEqual(retryCalls,["summary"]);
+  assert.deepEqual(progress,[5,9,12]);
+  assert.equal(result.sections.length,12);
+});
+
+test("candidate-year keeps sequential validated context instead of prefetching", async()=>{
+  const keys=[];
+  const mock={responses:{create:async request=>{
+    keys.push(Object.keys(request.text.format.schema.properties.sections.properties)[0]);
+    throw Object.assign(new Error("test provider authentication"),{status:401});
+  }}};
+  await assert.rejects(createReport(mock,"gpt-6.2-sol",{
+    ...prepare(person),readingReview:{mode:"candidate-year",plainLanguage:true}
+  }), error=>error.status===401 && error.reportUsage.attempts.length===1);
+  assert.deepEqual(keys,["summary"]);
 });

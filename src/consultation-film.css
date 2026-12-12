@@ -179,3 +179,7 @@
 @media(prefers-reduced-motion:reduce){.consultation-film[data-premium] .premium-outgoing{display:none}.consultation-opening[data-premium] .consultation-opening-copy{animation:none}}
 
 .consultation-opening:not([data-premium]) .consultation-opening-copy h1{word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance}
+
+.continuity-film[data-premium] .film-timeline dt{font-size:clamp(1rem,2.2cqw,1.55rem);line-height:1.35}
+.continuity-film[data-premium] .film-timeline dd,.continuity-film[data-premium] .premium-period strong{font-size:clamp(1.15rem,2.6cqw,1.95rem);line-height:1.35;overflow-wrap:anywhere}
+.continuity-film[data-premium] .premium-period small{font-size:clamp(1rem,2.15cqw,1.4rem);line-height:1.4}

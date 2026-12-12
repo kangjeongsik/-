@@ -266,12 +266,8 @@ app.post("/api/admin/equipment",asyncRoute(async(q,s)=>{
  });
  s.set("Cache-Control","no-store").json({ok:true,checkedAt});
 }));
-const rehearsalBomisori=createBomisoriVoice({scope:"rehearsal",transaction:pool?work=>budgetTransaction(work,"rehearsal"):null,
-  fallbackVoice:ai?async text=>{
-    const speech=await ai.audio.speech.create({model:"gpt-4o-mini-tts",voice:"coral",input:text,response_format:"mp3",
-      instructions:"Read in natural, clear Korean with short pauses. Read the provided words only."},{timeout:12000,maxRetries:0});
-    return Buffer.from(await speech.arrayBuffer());
-  }:undefined});
+// A branded session never replaces a failed voice with another speaker.
+const rehearsalBomisori=createBomisoriVoice({scope:"rehearsal",transaction:pool?work=>budgetTransaction(work,"rehearsal"):null});
 const paidBomisori=createBomisoriVoice({scope:"production",transaction:pool?work=>budgetTransaction(work):null});
 app.get("/api/settings",asyncRoute(async(q,s)=>{
  const settings=await readSettings();
@@ -282,7 +278,7 @@ app.get("/api/settings",asyncRoute(async(q,s)=>{
  if(q.headers["x-fortune-kiosk"]==="1")lastDeviceContact=new Date().toISOString();
  const {stores,catalog,exchangeRate,technicalCosts,aiBudgetByProduct,...publicSettings}=settings;
  s.json({...publicSettings,faceFinaleMode:publicFaceFinaleMode(settings.faceFinaleMode),storeName:stores?.[configuredStore]?.name??settings.storeName,offers,menuOffers,
-   shareOrigin:configuredShareOrigin,shareStatus,mockPayments,
+   kioskBuildVersion:version,shareOrigin:configuredShareOrigin,shareStatus,mockPayments,
    paymentStatus:paymentReadiness(settings.paymentProvider??"mock",mockPayments),
    resultVoiceAvailable:Boolean(!localReports&&resultVoice(settings)),
    bomisoriVoiceAvailable:!localReports&&!publicPrelaunch&&!mockPayments&&paidBomisori.enabled});
@@ -1145,7 +1141,7 @@ app.post("/api/bomisori-voice",asyncRoute(async(q,s)=>{
      mockPayments||!/^K[0-9]{8,24}$/u.test(orderId)||typeof reportProof!=="string"||!/^[a-f0-9]{64}$/u.test(reportProof))return s.sendStatus(403);
    service=paidBomisori;
    if(!service.enabled)return s.sendStatus(503);
-   const sale=(await readSales()).find(row=>row.orderId===orderId&&["tarot","annual","premium"].includes(row.productKey)&&
+   const sale=(await readSales()).find(row=>row.orderId===orderId&&["tarot","annual","premium","saju","couple"].includes(row.productKey)&&
      row.reportProofHash===proofHash(reportProof)&&!row.refund&&!row.cancellation);
    if(!sale)return s.sendStatus(403);
    result=(await read())[orderId];

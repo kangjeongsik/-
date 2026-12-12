@@ -456,17 +456,37 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
         const focus=premiumFocus(prepared); const customerVoice=prepared.readingReview?.mode==="candidate-year";
         const plainLanguage=prepared.readingReview?.plainLanguage===true;
         const lifeStage=prepared.adaptation?.people?.[0]?.stage;
-        const completed={...checkpoint};
+        const {__compactPrefetchedInitials:storedInitials={},...completed}=checkpoint;
         let timingRetried=Boolean(completed.timing?.timingRetried),timingEdited=Boolean(completed.timing?.timingEdited);
-        for(const [index,group] of compactGroups.entries()){
+        // Normal groups receive independent evidence. Only candidate-year passes
+        // accepted earlier headlines and computes a timing allocation from prior text.
+        const independent=!customerVoice;
+        const consumedInitials=new Set();
+        const initialJobs=new Map();
+        const requestGroup=async (group,variant,phase,retryReason,reserveMs)=>{
+          const {schema,instructions,input}=compactRequest(variant,group,focus);
+          return generate(schema,instructions,{tokens:group.tokens,timeout:compactAttemptTimeouts[group.id],
+            group:group.id,phase,retryReason,reserveMs},input);
+        };
+        if(independent)for(const group of compactGroups){
           if(completed[group.id])continue;
-          const reserveMs=compactGroups.slice(index+1).filter(next=>!completed[next.id])
+          const stored=storedInitials[group.id];
+          const job=stored?.sections&&group.keys.every(key=>Object.hasOwn(stored.sections,key))
+            ?Promise.resolve(stored):requestGroup(group,prepared,"initial",undefined,0);
+          initialJobs.set(group.id,job.then(response=>({response}),error=>({error})));
+        }
+        try{for(const [index,group] of compactGroups.entries()){
+          if(completed[group.id])continue;
+          const reserveMs=independent?0:compactGroups.slice(index+1).filter(next=>!completed[next.id])
             .reduce((total,next)=>total+compactAttemptTimeouts[next.id],0);
           const run=async (variant,phase,retryReason)=>{
-
-            const {schema,instructions,input}=compactRequest(variant,group,focus);
-            const response=await generate(schema,instructions,{tokens:group.tokens,timeout:compactAttemptTimeouts[group.id],
-              group:group.id,phase,retryReason,reserveMs},input);
+            let response;
+            if(independent&&phase==="initial"){
+              const initial=await initialJobs.get(group.id);
+              consumedInitials.add(group.id);
+              if(initial.error)throw initial.error;
+              response=initial.response;
+            }else response=await requestGroup(group,variant,phase,retryReason,reserveMs);
             if(!group.keys.every(key=>Object.hasOwn(response.sections??{},key)))throw Error("missing_sections");
             if(group.keys.includes("annual"))validateReviewYear(variant.readingReview,response.sections.annual,evidence.timing.years[0]?.year);
             const sections=Object.assign({},...Object.values(completed).map(draft=>draft.sections),response.sections);
@@ -540,6 +560,20 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
           completed[group.id]={sections:response.sections,...(group.id==="timing"&&timingRetried?{timingRetried,timingEdited}: {})};
           await onCheckpoint?.({...completed},partial.sections,Object.keys(completed),partial);
           if(group.id==="identity")onFirstChapter?.(partial.sections);
+        }}catch(error){
+          // Drain in-flight drafts before releasing the order. Store only unused,
+          // structurally complete responses, never publish their unvalidated text.
+          // A resumed request then validates these in the normal chapter order.
+          const carried=Object.fromEntries((await Promise.all([...initialJobs].map(async ([id,job])=>{
+            const {response}=await job;
+            const group=compactGroups.find(item=>item.id===id);
+            return [id,!completed[id]&&!consumedInitials.has(id)&&response?.sections&&
+              group.keys.every(key=>Object.hasOwn(response.sections,key))?{sections:response.sections}:null];
+          }))).filter(([,response])=>response));
+          if(onCheckpoint&&Object.keys(carried).length){
+            try{await onCheckpoint({...completed,__compactPrefetchedInitials:carried},[],Object.keys(completed));}catch{}
+          }
+          throw error;
         }
         const report=compactReport(Object.assign({},...Object.values(completed).map(draft=>draft.sections)),focus,{customerVoice,plainLanguage,lifeStage,timingRetried,timingEdited});
         counters.generationMs=Math.round(performance.now()-drafting);

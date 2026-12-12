@@ -65,8 +65,16 @@ function useMotion() {
   return motion;
 }
 
-export function PremiumCinema({ready,preparedCount,previewHeadline,previewVoice,previewVolume,onPreviewPlaying,chart,person,enabled,music,volume,duck=1,onReady,onCancel}){
+const premiumWaitNotes=["태어난 날을 바탕으로 타고난 성향을 살펴보고 있어요.","지나온 시기와 지금의 흐름을 연결하고 있어요.","앞으로 눈여겨볼 시기와 선택을 정리하고 있어요.","완성된 풀이는 상담 마지막에 QR로 다시 볼 수 있어요."];
+
+export function PremiumCinema({ready,preparedCount,previewHeadline,previewHeadlineOnly=false,previewVoice,previewVolume,onPreviewPlaying,chart,person,enabled,music,volume,duck=1,onReady,onCancel}){
   const [takingLonger,setTakingLonger]=useState(false);
+  const [waitNote,setWaitNote]=useState(0);
+  useEffect(()=>{
+    if(ready)return;
+    const timer=setInterval(()=>setWaitNote(index=>(index+1)%premiumWaitNotes.length),6500);
+    return ()=>clearInterval(timer);
+  },[ready]);
   useEffect(()=>{
     if(ready)return;
     const timer=setTimeout(()=>setTakingLonger(true),55000);
@@ -117,7 +125,8 @@ export function PremiumCinema({ready,preparedCount,previewHeadline,previewVoice,
       <p className="premium-brand">FORTUNE · 운명의 문</p>
       <h1>당신의 흐름을 살펴보고 있습니다</h1>
       <p role="status">{ready?"상담이 준비되었습니다.":preparedCount?`풀이는 ${preparedCount}개까지 준비됐어요. 끊김 없이 들으실 수 있도록 나머지 이야기도 준비하고 있어요.`:"출생 정보를 바탕으로 첫 이야기를 준비하고 있어요."}</p>
-      {!ready&&previewHeadline&&<aside aria-label="Premium preview">
+      {!ready&&<p className="premium-wait-note">{premiumWaitNotes[waitNote]}</p>}
+      {!ready&&previewHeadline&&<aside aria-label={previewHeadlineOnly?"먼저 보는 풀이 자막":"먼저 보는 풀이"}>
         <p>{"\uBA3C\uC800 \uBCF4\uB294 \uD480\uC774"}</p><p>{previewHeadline}</p>
         {previewVoice&&<button type="button" className="secondary" disabled={previewState==="loading"}
           onClick={()=>{if(previewState==="playing"){previewSpeech.current?.stop();setPreviewState("idle");}else playPreview();}}>

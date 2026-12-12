@@ -70,7 +70,16 @@ const AnnualWaiting=lazy(()=>import("./annual-theater.jsx").then(m=>({default:m.
 const loadPremium=()=>import("./premium-experience");
 const PremiumCinema=lazy(()=>loadPremium().then(m=>({default:m.PremiumCinema})));
 const MobileReader=lazy(()=>import("./mobile-report"));
-const productLoading=<p role="status">체험 화면을 준비하고 있습니다.</p>;
+const productLoading=<main className="fortune-screen-recovery" role="status"><h1>상담 화면을 준비하고 있습니다</h1><p>잠시만 기다려 주세요. 결제 버튼을 다시 누르지 않아도 됩니다.</p></main>;
+class KioskScreenBoundary extends React.Component{
+  state={failed:false};
+  static getDerivedStateFromError(){return {failed:true};}
+  render(){
+    if(!this.state.failed)return this.props.children;
+    const order=readKioskOrder();
+    return <main className="fortune-screen-recovery" role="alert"><h1>상담 화면을 열지 못했습니다</h1><p>이미 결제하셨다면 다시 결제하지 마세요. 저장된 접수는 유지됩니다.</p>{order&&<p>접수 번호: <strong>{order.id}</strong></p>}<button type="button" className="primary" onClick={()=>location.reload()}>화면 다시 열기</button></main>;
+  }
+}
 const VERSION="V"+packageInfo.version;
 function kioskSignal(fault){
   if(KIOSK_REVIEW||REHEARSAL)return Promise.resolve();
@@ -233,7 +242,8 @@ function startBgm(){try{stopBgm();const C=window.AudioContext||window.webkitAudi
  const faceEvent=useEventPortrait(REHEARSAL&&faceEventEnabled&&rehearsalLive.enabled,REHEARSAL&&rehearsalLive.enabled);
  const eventSwitch=<FaceEventSwitch enabled={faceEventEnabled&&rehearsalLive.enabled} onChange={setFaceEventEnabled} gallery={faceEvent.gallery}/>;
 const sceneVoice=REHEARSAL?Boolean(paidOrder?.rehearsalLive&&rehearsalLive.bomisoriReady):Boolean(settings.bomisoriVoiceAvailable&&paidOrder?.proof);
-const narration=useResultNarration({order:paidOrder,result,sceneVoice,premium:!REHEARSAL&&settings.resultVoiceAvailable&&result?.report?.mode==="ai",
+const preferBrandVoice=Boolean(paidOrder&&(REHEARSAL?paidOrder.rehearsalLive:paidOrder.proof||result?.report?.mode==="ai")&&["tarot","annual","premium","saju","couple"].includes(p?.[0]??result?.type));
+const narration=useResultNarration({order:paidOrder,result,sceneVoice,preferBrandVoice,premium:!REHEARSAL&&settings.resultVoiceAvailable&&result?.report?.mode==="ai",
   enabled:(!mobileView&&(intro||screen==="result"||screen==="loading")?consultationVoice:voiceAllowed)&&voiceVolume>0,
   volume:voiceVolume,rate:voiceRate,onActive:setVoiceActive,beforePlay:stopFixedVoice});
 useEffect(()=>{
@@ -398,6 +408,7 @@ async function approvePayment(){
       if(paymentLock.current!==approval)return;
       setApiStatus("available");
       setSettings(current);
+      if(current.kioskBuildVersion&&current.kioskBuildVersion!==packageInfo.version)throw Error("새 버전이 준비됐습니다. 결제하지 않았어요. 페이지를 새로 고친 뒤 이용해 주세요.");
       const offer=kioskCatalog(current,REHEARSAL).saleOffers.find(item=>item.key===p[0]);
       if(!offer)throw Error("현재 선택하신 상담의 판매가 중지되었습니다.");
       if(offer.price!==Number(p[2]))throw Error("판매 가격이 변경되었습니다. 상품 선택 화면에서 다시 확인해 주세요.");
@@ -912,7 +923,7 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
 {intro&&p&&<Suspense fallback={productLoading}><ConsultationOpening kind={p[0]} review={KIOSK_REVIEW||REHEARSAL&&!paidOrder?.rehearsalLive} narration={narration} voice={consultationVoice} onVoiceChange={consultationVoiceAvailable?setSessionVoice:undefined} finish={()=>setIntro(false)}/></Suspense>}
 {!mobileView&&!intro&&["loading","photoIntro","photo"].includes(screen)&&consultationVoiceAvailable&&<button type="button" className="consultation-wait-mute" aria-label={consultationVoice?"음성 끄기":"음성 켜기 (현재 꺼짐)"} onClick={()=>setSessionVoice(!consultationVoice)}>{consultationVoice?"음성 끄기":"음성 켜기"}</button>}
 {!intro&&screen==="loading"&&busy&&p?.[0]!=="annual"&&<p className="analysis-request-status" role="status">지금 상담을 작성하고 있습니다.</p>}
-{!intro&&screen==="loading"&&p&&(p[0]==="couple"?<Suspense fallback={productLoading}><CoupleCinema result={result} person={form} partner={partner} enabled={settings.storyEnabled!==false} sound={consultationVoice} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={showReport}/></Suspense>:p[0]==="annual"?<Suspense fallback={productLoading}><AnnualWaiting ready={annualJourneyReady(result)} result={result} onCancel={cancelAnnualWait} narration={consultationVoice?narration:undefined} onReady={showReport}/></Suspense>:p[0]==="premium"?<Suspense fallback={productLoading}><PremiumCinema ready={premiumJourneyReady(result)} preparedCount={result?.partial?result.report?.sections?.length:undefined} previewHeadline={result?.partial&&result.report?.mode==="ai"?result.report.sections.find(s=>s.key==="summary")?.headline:undefined} previewVoice={consultationVoice} previewVolume={voiceVolume} onPreviewPlaying={()=>{const timing=reportTiming.current;if(timing?.kind!=="premium"||timing.previewSpokenAt)return;timing.previewSpokenAt=performance.now();console.info("[REPORT UI]",{kind:"premium",stage:"ai-preview-spoken",requestMs:Math.round(timing.previewSpokenAt-timing.requestedAt)});}} onCancel={cancelAnnualWait} chart={result?.charts?.[0]} person={form} enabled={settings.storyEnabled!==false} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={()=>{if(soundOn&&!voiceAllowed)void loadPremium().then(m=>m.playPremiumCue("reveal"));showReport();}}/></Suspense>:<FortuneStory kind={p[0]} topic={p[0]==="tarot"?tarotTopics[tarotTopic]:undefined} storyIndex={storyIndex} resultReady={Boolean(result)} narration={false} volume={voiceVolume} onReady={()=>{stopVoice();stopBgm();showReport();}} />)}
+{!intro&&screen==="loading"&&p&&(p[0]==="couple"?<Suspense fallback={productLoading}><CoupleCinema result={result} person={form} partner={partner} enabled={settings.storyEnabled!==false} sound={consultationVoice} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={showReport}/></Suspense>:p[0]==="annual"?<Suspense fallback={productLoading}><AnnualWaiting ready={annualJourneyReady(result)} result={result} onCancel={cancelAnnualWait} narration={consultationVoice?narration:undefined} onReady={showReport}/></Suspense>:p[0]==="premium"?<Suspense fallback={productLoading}><PremiumCinema ready={premiumJourneyReady(result)} preparedCount={result?.partial?result.report?.sections?.length:undefined} previewHeadline={result?.partial&&result.report?.mode==="ai"?result.report.sections.find(s=>s.key==="summary")?.headline:undefined} previewHeadlineOnly={preferBrandVoice} previewVoice={consultationVoice&&!preferBrandVoice} previewVolume={voiceVolume} onPreviewPlaying={()=>{const timing=reportTiming.current;if(timing?.kind!=="premium"||timing.previewSpokenAt)return;timing.previewSpokenAt=performance.now();console.info("[REPORT UI]",{kind:"premium",stage:"ai-preview-spoken",requestMs:Math.round(timing.previewSpokenAt-timing.requestedAt)});}} onCancel={cancelAnnualWait} chart={result?.charts?.[0]} person={form} enabled={settings.storyEnabled!==false} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={()=>{if(soundOn&&!voiceAllowed)void loadPremium().then(m=>m.playPremiumCue("reveal"));showReport();}}/></Suspense>:<FortuneStory kind={p[0]} topic={p[0]==="tarot"?tarotTopics[tarotTopic]:undefined} storyIndex={storyIndex} resultReady={Boolean(result)} narration={false} volume={voiceVolume} onReady={()=>{stopVoice();stopBgm();showReport();}} />)}
 {screen==="reportError"&&<Stage className="fortune-report-error" label="PERSONAL READING" title="상담 보고서를 준비하지 못했습니다" subtitle="결제 승인과 입력 정보는 이 상담에 유지됩니다.">
   <section className="fortune-error-panel" role="alert">
     {paymentError&&<p>{paymentError}</p>}
@@ -978,4 +989,4 @@ if(location.pathname==="/kiosk-demo"||(import.meta.env.DEV&&location.pathname===
   void import("./tarot-card-review").then(({default:Review})=>root.render(<Review/>));
 }else if(!REHEARSAL&&PAYMENT_TEST_MODE&&location.pathname==="/preview/lobby")root.render(<App initialScreen="home"/>);
 else if(!REHEARSAL&&PAYMENT_TEST_MODE&&location.pathname==="/preview/attract")root.render(<App posterOnly={new URLSearchParams(location.search).get("poster")==="1"}/>);
-else root.render(<App/>);
+else root.render(<KioskScreenBoundary><App/></KioskScreenBoundary>);

@@ -9,7 +9,7 @@ import {crossroadsArt,journeyBrand,journeyDoors,journeyDoorsForStage} from "./jo
 import {photoFilm} from "./photo-film.js";
 import {vettedJourneyScene,nextJourneyScene,isTimedFilmScene} from "./journey-continuity.js";
 import {TarotDoors,tarotDoorVista} from "./tarot-doors.jsx";
-import {CONSULTATION_CHOICE_HINT,CONSULTATION_CHOICE_MS} from "./consultation-playback-timing.js";
+import {CONSULTATION_CHOICE_HINT,CONSULTATION_CHOICE_MS,PREMIUM_CHOICE_MS,PREMIUM_DEFAULT_DOOR,PREMIUM_CHOICE_HINT} from "./consultation-playback-timing.js";
 import {ConsultationSkip,NarrationMute} from "./consultation-playback-controls.jsx";
 import "./journey-choice.css";
 import "./consultation-film.css";
@@ -298,14 +298,16 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   },[playing,finishedReading,next?.key,arrived,scene?.key,routeSelectionPending,tarotDoors,tarotDoorReady]);
   useEffect(()=>{
     if(!playing||!waitingForChoice)return;
+    const defaultPremiumPath=premium&&scene?.fork;
     const timer=setTimeout(()=>{
+      if(defaultPremiumPath){chooseDoor(PREMIUM_DEFAULT_DOOR);return;}
       const ending=tarotDoors?next:scenes.find(item=>item.finale);
       if(ending)move(ending,true);
       else if(share)setQr(true);
       else finish(Boolean(result.partial));
-    },CONSULTATION_CHOICE_MS);
+    },defaultPremiumPath?PREMIUM_CHOICE_MS:CONSULTATION_CHOICE_MS);
     return ()=>clearTimeout(timer);
-  },[playing,waitingForChoice,scene?.key,tarotDoors,next?.key,share,result.partial]);
+  },[playing,waitingForChoice,scene?.key,tarotDoors,next?.key,share,result.partial,premium]);
   useEffect(()=>{
     if(!premium||result.partial||!playing||!voice||!narration.enabled)return;
     if(!scene?.clip&&!scene?.fork&&!scene?.finale&&script)callbacks.current.prepareScene(script);
@@ -472,7 +474,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
       {!scene?.fork&&!tarotDoors&&<div className="film-progress" role="progressbar" aria-label="현재 장면 읽기 진행" aria-valuenow={scene?.finale?100:Math.floor(Math.min(1,elapsed/duration)*100)}><span style={{transform:`scaleX(${scene?.finale?1:Math.min(1,elapsed/duration)})`}}/></div>}
       {waiting&&<div className="film-status" role="status">{result.failed?<><span>{result.failureMessage||"다음 장면을 완성하지 못했습니다."}</span><button type="button" onClick={retry}>이어서 생성</button>{share&&<button type="button" onClick={()=>setQr(true)}>QR로 이어보기</button>}</>:
         <span>{delayed?(share?"작성에 시간이 걸리고 있습니다. QR을 저장하면 휴대폰에서 완료 상태를 확인할 수 있습니다.":"작성에 시간이 걸리고 있습니다."):routeSelectionPending?"선택하신 길의 이야기를 작성하고 있습니다.":"다음 장면을 작성하고 있습니다."}</span>}</div>}
-      {result.type==="tarot"&&result.report.mode==="ai"&&voice&&narration.state==="playing"&&<small className="film-voice-source" aria-label="풀이 낭독 음성">봄이소리 낭독 중</small>}
+      {narration.brandScene&&voice&&narration.state==="playing"&&<small className="film-voice-source" aria-label="풀이 낭독 음성">봄이소리 낭독 중</small>}
       {voice&&script&&narration.state==="unavailable"&&<div className="film-status" role="status">
         <span>상담 음성을 재생하지 못했어요. 풀이는 자막으로 계속됩니다.</span>
         <button type="button" onClick={()=>{void callbacks.current.unlock?.();callbacks.current.playScene(script);}}>음성 다시 재생</button>
@@ -480,7 +482,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
       {next&&!routeSelectionPending&&(!scene?.fork||firstDoor)&&(!tarotDoors||tarotEnding)&&<nav className="consultation-bottom-action" aria-label="장면 이동">
         <ConsultationSkip onClick={()=>tarotOpening?revealTarotDoor(tarotEnding.id):move(next)}/>
       </nav>}
-      {waitingForChoice&&<p className="consultation-choice-timing">{CONSULTATION_CHOICE_HINT}</p>}
+      {waitingForChoice&&<p className="consultation-choice-timing">{premium&&scene?.fork?PREMIUM_CHOICE_HINT:CONSULTATION_CHOICE_HINT}</p>}
       <small>{scene?.finale?"운명은 당신의 선택과 함께 만들어집니다.":tarotDoors&&!tarotDoorReady?"세 가지 문 중 하나를 골라 주세요.":scene?.fork&&!firstDoor?"세 가지 길 중 하나를 골라 주세요.":share?(result.certificate?"상담 종료 후 QR코드로 인연 증서를 받아보실 수 있습니다.":"상담 종료 후 QR코드로 전체 상담 내용을 받아보실 수 있습니다."):"미리 넘기기로 다음 이야기를 볼 수 있습니다."}</small>
     </footer>
     {qr&&share&&<ReportQrDialog result={qr==="detail"?{...result,viewToken:result.detailToken}:result} allowLan={allowLan}
