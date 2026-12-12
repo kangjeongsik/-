@@ -153,6 +153,12 @@ function timedReading(section){
   return {topic,flow:[flow,next&&!advice&&flow.length+next.length<=215?next:null].filter(Boolean).join(" "),advice};
 }
 
+function corridorReading(section){
+  const first=readingBlocks(section?.body??"")[0]?.body;
+  const topic=section?.headline;
+  const [flow,advice]=narrationUnits(first).filter(line=>!topic||normalized(line)!==normalized(topic)).slice(0,2);
+  return flow?{topic,flow,advice}:timedReading(section);
+}
 function timedSpeech(focus,plainLanguage){
   const {topic,flow,advice}=focus;
   const opening=plainLanguage&&topic&&!/[.!?。！？…][”’」』"]?$/u.test(topic.trim())?topic.trim()+".":topic;
@@ -177,17 +183,22 @@ export function timingScenes(result,id){
   }
   if(id==="turning"){
     const horizon=result.focusYears&&result.readingDate?Number(result.readingDate.slice(0,4))+result.focusYears:Infinity;
+    const compact=result.type==="premium"&&compactPremium(result);
+    const read=compact?corridorReading:timedReading;
     const later=next?.starts&&Number(next.starts.slice(0,4))>horizon;
-    const focus=later&&!report.timingNotes?.[next?.key]?{flow:"먼 시기의 자세한 흐름은 운명서에서 만나보실 수 있습니다."}:timedReading(section(next?.key));
+    const focus=later&&!report.timingNotes?.[next?.key]?{flow:"먼 시기의 자세한 흐름은 운명서에서 만나보실 수 있습니다."}:read(section(next?.key));
     const transition=next?.starts?[{key:"turning-clock",category:"새로운 대운의 시작",timeReading:focus,
       text:timedSpeech(focus,report.plainLanguage),clock:{
         year:next.starts.slice(0,4),age:next.fullAgeAtStart,current:active?.ganZhi,next:next.ganZhi,...(range(next)?{range:range(next)}:{})
       }}]:[];
     const remaining=(timing?.years??[]).filter(item=>item.year>=year&&section(item.key));
     const boundary=remaining.find(item=>item.year===Number(next?.starts?.slice(0,4))&&item.year<=horizon);
-    const years=[...new Set([...remaining.slice(0,3),...(boundary?[boundary]:[])])].map(item=>{
-      const focus=timedReading(section(item.key));
-      return {key:`corridor-${item.key}`,year:item.year,category:item.year===year?"올해의 흐름":item===boundary?"대운이 바뀌는 해":"다가올 해의 흐름",
+    const wealthYear=compact?(timing?.candidates?.wealth??[]).map(candidate=>remaining.find(item=>item.key===candidate.key&&item.year<=horizon)).find(Boolean):undefined;
+    const items=[...new Set([...remaining.slice(0,3),...(boundary?[boundary]:[]),...(wealthYear?[wealthYear]:[])])];
+    if(compact&&items.length>4)items.splice(items.findLastIndex(item=>item!==boundary&&item!==wealthYear&&item!==remaining[0]),1);
+    const years=(compact?items.sort((a,b)=>a.year-b.year):items).map(item=>{
+      const focus=read(section(item.key));
+      return {key:`corridor-${item.key}`,year:item.year,category:item.year===year?"올해의 흐름":item===boundary?"대운이 바뀌는 해":item===wealthYear?"재물에서 눈여겨볼 해":"다가올 해의 흐름",
         boundary:item===boundary&&day(next.starts),timeReading:focus,
         text:timedSpeech(focus,report.plainLanguage),heading:item.interaction.ganZhi};
     });

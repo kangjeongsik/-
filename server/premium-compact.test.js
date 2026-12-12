@@ -350,3 +350,32 @@ test("premium three paths keep topic-specific short narration, selected-first or
   }
   assert.ok(report.sections.every(s=>s.body.endsWith(details)));
 });
+
+test("premium time corridor gives its wealth year two actionable lines and preserves the full report",()=>{
+  const prepared=prepare(person),focus=premiumFocus(prepared);
+  const request=compactRequest(prepared,compactGroups[2],focus);
+  assert.match(request.instructions,/진행·보류 기준/);
+  assert.match(request.instructions,/돈을 내는 재의뢰가 있고 비용을 빼도 남으면/);
+  assert.doesNotMatch(compactRequest(prepared,{...compactGroups[2],keys:["monthly"]},focus).instructions,/시간의 회랑 연도별 기준/);
+  const transition={key:"next",starts:"2029-06-08 04:10:00",endsAt:"2039-06-08 04:10:00",fullAgeAtStart:43};
+  const years=[2026,2027,2028,2029,2032].map(year=>({year,key:"y"+year,interaction:{}}));
+  const signal={key:"y2032",starts:"2032-02-04 15:48:59",endsAt:"2033-02-03 21:41:36"};
+  const lead="최근 거래를 실제 입금액과 직접비로 비교해 남는 일 하나를 골라보세요.";
+  const threshold="다음 달에도 유료 재의뢰가 있고 비용을 빼도 남으면 그 일만 조금 늘리고, 아니면 지금 규모를 유지하세요.";
+  const detail="입금되지 않은 견적과 이미 받은 대금은 같은 표에 합치지 않는 것이 중요한 이유도 살펴보세요.";
+  const timingNotes=Object.fromEntries([...years,transition].map(({key})=>[key,{headline:"돈을 남기는 방법",body:lead+" "+threshold+"\n\n"+detail}]));
+  const report={schemaVersion:"premium-12-v1",plainLanguage:true,sections:[{key:"annual",body:timingNotes.y2032.body}],timingNotes};
+  const result={type:"premium",report,readingDate:date,timing:{periods:[transition],next:transition.key,years,candidates:{wealth:[signal]}}};
+  const time=timingScenes(result,"turning");
+  assert.deepEqual(time.filter(scene=>scene.year).map(scene=>scene.year),[2026,2027,2029,2032]);
+  assert.equal(time.find(s=>s.year===2029).boundary,"2029-06-08");
+  const wealth=time.find(s=>s.year===2032);
+  assert.equal(wealth.category,"재물에서 눈여겨볼 해");
+  assert.equal(wealth.timeReading.flow,lead);
+  assert.equal(wealth.timeReading.advice,threshold);
+  assert.ok(!wealth.text.includes(detail));
+  assert.equal(report.sections[0].body,timingNotes.y2032.body);
+  assert.ok(report.sections[0].body.endsWith(detail));
+  assert.ok(!timingScenes({...result,focusYears:4},"turning").some(s=>s.year===2032));
+  assert.ok(!timingScenes({...result,report:{...report,schemaVersion:undefined}},"turning").some(s=>s.year===2032));
+});

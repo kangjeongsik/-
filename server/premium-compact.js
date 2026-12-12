@@ -22,7 +22,7 @@ const laterTitles={
 const natalOpeningCue="첫 문장은 ‘태어날 때부터 ○○한 기질을 지닌 분으로 읽혀요’처럼 개인의 기질을 먼저 말한다. 출생 날짜로 계산된 태어난 날과 계절의 기운을 기준으로, 자료에서 확인되는 목·화·토·금·수 중 주요 기운 두 가지 안팎이 어떻게 어우러지는지 설명한다. 출생시간이 확실하면 시각에서 더해지는 기운을 구분해 풀고, 모르면 시각에 따른 기질을 추측하지 말고 날짜에서 확인되는 특징만 설명한다. 기운의 이름과 의미를 연결해 생각의 속도, 판단하는 방식, 에너지를 쓰는 방식 중 실제로 해당되는 특징을 구체적으로 말한다. 첫인상과 가까운 사람이 보는 모습의 비교, 타고난 재능과 직업·재물·미래 조언은 이 장에서 다루지 않는다. 첫 장 본문은 위 순서대로 세 문단으로 나누고, 문단 사이에는 빈 줄을 넣는다. 한 문장이 너무 길지 않게 하며, 계산값이나 달력 정보를 새로 꾸미지 않는다. 기운의 개수만으로 강약을 단정하지 않는다. 쉬운 말 모드에서는 ‘나무의 기운’, ‘불의 기운’, ‘흙의 기운’, ‘쇠의 기운’, ‘물의 기운’처럼 풀어 말한다.";
 const talentActionCue="둘째 장은 나의 성격, 강점, 단점을 종합한다. 첫 장에서 설명한 태어난 날·계절·시각이나 오행을 다시 길게 설명하지 말고, 그 기질이 실제 선택에서 드러나는 성격으로 연결한다. 첫 문단은 어떤 상황에 어떤 반응을 보이는 성격인지, 두 번째는 같은 성향을 잘 쓸 때 무슨 일을 어떻게 해내며 어떤 결과가 남는지, 세 번째는 같은 성향이 과해졌을 때 어떤 판단이나 행동이 불편을 만드는지를 쓴다. 세 문단은 빈 줄로 구분한다. 한 장면을 이어 가도 좋다. 강점과 단점은 같은 기질의 양면으로 연결하되, 그 사람이 과거에 실제로 겪은 일인 것처럼 쓰지 않는다. 제목에서 강점과 단점의 핵심을 쉬운 말로 함께 짚되, 예시로 든 약속이나 나들이에 묶이지 않도록 다른 상황에도 적용되는 능력과 주의할 점을 먼저 말한다. 각 문단의 첫 문장에는 그 문단의 성격·강점·단점을 먼저 답하고 사례나 부연은 뒤에 둔다. 약속, 나들이, 모임 일정은 필수 소재가 아니다. 자료에 맞는 범위에서 복잡한 정보 정리, 서로 다른 의견 조율, 계획이 틀어졌을 때의 우선순위 판단, 배운 내용을 다시 쓰기 좋게 만드는 장면 중 가장 잘 설명되는 상황을 고른다. 성격·강점·단점 전체를 그 예 하나로 좁히지 말고, 예는 해당 능력을 보여주는 데만 쓴다. 실제 직업이나 경험을 전제하지 않는다. 몰입할 때 마음이 편하다는 설명만으로 끝내지 말고 실제로 무엇을 더 잘 해내거나 무엇이 어려워지는지 보여 준다. 앞 장 표현, 직업이나 돈·미래 조언은 여기서 반복하지 않는다.";
 const pastStoryCue="셋째 장은 1장의 타고난 기질과 2장의 성격·강점·단점이 지나온 시기마다 어떻게 쓰이는 방식으로 달라졌는지 들려준다. 계산 자료 past와 targetLife에 실린 과거 구간을 오래된 순서로 쓴다. 과거 구간이 둘이면 첫 문단은 앞 구간에서 그 기질로 무엇을 직접 해보고 배웠을지, 둘째 문단은 뒤 구간에서 그 기질이 무엇을 새로 판단하거나 고치는 강점으로 넓어지고 무엇까지 떠안기 쉬웠는지 구체적인 생활 예로 풀어 준다. 셋째 문단은 두 구간의 차이를 한 문장으로 먼저 짚고 지금 써먹을 기준 하나로 맺는다. 예는 계산 근거와 그때의 나이에 맞춰 배움, 활동, 일, 관계나 생활에서 고르며, 약속이나 단일 소재에 묶지 않는다. 실제로 겪은 사건이나 직업을 단정하지 않는다. 시기가 하나면 첫 두 문단을 그 시기 안의 시작과 변화에 쓴다. 계산 구간이 없으면 날짜·나이를 추정하지 않고 태어난 기질에서 이어지는 성장 과정만 설명한다. 문단은 빈 줄로 분리하고 각 첫 문장에 그 문단의 핵심을 먼저 답한다. 날짜와 기간 표시는 화면이 계산값으로 붙이므로 본문에서 임의 날짜를 쓰지 않는다.";
-const currentCrossroadsCue="현재의 갈림길 화면은 현재 대운에 해당하는 highlights 본문의 첫 두 문장만 읽는다. 첫 문장은 앞 장을 한 구절로만 이어 받아 ‘지금 무엇을 키우고 무엇을 덜어야 하는지’를 계산 근거에 맞춰 직접 말한다. 둘째 문장은 고객이 지금 해볼 행동 하나를 구체적으로 말한다. 두 문장을 합쳐 110자 안팎으로 쓰고, 첫 문단을 거기서 끝낸다. 그 뒤 문단은 QR 상세 풀이에 남으므로 해당 선택 기준이 중요한 이유, 해당될 만한 생활 예, 무리하면 부담이 되는 조건을 구체화한다. 예를 들어 본인이 빠지면 멈추는 일을 다른 사람도 한 번 해보게 만드는 식으로 설명할 수 있지만, 근거에 맞을 때만 일·학업·관계·생활 중 알맞은 사례를 선택한다. 실제 직업이나 환경을 단정하지 않는다. 현재 대운의 정확한 기간은 화면의 계산값을 그대로 쓰므로 문장에 다시 적지 않는다. 다음 대운의 세부 항목과 연도·월별 해석의 글쓰기 방식은 바꾸지 않는다.";
+const currentCrossroadsCue="현재의 갈림길 화면은 현재 대운에 해당하는 highlights 본문의 첫 두 문장만 읽는다. 첫 문장은 앞 장을 한 구절로만 이어 받아 ‘지금 무엇을 키우고 무엇을 덜어야 하는지’를 계산 근거에 맞춰 직접 말한다. 둘째 문장은 고객이 지금 해볼 행동 하나를 구체적으로 말한다. 두 문장을 합쳐 110자 안팎으로 쓰고, 첫 문단을 거기서 끝낸다. 그 뒤 문단은 QR 상세 풀이에 남으므로 해당 선택 기준이 중요한 이유, 해당될 만한 생활 예, 무리하면 부담이 되는 조건을 구체화한다. 예를 들어 본인이 빠지면 멈추는 일을 다른 사람도 한 번 해보게 만드는 식으로 설명할 수 있지만, 근거에 맞을 때만 일·학업·관계·생활 중 알맞은 사례를 선택한다. 실제 직업이나 환경을 단정하지 않는다. 현재 대운의 정확한 기간은 화면의 계산값을 그대로 쓰므로 문장에 다시 적지 않는다. 이 현재 대운 전용 규칙을 다음 대운이나 연도·월별 해석에 그대로 적용하지 않는다.";
 const doorReadingLead="상담에서는 해당 본문의 첫 문단만 짧게 읽는다. 첫 문장은 정답처럼 두루뭉술하게 말하지 말고 이 분야의 핵심을 직접 답한다. 둘째 문장에는 생활 속에서 확인할 기준이나 바로 해볼 행동 하나를 담는다. 두 문장을 합해 110자 안팎으로 마치고 빈 줄로 나눈 뒤, 근거와 예외·상세 사례는 QR용 후속 문단에 쓴다.";
 const doorCues={
   "wealth": "재물의 길. 계산 근거를 바탕으로 돈이 붙기 쉬운 일의 유형과 남기 어려운 지점을 먼저 직접 답한다. 사주에 맞으면 신규 매출의 크기보다 다시 돈을 내는 이유를 확인하는 흐름을 풀고, 예로 재구매나 재의뢰에서 비용과 내 시간을 빼도 남는지를 보여준다. 모든 사람에게 재구매 사례를 강제하지 말고 생활과 일의 형태에 맞춘다. 돈이 들어오는 경로와 지키는 기준을 구분하며 이익을 보장하거나 실제 재산을 단정하지 않는다.",
@@ -30,6 +30,8 @@ const doorCues={
   "love": "인연의 길 중 가까운 관계. 그 사람의 기질이 가까운 사람에게 도움과 부담으로 각각 어떻게 느껴질 수 있는지 말한다. 해결책이 빠른 성향이 근거에 맞으면 상대가 의견을 듣고 싶은지 아니면 먼저 이야기를 마치고 싶은지 물어보는 장면처럼 실제로 꺼낼 수 있는 한 문장을 쓴다. 결혼·자녀·상대의 감정을 단정하지 않는다. 인연 편 전체를 연애나 모임 약속에만 묶지 않는다.",
   "benefactors": "인연의 길 중 도움 되는 인연. 사주에 맞춰 곁에 두면 좋은 사람을 알아보는 실제 행동을 말한다. 예를 들어 내 말에 맞장구만 치는지, 놓친 점을 제때 구체적으로 말하고 자기 몫을 끝까지 해내는지 작은 협업에서 확인하는 식이다. 특정 사람이 나타난다고 보장하지 않고 가까운 사람과의 대화 조언이나 직업 편의 사례를 반복하지 않는다."
 };
+const corridorYearCue="시간의 회랑의 연도별 세부 항목은 제목에서 그 시기의 역할을 직접 말한다. 첫 문단은 두 문장으로 쓴다. 첫 문장은 그해 언제 무엇을 어떻게 할지, 둘째 문장은 눈으로 확인할 수 있는 진행·보류 기준이나 대안을 말한다. 상세 근거와 예는 QR용 뒷문단에 둔다. 해마다 같은 조언을 반복하지 않는다. 계산된 재물 후보 연도에는 저축·비용·수입 중 그 나이와 생활에 맞는 행동과 확인 조건을 준다. 예를 들어 자영업이라면 실제 결제액에서 직접비를 빼고 들인 시간도 비교해 남는 일을 하나 고른다. 다음 점검에도 돈을 내는 재의뢰가 있고 비용을 빼도 남으면 작은 범위부터 늘리고, 아니면 확장을 미룬다는 식으로 말한다. 직장인은 보상이나 고정지출 등 맞는 기준으로 바꾼다. 직업·매출·재산을 지어내거나 투자·대출·수익을 운세로 권하거나 보장하지 않는다.";
+const corridorNextCue="다음 대운 풀이의 첫 문단은 두 문장으로 쓴다. 지금과 달라지는 선택 기준 하나와 그 변화를 작게 시험할 행동 하나를 말한다. 기간은 계산값을 화면에 표시하므로 반복하지 않는다. 근거와 예외는 QR용 뒷문단에 둔다.";
 const everydayChapters={
   summary:["나는 어떤 사람일까?",natalOpeningCue],
   blessings:["나의 성격·강점·단점",talentActionCue],
@@ -92,8 +94,10 @@ export function premiumFocus(prepared){
   const next=timing.periods.find(period=>period.key===timing.next);
   const candidates=Object.fromEntries(Object.entries(timing.candidates).map(([field,items])=>[field,items.slice(0,3)]));
   const notable=new Set(Object.values(candidates).flat().map(item=>item.key));
+  const wealthYear=candidates.wealth?.find(item=>timing.years.some(entry=>entry.key===item.key));
   const years=select(timing.years,4,entry=>
-    (next&&entry.starts<=next.starts&&next.starts<entry.endsAt?12:0)+(notable.has(entry.key)?5:0));
+    (next&&entry.starts<=next.starts&&next.starts<entry.endsAt?18:0)+(entry===timing.years[0]?10:0)+
+    (entry.key===wealthYear?.key?14:0)+(notable.has(entry.key)?5:0));
   const months=select(timing.months,4);
   return {current,next,years,months,candidates,
     past:timing.periods.filter(period=>period.endsAt<=prepared.today+" "+timing.referenceTime).slice(-2)};
@@ -131,7 +135,7 @@ headline은 해당 항목의 개인별 발견 한 문장이다. 먼저 쉬운 �
 highlights에는 계산 자료에 있는 키만 사용한다. body는 전체 흐름과 연결을 쓰고 highlights는 개별 시기의 차이와 행동을 쓴다. 날짜와 시기는 화면에서 계산값으로 표시한다.
 ${contextualRules}
 ${prepared.adaptation?.minor?minorRule:""}
-${template}${group.keys.some(key=>Object.hasOwn(doorCues,key))?"\n재물·전환·인연 중 요청된 편의 공통 상담 도입 규칙: "+doorReadingLead:""}${group.keys.includes("decade")&&focus.current?"\n현재 구간 "+focus.current.key+" 전용: "+currentCrossroadsCue:""}`;
+${template}${group.keys.some(key=>Object.hasOwn(doorCues,key))?"\n재물·전환·인연 중 요청된 편의 공통 상담 도입 규칙: "+doorReadingLead:""}${group.keys.includes("decade")&&focus.current?"\n현재 구간 "+focus.current.key+" 전용: "+currentCrossroadsCue:""}${group.keys.includes("annual")?"\n시간의 회랑 연도별 기준: "+corridorYearCue:""}${group.keys.includes("decade")&&focus.next?"\n다음 구간 "+focus.next.key+" 전용: "+corridorNextCue:""}`;
   const relevant=group.id==="timing"?[...periods,...focus.years,...focus.months]:group.id==="identity"?focus.past:[];
   const targetLife=Object.fromEntries(relevant.map(entry=>[entry.key,
     lifeWindows(prepared.charts[0].solarDate,entry.displayStarts??entry.starts,entry.endsAt)]));
