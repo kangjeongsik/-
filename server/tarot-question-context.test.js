@@ -11,6 +11,14 @@ const fixed=[{id:"0-13",reversed:false},{id:"M2",reversed:true},{id:"3-1",revers
 const make=(topic,questionId,cards=fixed)=>({...prepareReport("tarot",{topic,questionId,cards},"2026-12-12"),curatedTarot:true});
 const byRole=report=>Object.fromEntries(report.sections.map(({key,body})=>[key,body]));
 const finance=/지출|비용|금액|결제|수익|매출|거래|정산|(?:^|\s)돈(?:이|을|과|에|으|보|은|도|만|\s)|기한/u;
+test("Three of Pentacles keeps cooperation but speaks about the relationship",()=>{
+ const cards=[{id:"M14",reversed:false},{id:"M12",reversed:false},{id:"3-2",reversed:true}];
+ const r=demoReport(make("love","say",cards));
+ const scene=byRole(r).direction;
+ assert.match(scene,/펜타클 3 역방향/);
+ assert.match(scene,/서로 무엇을 기대했는지/);
+ assert.doesNotMatch(scene,/작업 기준|협업|업무 분담/);
+});
 const directRomance=/고백|호감/u;
 test("same three cards and same door role answer romance and spending appropriately",async()=>{
  const inputs=[make("love","say"),make("money","purchase")],captured=[];
