@@ -46,12 +46,12 @@ const youthDaily=[
 
 const sentenceBreak=new Intl.Segmenter("ko",{granularity:"sentence"});
 const category={
-  summary:"타고난 사주 · 기본 성향",blessings:"오행 · 타고난 재능",career:"사업운 · 직업운",wealth:"재물운 · 성공운",
+  summary:"타고난 사주 · 기본 성향",blessings:"나의 성격·강점·단점",career:"사업운 · 직업운",wealth:"재물운 · 성공운",
   love:"애정운 · 배우자운",family:"가족과 인간관계",benefactors:"귀인운",past:"과거운",
   decade:"재물의 흐름 · 성취운 · 귀인운",annual:"올해 운세 · 내년 운세",monthly:"월별 운세",closing:"종합운 · 개운 방향"
 };
 const youthCategory={wealth:"재능과 자원 활용",career:"학업운 · 진로운",love:"친구운 · 마음 표현",benefactors:"협업 · 성장을 돕는 인연"};
-const everydayCategories={summary:"나의 기본 모습",blessings:"타고난 힘과 재능",benefactors:"나를 도와주는 사람",
+const everydayCategories={summary:"나의 기본 모습",blessings:"나의 성격·강점·단점",benefactors:"나를 도와주는 사람",
   decade:"지금과 다음 시기의 변화",closing:"앞으로 이어갈 것"};
 const laterCategories={
   young:{career:"진로 탐색 · 직업운"},mid:{career:"전문성 · 경력 전환"},
@@ -105,7 +105,7 @@ function excerpts(body,limit,maxLength=170,used=[],completeQuotes=true){
   }
   return pages;
 }
-function natalOpeningPages(body,used){
+function threeParagraphPlayback(body,used){
   const blocks=readingBlocks(body??"").map(block=>block.body.replace(/\s+/gu," ").trim());
   // Three authored paragraphs map to three scenes. Recover missed breaks at
   // complete-sentence boundaries; never add copy or mutate the QR report.
@@ -249,8 +249,8 @@ export function consultationScenes(result,firstDoor){
     const opening=focused.slice(0,premium&&id!=="bonds"?1:type==="annual"||type==="couple"?3:2).flatMap(section=>(
       expandedTarot&&/^(past|present|direction)$/u.test(section.key)
         ?readingBlocks(section.body).flatMap(({body})=>excerpts(body,Infinity,160,[],false))
-        :premium&&id==="summary"&&section.key==="summary"&&compactPremium(result)
-          ?natalOpeningPages(section.body,shown)
+        :premium&&compactPremium(result)&&((id==="summary"&&section.key==="summary")||(id==="strength"&&section.key==="blessings"))
+          ?threeParagraphPlayback(section.body,shown)
           :excerpts(section.body,premium?1:2,type==="saju"?94:premium?(section.key==="love"?275:id==="present"?85:125):170,shown,completeQuotes))
       .map((text,j)=>({...base,art:experienceArt(type,id,section.key)??base.art,key:`${section.key}-${j}`,category:premium?adaptedCategories[section.key]??category[section.key]:undefined,
         heading:j===0&&section.headline&&!normalized(text).includes(normalized(section.headline))&&!text.startsWith(title)?section.headline:undefined,text,

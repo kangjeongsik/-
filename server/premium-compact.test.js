@@ -227,3 +227,18 @@ test("long natal paragraph is shortened only for playback; QR report keeps every
   const noBreaks={...result,report:{...result.report,sections:[{...summary,body:paragraphs.join(" ")}]}};
   assert.equal(consultationScenes(noBreaks).filter(scene=>scene.key.startsWith("summary-")).length,3);
 });
+
+test("premium strengths speaks all three requested topics rather than only the opening",()=>{
+  const three=[
+    "의견이 여러 갈래로 나뉘면 무엇부터 정해야 할지 먼저 살피는 편으로 읽혀요.",
+    "서로 다른 의견을 하나로 뭉뚱그리지 않고, 지금 합의된 점과 더 정할 점을 나눠 말하는 힘이 있어요.",
+    "결정할 일이 많을 때에도 전부 정리하고 시작하려 하면, 바로 해볼 수 있는 것까지 기다리게 될 수 있어요."
+  ];
+  const report={plainLanguage:true,schemaVersion:"premium-12-v1",sections:[
+    {key:"summary",body:"태어날 때부터 자기 속도로 살피는 기질을 지닌 분으로 읽혀요."},
+    {key:"blessings",body:three.join("\n\n")}
+  ]};
+  const scenes=consultationScenes({type:"premium",partial:true,report}).filter(scene=>scene.key.startsWith("blessings-"));
+  assert.deepEqual(scenes.map(s=>s.text),three);
+  assert.equal(scenes[0].category,"나의 성격·강점·단점");
+});
