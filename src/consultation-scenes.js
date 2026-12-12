@@ -105,7 +105,7 @@ function excerpts(body,limit,maxLength=170,used=[],completeQuotes=true){
   }
   return pages;
 }
-function threeParagraphPlayback(body,used){
+function threeParagraphPlayback(body,used,{brief=false}={}){
   const blocks=readingBlocks(body??"").map(block=>block.body.replace(/\s+/gu," ").trim());
   // Three authored paragraphs map to three scenes. Recover missed breaks at
   // complete-sentence boundaries; never add copy or mutate the QR report.
@@ -113,8 +113,8 @@ function threeParagraphPlayback(body,used){
   const count=Math.min(3,pieces.length);
   return Array.from({length:count},(_,i)=>{
     const paragraph=pieces.slice(Math.floor(i*pieces.length/count),Math.floor((i+1)*pieces.length/count)).join(" ");
-    const short=paragraph.length>175?excerpts(paragraph,1,175)[0]:undefined;
-    const visible=short&&short.length>=90&&short.length>=paragraph.length*.52?short:paragraph;
+    const short=paragraph.length>(brief?120:175)?excerpts(paragraph,1,brief?120:175)[0]:undefined;
+    const visible=brief?(short??paragraph):short&&short.length>=90&&short.length>=paragraph.length*.52?short:paragraph;
     used.push(...narrationUnits(visible).map(normalized));
     return visible;
   });
@@ -250,7 +250,7 @@ export function consultationScenes(result,firstDoor){
       expandedTarot&&/^(past|present|direction)$/u.test(section.key)
         ?readingBlocks(section.body).flatMap(({body})=>excerpts(body,Infinity,160,[],false))
         :premium&&compactPremium(result)&&((id==="summary"&&section.key==="summary")||(id==="strength"&&section.key==="blessings"))
-          ?threeParagraphPlayback(section.body,shown)
+          ?threeParagraphPlayback(section.body,shown,{brief:id==="strength"})
           :excerpts(section.body,premium?1:2,type==="saju"?94:premium?(section.key==="love"?275:id==="present"?85:125):170,shown,completeQuotes))
       .map((text,j)=>({...base,art:experienceArt(type,id,section.key)??base.art,key:`${section.key}-${j}`,category:premium?adaptedCategories[section.key]??category[section.key]:undefined,
         heading:j===0&&section.headline&&!normalized(text).includes(normalized(section.headline))&&!text.startsWith(title)?section.headline:undefined,text,

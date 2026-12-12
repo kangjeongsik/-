@@ -242,3 +242,20 @@ test("premium strengths speaks all three requested topics rather than only the o
   assert.deepEqual(scenes.map(s=>s.text),three);
   assert.equal(scenes[0].category,"나의 성격·강점·단점");
 });
+
+test("only personality chapter uses the brief screen cut, while its QR copy stays complete",()=>{
+  const paragraphs=[
+    "갑자기 계획이 바뀌면 무엇을 남길지 먼저 살펴보는 편이에요.",
+    "섞여 들어온 요청에서 먼저 정할 일과 기다려도 될 일을 나눌 수 있어요. 처음엔 선택지가 많아 복잡해 보여도 각자가 맡을 일을 정리하면 여러 사람이 다시 움직이기 쉬워집니다. 예시로 같은 시간에 도착하기 어려운 사람이 있으면 함께 시작해야 할 일은 뒤로 두고 각자 시작할 수 있는 일은 앞에 배치할 수 있겠어요.",
+    "다만 끝을 잘 맺으려다가 다른 사람이 맡을 일까지 스스로 맡아 부담이 불어날 수 있어요."
+  ];
+  const body=paragraphs.join("\n\n");
+  const report={plainLanguage:true,schemaVersion:"premium-12-v1",sections:[{key:"summary",body},{key:"blessings",body}]};
+  const scenes=consultationScenes({type:"premium",partial:true,report});
+  // Use separate text for summary so the existing cross-chapter repeat filter
+  // cannot affect the example.
+  const solo=consultationScenes({type:"premium",partial:true,report:{...report,sections:[{key:"summary",body:"태어날 때 타인의 재촉보다 스스로 납득한 방향으로 움직이는 기질로 읽혀요."},{key:"blessings",body}]}});
+  assert.equal(solo.filter(s=>s.key.startsWith("blessings-")).length,3);
+  assert.ok(solo.find(s=>s.key==="blessings-1").text.length<scenes.find(s=>s.key==="summary-1").text.length);
+  assert.equal(report.sections[1].body,body);
+});
