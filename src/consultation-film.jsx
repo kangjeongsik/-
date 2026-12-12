@@ -28,7 +28,7 @@ function playFilmCue(cue,volume){
 }
 const keepsakes={premium:"운명서",saju:"하루 운세서",tarot:"타로 상담서",couple:"인연 증서",annual:"올해의 운세서"};
 
-export function ConsultationOpening({kind,narration,voice,onVoiceChange,finish,review=false}){
+export function ConsultationOpening({kind,narration,voice,onVoiceChange,finish,review=false,tarotLive=false}){
   const keepsake=keepsakes[kind];
   const title=kind==="annual"?"시간의 극장이 열립니다.":"지금부터 당신의 이야기가 시작됩니다.";
   const keepsakeLine=review?"지금은 예시 풀이입니다. 이 예시에서는 QR이 제공되지 않아요.":`상담이 끝나면 QR코드로 당신만의 ${keepsake}를 받아보실 수 있습니다.`;
@@ -48,6 +48,7 @@ export function ConsultationOpening({kind,narration,voice,onVoiceChange,finish,r
   finishGate.current=finish;
   const premium=kind==="premium";
   const liveTarotOpening=kind==="tarot"&&!review;
+  const guardedOpening=liveTarotOpening&&tarotLive;
   const callbacks=useRef(narration);
   callbacks.current=narration;
   const openingScript=premium?["당신의 운명 여행이 시작됩니다. 걸어온 길과 앞으로 펼쳐질 길을 함께 만나봅니다.",keepsakeLine].join(" "):[title,...lines].join(" ");
@@ -66,10 +67,18 @@ export function ConsultationOpening({kind,narration,voice,onVoiceChange,finish,r
   useEffect(()=>{
     const planned=Math.max(6500,[title,...lines].join("").length/13*1000);
     const timer=setTimeout(()=>setRead(true),planned);
-    const limit=setTimeout(()=>setReadLimit(true),planned+6500);
+    // The 16.3s recording at .94x needs more than the legacy text estimate.
+    const limit=setTimeout(()=>setReadLimit(true),guardedOpening?29000:planned+6500);
     return ()=>{clearTimeout(timer);clearTimeout(limit);};
-  },[kind,review]);
-  const proceed=()=>{if(premium)setOpening(true);else finish(enabled);};
+  },[kind,review,guardedOpening]);
+  const proceed=()=>{
+    if(guardedOpening){
+      if(gateDone.current)return;
+      gateDone.current=true;
+      callbacks.current.stop();
+    }
+    if(premium)setOpening(true);else finish(enabled);
+  };
   useEffect(()=>{
     if(!opening&&(readLimit||read&&(!enabled||!["loading","playing"].includes(narration.state))))proceed();
   },[read,readLimit,opening,enabled,narration.state]);
@@ -181,8 +190,12 @@ function Arrival({scene,complete,music,volume,premium,outgoing,controls}){
   </main>;
 }
 
-export function ConsultationFilm({result,settings,allowLan,finish,retry,music,volume,soundOn,narration,onVoiceChange,onPreviewTarotDoor}){
+export function ConsultationFilm({result,settings,allowLan,finish,retry,music,volume,soundOn,narration,onVoiceChange,onPreviewTarotDoor,onTarotDoorChoice}){
   const premium=result.type==="premium";
+  const tarotLive=result.type==="tarot"&&result.report?.editorialVersion==="card-answers-v3-live";
+  const tarotV3=tarotLive||result.type==="tarot"&&result.report?.editorialVersion==="card-answers-v3-preview";
+  const tarotChoiceLock=useRef(null);
+  const [tarotSeconds,setTarotSeconds]=useState(CONSULTATION_CHOICE_MS/1000);
   const [outgoing,setOutgoing]=useState(null);
   const [firstDoor,setFirstDoor]=useState(null);
   const [visited,setVisited]=useState([]);
@@ -220,12 +233,13 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const [elapsed,setElapsed]=useState(0);
   const [forkSeconds,setForkSeconds]=useState(PREMIUM_CHOICE_MS/1000);
   const premiumEnd=Boolean(premium&&scene?.finale&&!result.partial);
+  const tarotEnd=Boolean(tarotLive&&scene?.finale&&!result.partial);
   const [qrScannable,setQrScannable]=useState(false);
   const [qrSeconds,setQrSeconds]=useState(PREMIUM_QR_VIEW_MS/1000);
   const endSession=useRef(finish);
   endSession.current=finish;
   useEffect(()=>{
-    if(!premiumEnd)return;
+    if(!premiumEnd&&!tarotEnd)return;
     if(share&&!qrScannable){
       // Do not leave a cabinet stuck indefinitely if QR generation itself fails.
       const failSafe=setTimeout(()=>endSession.current(false),PREMIUM_QR_VIEW_MS+15000);
@@ -236,7 +250,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
     const tick=setInterval(()=>setQrSeconds(Math.max(0,Math.ceil((deadline-performance.now())/1000))),200);
     const finishTimer=setTimeout(()=>endSession.current(false),PREMIUM_QR_VIEW_MS);
     return ()=>{clearInterval(tick);clearTimeout(finishTimer);};
-  },[premiumEnd,share,qrScannable,result.id]);
+  },[premiumEnd,tarotEnd,share,qrScannable,result.id]);
   const [delayed,setDelayed]=useState(false);
   const reachedAt=useRef(performance.now());
   const stalledAt=useRef(null);
@@ -250,6 +264,10 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const tarotScript=tarotPriority?script:null;
   const duration=scene?.branchDirection?1800:scene?.fiveMinute?premiumFilmSceneMs(scene,script,{speed:settings.filmSpeed,voice}):sceneDuration({...scene,text:script},settings.filmSpeed)+(voice&&script?(scene?.clock?5000:2500):0);
   const voiceGrace=scene?.fiveMinute&&voice&&script&&narration.state==="playing"?6500:0;
+  // Never advance on a guessed text duration while the matching audio is in flight.
+  // Allow a bounded recovery from a stalled player, even at accelerated film speed.
+  const narratedTarot=Boolean(tarotV3&&voice&&script&&narration.enabled&&isTimedFilmScene(scene));
+  const audioLimit=narratedTarot?Math.min(150000,Math.max(35000,Array.from(script).length*260+15000)):duration+voiceGrace;
   const speaking=["playing","loading"].includes(narration.state);
   const playing=!qr;
   const canNarrate=useRef(playing);
@@ -260,7 +278,9 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const unresolvedFork=firstDoor? -1:scenes.findIndex(item=>item.fork);
   const upcoming=(unresolvedFork>=current?scenes.slice(current+1,unresolvedFork):scenes.slice(current+1)).find(item=>item.clip);
   const upcomingClip=upcoming&&(upcoming.source??videoSource(upcoming.clip));
-  const finishedReading=elapsed>=duration+voiceGrace||(!scene?.branchDirection&&voice&&narration.state==="ended"&&voiceFinished);
+  const finishedReading=narratedTarot?
+    (narration.state==="unavailable"?elapsed>=duration:(voiceFinished&&narration.state==="ended")||elapsed>=audioLimit):
+    elapsed>=duration+voiceGrace||(!scene?.branchDirection&&voice&&narration.state==="ended"&&voiceFinished);
   const atBoundary=waiting&&(routeSelectionPending||finishedReading);
   const bridge=atBoundary&&!scene?.fork&&!result.failed&&playing&&result.type==="premium"&&!scene?.clip;
   const activePeriod=result.timing?.periods?.find(period=>period.key===result.timing.current);
@@ -308,10 +328,10 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
       const now=performance.now();
       const delta=Math.min(250,now-prior);
       prior=now;
-      if(!document.hidden)setElapsed(value=>Math.min(duration+voiceGrace,value+delta));
+      if(!document.hidden)setElapsed(value=>Math.min(audioLimit,value+delta));
     },150);
     return ()=>clearInterval(timer);
-  },[playing,scene?.key,duration,voiceGrace,tarotDoors,tarotDoorReady]);
+  },[playing,scene?.key,audioLimit,tarotDoors,tarotDoorReady]);
   useEffect(()=>{
     if(!playing||!next||(tarotDoors&&!tarotDoorReady))return;
     if(scene?.fork){if(routeSelectionPending)move(next);return;}
@@ -320,18 +340,22 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   useEffect(()=>{
     if(!playing||!waitingForChoice)return;
     const defaultPremiumPath=premium&&scene?.fork;
-    const deadline=performance.now()+PREMIUM_CHOICE_MS;
+    const countdownTarot=tarotV3&&tarotDoors;
+    const deadline=performance.now()+(countdownTarot?CONSULTATION_CHOICE_MS:PREMIUM_CHOICE_MS);
+    if(countdownTarot)setTarotSeconds(CONSULTATION_CHOICE_MS/1000);
+    const ticking=countdownTarot?setInterval(()=>setTarotSeconds(Math.max(0,Math.ceil((deadline-performance.now())/1000))),175):null;
     if(defaultPremiumPath)setForkSeconds(PREMIUM_CHOICE_MS/1000);
     const countdown=defaultPremiumPath?setInterval(()=>setForkSeconds(Math.max(0,Math.ceil((deadline-performance.now())/1000))),175):null;
     const timer=setTimeout(()=>{
       if(defaultPremiumPath){chooseDoor(PREMIUM_DEFAULT_DOOR);return;}
+      if(countdownTarot&&tarotChoiceLock.current===tarotDoorId)return;
       const ending=tarotDoors?next:scenes.find(item=>item.finale);
       if(ending)move(ending,true);
       else if(share)setQr(true);
       else finish(Boolean(result.partial));
     },defaultPremiumPath?PREMIUM_CHOICE_MS:CONSULTATION_CHOICE_MS);
-    return ()=>{clearTimeout(timer);clearInterval(countdown);};
-  },[playing,waitingForChoice,scene?.key,tarotDoors,next?.key,share,result.partial,premium]);
+    return ()=>{clearTimeout(timer);clearInterval(countdown);clearInterval(ticking);};
+  },[playing,waitingForChoice,scene?.key,tarotDoors,next?.key,share,result.partial,premium,tarotV3,selectionScope]);
   useEffect(()=>{
     if(!premium||!playing||!voice||!narration.enabled)return;
     if(!scene?.clip&&!scene?.fork&&!scene?.finale&&script)callbacks.current.prepareScene(script);
@@ -351,9 +375,23 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
     if(tarotScript)void callbacks.current.prepareTarotScene?.(tarotScript);
     if(result.type==="tarot"&&next&&!next.clip&&!next.finale&&!next.tarotDoors&&next.text)
       void callbacks.current.prepareTarotScene?.(tarotNarrationText(next));
-    const timer=setTimeout(()=>{if(!document.hidden&&canNarrate.current)callbacks.current.playScene(script,{readyOnly:premium||tarotDoors});},tarotDoors?0:scene.clock?3250:tarotPriority?TAROT_VOICE_START_DELAY_MS:900);
-    return ()=>{clearTimeout(timer);callbacks.current.stop();};
-  },[scene?.key,voice,narration.enabled,playing,tarotScript,tarotEndingText]);
+    const play=()=>{
+      if(document.hidden||!canNarrate.current||(tarotV3&&movedFrom.current===scene.key))return;
+      callbacks.current.playScene(script,{readyOnly:premium||(tarotDoors&&!tarotV3)});
+    };
+    const timer=setTimeout(play,tarotDoors?0:scene.clock?3250:tarotPriority?TAROT_VOICE_START_DELAY_MS:900);
+    // Visibility loss cancels active narration; restart only this scene on return.
+    function resume(){
+      clearTimeout(timer);
+      if(!document.hidden&&callbacks.current.state==="idle")play();
+    }
+    if(tarotV3)document.addEventListener("visibilitychange",resume);
+    return ()=>{
+      clearTimeout(timer);
+      if(tarotV3)document.removeEventListener("visibilitychange",resume);
+      callbacks.current.stop();
+    };
+  },[scene?.key,voice,narration.enabled,playing,tarotScript,tarotEndingText,tarotV3,tarotV3?script:null]);
   useEffect(()=>{
     if(!voice||narration.state!=="ended")return;
     const settle=setTimeout(()=>setVoiceFinished(true),1050);
@@ -398,6 +436,11 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   }
   function chooseTarotDoor(id){
     if(!tarotDoors||!tarotChoices.some(choice=>choice.id===id))return;
+    if(tarotV3){
+      if(activeDoorVisit||tarotChoiceLock.current===tarotDoorId||movedFrom.current===scene.key)return;
+      tarotChoiceLock.current=tarotDoorId;
+      onTarotDoorChoice?.(id);
+    }
     onPreviewTarotDoor?.(id);
     setDoorVisit(previous=>previous?.result===tarotDoorId?previous:{result:tarotDoorId,choice:id,revealed:false});
   }
@@ -422,7 +465,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const phase=scene?.fork?"choice":visualization?"visualization":"consultation";
   const endingVista=scene?.finale&&activeDoorVisit?.revealed?tarotDoorVista(tarotEnding):null;
   const background=endingVista||(!visualization&&!scene?.fork&&(scene?.still??(result.type!=="premium"&&scene?.art?"/fortune-art/"+scene.art:null)));
-  return <main className="consultation-film continuity-film" data-premium={premium||undefined} data-phase={phase} data-tarot-door-choice={tarotDoorChoice||undefined} data-speaking={speaking||undefined} style={{"--film-accent":scene?.color,"--element-light":strongest?.[1]>0?colors[strongest[0]]:undefined}}>
+  return <main className="consultation-film continuity-film" data-tarot-v3={tarotV3||undefined} data-premium={premium||undefined} data-phase={phase} data-tarot-door-choice={tarotDoorChoice||undefined} data-speaking={speaking||undefined} style={{"--film-accent":scene?.color,"--element-light":strongest?.[1]>0?colors[strongest[0]]:undefined}}>
     <div className="film-world" aria-hidden="true">
       {tarotDoorChoice&&<div className="tarot-door-bleed"/>}
       {background&&<div key={background} className="film-art" style={{backgroundImage:`url("${background}")`}}/>}
@@ -430,9 +473,9 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
       {outgoing&&<div key={scene?.key} className="premium-outgoing" style={{backgroundImage:`url("${outgoing}")`}}/>}
       {!scene?.fork&&<div className="film-dust"/>}
     </div>
-    <header className="film-header"><span>FORTUNE · 운명의 문 <small>{result.report.editorialVersion==="card-answers-v3-preview"?"타로 테스트판":"V"+packageInfo.version}</small></span><span>{result.report.mode==="demo"?"개발 예시 · AI 해석 없음":result.certificate?.names?.join(" · ")??(result.displayName&&result.displayName+" 님")}</span>{!premiumEnd&&narrationControl}</header>
+    <header className="film-header"><span>FORTUNE · 운명의 문 <small>{result.report.editorialVersion==="card-answers-v3-preview"?"타로 테스트판":"V"+packageInfo.version}</small></span><span>{result.report.mode==="demo"?"개발 예시 · AI 해석 없음":result.certificate?.names?.join(" · ")??(result.displayName&&result.displayName+" 님")}</span>{!premiumEnd&&!tarotEnd&&narrationControl}</header>
     <div className={scene?.fork?"film-stage adventure-crossroads":"film-stage"}>
-      {tarotDoors?<TarotDoors choices={tarotChoices} question={result.report.tarotQuestion?.title} selectedId={tarotEnding?.id} revealed={tarotDoorReady} playbackActive={playing}
+      {tarotDoors?<TarotDoors cinematic={tarotV3} secondsLeft={tarotV3&&waitingForChoice?tarotSeconds:undefined} choices={tarotChoices} question={result.report.tarotQuestion?.title} selectedId={tarotEnding?.id} revealed={tarotDoorReady} playbackActive={playing}
         onSelect={chooseTarotDoor} onReveal={revealTarotDoor}/>:bridge&&(bridgeTimeline?.length||bridgeElements?.length)?<section className="film-scene film-bridge" aria-label="명리 계산 보기">
         <div className="film-copy">
           <h1>{bridgeTimeline?.length?"인생을 잇는 흐름":"태어난 날의 오행"}</h1>
@@ -446,12 +489,12 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
         </figure>}
         {scene.card&&<div className="film-card"><small>당신이 선택한 카드</small><TarotFace card={scene.card} className={scene.card.reversed?"film-reversed":undefined}/><small>{scene.card.reversed?"역방향":"정방향"}</small></div>}
         <div className="film-copy">
-          <h1>{scene.title}</h1>
+          <h1>{tarotV3&&scene.finale?(share?"나의 타로 상담서":"타로 상담이 끝났습니다"):scene.title}</h1>
           {scene.category&&<p className="film-category">{scene.category}</p>}
           {scene.bridge&&<p className="premium-scene-link">{scene.bridge}</p>}
           {scene.year&&<p className="adventure-year">{scene.year}년</p>}
           {scene.boundary&&<p className="premium-time-boundary">새로운 대운 시작 · {scene.boundary}</p>}
-          {scene.heading&&scene.heading!==scene.title&&!(scene.finale&&result.type==="premium")&&<h2>{scene.heading}</h2>}
+          {!(tarotV3&&scene.finale)&&scene.heading&&scene.heading!==scene.title&&!(scene.finale&&result.type==="premium")&&<h2>{scene.heading}</h2>}
           {(scene.pillars||scene.elements)&&<BirthDiagram pillars={scene.pillars} elements={scene.elements}/>}
           {scene.period&&<div className="premium-period">
             <strong>{scene.period.range}</strong>
@@ -483,13 +526,14 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
             </div>}
             {result.certificate&&<Certificate certificate={result.certificate}/>}
             {share&&<div className="film-keepsake">
-              <strong>{keepsakes[result.type]} 받기</strong>
-              <ReportQrCode result={result} allowLan={allowLan} requireHttps={location.protocol==="https:"} openLabel={premiumEnd?undefined:result.certificate?"증서 열기":"전체 풀이 열기"} onImageReady={premiumEnd?setQrScannable:undefined}/>
+              {!tarotV3&&<strong>{keepsakes[result.type]} 받기</strong>}
+              <ReportQrCode result={result} allowLan={allowLan} requireHttps={location.protocol==="https:"} openLabel={premiumEnd||tarotEnd?undefined:result.certificate?"증서 열기":"전체 풀이 열기"} onImageReady={premiumEnd||tarotEnd?setQrScannable:undefined}/>
               {result.detailToken&&<button type="button" onClick={()=>setQr("detail")}>개인 상담 전문 QR</button>}
-              <small>휴대전화 카메라로 QR코드를 스캔해 주세요.</small>
+              <small>{tarotV3&&!tarotLive?"테스트 기기에서 전체 풀이를 열어 보세요.":"휴대전화 카메라로 QR코드를 스캔해 주세요."}</small>
               {result.type==="premium"&&<small>{result.partial?"상세 운명서를 작성 중입니다. 같은 QR에서 완성 상태와 월별 운세를 확인하세요.":"월별 운세와 전체 상세 풀이가 담겨 있습니다."}</small>}
             </div>}
             {result.partial&&result.failed&&<button type="button" onClick={retry}>같은 접수의 상담 이어가기</button>}
+            {tarotEnd&&(!share||qrScannable)&&<small role="timer" aria-label="처음 화면까지 남은 시간">{qrSeconds}초 후 처음 화면으로 돌아갑니다.</small>}
             {premiumEnd?(!share||qrScannable)&&<p className="premium-qr-countdown" role="timer" aria-label="처음 화면까지 남은 시간"><strong>{qrSeconds}초</strong> 후 처음 화면으로 돌아갑니다.</p>:<button type="button" onClick={()=>finish(Boolean(result.partial))}>체험 마치기</button>}
           </div>}
         </div>
@@ -502,13 +546,13 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
       {narration.brandScene&&voice&&narration.state==="playing"&&<small className="film-voice-source" aria-label="풀이 낭독 음성">봄이소리 낭독 중</small>}
       {voice&&script&&narration.state==="unavailable"&&<div className="film-status" role="status">
         <span>상담 음성을 재생하지 못했어요. 풀이는 자막으로 계속됩니다.</span>
-        <button type="button" onClick={()=>{void callbacks.current.unlock?.();callbacks.current.playScene(script);}}>음성 다시 재생</button>
+        <button type="button" onClick={()=>{if(tarotV3){setElapsed(0);setVoiceFinished(false);}void callbacks.current.unlock?.();callbacks.current.playScene(script);}}>음성 다시 재생</button>
       </div>}
       {next&&!routeSelectionPending&&(!scene?.fork||firstDoor)&&(!tarotDoors||tarotEnding)&&<nav className="consultation-bottom-action" aria-label="장면 이동">
         <ConsultationSkip onClick={()=>tarotOpening?revealTarotDoor(tarotEnding.id):move(next)}/>
       </nav>}
-      {waitingForChoice&&(premium&&scene?.fork?<div className="premium-fork-countdown"><strong role="timer" aria-label="선택까지 남은 시간">{forkSeconds}<span>초</span></strong><p>{PREMIUM_CHOICE_HINT}</p></div>:<p className="consultation-choice-timing">{CONSULTATION_CHOICE_HINT}</p>)}
-      <small>{scene?.finale?"운명은 당신의 선택과 함께 만들어집니다.":tarotDoors&&!tarotDoorReady?"세 가지 문 중 하나를 골라 주세요.":scene?.fork&&!firstDoor?"세 가지 길 중 하나를 골라 주세요.":share?(result.certificate?"상담 종료 후 QR코드로 인연 증서를 받아보실 수 있습니다.":"상담 종료 후 QR코드로 전체 상담 내용을 받아보실 수 있습니다."):"미리 넘기기로 다음 이야기를 볼 수 있습니다."}</small>
+      {waitingForChoice&&!tarotV3&&(premium&&scene?.fork?<div className="premium-fork-countdown"><strong role="timer" aria-label="선택까지 남은 시간">{forkSeconds}<span>초</span></strong><p>{PREMIUM_CHOICE_HINT}</p></div>:<p className="consultation-choice-timing">{CONSULTATION_CHOICE_HINT}</p>)}
+      {!tarotV3&&<small>{scene?.finale?"운명은 당신의 선택과 함께 만들어집니다.":tarotDoors&&!tarotDoorReady?"세 가지 문 중 하나를 골라 주세요.":scene?.fork&&!firstDoor?"세 가지 길 중 하나를 골라 주세요.":share?(result.certificate?"상담 종료 후 QR코드로 인연 증서를 받아보실 수 있습니다.":"상담 종료 후 QR코드로 전체 상담 내용을 받아보실 수 있습니다."):"미리 넘기기로 다음 이야기를 볼 수 있습니다."}</small>}
     </footer>
     {qr&&share&&<ReportQrDialog result={qr==="detail"?{...result,viewToken:result.detailToken}:result} allowLan={allowLan}
       privateDetail={qr==="detail"} close={()=>setQr(false)} leave={()=>finish(true)}/>}

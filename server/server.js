@@ -1,3 +1,5 @@
+import {createLiveTarot} from "./tarot-live.js";
+import {newTarotReceipt,projectTarotPublic,tarotLiveEdition,tarotLivePolicy,tarotReceiptLimits,tarotShareKeys,tarotStarter} from "./tarot-release.js";
 import express from "express";
 import fs from "fs";import path from "path";import OpenAI from "openai";
 import pg from "pg";
@@ -25,7 +27,7 @@ import {aiPrices,visionPrices,budgetError,guardedProvider,usec,reconcilePhotoAli
 import {confirmPayment,paymentReadiness} from "./payment.js";
 import {validEquipmentSnapshot} from "../src/equipment-status.js";
 import {localProductModels,orderReportModel,premiumReportModel,premiumStarterModel,premiumHybridPolicy,usePremiumHybrid,resolveReportModel} from "./model-policy.js";
-import {prepareReport, createReport, demoReport, reportModels, reportModelRates, reportProductKeys, reportFailure} from "./report.js";
+import {prepareReport, createReport, demoReport, reportModels, reportModelRates, reportProductKeys, reportFailure, withProviderSlot} from "./report.js";
 import {optimizedPremiumPreview} from "./premium-cost-preview.js";
 import {narrationScript,resultVoice,synthesizeNarration} from "./result-narration.js";
 import {paidSajuReview,sajuWordingVersion} from "./reading-quality-review.js";
@@ -145,8 +147,8 @@ function budgetTransaction(work,field=false){
    const client=await pool.connect();
    try{
      await client.query("BEGIN");
-     await client.query("SELECT pg_advisory_xact_lock($1)",[field==="rehearsal"?270034:field?270027:270014]);
-     const name=field==="rehearsal"?"rehearsalAiBudget":field?"renderFieldAiBudget":"aiBudget";
+     await client.query("SELECT pg_advisory_xact_lock($1)",[field==="tarotVoice"?270052:field==="tarotRehearsalVoice"?270053:field==="rehearsal"?270034:field?270027:270014]);
+     const name=field==="tarotVoice"?"tarotVoiceBudget":field==="tarotRehearsalVoice"?"tarotRehearsalVoiceBudget":field==="rehearsal"?"rehearsalAiBudget":field?"renderFieldAiBudget":"aiBudget";
      const {rows}=await client.query("SELECT value FROM kiosk_data WHERE name=$1",[name]);
      const ledger=rows[0]?.value??{};
      const result=work(ledger);
@@ -195,7 +197,7 @@ function validationComparison(){
    process.env.FORTUNE_VALIDATION_PREMIUM_MODEL==="gpt-6.2-sol"&&kind!=="premium"&&reportProductKeys.includes(kind)&&!isPhotoProduct(kind)
    ?{kind,model:"gpt-6.2-sol"}:null;
 }
-app.get("/api/health",(q,s)=>s.json({ok:true,version,ai:!!ai,storage:usePg?"postgres":"local",premiumPolicy:premiumHybridPolicy,
+app.get("/api/health",(q,s)=>s.json({ok:true,version,ai:!!ai,storage:usePg?"postgres":"local",premiumPolicy:premiumHybridPolicy,tarotPolicy:tarotLiveEnabled?tarotLivePolicy:null,
  ...(localReports?{isolated:Boolean(isolatedDir),validation:"local",...(fieldCheck?{fieldCheck:true}:{}),vision:Boolean(ai&&process.env.FORTUNE_VISION_MODEL),premiumSchema:"premium-12-v1",premiumModel:premiumStarterModel}:{})}));
 const recentAi={lastLiveSuccess:null,lastLiveError:null,lastDemo:null};
 function noteAi(kind,mode,error,usage){
@@ -270,6 +272,9 @@ app.post("/api/admin/equipment",asyncRoute(async(q,s)=>{
 // A branded session never replaces a failed voice with another speaker.
 const rehearsalBomisori=createBomisoriVoice({scope:"rehearsal",transaction:pool?work=>budgetTransaction(work,"rehearsal"):null});
 const paidBomisori=createBomisoriVoice({scope:"production",transaction:pool?work=>budgetTransaction(work):null});
+const tarotRehearsalBomisori=createBomisoriVoice({scope:"rehearsal",transaction:pool?work=>budgetTransaction(work,"tarotRehearsalVoice"):null});
+const tarotPaidBomisori=createBomisoriVoice({scope:"production",env:{...process.env,FORTUNE_BOMISORI_PAID_VOICE:process.env.FORTUNE_TAROT_LIVE_VOICE==="0"?"0":"1"},transaction:pool?work=>budgetTransaction(work,"tarotVoice"):null});
+const tarotLiveEnabled=process.env.FORTUNE_TAROT_LIVE_V3!=="0";
 app.get("/api/settings",asyncRoute(async(q,s)=>{
  const settings=await readSettings();
  const allOffers=catalogFor(settings,configuredStore,saleDay(),true,configuredDevice)
@@ -282,7 +287,8 @@ app.get("/api/settings",asyncRoute(async(q,s)=>{
    kioskBuildVersion:version,shareOrigin:configuredShareOrigin,shareStatus,mockPayments,
    paymentStatus:paymentReadiness(settings.paymentProvider??"mock",mockPayments),
    resultVoiceAvailable:Boolean(!localReports&&resultVoice(settings)),
-   bomisoriVoiceAvailable:!localReports&&!publicPrelaunch&&!mockPayments&&paidBomisori.enabled});
+   bomisoriVoiceAvailable:!localReports&&!publicPrelaunch&&!mockPayments&&paidBomisori.enabled,
+   tarotBomisoriVoiceAvailable:!localReports&&!publicPrelaunch&&!mockPayments&&tarotLiveEnabled&&tarotPaidBomisori.enabled});
 }));
 const rehearsalPinAttempts=new Map();
 const rehearsalSessionsActive=rehearsalSessions(), rehearsalResults=new Map(), annualVoiceDrafts=new Map();
@@ -737,7 +743,8 @@ app.post("/api/payment/confirm",asyncRoute(async(q,s)=>{
    if(!result.ok)return {status:503,body:result};
    sales.push({orderId,amount,provider,product:productKey,productKey,reportProofHash:hash,createdAt:new Date().toISOString(),
      storeId:configuredStore,deviceId:configuredDevice,offerName:offer.name,businessDate:day,
-     reportModelAtPayment:reportModel(cfg,productKey),
+     reportModelAtPayment:productKey==="tarot"&&tarotLiveEnabled?tarotStarter:reportModel(cfg,productKey),
+     ...(productKey==="tarot"&&tarotLiveEnabled?{tarotPolicyAtPayment:tarotLivePolicy}:{}),
      ...(productKey==="premium"?{premiumPolicyAtPayment:premiumHybridPolicy}:{}),
      annualYear:productKey==="annual"?annualSaleYear(day,offer.annualMode):undefined,
      settlement:settlementSnapshot(amount,cfg.stores?.[configuredStore]?.contract,cfg.exchangeRate??null),
@@ -910,6 +917,10 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     releaseReceipt=await claimPremiumReceipt(orderId);
     if(!releaseReceipt)return s.status(409).json({code:"reading_in_progress"});
   }
+  if(kind==="tarot"&&sale?.tarotPolicyAtPayment===tarotLivePolicy){
+    releaseReceipt=await claimPremiumReceipt("tarot:"+orderId);
+    if(!releaseReceipt)return s.status(409).json({code:"reading_in_progress"});
+  }
   let saved;
   if(mode==="live"){
     saved=rehearsal?rehearsalResults.get(id):(await read())[orderId];
@@ -1006,11 +1017,12 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     if(kind==="annual"&&progressive===true&&mode==="live")prepared.progressiveAnnual=true;
     if(kind==="premium"&&mode==="live")prepared.compactPremium=!saved?.draftVersion||[19,20].includes(saved.draftVersion);
   }catch{return s.status(400).json({code:"invalid_input"});}
+  const liveTarot=newTarotReceipt({kind,mode,prepared,sale,rehearsal,isolated:dev&&Boolean(isolatedDir)&&process.env.FORTUNE_TAROT_TEST_LIVE==="1",enabled:tarotLiveEnabled});
   const hybrid=usePremiumHybrid({kind,mode,compact:prepared.compactPremium,saved,sale,rehearsal,isolated:dev&&Boolean(isolatedDir)});
   if(hybrid&&!review)prepared.readingReview={mode:"candidate-year",focus:"",plainLanguage:true};
   const reportSettings=await readSettings();
   const configured=rehearsal?resolveReportModel(reportSettings,kind,{local:true,environment:process.env.OPENAI_MODEL}):reportModel(reportSettings,kind);
-  const selected=hybrid?premiumStarterModel:orderReportModel(kind==="premium"?premiumReportModel:configured,{paidModel:sale?.reportModelAtPayment,comparison});
+  const selected=liveTarot?tarotStarter:hybrid?premiumStarterModel:orderReportModel(kind==="premium"?premiumReportModel:configured,{paidModel:sale?.reportModelAtPayment,comparison});
   modelSelection={atPayment:sale?.reportModelAtPayment??null,atReading:configured,requested:selected};
   if(!(dev&&mode==="demo")&&!ai){
     noteAi(kind,mode,"ai_key_missing");
@@ -1055,7 +1067,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     streamHeartbeat.unref();
     s.once("close",()=>clearInterval(streamHeartbeat));
   }
-  const provider=mode==="live"?guardedProvider(ai,budget,policyFor(reportSettings)):null;
+  const provider=mode==="live"?guardedProvider(ai,budget,liveTarot?tarotReceiptLimits(policyFor(reportSettings),{paid:Boolean(sale)}):policyFor(reportSettings)):null;
   async function hybridReport(){
     const checkpoint=resume?saved.draft:null;
     let journal=checkpoint?.journal??{};
@@ -1080,11 +1092,13 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     if(!outcome.report)throw Object.assign(Error(outcome.error),{code:outcome.error,reportUsage:usage});
     return {...outcome.report,usage};
   }
-  const report=dev&&mode==="demo"?demoReport(prepared):hybrid?await hybridReport():await createReport(
+  const report=dev&&mode==="demo"?demoReport(prepared):hybrid?await hybridReport():liveTarot?
+    await createLiveTarot(provider,prepared,{withProviderSlot,reportFailure}):await createReport(
     provider,selected,prepared,
     {onCheckpoint,checkpoint:resume?saved.draft:undefined,premiumTimingSplit:kind==="premium"&&(rehearsal||process.env.FORTUNE_PREMIUM_TIMING_SPLIT==="1")});
   const result={...context,report,createdAt:new Date().toISOString()};
   result.viewToken=viewToken;
+  if(liveTarot)result.tarotShareKeys=tarotShareKeys(report);
   if(kind==="couple"){
    result.certificate=createCertificate(prepared,input);
    if(mode==="live")result.detailToken=randomBytes(24).toString("hex");
@@ -1164,7 +1178,8 @@ app.post("/api/face-voice",asyncRoute(async(q,s)=>{
    resultExpiry(result,reportRetentionDays(await readSettings()))<=Date.now())return s.sendStatus(404);
  try{s.json(await paidFaceVoice.get("paid:"+orderId,result));}catch(err){sendFaceVoiceError(s,err);}
 }));
-app.post("/api/bomisori-voice",asyncRoute(async(q,s)=>{
+app.post(["/api/bomisori-voice","/api/tarot/bomisori-voice"],asyncRoute(async(q,s)=>{
+ const tarotOnly=q.path==="/api/tarot/bomisori-voice";
  s.set({"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"});
  if(localReports)return s.sendStatus(404);
  const {orderId,reportProof,scriptHash}=q.body??{};
@@ -1174,7 +1189,7 @@ app.post("/api/bomisori-voice",asyncRoute(async(q,s)=>{
  if(publicPrelaunch){
    const session=rehearsalSessionsActive.get(q);
    if(!session||!rehearsalOrigin(q)||!rehearsalOrder.test(orderId)||reportProof!==undefined)return s.sendStatus(403);
-   service=rehearsalBomisori;
+   service=tarotOnly?tarotRehearsalBomisori:rehearsalBomisori;
    id="rehearsal:"+proofHash(session)+":"+orderId;
    result=rehearsalResults.get(id);
    expiresAt=Date.parse(result?.expiresAt);
@@ -1185,9 +1200,9 @@ app.post("/api/bomisori-voice",asyncRoute(async(q,s)=>{
    const trustedOrigins=[process.env.RENDER_EXTERNAL_HOSTNAME&&"https://"+process.env.RENDER_EXTERNAL_HOSTNAME,configuredShareOrigin?new URL(configuredShareOrigin).origin:null];
    if(!origin||!trustedOrigins.includes(origin)||!["same-origin",undefined].includes(q.get("sec-fetch-site"))||
      mockPayments||!/^K[0-9]{8,24}$/u.test(orderId)||typeof reportProof!=="string"||!/^[a-f0-9]{64}$/u.test(reportProof))return s.sendStatus(403);
-   service=paidBomisori;
+   service=tarotOnly?tarotPaidBomisori:paidBomisori;
    if(!service.enabled)return s.sendStatus(503);
-   const sale=(await readSales()).find(row=>row.orderId===orderId&&["tarot","annual","premium","saju","couple"].includes(row.productKey)&&
+   const sale=(await readSales()).find(row=>row.orderId===orderId&&(tarotOnly?row.productKey==="tarot":["tarot","annual","premium","saju","couple"].includes(row.productKey))&&
      row.reportProofHash===proofHash(reportProof)&&!row.refund&&!row.cancellation);
    if(!sale)return s.sendStatus(403);
    result=(await read())[orderId];
@@ -1200,7 +1215,7 @@ app.post("/api/bomisori-voice",asyncRoute(async(q,s)=>{
      expiresAt=Math.min(Date.parse(result?.createdAt)+30*60000,resultExpiry(result,reportRetentionDays(await readSettings())));
    }
  }
- if(!result)return s.sendStatus(404);
+ if(!result||tarotOnly!==Boolean(result.type==="tarot"&&result.report?.editorialVersion===tarotLiveEdition))return s.sendStatus(404);
  try{
    const bytes=await service.get(id,result,scriptHash,expiresAt);
    if(!s.destroyed)s.type("audio/mpeg").send(bytes);
@@ -1343,6 +1358,13 @@ const publicResultRoute=asyncRoute(async(q,s)=>{
  const expiry=resultExpiry(x,days);
  if(!x||expiry<=Date.now())return s.sendStatus(404);
  const datesForView={createdAt:x.createdAt,expiresAt:new Date(expiry).toISOString()};
+ if(x.type==="tarot"&&x.report?.editorialVersion===tarotLiveEdition){
+   const branch=q.query.tarotPath??"";
+   if(typeof branch!=="string")return s.sendStatus(404);
+   const report=projectTarotPublic(x,branch);
+   if(!report)return s.sendStatus(404);
+   return s.json({...datesForView,type:"tarot",title:x.title,cards:x.cards,report});
+ }
  if(x.type==="couple"&&x.certificate){
    const detail=x.detailToken===token&&x.report?.mode==="ai";
    return s.json({...datesForView,type:x.type,title:x.title,certificate:x.certificate,

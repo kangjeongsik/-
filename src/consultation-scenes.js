@@ -271,8 +271,9 @@ export function consultationScenes(result,firstDoor){
   const youth=["child","teen"].includes(result.lifeStage);
   const adaptedCategories=youth?youthCategory:(Object.hasOwn(laterCategories,result.lifeStage)?laterCategories[result.lifeStage]:{});
   const actor=premium?explorerMedia(result.charts?.[0]?.gender):null;
+  const liveTarot=type==="tarot"&&report.editorialVersion==="card-answers-v3-live";
   const previewTarot=type==="tarot"&&report.editorialVersion==="card-answers-v3-preview";
-  const expandedTarot=previewTarot||type==="tarot"&&report.editorialVersion==="card-answers-v2";
+  const expandedTarot=liveTarot||previewTarot||type==="tarot"&&report.editorialVersion==="card-answers-v2";
   const chapters=premium?journeyOrder(firstDoor).map(id=>id==="career"?{id,sections:["career"],art:"reveal/major-7.webp"}:
     id==="prosperity"?{...chronicleChapters.find(chapter=>chapter.id===id),sections:["wealth"]}:
     chronicleChapters.find(chapter=>chapter.id===id)):
@@ -308,7 +309,8 @@ export function consultationScenes(result,firstDoor){
       .map((text,j)=>({...base,art:experienceArt(type,id,section.key)??base.art,key:`${section.key}-${j}`,category:premium?adaptedCategories[section.key]??category[section.key]:undefined,
         heading:!(premium&&id==="closing"&&compactPremium(result))&&j===0&&section.headline&&!normalized(text).includes(normalized(section.headline))&&!text.startsWith(title)?section.headline:undefined,text,
         ...(card?{card}:{}),
-        ...(expandedTarot&&card?{tarotExpandedBeat:true}:{})})));
+        ...(expandedTarot&&card?{tarotExpandedBeat:true}:{}),
+        ...(liveTarot&&section.key==="caution"?{title:"헷갈리기 쉬운 신호"}:liveTarot&&section.key==="advice"?{title:"나에게 맞는 길을 고르는 법"}:{})})));
     if(type==="saju"&&selected.length>1&&opening[0]){
       opening[0].facts=selected.slice(1).map(section=>[section.title,excerpts(section.body,1,62)[0]]);
     }

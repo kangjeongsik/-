@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {existsSync} from "node:fs";
-import {mkdtemp,readFile} from "node:fs/promises";
+import {mkdtemp,readFile,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import path from "node:path";
 import {spawn} from "node:child_process";
@@ -62,10 +62,15 @@ try{
  const sceneOf=phase=>js("document.querySelector('[data-tarot-doors]')?.dataset.phase==="+JSON.stringify(phase));
  const videoSnapshot=()=>js("(()=>{const v=document.querySelector('video[data-tarot-video]');const d=document.querySelector('[data-tarot-doors]');return {playing:d?.dataset.mediaState,lane:v?.dataset.tarotVideo,time:v?.currentTime,width:v?.videoWidth,height:v?.videoHeight,muted:v?.muted,loop:v?.loop,fit:v&&getComputedStyle(v).objectFit,ended:v?.ended,duration:v?.duration}})()");
  await cdp("Network.enable");await cdp("Page.enable");await cdp("Runtime.enable");
- async function enter(width,reduced=false){
+ async function shot(name){
+   if(!process.env.FORTUNE_DOOR_QA_SHOTS)return;
+   const screenshot=await cdp("Page.captureScreenshot",{format:"png"});
+   await writeFile(path.join(process.env.FORTUNE_DOOR_QA_SHOTS,name+".png"),Buffer.from(screenshot.data,"base64"));
+ }
+ async function enter(width,reduced=false,height=850){
   requests.length=0;
   await cdp("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:reduced?"reduce":"no-preference"}]});
-  await cdp("Emulation.setDeviceMetricsOverride",{width,height:850,deviceScaleFactor:1,mobile:width===390});
+  await cdp("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width===390});
   await cdp("Page.navigate",{url:origin+"scripts/tarot-voice-fixture.html?depth=1&question=method"});
   await until(()=>click("#start"),"fixture start");
   await until(()=>displayed(),"first reading");
@@ -81,15 +86,31 @@ try{
   assert.deepEqual(requestLanes(),[]);
   assert(await js("(()=>{const d=document.querySelector('[data-tarot-doors]').getBoundingClientRect();return [...document.querySelectorAll('[data-door-lane]')].every(b=>{const r=b.getBoundingClientRect();return r.width>=44&&r.height>=44&&r.left>=d.left&&r.right<=d.right})})()"));
  }
- for(const [width,lane] of [[390,"summit"],[1280,"garden"],[390,"lake"]]){
-  await enter(width);
+ for(const [width,height,lane] of [[390,850,"summit"],[1280,720,"garden"],[1080,1920,"lake"]]){
+  await enter(width,false,height);
+  await js("document.querySelector('.tarot-door-chamber').decode()");
+  const layout=await js(`(()=>{
+    const stage=document.querySelector("[data-tarot-doors]").getBoundingClientRect();
+    const art=document.querySelector(".tarot-door-chamber").getBoundingClientRect();
+    const targets=[...document.querySelectorAll("[data-door-lane]")].map((b,i)=>{
+      const rect=b.getBoundingClientRect(),label=b.querySelector("strong").getBoundingClientRect();
+      const x=art.x+(.23+i*.27)*art.width,y=art.y+.4*art.height;
+      return {start:rect.left,end:rect.right,aligned:document.elementFromPoint(x,y)?.closest("button")===b,
+        visible:label.left>=0&&label.right<=innerWidth&&label.bottom<=innerHeight&&label.top>0};
+    });
+    return {width:stage.width,height:stage.height,artWidth:art.width,targets};
+  })()`);
+  assert(Math.abs(layout.width-width)<2&&Math.abs(layout.height-height)<2&&layout.artWidth>=width-1,JSON.stringify(layout));
+  assert(layout.targets.every((b,i)=>b.visible&&b.aligned&&(!i||b.start>layout.targets[i-1].end)),JSON.stringify(layout));
+  await shot("hall-"+width);
   assert(await click("[data-door-lane="+lane+"]"));
-  assert(await js("(()=>{const stage=document.querySelector('[data-tarot-doors]');const doors=stage?.querySelectorAll('[data-door-lane]');if(doors?.length!==1)return false;const a=doors[0].getBoundingClientRect(),b=stage.getBoundingClientRect();return doors[0].dataset.doorLane==="+JSON.stringify(lane)+"&&Math.abs((a.left+a.width/2)-(b.left+b.width/2))<2})()"),"one centered chosen door "+lane);
+  assert(await js("document.querySelectorAll('[data-door-lane]:disabled').length===3"),"retain all three lanes while opening");
   const frame=await until(async()=>{const r=await videoSnapshot();return r.playing==="playing"&&r.time>.2&&r;},"playing "+lane);
-  assert(frame.time>=3.05&&frame.time<4.25,"first visible frame starts after the wide hall: "+frame.time);
+  assert(frame.time>=0&&frame.time<1.3,"opening starts in the same hall: "+frame.time);
   assert.equal(frame.lane,lane);assert.equal(frame.muted,true);assert.equal(frame.loop,false);
   if(actual){assert.equal(frame.width,1280);assert.equal(frame.height,720);assert(frame.duration>=10&&frame.duration<=11);}
-  if(width===390)assert.equal(frame.fit,"contain");
+  assert.equal(frame.fit,"contain");
+  await shot("approach-"+width);
   assert.deepEqual(requestLanes(),[lane]);
   assert.equal(await js("document.querySelectorAll('[data-tarot-ending]').length"),0);
   await until(()=>sceneOf("vista"),"vista "+lane);
@@ -101,13 +122,14 @@ try{
   const voiceId=40+names.indexOf(lane);
   assert.equal(voice.id,voiceId);
   assert.deepEqual(await js("window.qa.requests.filter(r=>r.id>=40).map(r=>r.id)"),[voiceId]);
+  await wait(800); await shot("arrival-"+width);
   if(actual)await until(()=>js("!document.querySelector('video[data-tarot-video]')"),"hold ending still");
   assert(await click("nav button:last-child"));
   await until(()=>js("!!document.querySelector('.film-keepsake svg,.film-keepsake canvas,.film-keepsake img')"),"QR "+lane);
   assert((await js("document.querySelector('.film-world .film-art')?.style.backgroundImage")).includes(lane+".webp"));
   if(actual)assert(await js("(()=>{const i=new Image();i.src='/tarot-finale/"+lane+".webp';return i.decode().then(()=>i.naturalWidth>0)})()"));
   assert.deepEqual(requestLanes(),[lane]);
-  console.log(width+"px "+lane+" centered opening and cue "+reveal.time.toFixed(2)+"s, one muted clip, only selected ending, QR poster matched");
+  console.log(width+"px "+lane+" full-bleed opening and cue "+reveal.time.toFixed(2)+"s, one muted clip, only selected ending, QR poster matched");
  }
  await enter(390);
  assert(await click("[data-door-lane=summit]"));

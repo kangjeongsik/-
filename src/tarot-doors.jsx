@@ -18,20 +18,35 @@ const backdrop=choice=>{
  const lane=tarotDoorMedia(choice);
  return lane?"url("+tarotDoorVista(choice)+"),url("+base+paths[lane].vista+")":undefined;
 };
-export const tarotDoorAnswerCue=4.3;
-const tarotDoorPovCue={summit:5.9,garden:5.9,lake:5.9};
-// The source clips share a wide three-door approach, followed by a centered close-up.
-export const tarotDoorOpeningClipStart=3.05;
-const selectionLeadMs=720;
+// entrance.webp is frame zero of the three matching 1280×720 sources.
+const entrance=finale+"entrance.webp";
+export const tarotDoorAnswerCue=5.9;
+export const tarotDoorOpeningClipStart=0;
 const clipWaitMs=3600;
-const selectedDoorCaption={summit:"왼쪽 문",garden:"가운데 문",lake:"오른쪽 문"};
+// The baked-in edit at 3s cuts from a wide pair to one centered hand.
+// Move toward that lane before the cut, using media time so a stall pauses the move.
+function trackApproach(element,lane){
+  let request;
+  const beam=element.parentElement.querySelector(".tarot-door-glow");
+  const frame=(_,metadata)=>{
+    const t=metadata.mediaTime;
+    const p=Math.min(1,Math.max(0,(t-1.65)/1.35));
+    const ease=p*p*(3-2*p);
+    const direction=lane==="summit"?1:lane==="lake"?-1:0;
+    element.style.transform=t>=3?"none":"translateX("+(direction*48*ease)+"%) scale("+(1+ease*1.15)+")";
+    beam.style.opacity=String(Math.max(0,1-Math.abs(t-3)/.28)*.64);
+    if(t<3.3)request=element.requestVideoFrameCallback(frame);
+  };
+  if(element.requestVideoFrameCallback)request=element.requestVideoFrameCallback(frame);
+  return ()=>{if(request!=null)element.cancelVideoFrameCallback(request);beam.style.opacity="0";};
+}
 const maxRevealMs=8800;
 const prefersStill=()=>Boolean(globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
 
-export function TarotDoors({choices,question,selectedId,revealed,playbackActive=true,onSelect,onReveal}) {
+export function TarotDoors({choices,question,selectedId,revealed,secondsLeft,playbackActive=true,onSelect,onReveal}) {
   const selected=choices.find(({id})=>id===selectedId);
   const lane=tarotDoorMedia(selected);
-  const answerCue=tarotDoorPovCue[lane]??tarotDoorAnswerCue;
+  const answerCue=tarotDoorAnswerCue;
   const phase=!selected?"choose":revealed?"vista":"opening";
   const [reduced,setReduced]=useState(prefersStill);
   const [media,setMedia]=useState("loading");
@@ -58,30 +73,21 @@ export function TarotDoors({choices,question,selectedId,revealed,playbackActive=
   useEffect(()=>{
     if(!useVideo||!video.current)return;
     const element=video.current;
-    let obsolete=false,leadComplete=false;
+    let obsolete=false;
+    const stopTracking=trackApproach(element,lane);
     const resume=()=>{
       if(document.hidden||!playbackActive){element.pause();return;}
-      if(!leadComplete||element.seeking||element.readyState<2||element.currentTime<tarotDoorOpeningClipStart)return;
+      if(element.seeking||element.readyState<2||element.currentTime<tarotDoorOpeningClipStart)return;
       if(!element.ended)void element.play().catch(error=>{
         if(!obsolete&&!document.hidden&&error?.name!=="AbortError")setMedia("fallback");
       });
     };
-    const seek=()=>{
-      if(element.duration<=tarotDoorOpeningClipStart+.25){setMedia("fallback");return;}
-      if(element.currentTime<tarotDoorOpeningClipStart)element.currentTime=tarotDoorOpeningClipStart;
-      resume();
-    };
-    const timer=setTimeout(()=>{leadComplete=true;resume();},selectionLeadMs);
-    if(element.readyState>=1)seek();
-    element.addEventListener("loadedmetadata",seek);
+    resume();
     element.addEventListener("loadeddata",resume);
-    element.addEventListener("seeked",resume);
     document.addEventListener("visibilitychange",resume);
     return ()=>{
-      obsolete=true;clearTimeout(timer);element.pause();
-      element.removeEventListener("loadedmetadata",seek);
+      obsolete=true;stopTracking();element.pause();
       element.removeEventListener("loadeddata",resume);
-      element.removeEventListener("seeked",resume);
       document.removeEventListener("visibilitychange",resume);
     };
   },[useVideo,lane,playbackActive]);
@@ -107,51 +113,46 @@ export function TarotDoors({choices,question,selectedId,revealed,playbackActive=
     data-preview-guidance={choices.some(c=>c.when)||undefined} data-phase={phase} data-choice={selected?.id} data-media-lane={lane??undefined}
     data-media-state={fallback?"fallback":media} data-static-opening={phase==="opening"&&fallback||undefined}
     aria-busy={phase==="opening"} aria-labelledby="tarot-door-heading">
-    <div className="tarot-door-chamber" aria-hidden="true" />
-    {useVideo&&<video ref={video} className="tarot-door-video" data-tarot-video={lane}
-      data-video-visible={visibleVideo||undefined} aria-hidden="true" muted playsInline disablePictureInPicture
-      preload="auto" src={finale+lane+".mp4"} onPlaying={()=>setMedia("playing")}
-      onError={()=>setMedia("fallback")} onEnded={event=>{
-        if(event.currentTarget.currentTime>=answerCue){reveal();setMedia("ended");}
-        else setMedia("fallback");
-      }}/>}
-    {phase!=="vista"?<>
-      <header className="tarot-door-header">
-        <small>운명의 문 · 마지막 장면</small>
-        <h1 id="tarot-door-heading" ref={heading} tabIndex={-1}>선택의 갈림길</h1>
-        {phase==="choose"&&question&&<p className="tarot-door-question" data-tarot-question>{question}</p>}
-        <p>{phase==="opening"?"선택한 문이 열립니다.":"지금 가장 마음이 가는 길의 문을 열어 보세요."}</p>
-      </header>
-      <div className="tarot-door-grid" aria-label="운명의 문 세 가지">
-        {tarotDoorsByLane(choices).map((choice,i)=>{
+    <div className="tarot-door-frame">
+      <img className="tarot-door-chamber" src={entrance} alt="" draggable={false}/>
+      {selected&&<div className="tarot-door-vista" data-tarot-vista={selected.id} aria-hidden="true"
+        style={{backgroundImage:backdrop(selected)}} />}
+      {useVideo&&<video key={lane} ref={video} className="tarot-door-video" data-tarot-video={lane}
+        data-video-visible={visibleVideo||undefined} aria-hidden="true" muted playsInline disablePictureInPicture
+        poster={entrance} preload="auto" src={finale+lane+".mp4"} onPlaying={()=>setMedia("playing")}
+        onError={()=>setMedia("fallback")} onEnded={event=>{
+          if(event.currentTarget.currentTime>=answerCue){reveal();setMedia("ended");}
+          else setMedia("fallback");
+        }}/>}
+      <div className="tarot-door-glow" aria-hidden="true"/>
+      {phase!=="vista"&&<div className="tarot-door-grid" role="group" aria-label="운명의 문 세 가지">
+        {tarotDoorsByLane(choices).map(choice=>{
           const {id,title}=choice;
           const visual=tarotDoorMedia(choice);
-          const path=paths[visual];
-          if(!path)return null;
-          const active=selected?.id===id;
-          if(phase==="opening"&&!active)return null;
+          if(!paths[visual])return null;
           return <button key={id} type="button" className="tarot-door" data-tarot-door={id}
-            data-door-lane={visual}
-            data-active={active||undefined} aria-label={title+" 문 열기"} aria-describedby={phase==="choose"&&choice.when?"tarot-guidance-"+id:undefined} disabled={Boolean(selected)}
-            onClick={()=>onSelect(id)}>
-            <span className="tarot-door-arch" aria-hidden="true">
-              <span className="tarot-door-under" />
-              {active&&fallback&&<span className="tarot-door-glimpse" style={{backgroundImage:backdrop(choice)}} />}
-              {["west","east"].map(side=><span key={side} className={"tarot-door-wing tarot-door-"+side}>
-                <img src={finale+"hall.webp"} alt="" draggable={false}/>
-              </span>)}
-            </span>
-            <span className="tarot-door-label">
-              <small aria-hidden="true">{active?selectedDoorCaption[visual]:["I","II","III"][i]}</small><strong>{title}</strong>
-              {phase==="choose"&&choice.when&&<span className="tarot-door-guidance" id={"tarot-guidance-"+id}><span>{choice.when}</span><span>{choice.tradeoff}</span></span>}
-            </span>
+            data-door-lane={visual} data-active={selected?.id===id||undefined}
+            aria-label={title+" 문 열기"} aria-describedby={choice.when?"tarot-guidance-"+id:undefined}
+            disabled={Boolean(selected)} onClick={()=>onSelect(id)}>
+            <span className="tarot-door-arch" aria-hidden="true" />
+            <strong className="tarot-door-label">{title}</strong>
+            {choice.when&&<span id={"tarot-guidance-"+id} className="tarot-door-guidance">{choice.when}</span>}
           </button>;
         })}
+      </div>}
+    </div>
+    {phase!=="vista"?<>
+      <div className="tarot-door-header">
+        <h1 id="tarot-door-heading" ref={heading} tabIndex={-1}>선택의 갈림길</h1>
+        {question&&<p className="tarot-door-question" data-tarot-question>{question}</p>}
       </div>
-      <div className="tarot-door-glow" aria-hidden="true" />
+      <div className="tarot-door-hint">
+        {phase==="choose"?<>
+          <span>마음이 가는 문을 눌러 주세요.{Number.isFinite(secondsLeft)&&<small>시간이 지나면 선택 없이 전체 풀이로 넘어가요.</small>}</span>
+          {Number.isFinite(secondsLeft)&&<strong role="timer" aria-label="남은 선택 시간">{secondsLeft}초</strong>}
+        </>:<span role="status">{selected.title} · 문이 열립니다</span>}
+      </div>
     </>:<>
-      <div className="tarot-door-vista" data-tarot-vista={selected.id} aria-hidden="true"
-        style={{backgroundImage:backdrop(selected)}} />
       <div className="tarot-door-ending">
         <small>{paths[lane].name}</small>
         <h1 id="tarot-door-heading" ref={heading} tabIndex={-1}>{selected.title}</h1>

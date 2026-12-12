@@ -210,7 +210,7 @@ const compactReportBudget=255000;
 const minimumProviderTime=30000;
 const timeoutError=()=>Object.assign(new Error("report_provider_deadline"),{name:"APIConnectionTimeoutError"});
 
-async function withProviderSlot(operation,queueBudget){
+export async function withProviderSlot(operation,queueBudget){
   if(activeRequests>=maxActiveRequests)await new Promise((resolve,reject)=>{
     let timer;
     const next=()=>{clearTimeout(timer);resolve();};

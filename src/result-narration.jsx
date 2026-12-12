@@ -137,7 +137,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     "SHA-256",new TextEncoder().encode(text))),byte=>byte.toString(16).padStart(2,"0")).join("");
   const canUseBrand=text=>useBomisori&&typeof text==="string"&&text.trim()&&Array.from(text).length<=700&&globalThis.crypto?.subtle;
   async function fetchScene(hash,signal){
-    const response=await fetch("/api/bomisori-voice",{method:"POST",credentials:"same-origin",
+    const response=await fetch(result?.type==="tarot"&&result.report?.editorialVersion==="card-answers-v3-live"?"/api/tarot/bomisori-voice":"/api/bomisori-voice",{method:"POST",credentials:"same-origin",
       headers:{"Content-Type":"application/json"},body:JSON.stringify({orderId:order.id,
         ...(order.rehearsalLive?{}:{reportProof:order.proof}),scriptHash:hash}),
       signal:AbortSignal.any([signal,AbortSignal.timeout(result?.type==="annual"?30000:14000)])});
