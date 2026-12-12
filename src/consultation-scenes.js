@@ -193,11 +193,18 @@ export function timingScenes(result,id){
       }}]:[];
     const remaining=(timing?.years??[]).filter(item=>item.year>=year&&section(item.key));
     const boundary=remaining.find(item=>item.year===Number(next?.starts?.slice(0,4))&&item.year<=horizon);
+    const wealthKeys=new Set((timing?.candidates?.wealth??[]).map(candidate=>candidate.key));
     const wealthYear=compact?(timing?.candidates?.wealth??[]).map(candidate=>remaining.find(item=>item.key===candidate.key&&item.year<=horizon)).find(Boolean):undefined;
+    const nextWealthYear=wealthYear&&(timing?.years??[]).find(item=>item.year===wealthYear.year+1&&item.year<=horizon&&wealthKeys.has(item.key));
+    const wealthLabel=wealthYear&&(nextWealthYear?wealthYear.year+"~"+nextWealthYear.year+"년":wealthYear.year+"년");
     const items=[...new Set([...remaining.slice(0,3),...(boundary?[boundary]:[]),...(wealthYear?[wealthYear]:[])])];
     if(compact&&items.length>4)items.splice(items.findLastIndex(item=>item!==boundary&&item!==wealthYear&&item!==remaining[0]),1);
     const years=(compact?items.sort((a,b)=>a.year-b.year):items).map(item=>{
-      const focus=read(section(item.key));
+      let focus=read(section(item.key));
+      if(item===wealthYear&&wealthLabel&&!["child","teen"].includes(result.lifeStage)){
+        focus={...focus,topic:wealthLabel+"은 앞으로 살펴본 시기 중 재물운이 가장 강하게 들어오는 때로 읽혀요.",
+          ...(focus.flow?{flow:"이 시기에는 이렇게 해보세요. "+focus.flow}:{})};
+      }
       return {key:`corridor-${item.key}`,year:item.year,category:item.year===year?"올해의 흐름":item===boundary?"대운이 바뀌는 해":item===wealthYear?"재물에서 눈여겨볼 해":"다가올 해의 흐름",
         boundary:item===boundary&&day(next.starts),timeReading:focus,
         text:timedSpeech(focus,report.plainLanguage),heading:item.interaction.ganZhi};

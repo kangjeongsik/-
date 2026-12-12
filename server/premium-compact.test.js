@@ -371,7 +371,16 @@ test("premium time corridor gives its wealth year two actionable lines and prese
   assert.equal(time.find(s=>s.year===2029).boundary,"2029-06-08");
   const wealth=time.find(s=>s.year===2032);
   assert.equal(wealth.category,"재물에서 눈여겨볼 해");
-  assert.equal(wealth.timeReading.flow,lead);
+  assert.match(wealth.timeReading.topic,/^2032년은 .*재물운이 가장 강하게/);
+  assert.equal(wealth.timeReading.flow,"이 시기에는 이렇게 해보세요. "+lead);
+  assert.ok(wealth.text.startsWith(wealth.timeReading.topic));
+  const consecutive={...result,timing:{...result.timing,
+    years:[...years,{key:"y2033",year:2033,interaction:{}}],
+    candidates:{wealth:[signal,{key:"y2033",starts:"2033-02-03 21:41:36",endsAt:"2034-02-04 03:41:10"}]}
+  }};
+  assert.match(timingScenes(consecutive,"turning").find(s=>s.year===2032).timeReading.topic,/^2032~2033년은/);
+  assert.match(timingScenes({...consecutive,focusYears:6},"turning").find(s=>s.year===2032).timeReading.topic,/^2032년은/);
+  assert.equal(timingScenes({...consecutive,lifeStage:"teen"},"turning").find(s=>s.year===2032).timeReading.topic,"돈을 남기는 방법");
   assert.equal(wealth.timeReading.advice,threshold);
   assert.ok(!wealth.text.includes(detail));
   assert.equal(report.sections[0].body,timingNotes.y2032.body);
