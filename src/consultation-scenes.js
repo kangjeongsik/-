@@ -196,10 +196,15 @@ export function timingScenes(result,id){
     return [...years,...transition,...(facts.length?[{key:"focus-periods",heading:"분야별로 눈여겨볼 때",facts}]:[])];
   }
   if(id==="present"){
-    const currentText=excerpts(section(active?.key)?.body,12,1);
+    const currentNote=section(active?.key);
+    const compactCurrent=result.type==="premium"&&compactPremium(result);
+    const currentText=compactCurrent?[]:excerpts(currentNote?.body,12,1);
+    const firstParagraph=compactCurrent?readingBlocks(currentNote?.body??"")[0]?.body:undefined;
+    const compactLead=excerpts(narrationUnits(firstParagraph).slice(0,2).join(" "),1,140)[0];
+    const legacyLead=currentText.find(line=>/(?:지금|현재|남은|앞으로)/u.test(line))??currentText[0];
     return active?.starts?[{key:"current-daeun",year:Number.isFinite(year)?year:undefined,category:"현재 대운 속 나의 위치",heading:active.ganZhi,
       period:{range:range(active),remaining:active.endsAt?.slice(0,16),progress:Number.isFinite(progress)?Math.max(0,Math.min(1,progress)):null},
-      text:currentText.find(line=>/(?:지금|현재|남은|앞으로)/u.test(line))??currentText[0]}]:[];
+      text:compactCurrent?(compactLead??currentNote?.headline):legacyLead}]:[];
   }
   return [];
 }

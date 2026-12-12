@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {prepareReport,createReport,premiumOutputLimit} from "./report.js";
 import {destinyGroups} from "./destiny-evidence.js";
-import {compactGroups,compactRequest,premiumFocus} from "./premium-compact.js";
+import {compactGroups,compactRequest,premiumFocus,compactReport} from "./premium-compact.js";
 import {compactPremium,compactTimeline} from "../src/premium-compact.js";
 import {consultationScenes,timingScenes} from "../src/consultation-scenes.js";
 
@@ -291,4 +291,32 @@ test("premium memory forest keeps the two calculated periods in order and leaves
   const tarot=consultationScenes({type:"tarot",report:{sections:[past]}}).filter(scene=>scene.key.startsWith("past-"));
   assert.ok(tarot.length<3);
   assert.ok(tarot.every(s=>!s.facts));
+});
+
+test("premium crossroads speaks only the current takeaway before the three choices and preserves QR detail",()=>{
+  const prepared=prepare(person),focus=premiumFocus(prepared);
+  const timing=compactGroups.at(-1);
+  const request=compactRequest(prepared,timing,focus);
+  assert.ok(request.instructions.includes("현재 구간 "+focus.current.key+" 전용"));
+  assert.match(request.instructions,/두 문장을 합쳐 110자 안팎/);
+  assert.doesNotMatch(compactRequest(prepared,{...timing,keys:["annual","monthly"]},focus).instructions,/현재의 갈림길 화면/);
+  const lead="지금은 혼자 잘하는 일보다 다른 사람도 이어서 할 수 있게 만드는 힘을 키울 때예요. 내가 빠지면 멈추는 일 한 가지를 골라 다른 사람에게 순서대로 맡겨 보세요.";
+  const detail="지금 모든 일을 다 내놓으라는 뜻은 아니에요. 마지막 확인은 내가 하더라도 처음부터 끝까지 다 해야 하는 일인지는 구별해 보세요.";
+  const highlights={
+    [focus.current.key]:{headline:"내 손을 떠나도 이어지는 일",body:lead+"\n\n"+detail},
+    [focus.next.key]:{headline:"다음 장은 별개",body:"새로운 시기에는 익숙한 분야에서 쌓은 경험을 다른 자리에서도 써볼 만해요. 새 역할에서 원하는 조건 한 가지를 먼저 확인해 보세요."}
+  };
+  const report=compactReport({decade:{headline:"시기의 변화",body:"비슷한 일을 계속하더라도 어느 부분에서 힘을 쓰면 더 편해지는지는 시기에 따라 달라질 수 있어요. 지금 고를 기준과 다음에 챙길 기준을 나눠볼게요.",highlights}},focus,{complete:false,plainLanguage:true});
+  const reportBody=report.sections.find(s=>s.key==="decade").body;
+  assert.ok(reportBody.includes(detail));
+  const result={type:"premium",readingDate:prepared.today,timing:prepared.evidence.timing,report};
+  const scenes=consultationScenes(result);
+  const current=scenes.find(scene=>scene.key==="current-daeun");
+  assert.equal(current.text,lead);
+  assert.ok(!current.text.includes(detail));
+  assert.equal(current.period.range,focus.current.starts.slice(0,10)+" ~ "+focus.current.endsAt.slice(0,10));
+  assert.equal(scenes[scenes.indexOf(current)+1].key,"fork");
+  assert.equal(report.sections.find(s=>s.key==="decade").body,reportBody);
+  const legacy={...result,report:{...report,schemaVersion:undefined}};
+  assert.notEqual(timingScenes(legacy,"present")[0].text,lead);
 });
