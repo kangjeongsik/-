@@ -202,7 +202,7 @@ export function timingScenes(result,id){
     const years=(compact?items.sort((a,b)=>a.year-b.year):items).map(item=>{
       let focus=read(section(item.key));
       if(item===wealthYear&&wealthLabel&&!["child","teen"].includes(result.lifeStage)){
-        focus={...focus,topic:wealthLabel+"은 앞으로 살펴본 시기 중 재물운이 가장 강하게 들어오는 때로 읽혀요.",
+        focus={...focus,topic:wealthLabel+"은 재물운이 눈에 띄게 들어오는 시기로 읽혀요.",
           ...(focus.flow?{flow:"이 시기에는 이렇게 해보세요. "+focus.flow}:{})};
       }
       return {key:`corridor-${item.key}`,year:item.year,category:item.year===year?"올해의 흐름":item===boundary?"대운이 바뀌는 해":item===wealthYear?"재물에서 눈여겨볼 해":"다가올 해의 흐름",
