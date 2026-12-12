@@ -105,10 +105,12 @@ function excerpts(body,limit,maxLength=170,used=[],completeQuotes=true){
   }
   return pages;
 }
-function shortChapterLead(body,{sentences=2,maxLength=140}={}){
+function shortChapterLead(body){
   const first=readingBlocks(body??"")[0]?.body;
-  if(sentences===3&&first?.length<=maxLength)return first.replace(/\s+/gu," ").trim();
-  return excerpts(narrationUnits(first).slice(0,sentences).join(" "),1,maxLength)[0];
+  return excerpts(narrationUnits(first).slice(0,2).join(" "),1,140)[0];
+}
+function summitFinalLine(section){
+  return narrationUnits(section.headline)[0]??narrationUnits(section.body)[0];
 }
 function threeParagraphPlayback(body,used,{brief=false}={}){
   const blocks=readingBlocks(body??"").map(block=>block.body.replace(/\s+/gu," ").trim());
@@ -279,12 +281,12 @@ export function consultationScenes(result,firstDoor){
         :premium&&compactPremium(result)&&((id==="summary"&&section.key==="summary")||(id==="strength"&&section.key==="blessings")||(id==="seasons"&&section.key==="past"))
           ?threeParagraphPlayback(section.body,shown,{brief:id==="strength"||id==="seasons"})
           :premium&&compactPremium(result)&&id==="closing"&&section.key==="closing"
-              ?[shortChapterLead(section.body,{sentences:3,maxLength:220})].filter(Boolean)
+              ?[summitFinalLine(section)].filter(Boolean)
               :premium&&compactPremium(result)&&["prosperity","career","bonds"].includes(id)
               ?[shortChapterLead(section.body)].filter(Boolean)
               :excerpts(section.body,premium?1:2,type==="saju"?94:premium?(section.key==="love"?275:id==="present"?85:125):170,shown,completeQuotes))
       .map((text,j)=>({...base,art:experienceArt(type,id,section.key)??base.art,key:`${section.key}-${j}`,category:premium?adaptedCategories[section.key]??category[section.key]:undefined,
-        heading:j===0&&section.headline&&!normalized(text).includes(normalized(section.headline))&&!text.startsWith(title)?section.headline:undefined,text,
+        heading:!(premium&&id==="closing"&&compactPremium(result))&&j===0&&section.headline&&!normalized(text).includes(normalized(section.headline))&&!text.startsWith(title)?section.headline:undefined,text,
         ...(card?{card}:{}),
         ...(expandedTarot&&card?{tarotExpandedBeat:true}:{})})));
     if(type==="saju"&&selected.length>1&&opening[0]){

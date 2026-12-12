@@ -32,7 +32,8 @@ const doorCues={
 };
 const corridorYearCue="시간의 회랑의 연도별 세부 항목은 제목에서 그 시기의 역할을 직접 말한다. 첫 문단은 두 문장으로 쓴다. 첫 문장은 그해 언제 무엇을 어떻게 할지, 둘째 문장은 눈으로 확인할 수 있는 진행·보류 기준이나 대안을 말한다. 상세 근거와 예는 QR용 뒷문단에 둔다. 해마다 같은 조언을 반복하지 않는다. 계산된 재물 후보 연도의 대표 시기는 화면에서 한 문장으로 먼저 안내하므로 본문에서 시기나 운세 강도를 반복하지 않는다. 바로 이어서 저축·비용·수입 중 그 나이와 생활에 맞는 구체 행동과 확인 조건을 준다. 예를 들어 자영업이라면 실제 결제액에서 직접비를 빼고 들인 시간도 비교해 남는 일을 하나 고른다. 다음 점검에도 돈을 내는 재의뢰가 있고 비용을 빼도 남으면 작은 범위부터 늘리고, 아니면 확장을 미룬다는 식으로 말한다. 직장인은 보상이나 고정지출 등 맞는 기준으로 바꾼다. 직업·매출·재산을 지어내거나 투자·대출·수익을 운세로 권하거나 보장하지 않는다.";
 const corridorNextCue="다음 대운 풀이의 첫 문단은 두 문장으로 쓴다. 지금과 달라지는 선택 기준 하나와 그 변화를 작게 시험할 행동 하나를 말한다. 기간은 계산값을 화면에 표시하므로 반복하지 않는다. 근거와 예외는 QR용 뒷문단에 둔다.";
-const closingLifeCue="미래의 정상, 마지막 풀이. 앞에서 확인한 타고난 강점 한 가지를 한 문장으로 짚고, 그 강점을 앞으로 어떤 삶에 쓸지 결정할 질문 하나를 남긴다. 예를 들어 ‘이 일을 잘해낸 뒤에, 나는 어떤 하루를 보내고 싶은가?’처럼 성과뿐 아니라 평소의 생활을 떠올리게 한다. 선택의 답이 마음에 들지 않으면 목표를 포기하라고 하지 말고 목표에 이르는 방식부터 바꿔 볼 수 있다고 따뜻하고 직접적으로 맺는다. 질문의 표현과 앞에 짚는 성향은 해당 사주와 나이에 맞춘다. 재물·직업·인연의 앞선 조언을 요약하거나 새 과제를 내지 말고, 건강·수명·성공을 예언하지 않는다. 첫 단락은 완결된 세 문장 안팎과 200자 안으로 써서 그대로 상담에서 들려준다. 뒤는 그 질문을 다른 생활에도 써보는 짧은 예나 깊은 해석만 남기며 QR에 포함된다.";
+const closingLifeCue="미래의 정상, 마지막 풀이. 앞에서 확인한 타고난 강점 한 가지를 한 문장으로 짚고, 그 강점을 앞으로 어떤 삶에 쓸지 결정할 질문 하나를 남긴다. 예를 들어 ‘이 일을 잘해낸 뒤에, 나는 어떤 하루를 보내고 싶은가?’처럼 성과뿐 아니라 평소의 생활을 떠올리게 한다. 선택의 답이 마음에 들지 않으면 목표를 포기하라고 하지 말고 목표에 이르는 방식부터 바꿔 볼 수 있다고 따뜻하고 직접적으로 맺는다. 질문의 표현과 앞에 짚는 성향은 해당 사주와 나이에 맞춘다. 재물·직업·인연의 앞선 조언을 요약하거나 새 과제를 내지 말고, 건강·수명·성공을 예언하지 않는다. 본문은 이 질문을 다른 생활에도 써 보는 짧은 예나 깊은 해석까지 QR에 남긴다.";
+const summitFinalLineCue="미래의 정상 마지막 장면에 쓰는 closing.headline은 듣는 순간 자기 이야기라고 느낄 만한 한 문장으로 쓴다. 그 사람의 사주에서 확인한 구체 강점 한 가지를, 앞으로 그 힘을 어디에 쓸지에 대한 뜻밖이지만 자연스러운 한 번의 전환으로 마무리한다. 명언이나 격언을 인용하지 말고 조언을 세 가지 나열하거나 앞 장을 다시 요약하지 않는다. ‘당신은 할 수 있어요’처럼 누구에게나 하는 격려, 과장, 성공 보장, 운명을 단정하는 문구는 피한다. 한글 기준 45~80자 안팎의 한국어 한 문장만 쓴다. 화면과 음성이 이 한마디만 전하고 바로 QR 화면으로 넘어간다. closing.body에는 기존대로 충분한 QR 상세 풀이를 별도로 보존한다. 본문 첫 문장이 그대로 제목을 반복하지 않게 한다.";
 const everydayChapters={
   summary:["나는 어떤 사람일까?",natalOpeningCue],
   blessings:["나의 성격·강점·단점",talentActionCue],
@@ -136,7 +137,7 @@ headline은 해당 항목의 개인별 발견 한 문장이다. 먼저 쉬운 �
 highlights에는 계산 자료에 있는 키만 사용한다. body는 전체 흐름과 연결을 쓰고 highlights는 개별 시기의 차이와 행동을 쓴다. 날짜와 시기는 화면에서 계산값으로 표시한다.
 ${contextualRules}
 ${prepared.adaptation?.minor?minorRule:""}
-${template}${group.keys.some(key=>Object.hasOwn(doorCues,key))?"\n재물·전환·인연 중 요청된 편의 공통 상담 도입 규칙: "+doorReadingLead:""}${group.keys.includes("decade")&&focus.current?"\n현재 구간 "+focus.current.key+" 전용: "+currentCrossroadsCue:""}${group.keys.includes("annual")?"\n시간의 회랑 연도별 기준: "+corridorYearCue:""}${group.keys.includes("decade")&&focus.next?"\n다음 구간 "+focus.next.key+" 전용: "+corridorNextCue:""}`;
+${template}${group.keys.some(key=>Object.hasOwn(doorCues,key))?"\n재물·전환·인연 중 요청된 편의 공통 상담 도입 규칙: "+doorReadingLead:""}${group.keys.includes("decade")&&focus.current?"\n현재 구간 "+focus.current.key+" 전용: "+currentCrossroadsCue:""}${group.keys.includes("annual")?"\n시간의 회랑 연도별 기준: "+corridorYearCue:""}${group.keys.includes("decade")&&focus.next?"\n다음 구간 "+focus.next.key+" 전용: "+corridorNextCue:""}${group.keys.includes("closing")?"\n미래의 정상 한마디: "+summitFinalLineCue:""}`;
   const relevant=group.id==="timing"?[...periods,...focus.years,...focus.months]:group.id==="identity"?focus.past:[];
   const targetLife=Object.fromEntries(relevant.map(entry=>[entry.key,
     lifeWindows(prepared.charts[0].solarDate,entry.displayStarts??entry.starts,entry.endsAt)]));
