@@ -134,7 +134,7 @@ export default function MobileReport({result,error,clearResult,preview=false,bac
           aria-label={title}>{i+1}</a></React.Fragment>)}</p>
     </nav>}
     {kind==="annual"?<AnnualMobileReport result={result}/>:photo?<>
-      <PhotoPlainCards kind={kind} sections={sections} palmReading={result.report?.palmReading} livePalm={livePalm}/>
+      <PhotoPlainCards kind={kind} faceReport={kind==="face"&&result.report?.faceDigest?.edition==="mirror-v1"?result.report:undefined} sections={sections} palmReading={result.report?.palmReading} livePalm={livePalm}/>
       <details className="photo-plain-original"><summary>{kind==="face"?"자세히 보기":"부위별 자세한 풀이와 옛 문헌"}</summary>{reading}</details>
     </>:reading}
     {timelines.length>0&&<section className="mobile-reader-extra">

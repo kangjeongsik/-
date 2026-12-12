@@ -13,9 +13,9 @@ export function PhotoPlainCards({kind,sections,palmReading,livePalm=false,faceRe
       <p><strong>오늘의 한 줄</strong> · {headline}</p>
       {cards.map(({id,category,title,basis,interpretation,practice})=><article key={id}>
         <h3>{title}</h3>
-        <p className="fortune-face-answer">{interpretation}</p>
-        <p className="fortune-face-practice"><b>생활에 옮기면</b> {practice}</p>
-        <p className="fortune-face-basis"><b>풀이에 참고한 부위</b> {basis}</p>
+        {(interpretation??"").split(/\n\n/u).map((line,i)=><p className="fortune-face-answer" key={i}>{line}</p>)}
+        {practice&&<p className="fortune-face-practice"><b>생활에 옮기면</b> {practice}</p>}
+        {basis&&<p className="fortune-face-basis"><b>풀이에 참고한 부위</b> {basis}</p>}
       </article>)}
     </section>;
   }

@@ -1,3 +1,4 @@
+import {mirrorReading} from "./face-mirror-reading.js";
 import {faceAdvisorId} from "../src/face-advisors.js";
 import {assembleFaceConsultation,faceConsultationOutputLimit,recoverFaceConsultation} from "./face-ai-consultation.js";
 import {makeSourcedFacePlan} from "./sourced-face-consultation.js";
@@ -138,14 +139,15 @@ export async function createRecoveredFaceReport(ai,model,kind,input,rates,signal
             await Promise.resolve().then(()=>fn({image,signal,regions})).catch(()=>undefined):undefined;
           review={required:true,evidence};
         }
-        const sourced=makeSourcedFacePlan(report.sections,faceShape,review,{quality:report.quality,questionFirst:true,audience,extended:true,lively:true,businessFocus:true,respectfulFlow:true,choiceFollowup:true,comboReading:true,coherentFlow:true,lifeStage:input.faceExampleStage});
-        if(!sourced)throw fail("photo_retake","show_details");
+        const checked=makeSourcedFacePlan(report.sections,faceShape,review,{quality:report.quality,questionFirst:true,audience,extended:true,lively:true,businessFocus:true,respectfulFlow:true,choiceFollowup:true,comboReading:true,coherentFlow:true,lifeStage:input.faceExampleStage});
+        if(!checked)throw fail("photo_retake","show_details");
+        const sourced=mirrorReading(checked,audience);
         report.faceConsultationStatus="ready";
         report.consultation=sourced.plan;report.faceDigest=sourced.digest;
         report.faceNarrationFlavor="source-first";
         // Store the same checked wording for QR, print and any future reader.
         report.sections=sourced.groups.map(g=>({key:g.region,title:g.title,visibility:"visible",
-          observation:g.observation,body:[g.meaning,g.interpretation??g.context,g.practice].filter(Boolean).join("\n\n")}));
+          observation:g.observation,body:g.mirrorDetail??[g.meaning,g.interpretation??g.context,g.practice].filter(Boolean).join("\n\n")}));
         const advisor=faceAdvisorId(input.faceAdvisorId);
         if(advisor)report.faceAdvisorId=advisor;
       }else if(faceScript){

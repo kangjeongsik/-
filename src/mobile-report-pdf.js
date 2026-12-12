@@ -84,11 +84,11 @@ export async function saveMobileReport({result,title,cover,created,returnBlob=fa
     for(const card of cards){
       text(card.title,{size:29,weight:700,after:1});
       text(card.interpretation,{size:24,after:1});
-      text("생활에 옮기면  "+card.practice,{size:23,after:1});
-      text("풀이에 참고한 부위  "+card.basis,{size:21,after:14});
+      if(card.practice)text("생활에 옮기면  "+card.practice,{size:23,after:1});
+      if(card.basis)text("풀이에 참고한 부위  "+card.basis,{size:21,after:14});
     }
-    if(!cards.length){
-      text("AI 상담 대본이 준비되지 않아 사진 관찰과 전통 해설을 담았습니다.",{size:23,after:12});
+    if(!cards.length||result.report.faceDigest?.edition==="mirror-v1"){
+      if(!cards.length)text("AI 상담 대본이 준비되지 않아 사진 관찰과 전통 해설을 담았습니다.",{size:23,after:12});
       for(const section of result.report.sections.filter(section=>section.visibility==="visible")){
         text(section.title,{size:29,weight:700,after:2});
         text(section.observation,{size:23,after:1});

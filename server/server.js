@@ -13,6 +13,7 @@ import {createCertificate} from "./couple.js";
 import {ownerOverview,updateLead,recordSettlement,recordRefund,scheduleSettlement,projectSettlementAdjustments,commissionPayment,productCostOverview,validationCostSamples,modelComparisonSample} from "./operations.js";
 import {operationsAuth} from "./operations-auth.js";
 import {editDirectory,editOperationsCatalog} from "./operations-settings.js";
+import {publicMirrorFields} from "./face-mirror-reading.js";
 import {photoOutputLimit,photoImageBounds,photoReportVersion} from "../src/photo-culture.js";
 import {composePhotoConsultation} from "../src/photo-consultation.js";
 import {createPhotoReport,photoInput,photoImageMetrics} from "./photo-report.js";
@@ -1378,6 +1379,7 @@ const publicResultRoute=asyncRoute(async(q,s)=>{
    const modern=x.report.schemaVersion===photoReportVersion;
    const sections=x.report.sections.map(({key,title,body,observation,glossary,visibility})=>({key,title,body,observation,glossary,visibility}));
    return s.json({...datesForView,type:x.type,title:x.title,charts:[],report:{mode:x.report.mode,sections,
+     ...(modern&&x.type==="face"?publicMirrorFields(x.report,sections):{}),
      ...(modern&&x.report.consultation?{consultation:x.report.consultation}:{}),
      ...(modern&&x.type==="palm"&&x.report.palmReading?.style==="feature_application_v2"?{palmReading:x.report.palmReading}:{}),
      ...(modern?{schemaVersion:photoReportVersion,quality:x.report.quality,hand:x.report.hand}:{})}});
