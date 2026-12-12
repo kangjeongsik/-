@@ -105,9 +105,10 @@ function excerpts(body,limit,maxLength=170,used=[],completeQuotes=true){
   }
   return pages;
 }
-function shortChapterLead(body){
+function shortChapterLead(body,{sentences=2,maxLength=140}={}){
   const first=readingBlocks(body??"")[0]?.body;
-  return excerpts(narrationUnits(first).slice(0,2).join(" "),1,140)[0];
+  if(sentences===3&&first?.length<=maxLength)return first.replace(/\s+/gu," ").trim();
+  return excerpts(narrationUnits(first).slice(0,sentences).join(" "),1,maxLength)[0];
 }
 function threeParagraphPlayback(body,used,{brief=false}={}){
   const blocks=readingBlocks(body??"").map(block=>block.body.replace(/\s+/gu," ").trim());
@@ -277,7 +278,9 @@ export function consultationScenes(result,firstDoor){
         ?readingBlocks(section.body).flatMap(({body})=>excerpts(body,Infinity,160,[],false))
         :premium&&compactPremium(result)&&((id==="summary"&&section.key==="summary")||(id==="strength"&&section.key==="blessings")||(id==="seasons"&&section.key==="past"))
           ?threeParagraphPlayback(section.body,shown,{brief:id==="strength"||id==="seasons"})
-          :premium&&compactPremium(result)&&["prosperity","career","bonds"].includes(id)
+          :premium&&compactPremium(result)&&id==="closing"&&section.key==="closing"
+              ?[shortChapterLead(section.body,{sentences:3,maxLength:220})].filter(Boolean)
+              :premium&&compactPremium(result)&&["prosperity","career","bonds"].includes(id)
               ?[shortChapterLead(section.body)].filter(Boolean)
               :excerpts(section.body,premium?1:2,type==="saju"?94:premium?(section.key==="love"?275:id==="present"?85:125):170,shown,completeQuotes))
       .map((text,j)=>({...base,art:experienceArt(type,id,section.key)??base.art,key:`${section.key}-${j}`,category:premium?adaptedCategories[section.key]??category[section.key]:undefined,

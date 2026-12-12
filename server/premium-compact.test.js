@@ -394,3 +394,21 @@ test("premium time corridor gives its wealth year two actionable lines and prese
   assert.ok(!timingScenes({...result,focusYears:4},"turning").some(s=>s.year===2032));
   assert.ok(!timingScenes({...result,report:{...report,schemaVersion:undefined}},"turning").some(s=>s.year===2032));
 });
+
+test("premium final reading delivers one complete life question and then the book finale, with QR copy intact",()=>{
+  const prepared=prepare(person),focus=premiumFocus(prepared);
+  const request=compactRequest(prepared,compactGroups[1],focus);
+  assert.match(request.instructions,/나는 어떤 하루를 보내고 싶은가/);
+  assert.doesNotMatch(compactRequest(prepared,compactGroups[0],focus).instructions,/나는 어떤 하루를 보내고 싶은가/);
+  const lead="직접 해보고 더 나은 답을 찾는 힘이 정식님의 강점이에요. 앞으로는 ‘이 일을 잘해낸 뒤에, 나는 어떤 하루를 보내고 싶은가?’를 떠올려 보세요. 그 하루가 마음에 들지 않는다면 목표를 놓기 전에 일하는 방식부터 바꿔보세요.";
+  const detail="자세한 풀이는 남에게 맞추느라 바꾸지 않아도 될 생활을 구별하는 기준까지 보여 드려요.";
+  const report={plainLanguage:true,schemaVersion:"premium-12-v1",sections:[{key:"closing",body:lead+"\n\n"+detail}]};
+  const scenes=consultationScenes({type:"premium",report});
+  const closing=scenes.find(s=>s.key==="closing-0");
+  assert.equal(closing.title,"미래의 정상");
+  assert.equal(closing.text,lead);
+  assert.ok(scenes.findIndex(s=>s.key==="final")>scenes.indexOf(closing));
+  assert.equal(scenes.find(s=>s.key==="final").title,"운명의 서");
+  assert.ok(report.sections[0].body.endsWith(detail));
+  assert.ok(!consultationScenes({type:"premium",partial:true,report}).some(s=>s.finale));
+});
