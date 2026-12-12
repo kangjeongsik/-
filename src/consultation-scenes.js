@@ -1,5 +1,6 @@
 import {chronicleChapters} from "./destiny-chronicle.js";
 import {readingBlocks} from "./premium-chapter-state.js";
+import {compactPremium} from "./premium-compact.js";
 import {journeyDoors,journeyLocations,journeyOrder} from "./journey-world.js";
 import {continuityMedia,explorerMedia,premiumCuts,premiumReadingStill} from "./journey-continuity.js";
 
@@ -103,6 +104,13 @@ function excerpts(body,limit,maxLength=170,used=[],completeQuotes=true){
     used.push(key);
   }
   return pages;
+}
+function natalOpeningPages(body,used){
+  const blocks=readingBlocks(body??"");
+  if(blocks.length===3&&blocks.every(({body})=>body.length<=200)){
+    return blocks.flatMap(({body})=>excerpts(body,1,200,used));
+  }
+  return excerpts(body,3,160,used);
 }
 export function sceneNarrationText(scene){
   const seen=new Set();
@@ -234,7 +242,9 @@ export function consultationScenes(result,firstDoor){
     const opening=focused.slice(0,premium&&id!=="bonds"?1:type==="annual"||type==="couple"?3:2).flatMap(section=>(
       expandedTarot&&/^(past|present|direction)$/u.test(section.key)
         ?readingBlocks(section.body).flatMap(({body})=>excerpts(body,Infinity,160,[],false))
-        :excerpts(section.body,premium?1:2,type==="saju"?94:premium?(section.key==="love"?275:id==="present"?85:125):170,shown,completeQuotes))
+        :premium&&id==="summary"&&section.key==="summary"&&compactPremium(result)
+          ?natalOpeningPages(section.body,shown)
+          :excerpts(section.body,premium?1:2,type==="saju"?94:premium?(section.key==="love"?275:id==="present"?85:125):170,shown,completeQuotes))
       .map((text,j)=>({...base,art:experienceArt(type,id,section.key)??base.art,key:`${section.key}-${j}`,category:premium?adaptedCategories[section.key]??category[section.key]:undefined,
         heading:j===0&&section.headline&&!normalized(text).includes(normalized(section.headline))&&!text.startsWith(title)?section.headline:undefined,text,
         ...(card?{card}:{}),

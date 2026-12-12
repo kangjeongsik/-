@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {prepareReport,createReport,premiumOutputLimit} from "./report.js";
 import {destinyGroups} from "./destiny-evidence.js";
-import {compactGroups,premiumFocus} from "./premium-compact.js";
+import {compactGroups,compactRequest,premiumFocus} from "./premium-compact.js";
 import {compactPremium,compactTimeline} from "../src/premium-compact.js";
 import {consultationScenes,timingScenes} from "../src/consultation-scenes.js";
 
@@ -176,4 +176,35 @@ test("a split timing timeout leaves the other draft reusable without an automati
   const report=await createReport(recovered,"gpt-6.2-sol",prepared,{premiumTimingSplit:true,checkpoint:saved});
   assert.deepEqual(resumed,["annual"]);
   assert.equal(report.sections.length,12);
+});
+
+test("premium opening grounds temperament in the natal chart without guessing the birth hour",()=>{
+  for(const plainLanguage of [false,true])for(const timeUnknown of [false,true]){
+    const prepared={...prepare({...person,timeUnknown}),readingReview:{plainLanguage}};
+    const request=compactRequest(prepared,compactGroups[0],premiumFocus(prepared));
+    assert.match(request.instructions,/태어날 때부터/);
+    assert.match(request.instructions,/태어난 날과 계절/);
+    assert.match(request.instructions,/모르면 시각에 따른 기질을 추측하지 말고/);
+    assert.doesNotMatch(request.instructions,/처음 보는 나와 가까운 사람이 보는 나/);
+    assert.equal(request.input.charts[0].timeUnknown,timeUnknown);
+    assert.equal(request.input.charts[0].pillars[3]==null,timeUnknown);
+    assert.doesNotMatch(compactRequest(prepared,compactGroups[1],premiumFocus(prepared)).instructions,/태어날 때부터/);
+  }
+});
+
+test("compact premium narrates the natal opening in order before strengths; daily saju is unchanged",()=>{
+  const lines=[
+    "태어날 때부터 서두르기보다 기준을 세우고 움직이는 기질을 지닌 분으로 읽혀요. 선택의 갈피가 잡히면 오래 집중하고 방향을 쉽게 바꾸지 않는 모습이 두드러져요.",
+    "태어난 계절의 기운과 태어난 날의 기운을 함께 보면 처음부터 답을 내기보다 상황을 한 번 정리한 뒤 내 기준을 세울 때 편하게 움직이는 성향이 읽혀요.",
+    "태어난 시간에서 보이는 기운은 이런 차분함에 변화를 더해 줘요. 준비하는 동안은 말이 적어도 결정을 내린 뒤에는 필요한 일을 차례대로 밀어붙이는 흐름이에요."
+  ];
+  const report={plainLanguage:true,schemaVersion:"premium-12-v1",sections:[
+    {key:"summary",body:lines.join("\n\n")},{key:"blessings",body:"당신의 강점은 다음 장에서 정리합니다."}
+  ]};
+  const visible=consultationScenes({type:"premium",partial:true,report}).filter(scene=>scene.text);
+  assert.deepEqual(visible.slice(0,3).map(scene=>scene.text),lines);
+  assert.equal(visible[0].category,"나의 기본 모습");
+  assert.match(visible[3].key,/^blessings-/);
+  const daily={sections:[{key:"today",title:"오늘의 종합운",body:lines.join("\n\n")}]};
+  assert.equal(consultationScenes({type:"saju",report:daily}).filter(scene=>scene.key.startsWith("today-")).length,2);
 });
