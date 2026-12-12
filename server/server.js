@@ -195,7 +195,7 @@ function validationComparison(){
    ?{kind,model:"gpt-6.2-sol"}:null;
 }
 app.get("/api/health",(q,s)=>s.json({ok:true,version,ai:!!ai,storage:usePg?"postgres":"local",
- ...(localReports?{isolated:Boolean(isolatedDir),validation:"local",...(fieldCheck?{fieldCheck:true}:{}),vision:Boolean(ai&&process.env.FORTUNE_VISION_MODEL),premiumSchema:"premium-12-v1"}:{})}));
+ ...(localReports?{isolated:Boolean(isolatedDir),validation:"local",...(fieldCheck?{fieldCheck:true}:{}),vision:Boolean(ai&&process.env.FORTUNE_VISION_MODEL),premiumSchema:"premium-12-v1",premiumModel:premiumReportModel}:{})}));
 const recentAi={lastLiveSuccess:null,lastLiveError:null,lastDemo:null};
 function noteAi(kind,mode,error,usage){
  const event={kind,at:new Date().toISOString(),...(error?{code:error}:{}),...(usage?.model?{model:usage.model}:{})};

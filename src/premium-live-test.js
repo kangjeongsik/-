@@ -17,7 +17,7 @@ export async function checkPremiumLive(send = fetch) {
   if (health.validation !== "local" || health.isolated !== true) throw Error("premium_live_not_isolated");
   if(health.premiumSchema!=="premium-12-v1")throw Error("premium_live_update_required");
   if (health.ai !== true) throw Error("ai_key_missing");
-  if (settings.reportModelsByProduct?.premium !== premiumLiveModel) throw Error("premium_live_wrong_model");
+  if ((health.premiumModel ?? settings.reportModelsByProduct?.premium) !== premiumLiveModel) throw Error("premium_live_wrong_model");
 }
 
 export function premiumTestMetrics(result, requestMs) {
