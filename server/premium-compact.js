@@ -3,6 +3,7 @@ import {contextualRules,minorRule} from "./trend-context.js";
 import {customerReadingText,premiumCustomerVoice,premiumChapterBoundaries,premiumCareerGrounding,premiumMonthlyBridge,premiumMonthlyContinuity,premiumReviewBlock,unclearCustomerReading} from "./reading-quality-review.js";
 import {customerEditorial} from "./customer-editorial.js";
 import {lifeWindows} from "./talent-destiny.js";
+import {premiumAnswerBenchmarks} from "./premium-answer-benchmarks.js";
 
 const titles=Object.fromEntries(compactPremiumChapters);
 const youthTitles={wealth:"재능 발견과 자원 활용",career:"학업과 관심사 탐색",love:"친구와 마음 표현",family:"가족과 지내는 방법",benefactors:"성장을 돕는 인연",past:"지나온 경험과 지금의 나",decade:"지금부터 자라나는 힘",closing:"앞으로 키우고 싶은 나의 힘"};
@@ -137,7 +138,7 @@ headline은 해당 항목의 개인별 발견 한 문장이다. 먼저 쉬운 �
 highlights에는 계산 자료에 있는 키만 사용한다. body는 전체 흐름과 연결을 쓰고 highlights는 개별 시기의 차이와 행동을 쓴다. 날짜와 시기는 화면에서 계산값으로 표시한다.
 ${contextualRules}
 ${prepared.adaptation?.minor?minorRule:""}
-${template}${group.keys.some(key=>Object.hasOwn(doorCues,key))?"\n재물·전환·인연 중 요청된 편의 공통 상담 도입 규칙: "+doorReadingLead:""}${group.keys.includes("decade")&&focus.current?"\n현재 구간 "+focus.current.key+" 전용: "+currentCrossroadsCue:""}${group.keys.includes("annual")?"\n시간의 회랑 연도별 기준: "+corridorYearCue:""}${group.keys.includes("decade")&&focus.next?"\n다음 구간 "+focus.next.key+" 전용: "+corridorNextCue:""}${group.keys.includes("closing")?"\n미래의 정상 한마디: "+summitFinalLineCue:""}`;
+${template}${group.keys.some(key=>Object.hasOwn(doorCues,key))?"\n재물·전환·인연 중 요청된 편의 공통 상담 도입 규칙: "+doorReadingLead:""}${group.keys.includes("decade")&&focus.current?"\n현재 구간 "+focus.current.key+" 전용: "+currentCrossroadsCue:""}${group.keys.includes("annual")?"\n시간의 회랑 연도별 기준: "+corridorYearCue:""}${group.keys.includes("decade")&&focus.next?"\n다음 구간 "+focus.next.key+" 전용: "+corridorNextCue:""}${group.keys.includes("closing")?"\n미래의 정상 한마디: "+summitFinalLineCue:""}\n${premiumAnswerBenchmarks(group.keys)}`;
   const relevant=group.id==="timing"?[...periods,...focus.years,...focus.months]:group.id==="identity"?focus.past:[];
   const targetLife=Object.fromEntries(relevant.map(entry=>[entry.key,
     lifeWindows(prepared.charts[0].solarDate,entry.displayStarts??entry.starts,entry.endsAt)]));

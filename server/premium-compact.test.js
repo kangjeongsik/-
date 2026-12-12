@@ -417,3 +417,19 @@ test("premium final reading delivers one memorable line and then the book finale
   assert.ok(report.sections[0].body.endsWith(detail));
   assert.ok(!consultationScenes({type:"premium",partial:true,report}).some(s=>s.finale));
 });
+
+test("premium benchmark examples are only shown for requested sections and never substituted for a person's reading",()=>{
+  const a=prepare(person),b=prepare({birth:"1994-04-16",gender:"male",time:"06:55"});
+  for(const plainLanguage of [false,true]){
+    for(const group of compactGroups){
+      const forA=compactRequest({...a,readingReview:{plainLanguage}},group,premiumFocus(a));
+      const forB=compactRequest({...b,readingReview:{plainLanguage}},group,premiumFocus(b));
+      assert.match(forA.instructions,/예시를 지워도 결론과 행동이 분명한지/);
+      for(const key of compactGroups.flatMap(g=>g.keys)){
+        assert.equal(forA.instructions.includes(key+" · 예시에 기대는 문장:"),group.keys.includes(key));
+      }
+      assert.notDeepEqual(forA.input.charts[0].pillars,forB.input.charts[0].pillars);
+      assert.ok(!JSON.stringify(forA.input).includes("모범답안 기준"));
+    }
+  }
+});
