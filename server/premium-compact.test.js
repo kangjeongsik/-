@@ -425,6 +425,8 @@ test("premium benchmark examples are only shown for requested sections and never
       const forA=compactRequest({...a,readingReview:{plainLanguage}},group,premiumFocus(a));
       const forB=compactRequest({...b,readingReview:{plainLanguage}},group,premiumFocus(b));
       assert.match(forA.instructions,/예시를 지워도 결론과 행동이 분명한지/);
+      assert.match(forA.instructions,/생애 전체, 특정 대운, 특정 분야의 기회 연도를 섞지 않는다/);
+      assert.match(forA.instructions,/진행할 기준과 보류할 조건/);
       for(const key of compactGroups.flatMap(g=>g.keys)){
         assert.equal(forA.instructions.includes(key+" · 예시에 기대는 문장:"),group.keys.includes(key));
       }
