@@ -14,7 +14,14 @@ export function preserveChapterSelection(current,result){
   return chronicleSelection(current)??readyChapterIds(result)[0]??null;
 }
 
-// Partial data may update the introduction; it must never start the film.
+// Begin only after the first story chapters have been validated. A partial
+// report must still never be presented as the completed result.
+export function premiumOpeningReady(result){
+  if(result?.type!=="premium"||result.report?.mode!=="ai"||result.partial!==true||result.failed||!Array.isArray(result.report.sections))return false;
+  const ready=new Set(result.report.sections.filter(section=>typeof section.body==="string"&&section.body.trim()).map(section=>section.key));
+  return ["summary","blessings","past"].every(key=>ready.has(key));
+}
+
 export function premiumJourneyReady(result){
   if(result?.type!=="premium"||result.partial===true||result.failed===true||!Array.isArray(result.report?.sections))return false;
   const keys=new Set(result.report.sections.filter(section=>section.body?.trim()).map(section=>section.key));

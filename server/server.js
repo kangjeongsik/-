@@ -1017,7 +1017,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     if(!stream||s.destroyed||!sections.length)return;
     if(!s.headersSent)s.set({"Content-Type":"application/x-ndjson","X-Accel-Buffering":"no"});
     const chapter={...context,...(!rehearsal&&kind==="premium"?{viewToken}:{}),partial:true,readyAreas,report:partialReport??{mode:"ai",sections}};
-    if(kind==="annual"&&(rehearsal||!dev)){
+    if(["annual","premium"].includes(kind)&&(rehearsal||!dev)){
       for(const [key,entry] of annualVoiceDrafts)if(entry.expiresAt<=Date.now())annualVoiceDrafts.delete(key);
       if(!annualVoiceDrafts.has(id)&&annualVoiceDrafts.size>=40)annualVoiceDrafts.delete(annualVoiceDrafts.keys().next().value);
       annualVoiceDrafts.set(id,{result:chapter,expiresAt:Date.now()+180000});
@@ -1037,7 +1037,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
   }
   const report=dev&&mode==="demo"?demoReport(prepared):await createReport(
     guardedProvider(ai,budget,policyFor(reportSettings)),selected,prepared,
-    {onCheckpoint,checkpoint:resume?saved.draft:undefined});
+    {onCheckpoint,checkpoint:resume?saved.draft:undefined,premiumTimingSplit:kind==="premium"&&(rehearsal||process.env.FORTUNE_PREMIUM_TIMING_SPLIT==="1")});
   const result={...context,report,createdAt:new Date().toISOString()};
   result.viewToken=viewToken;
   if(kind==="couple"){
@@ -1146,7 +1146,7 @@ app.post("/api/bomisori-voice",asyncRoute(async(q,s)=>{
    if(!sale)return s.sendStatus(403);
    result=(await read())[orderId];
    id="paid:"+orderId;
-   const staged=sale.productKey==="annual"?annualVoiceDrafts.get(orderId):null;
+   const staged=["annual","premium"].includes(sale.productKey)?annualVoiceDrafts.get(orderId):null;
    if(!result?.report&&staged?.expiresAt>Date.now()){
      result=staged.result;expiresAt=staged.expiresAt;
    }else{

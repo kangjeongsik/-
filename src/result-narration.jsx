@@ -87,7 +87,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     session.start();
   }
   const useBomisori=sceneVoice&&["tarot","annual","premium","saju","couple"].includes(result?.type)&&
-    result.report?.mode==="ai"&&(!result.partial||result.type==="annual")&&order?.id===result.id;
+    result.report?.mode==="ai"&&(!result.partial||["annual","premium"].includes(result.type))&&order?.id===result.id;
   async function playRemote(url,id,playbackRate){
     if(id!==token.current)return;
     const player=audio.current??new Audio();

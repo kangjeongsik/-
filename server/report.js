@@ -228,7 +228,7 @@ async function withProviderSlot(operation,queueBudget){
 }
 
 import {validateReviewYear} from "./reading-quality-review.js";
-export async function createReport(ai, model, prepared, {onFirstChapter,onCheckpoint,checkpoint={}}={}) {
+export async function createReport(ai, model, prepared, {onFirstChapter,onCheckpoint,checkpoint={},premiumTimingSplit=process.env.FORTUNE_PREMIUM_TIMING_SPLIT==="1"}={}) {
   const {kind,config,evidence}=prepared;
   const restoredKeys=new Set(Object.values(checkpoint).flatMap(draft=>Object.keys(draft.sections??{})));
   const effort=model.startsWith("gpt-6")?"low":model==="gpt-5.2"?"none":undefined;
@@ -456,23 +456,54 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
         const focus=premiumFocus(prepared); const customerVoice=prepared.readingReview?.mode==="candidate-year";
         const plainLanguage=prepared.readingReview?.plainLanguage===true;
         const lifeStage=prepared.adaptation?.people?.[0]?.stage;
-        const {__compactPrefetchedInitials:storedInitials={},...completed}=checkpoint;
+        const {__compactPrefetchedInitials:storedInitials={},__compactTimingPrefetch:storedTiming={},...completed}=checkpoint;
         let timingRetried=Boolean(completed.timing?.timingRetried),timingEdited=Boolean(completed.timing?.timingEdited);
         // Normal groups receive independent evidence. Only candidate-year passes
         // accepted earlier headlines and computes a timing allocation from prior text.
         const independent=!customerVoice;
         const consumedInitials=new Set();
         const initialJobs=new Map();
+        const splitTiming=independent&&premiumTimingSplit&&!completed.timing;
+        const timingShards=[
+          // Keep annual and monthly in one generation: their wording is linked.
+          // Both shards still get the same full, precomputed timing evidence.
+          {id:"timing",part:"decade",keys:["decade"],tokens:1850},
+          {id:"timing",part:"annual-monthly",keys:["annual","monthly"],tokens:3450}
+        ];
+        const timingPieces={};
+        const hasSections=(draft,keys)=>keys.every(key=>Object.hasOwn(draft?.sections??{},key));
         const requestGroup=async (group,variant,phase,retryReason,reserveMs)=>{
           const {schema,instructions,input}=compactRequest(variant,group,focus);
           return generate(schema,instructions,{tokens:group.tokens,timeout:compactAttemptTimeouts[group.id],
             group:group.id,phase,retryReason,reserveMs},input);
         };
+        const requestTimingSplit=async()=>{
+          const shards=await Promise.all(timingShards.map(async shard=>{
+            try{
+              const cached=storedTiming[shard.part];
+              const response=hasSections(cached,shard.keys)?cached:
+                await requestGroup(shard,prepared,"initial-"+shard.part,undefined,0);
+              if(!hasSections(response,shard.keys))throw Error("missing_sections");
+              // Keep successful siblings for a resumed order; never expose them
+              // before the parent group passes its original full validation.
+              timingPieces[shard.part]={sections:response.sections};
+              return {response};
+            }catch(error){return {error};}
+          }));
+          const failure=shards.find(value=>value.error)?.error;
+          if(failure){
+            // The billed outcome of a failed transport request can be unknown.
+            // Preserve existing successful work, rather than automatically redoing it.
+            failure.compactSplitShardFailed=true;
+            throw failure;
+          }
+          return {sections:Object.assign({},...shards.map(({response})=>response.sections))};
+        };
         if(independent)for(const group of compactGroups){
           if(completed[group.id])continue;
           const stored=storedInitials[group.id];
-          const job=stored?.sections&&group.keys.every(key=>Object.hasOwn(stored.sections,key))
-            ?Promise.resolve(stored):requestGroup(group,prepared,"initial",undefined,0);
+          const job=hasSections(stored,group.keys)?Promise.resolve(stored):group.id==="timing"&&splitTiming
+            ?requestTimingSplit():requestGroup(group,prepared,"initial",undefined,0);
           initialJobs.set(group.id,job.then(response=>({response}),error=>({error})));
         }
         try{for(const [index,group] of compactGroups.entries()){
@@ -514,6 +545,7 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
           let attempt;
           try{attempt=await run(variant,"initial");}
           catch(error){
+            if(error.compactSplitShardFailed)throw error;
             const code=reportFailure(error);
             if(!transient.has(code)&&!["missing_sections","length_outside_target","report_title_or_period_mismatch",
               "report_unfounded_prediction","report_plain_jargon","report_plain_unclear","repeated_content"].includes(code))throw error;
@@ -570,8 +602,10 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
             return [id,!completed[id]&&!consumedInitials.has(id)&&response?.sections&&
               group.keys.every(key=>Object.hasOwn(response.sections,key))?{sections:response.sections}:null];
           }))).filter(([,response])=>response));
-          if(onCheckpoint&&Object.keys(carried).length){
-            try{await onCheckpoint({...completed,__compactPrefetchedInitials:carried},[],Object.keys(completed));}catch{}
+          const partialTiming=!completed.timing&&!carried.timing&&Object.keys(timingPieces).length===1?timingPieces:null;
+          if(onCheckpoint&&(Object.keys(carried).length||partialTiming)){
+            try{await onCheckpoint({...completed,...(Object.keys(carried).length?{__compactPrefetchedInitials:carried}:{}),
+              ...(partialTiming?{__compactTimingPrefetch:partialTiming}:{})},[],Object.keys(completed));}catch{}
           }
           throw error;
         }

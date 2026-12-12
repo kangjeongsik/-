@@ -11,7 +11,7 @@ const errors={
   share_disabled:"이 로컬 서버에서 LAN 공유가 꺼져 있습니다."
 };
 
-export function ReportQrCode({result,allowLan,openLabel,requireHttps=false}){
+export function ReportQrCode({result,allowLan,openLabel,requireHttps=false,onImageReady}){
   const [attempt,setAttempt]=useState(0);
   const [status,setStatus]=useState({image:"",error:"",href:""});
   useEffect(()=>{
@@ -63,6 +63,7 @@ export function ReportQrCode({result,allowLan,openLabel,requireHttps=false}){
     void generate();
     return ()=>controller.abort();
   },[allowLan,attempt,result.viewToken,result.previewUrl,requireHttps]);
+  useEffect(()=>{if(status.image)onImageReady?.(true);},[status.image,onImageReady]);
   return <>
     {status.image&&<img className="fortune-share-image" src={status.image} alt={openLabel?"전체 풀이 QR 코드":"운세 결과 열람 QR 코드"}/>}
     {openLabel&&status.href&&<a className="time-qr-link" href={status.href} target="_blank" rel="noreferrer">{openLabel}</a>}

@@ -132,3 +132,48 @@ test("candidate-year keeps sequential validated context instead of prefetching",
   }), error=>error.status===401 && error.reportUsage.attempts.length===1);
   assert.deepEqual(keys,["summary"]);
 });
+
+test("split timing keeps annual and monthly together, the same evidence and output ceiling", async()=>{
+  const requests=[],publication=[];
+  const ai={responses:{create:async(request,options)=>reply(request,options,requests)}};
+  const prepared=prepare(person);
+  const baseline=await createReport(ai,"gpt-6.2-sol",prepared,{premiumTimingSplit:false});
+  requests.length=0;
+  const report=await createReport(ai,"gpt-6.2-sol",prepared,{premiumTimingSplit:true,
+    onCheckpoint:(_draft,sections,areas)=>publication.push([sections.length,areas])
+  });
+  assert.deepEqual(publication,[[5,["identity"]],[9,["identity","relationships"]],[12,["identity","relationships","timing"]]]);
+  assert.deepEqual(report.sections,baseline.sections);
+  assert.deepEqual(report.timingSelection,baseline.timingSelection);
+  assert.deepEqual(report.timingNotes,baseline.timingNotes);
+  assert.equal(requests.length,4);
+  const timing=requests.slice(2);
+  assert.deepEqual(timing.map(request=>Object.keys(request.text.format.schema.properties.sections.properties)),[["decade"],["annual","monthly"]]);
+  assert.deepEqual(JSON.parse(timing[0].input),JSON.parse(timing[1].input), "both requests retain the complete computational context");
+  assert.equal(timing.reduce((sum,request)=>sum+request.max_output_tokens,0),compactGroups.at(-1).tokens);
+  assert.deepEqual(report.usage.attempts.filter(x=>x.group==="timing").map(x=>x.phase),["initial-decade","initial-annual-monthly"]);
+});
+
+test("a split timing timeout leaves the other draft reusable without an automatic duplicate request", async()=>{
+  const initial=[],resumed=[];
+  let saved;
+  const constrained={responses:{create:async(request,options)=>{
+    const key=Object.keys(request.text.format.schema.properties.sections.properties)[0];
+    initial.push(key);
+    if(key==="annual")throw Object.assign(Error("mock provider timeout"),{name:"APIConnectionTimeoutError"});
+    return reply(request,options);
+  }}};
+  const prepared=prepare(person);
+  await assert.rejects(createReport(constrained,"gpt-6.2-sol",prepared,{premiumTimingSplit:true,
+    onCheckpoint:(draft,sections)=>{saved=draft;if(draft.__compactTimingPrefetch)assert.deepEqual(sections,[]);}
+  }),error=>error.reportUsage.retries===0);
+  assert.deepEqual(initial,["summary","love","decade","annual"]);
+  assert.deepEqual(Object.keys(saved.__compactTimingPrefetch),["decade"]);
+  const recovered={responses:{create:async(request,options)=>{
+    resumed.push(Object.keys(request.text.format.schema.properties.sections.properties)[0]);
+    return reply(request,options);
+  }}};
+  const report=await createReport(recovered,"gpt-6.2-sol",prepared,{premiumTimingSplit:true,checkpoint:saved});
+  assert.deepEqual(resumed,["annual"]);
+  assert.equal(report.sections.length,12);
+});

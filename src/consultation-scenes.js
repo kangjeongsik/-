@@ -287,7 +287,7 @@ export function consultationScenes(result,firstDoor){
       if(id==="present")scenes.push({...base,key:"fork",fork:true,poster:actor.portrait,category:"먼저 걸어갈 길을 선택하세요"});
     }
   }
-  if(!result.partial||premium&&result.viewToken&&groups.every(group=>group.available)){
+  if(!result.partial){
     if(expandedTarot&&Array.isArray(report.tarotEndings)&&report.tarotEndings.length===3)
       scenes.push({key:"tarot-doors",title:"선택의 갈림길",theme:"closing",color:"#ddbc83",art:"lobby/tarot.webp",tarotDoors:true});
     if(type==="couple"&&!result.partial&&typeof report.coupleClosingLine==="string"&&report.coupleClosingLine.trim()&&report.sections.some(section=>section.key==="advice")){
