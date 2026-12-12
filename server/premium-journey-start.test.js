@@ -24,7 +24,10 @@ test("no personalized playback on late or out-of-order partial chapters",()=>{
 
 test("partial production progress stays on the intro; the finale follows only validated readiness",()=>{
   const ui=readFileSync(new URL("../src/main.jsx",import.meta.url),"utf8");
-  assert.match(ui,/const onFirstChapter=[\s\S]*?setResult\(partialResult\);\s*if\(kind==="annual"\)setScreen\("result"\);\s*\}:undefined/);
+  const chapterCallback=ui.match(/const onFirstChapter=[\s\S]*?\}:undefined/)?.[0]??"";
+  assert.match(chapterCallback,/setResult\(partialResult\)/);
+  assert.doesNotMatch(chapterCallback,/setScreen\("result"\)/);
+  assert.match(ui,/<AnnualWaiting ready=\{annualJourneyReady\(result\)\}/);
   assert.match(ui,/<PremiumCinema ready=\{premiumJourneyReady\(result\)\} preparedCount=/);
   assert.match(ui,/result.type!=="premium"\|\|premiumJourneyReady\(result\)\)\&\&<Suspense/);
 });
@@ -59,7 +62,7 @@ test("a delayed or out-of-order live stream unlocks only on the complete respons
     assert.equal(settled,false);
     push({result:{...build(sections.map(section=>({...section,title:section.key})),false),
       charts:[],cards:[],report:{...build(sections,false).report,mode:"ai",sections:sections.map(section=>({...section,title:section.key}))}}});
-    controller.close();
+    // Deliberately leave the stream open after the saved terminal event.
     assert.equal(premiumJourneyReady(await result),true);
   }finally{globalThis.fetch=prior;}
 });

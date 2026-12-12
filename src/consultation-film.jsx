@@ -50,13 +50,16 @@ export function ConsultationOpening({kind,narration,voice,onVoiceChange,finish,r
   const liveTarotOpening=kind==="tarot"&&!review;
   const callbacks=useRef(narration);
   callbacks.current=narration;
+  const openingScript=premium?["당신의 운명 여행이 시작됩니다. 걸어온 길과 앞으로 펼쳐질 길을 함께 만나봅니다.",keepsakeLine].join(" "):[title,...lines].join(" ");
+  const playOpening=()=>{
+    if(liveTarotOpening)void callbacks.current.playTarotOpening();
+    else callbacks.current.playScene(openingScript);
+  };
   useEffect(()=>{
     if(opening)return;
-    const script=premium?["당신의 운명 여행이 시작됩니다. 걸어온 길과 앞으로 펼쳐질 길을 함께 만나봅니다.",keepsakeLine].join(" "):[title,...lines].join(" ");
     const speak=setTimeout(()=>{
       if(!enabled)return;
-      if(liveTarotOpening)void callbacks.current.playTarotOpening();
-      else callbacks.current.playScene(script);
+      playOpening();
     },300);
     return ()=>{clearTimeout(speak);callbacks.current.stop();};
   },[kind,enabled,opening,review,liveTarotOpening]);
@@ -97,7 +100,7 @@ export function ConsultationOpening({kind,narration,voice,onVoiceChange,finish,r
       <h1>{premium?"당신의 운명 여행이 시작됩니다.":title}</h1>
       {premium?<><p>과거의 나를 만나고, 현재의 나를 이해하며, 미래의 나를 발견하는 여정.</p><p>{keepsakeLine}</p></>:lines.map(line=><p key={line}>{line}</p>)}
     </div>
-    <div className="consultation-opening-skip"><ConsultationSkip onClick={opening?closeGate:proceed}/></div>
+    <div className="consultation-opening-skip">{enabled&&!opening&&narration.state==="unavailable"&&<button type="button" className="consultation-skip" onClick={()=>{void callbacks.current.unlock?.();playOpening();}}>음성 다시 재생</button>}<ConsultationSkip onClick={opening?closeGate:proceed}/></div>
   </main>;
 }
 
@@ -470,8 +473,9 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
       {waiting&&<div className="film-status" role="status">{result.failed?<><span>{result.failureMessage||"다음 장면을 완성하지 못했습니다."}</span><button type="button" onClick={retry}>이어서 생성</button>{share&&<button type="button" onClick={()=>setQr(true)}>QR로 이어보기</button>}</>:
         <span>{delayed?(share?"작성에 시간이 걸리고 있습니다. QR을 저장하면 휴대폰에서 완료 상태를 확인할 수 있습니다.":"작성에 시간이 걸리고 있습니다."):routeSelectionPending?"선택하신 길의 이야기를 작성하고 있습니다.":"다음 장면을 작성하고 있습니다."}</span>}</div>}
       {result.type==="tarot"&&result.report.mode==="ai"&&voice&&narration.state==="playing"&&<small className="film-voice-source" aria-label="풀이 낭독 음성">봄이소리 낭독 중</small>}
-      {result.type==="tarot"&&result.report.mode==="ai"&&voice&&script&&narration.state==="unavailable"&&<div className="film-status" role="status">
-        <span>상담 음성을 재생하지 못했어요. 풀이를 화면에서 읽으실 수 있어요.</span>
+      {voice&&script&&narration.state==="unavailable"&&<div className="film-status" role="status">
+        <span>상담 음성을 재생하지 못했어요. 풀이는 자막으로 계속됩니다.</span>
+        <button type="button" onClick={()=>{void callbacks.current.unlock?.();callbacks.current.playScene(script);}}>음성 다시 재생</button>
       </div>}
       {next&&!routeSelectionPending&&(!scene?.fork||firstDoor)&&(!tarotDoors||tarotEnding)&&<nav className="consultation-bottom-action" aria-label="장면 이동">
         <ConsultationSkip onClick={()=>tarotOpening?revealTarotDoor(tarotEnding.id):move(next)}/>

@@ -2,6 +2,7 @@ import {cardAnswerPairs} from "./tarot-answer-bank.js";
 import {tarotDepthFor,tarotCardCue} from "./tarot-depth-copy.js";
 import {tarotQuestion} from "../src/tarot-question-bank.js";
 import {tarotQuestionMedia} from "../src/tarot-door-media.js";
+import {questionCardMeaning,questionCardCue} from "./tarot-question-context.js";
 
 // The selector can pick only a focus and a next step. All words shown to customers
 // are editorial copy. A model never writes or paraphrases a sentence in this path.
@@ -18,7 +19,7 @@ const topics={
  general:{subject:"종합운",open:"미뤄둔 일 하나는 시작해도 좋아요.",wait:"지금은 벌이기보다 막힌 곳부터 풀어야 해요.",care:"두 가지를 다 잡기보다 지금 중요한 하나부터 정하세요.",sign:"작게 움직였을 때 부담은 줄고 원하는 변화는 보이는지",falseSign:"기대가 커졌다는 이유로 바로 큰 약속을 하는 것",steps:["이번 주에 끝낼 수 있는 일 한 가지를 골라보세요.","계획에서 빠져도 괜찮은 약속 하나를 지우고 여유를 남기세요."]}
 };
 export const tarotChoiceSchema={type:"object",properties:{nextAction:{type:"string",enum:["first","second"]},emphasis:{type:"string",enum:["present","direction"]}},required:["nextAction","emphasis"],additionalProperties:false};
-export const tarotChoiceInstructions="검토된 카드 해석과 주제에서 가볍게 개인화한다. 주어진 선택 항목 중 하나씩 코드만 고른다. past·present·direction 순서와 카드·방향은 변경하지 않는다. 상대 마음, 확정 수익이나 미래 사건을 추정하지 않는다. 문장을 작성하지 않는다.";
+export const tarotChoiceInstructions="검토된 카드 해석을 고객이 고른 질문에 적용한다. 질문이 있으면 주제 전체가 아니라 그 질문의 상황과 판단 기준에 맞는 행동을 고른다. 카드 슈트가 다른 분야를 떠올리게 해도 질문과 무관한 지출·업무·연애 조언을 끼워 넣지 않는다. 주어진 선택 항목 중 하나씩 코드만 고른다. past·present·direction 순서와 카드·방향은 변경하지 않는다. 상대 마음, 확정 수익이나 미래 사건을 추정하지 않는다. 문장을 작성하지 않는다.";
 const studyCardCopy={
  "1-6":[
   "공부하고 싶은 게 많을수록, 지금 끝낼 범위 하나부터 정하세요. 이것저것 조금씩 보는 것보다 한 단원을 마치는 게 더 도움 돼요.",
@@ -33,7 +34,7 @@ const studyCardCopy={
   "읽는 공부에서 직접 푸는 공부로 넘어가 보세요. 책을 덮고 비슷한 문제를 풀어 보면 아는 것과 익숙하기만 한 것이 구분돼요."
  ]
 };
-function entry(card,key){
+function entry(card,key,question){
  const pair=cardAnswerPairs[card.id];if(!pair)throw Error("invalid_tarot_card");
  const n=card.reversed?1:0;
  let copy=(key==="study"?studyCardCopy[card.id]?.[n]:null)??pair[n];
@@ -44,25 +45,27 @@ function entry(card,key){
   copy="한 번에 판을 키우기보다 이미 쌓은 능력부터 쓰세요. 오래 유지할 수 있는 선택에 힘이 실려요.";
  if(!["money","business"].includes(key)&&card.id==="M21"&&!card.reversed)
   copy="하던 일을 끝까지 마무리하세요. 새로운 일로 넘어가기 전에 지금 결과를 내 손에 쥐는 쪽이 좋아요.";
+ if(question)copy=questionCardMeaning(key,question.id,card,copy);
  return {card,copy,state:pair[n+2],label:card.name+" "+(card.reversed?"역방향":"정방향")};
 }
 const advice=(topic,state)=>state==="o"?topic.open:state==="w"?topic.wait:topic.care;
 export function tarotChoiceInput(prepared){
  const key=prepared.evidence.topicKey,topic=topics[key]??topics.general;
  const focus=tarotQuestion(key,prepared.evidence.questionId);
- return {topic:topic.subject,...(focus?{question:focus.title}:{}),cards:prepared.cards.map((c,i)=>{const a=entry(c,key);return {position:["past","present","direction"][i],card:a.label,meaning:a.copy};}),options:{first:topic.steps[0],second:topic.steps[1],emphasis:["present","direction"]}};
+ return {topic:topic.subject,...(focus?{question:focus.title,questionContext:{past:focus.past,present:focus.present,direction:focus.direction}}:{}),cards:prepared.cards.map((c,i)=>{const a=entry(c,key,focus);return {position:["past","present","direction"][i],card:a.label,meaning:a.copy};}),options:{first:focus?.doors[0].title??topic.steps[0],second:focus?.doors[1].title??topic.steps[1],emphasis:["present","direction"]}};
 }
 
 const doorIds=["advance","refine","pause"];
 const sentences=new Intl.Segmenter("ko",{granularity:"sentence"});
 function selectedQuestionStory(prepared,focus,entries,key,mode){
  const [p,c,f]=entries;
+ const cue=entry=>questionCardCue(key,entry.card,tarotCardCue(entry));
  const paragraphBreak=String.fromCharCode(10,10);
  const sections={
    summary:focus.title+" 세 장을 따라, 지금 고를 수 있는 길을 찾아볼게요.",
-   past:p.label+"부터 볼게요. "+p.copy+paragraphBreak+focus.past+" "+tarotCardCue(p),
-   present:c.label+"에서 지금 살펴볼 단서가 보여요. "+c.copy+paragraphBreak+focus.present+" "+tarotCardCue(c),
-   direction:f.label+"이 비추는 다음 장면이에요. "+f.copy+paragraphBreak+focus.direction+" "+tarotCardCue(f),
+   past:p.label+"부터 볼게요. "+p.copy+paragraphBreak+focus.past+" "+cue(p),
+   present:c.label+"에서 지금 살펴볼 단서가 보여요. "+c.copy+paragraphBreak+focus.present+" "+cue(c),
+   direction:f.label+"이 비추는 다음 장면이에요. "+f.copy+paragraphBreak+focus.direction+" "+cue(f),
    connection:p.label+"은 지난 선택을 돌아보게 하고, "+c.label+"은 지금 확인할 점을 짚어줘요. "+f.label+"은 어디에서부터 움직여 볼지 보여줘요. 세 장을 읽고 나면 같은 질문 안에서도 선택의 여지가 보입니다.",
    caution:"세 길 중 어느 것도 자동으로 좋은 결과를 약속하진 않아요. 지금 가장 바꾸고 싶은 것과 그대로 지키고 싶은 것을 하나씩 떠올려 보세요.",
    advice:"처음에 고른 질문으로 돌아와 볼게요. 지금의 나에게 가장 필요한 길은 어느 쪽인가요?"
@@ -84,8 +87,8 @@ function selectedQuestionStory(prepared,focus,entries,key,mode){
 }
 
 export function composeTarotAnswers(prepared,choice={},mode="demo"){
- const key=prepared.evidence.topicKey,topic=topics[key]??topics.general,[p,c,f]=prepared.cards.map(o=>entry(o,key));
- const focus=tarotQuestion(key,prepared.evidence.questionId);
+ const key=prepared.evidence.topicKey,topic=topics[key]??topics.general;
+ const focus=tarotQuestion(key,prepared.evidence.questionId),[p,c,f]=prepared.cards.map(o=>entry(o,key,focus));
  if(focus)return selectedQuestionStory(prepared,focus,[p,c,f],key,mode);
  const chosen=choice.emphasis==="present"?c:f;
  const tip=topic.steps[choice.nextAction==="second"?1:0];

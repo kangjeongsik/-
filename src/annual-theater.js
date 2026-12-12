@@ -54,6 +54,13 @@ export function annualTheaterProgram(result) {
   return {year:result.annualYear,script,branches:branches.filter(Boolean),monthly:Object.keys(seasonMonths).flatMap(id=>seasonMonths[id]).flatMap(n=>{const src=byId.get("month"+n);return clean(src?.body)?[{id:n,title:result.annualYear+"년 "+n+"월",phase:annualMonthPhase(result.annualYear,n,asOf),body:clean(src.body)}]:[];}),partial:Boolean(result.partial),sample:result.report.mode==="demo"};
 }
 
+// The highlights and QR refer to the same saved report with all twelve months.
+export function annualJourneyReady(result){
+  if(!result||result.partial||result.failed)return false;
+  const program=annualTheaterProgram(result);
+  return Boolean(program&&program.monthly.length===12);
+}
+
 export function annualNarrationText(scene,focus="scene",month=null){
   if(!scene)return "";
   if(focus==="month"){

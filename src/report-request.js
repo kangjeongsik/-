@@ -77,22 +77,44 @@ export async function requestReport(url, payload, {timeout=payload.kind==="premi
           if(message.chapter?.partial)onFirstChapter?.(message.chapter);
           if(message.result||message.code){
             data=message.result??{code:message.code};
-            // The terminal annual message is sent only after saving; do not wait for a proxy to close.
-            if(payload.kind==="annual")break reading;
+            // Both products persist the result before sending a terminal frame.
+            break reading;
           }
         }
       }
-    }catch(error){if(payload.kind!=="annual"||!data)throw failed(error);}
+    }catch(error){if(!data)throw failed(error);}
     if(data?.code)throw new Error(data.code);
   }else data=await response.json().catch(error=>{if(signal.aborted)throw failed(error);return null;});
   if(!response.ok)throw new Error(Object.hasOwn(messages,data?.code)?data.code:(response.status>=500?"report_generation_failed":"invalid_response"));
   const {report}=data||{};
   const requestedMode=payload.mode==="demo"?"demo":"ai";
   const photo=payload.kind==="face"||payload.kind==="palm";
-  if(data?.type!==payload.kind||report?.mode!==requestedMode||!Array.isArray(data.charts)||!photo&&!Array.isArray(data.cards)||
+  if(data?.type!==payload.kind||data.partial===true||data.failed===true||report?.mode!==requestedMode||!Array.isArray(data.charts)||!photo&&!Array.isArray(data.cards)||
     !Array.isArray(report.sections)||!report.sections.length||!photo&&report.sections[0]?.key!=="summary"||
     report.sections.some(section=>typeof section?.key!=="string"||typeof section.title!=="string"||typeof section.body!=="string"||!section.body.trim())){
     throw new Error("invalid_response");
   }
   return data;
+}
+
+// A retry first checks the same receipt without sending birth details or starting AI.
+// If it is still running, every poll is lookup-only; a click after a failed run can resume once.
+export async function resumeReport(url,payload,{waitSignal,onFirstChapter,checkFirst=false,pollMs=2000,pollAttempts=15}={}){
+  if(waitSignal?.aborted)throw new Error("client_cancelled");
+  if(!checkFirst)return requestReport(url,payload,{waitSignal,onFirstChapter});
+  const {input,...receipt}=payload;
+  for(let attempt=0;attempt<pollAttempts;attempt++){
+    try{return await requestReport(url,receipt,{waitSignal,timeout:8000});}
+    catch(error){
+      if(error.message==="report_not_ready")return requestReport(url,payload,{waitSignal,onFirstChapter});
+      if(error.message!=="reading_in_progress"||attempt===pollAttempts-1)throw error;
+    }
+    await new Promise((resolve,reject)=>{
+      if(waitSignal?.aborted){reject(new Error("client_cancelled"));return;}
+      const abort=()=>{clearTimeout(timer);reject(new Error("client_cancelled"));};
+      const timer=setTimeout(()=>{waitSignal?.removeEventListener("abort",abort);resolve();},pollMs);
+      waitSignal?.addEventListener("abort",abort,{once:true});
+    });
+  }
+  throw new Error("reading_in_progress");
 }

@@ -895,7 +895,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
  }
  if(inFlightReports.has(id))return isPhotoProduct(kind)?rejectPhoto(409,"reading_in_progress"):s.status(409).json({code:"reading_in_progress"});
  inFlightReports.add(id);
- let modelSelection;
+ let modelSelection, streamHeartbeat;
  try{
   let saved;
   if(mode==="live"){
@@ -1028,6 +1028,17 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     }
     s.write(JSON.stringify({chapter})+"\n");
   }:undefined;
+  if(stream){
+    const keepAlive=()=>{
+      if(s.destroyed||s.writableEnded)return;
+      if(!s.headersSent)s.set({"Content-Type":"application/x-ndjson","X-Accel-Buffering":"no"});
+      // Empty lines keep the connection active without claiming progress.
+      s.write("\n");
+    };
+    streamHeartbeat=setInterval(keepAlive,12000);
+    streamHeartbeat.unref();
+    s.once("close",()=>clearInterval(streamHeartbeat));
+  }
   const report=dev&&mode==="demo"?demoReport(prepared):await createReport(
     guardedProvider(ai,budget,policyFor(reportSettings)),selected,prepared,
     {onCheckpoint,checkpoint:resume?saved.draft:undefined});
@@ -1056,7 +1067,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
   const diagnostic=dev&&localReports&&e.reportUsage?{usage:e.reportUsage}:undefined;
   if(s.headersSent)return s.end(JSON.stringify({code:reason,...diagnostic})+"\n");
   if(!s.destroyed)return s.status(["photo_retake","palm_more_detail","invalid_input"].includes(reason)?422:502).json({code:reason,...diagnostic});
- }finally{inFlightReports.delete(id);annualVoiceDrafts.delete(id);}
+ }finally{clearInterval(streamHeartbeat);inFlightReports.delete(id);annualVoiceDrafts.delete(id);}
 }));
 const rehearsalFaceVoice=createFaceVoiceService({
  env:{...process.env,FORTUNE_FACE_VOICE_ENABLED:process.env.FORTUNE_FACE_REHEARSAL_VOICE==="0"?"0":"1",FORTUNE_FACE_VOICE_DAILY_LIMIT:"4"},

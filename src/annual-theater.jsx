@@ -140,7 +140,7 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
     <Set season={season} scene={scene} month={month}/>
     <header className="time-header"><span>FORTUNE <b>시간의 극장</b></span>{program.sample&&<span className="time-sample">예시 풀이</span>}
       {narration&&<NarrationMute voice={voice} onMute={()=>{voiceApi.current.stop();setVoice(false);onVoiceChange?.(false);}} onEnable={onVoiceChange?()=>{onVoiceChange(true);setVoice(true);}:undefined}/>}
-      {narration?.state==="unavailable"&&voice&&<span role="status">음성을 재생하지 못했어요. 자막으로 계속 진행됩니다.</span>}
+      {narration?.state==="unavailable"&&voice&&speech&&<span role="status">음성을 재생하지 못했어요. 자막으로 계속 진행됩니다. <button type="button" onClick={()=>{void voiceApi.current.unlock?.();start();}}>음성 다시 재생</button></span>}
     </header>
     <section key={key??"topic"} className="time-copy" aria-label="신년운세 이야기">
       <p className="time-kicker">{month?scene.phase:scene?.label??"한 해 돌아보기"}</p>

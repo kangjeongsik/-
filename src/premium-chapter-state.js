@@ -16,7 +16,7 @@ export function preserveChapterSelection(current,result){
 
 // Partial data may update the introduction; it must never start the film.
 export function premiumJourneyReady(result){
-  if(result?.type!=="premium"||result.partial===true||!Array.isArray(result.report?.sections))return false;
+  if(result?.type!=="premium"||result.partial===true||result.failed===true||!Array.isArray(result.report?.sections))return false;
   const keys=new Set(result.report.sections.filter(section=>section.body?.trim()).map(section=>section.key));
   return result.report.schemaVersion==="premium-12-v1"?
     ["summary","blessings","past","wealth","career","love","family","benefactors","decade","annual","monthly","closing"].every(key=>keys.has(key)):

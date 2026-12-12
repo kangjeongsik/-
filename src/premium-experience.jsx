@@ -65,7 +65,13 @@ function useMotion() {
   return motion;
 }
 
-export function PremiumCinema({ready,preparedCount,previewHeadline,previewVoice,previewVolume,onPreviewPlaying,chart,person,enabled,music,volume,duck=1,onReady}){
+export function PremiumCinema({ready,preparedCount,previewHeadline,previewVoice,previewVolume,onPreviewPlaying,chart,person,enabled,music,volume,duck=1,onReady,onCancel}){
+  const [takingLonger,setTakingLonger]=useState(false);
+  useEffect(()=>{
+    if(ready)return;
+    const timer=setTimeout(()=>setTakingLonger(true),55000);
+    return ()=>clearTimeout(timer);
+  },[ready]);
   const previewSpeech=useRef(null);
   const [previewState,setPreviewState]=useState("idle");
   useEffect(()=>{
@@ -118,6 +124,10 @@ export function PremiumCinema({ready,preparedCount,previewHeadline,previewVoice,
           {previewState==="playing"?"\uBBF8\uB9AC \uB4E3\uAE30 \uC911\uC9C0":"\uCCAB \uD480\uC774 \uBBF8\uB9AC \uB4E3\uAE30"}</button>}
         {previewVoice&&previewState==="unavailable"&&<small role="status">{"\uC774 \uAE30\uAE30\uC5D0\uC11C\uB294 \uD55C\uAD6D\uC5B4 \uBBF8\uB9AC \uB4E3\uAE30\uB97C \uC7AC\uC0DD\uD558\uC9C0 \uBABB\uD588\uC5B4\uC694."}</small>}
       </aside>}
+      {!ready&&takingLonger&&<div className="premium-wait-actions">
+        <p>작성에 시간이 더 걸리고 있어요. 대기를 멈춰도 같은 접수에서 결과를 확인할 수 있어요.</p>
+        {onCancel&&<button type="button" className="secondary" onClick={onCancel}>대기 중단</button>}
+      </div>}
       {ready&&<button className="primary" onClick={onReady}>상담 결과 보기</button>}
     </div>
   </main>;

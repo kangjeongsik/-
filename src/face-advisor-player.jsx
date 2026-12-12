@@ -167,7 +167,7 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
       voiceOptions={note||report.faceConsultationStatus==="shortened"?<div className="photo-story-voice-options">
         {report.faceConsultationStatus==="shortened"&&<small>확인된 부분만 짧게 읽어 드립니다.</small>}
         {note&&<small role="status">{note}</small>}
-        {enabled&&mode==="blocked"&&<button type="button" className="photo-story-text-button" onClick={()=>playCurrent()}>상담가 음성 재생</button>}
+        {request&&sound&&(mode==="blocked"||mode==="unavailable")&&<button type="button" className="photo-story-text-button" onClick={()=>{if(mode==="blocked")playCurrent();else{clipIndex.current=-1;selectVoice();}}}>음성 다시 재생</button>}
       </div>:null}/>
   </>;
 }
