@@ -31,4 +31,3 @@ function Fixture(){
 }
 if(q.has("report"))history.replaceState(null,"","/view/"+viewToken+location.hash);
 createRoot(document.getElementById("root")).render(<Fixture/>);
-
