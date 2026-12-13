@@ -246,3 +246,7 @@
 /* If every wait clip fails, keep a gentle motion fallback rather than retrying broken files. */
 .time-film-layer[data-wait-media][data-phase="fallback"] img {animation:annual-wait-hold 24s ease-in-out infinite alternate}
 @media(prefers-reduced-motion:reduce){.time-film-layer[data-wait-media][data-phase="fallback"] img{animation:none}}
+
+.time-closing-recovery {display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:100%}
+.time-closing-recovery p {margin:0}
+.time-closing-recovery button {min-height:44px;padding-inline:10px}

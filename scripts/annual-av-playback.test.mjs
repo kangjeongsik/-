@@ -82,3 +82,25 @@ test("annual QR waits for the closing film or deliberate skip even when closing 
  assert.equal(byType("aside"),undefined);
  skip();tick(100);assert.ok(byType("aside"));
 });
+
+test("failed closing voice requires a choice before displaying the QR; caption finish remains usable",t=>{
+ const {render,tick,byType,skip,click}=cabinet(t);
+ render("idle");
+ for(let n=0;n<8&&!byType("div",p=>p.className==="time-doors");n++)skip();
+ tick(22000);tick(300);render("unavailable");tick(100);
+ assert.equal(byType("aside"),undefined);
+ assert.ok(byType("div",p=>p.className==="time-closing-recovery"));
+ click(byType("button",p=>p.children==="자막으로 마무리"));
+ tick(17000);assert.ok(byType("aside"));
+});
+test("long-stuck closing audio enters recovery then returns unattended without ever showing QR",t=>{
+ const {render,tick,byType,skip,finishes}=cabinet(t);
+ render("idle");
+ for(let n=0;n<8&&!byType("div",p=>p.className==="time-doors");n++)skip();
+ tick(22000);tick(300);render("playing");tick(119000);
+ assert.equal(byType("aside"),undefined);
+ assert.equal(byType("div",p=>p.className==="time-closing-recovery"),undefined);
+ tick(1300);assert.ok(byType("div",p=>p.className==="time-closing-recovery"));
+ assert.equal(byType("aside"),undefined);
+ tick(60000);assert.deepEqual(finishes,[1]);assert.equal(byType("aside"),undefined);
+});

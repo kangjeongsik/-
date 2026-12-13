@@ -12,6 +12,9 @@ const sceneryLeadMs=1100;
 const voiceStartupMs=11000;
 const qrHoldMs=60000;
 const closingFilmDeadlineMs=16000;
+const closingVoiceStartupMs=25000;
+const closingVoiceWatchdogMs=120000;
+const closingRecoveryMs=60000;
 
 function Set({season="prologue",scene,month,waiting=false,onClosingMediaSettled}){
   return <div className="time-set" data-season={season} aria-hidden="true">
@@ -71,6 +74,8 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
   const [closingReady,setClosingReady]=useState(false);
   const [closingMediaReady,setClosingMediaReady]=useState(false);
   const [closingSkipped,setClosingSkipped]=useState(false);
+  const [closingVoiceStalled,setClosingVoiceStalled]=useState(false);
+  const [closingCaptionOnly,setClosingCaptionOnly]=useState(false);
   const voiceRun=useRef(0),exited=useRef(false),exitRef=useRef(null);
   exitRef.current=demoExit??finish;
   function exit(){if(exited.current)return;exited.current=true;voiceRun.current++;voiceApi.current?.stop();exitRef.current?.();}
@@ -113,16 +118,16 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
     voiceApi.current?.playScene(speech,{onFinished:()=>{if(token===voiceRun.current)setReadKey(key);}});
   };
   useEffect(()=>{
-    if(!visible||!voice||!speech||closingReady)return;
+    if(!visible||!voice||!speech||closingReady||closingCaptionOnly)return;
     const scenicLead=scenicIntro&&!window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const timer=setTimeout(start,scenicLead?sceneryLeadMs:250);
     return()=>{clearTimeout(timer);voiceRun.current++;voiceApi.current?.stop();};
-  },[key,speech,voice,visible,scenicIntro,closingReady]);
+  },[key,speech,voice,visible,scenicIntro,closingReady,closingCaptionOnly]);
   useEffect(()=>{
     const upcoming=annualCinematicSpeech(result,nextScene);
     if(voice&&upcoming)voiceApi.current?.prepareScene(upcoming);
   },[key,nextScene?.body,voice,result.partial]);
-  const voiced=Boolean(narration?.enabled&&voice&&speech);
+  const voiced=Boolean(narration?.enabled&&voice&&speech&&!closingCaptionOnly);
   const closing=index===closingIndex;
   const showQr=closing&&(closingSkipped||closingReady&&(!scenic||closingMediaReady));
   useEffect(()=>{
@@ -137,17 +142,34 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
   }
   const voiceState=narration?.state;
   const finished=voiced&&readKey===key;
+  // A kiosk with a player stuck in its active state must offer recovery, not expose QR.
+  useEffect(()=>{
+    if(!visible||!closing||closingReady||closingVoiceStalled||!voiced||voiceState!=="playing"||finished)return;
+    const timer=setTimeout(()=>{voiceRun.current++;voiceApi.current?.stop();setClosingVoiceStalled(true);},closingVoiceWatchdogMs);
+    return()=>clearTimeout(timer);
+  },[visible,closing,closingReady,closingVoiceStalled,voiced,voiceState,finished]);
+  useEffect(()=>{
+    if(!visible||!closingVoiceStalled||showQr||!exitRef.current)return;
+    const timer=setTimeout(exit,closingRecoveryMs);
+    return()=>clearTimeout(timer);
+  },[visible,closingVoiceStalled,showQr]);
   // Start the playback budget when narration is audible, not when its fetch starts.
   // A separate fixed deadline keeps retry/stall loops from trapping the customer.
   useEffect(()=>{
-    if(!visible||(!canAdvance&&!closing)||closing&&(closingReady||voiced&&voiceState==="playing"&&!finished))return;
+    if(!visible||(!canAdvance&&!closing)||closing&&(closingVoiceStalled||closingReady||voiced&&voiceState==="playing"&&!finished))return;
     const lead=scenicIntro?sceneryLeadMs:250;
-    const settle=()=>{if(closing){voiceRun.current++;voiceApi.current?.stop();setClosingReady(true);}else go(index+1);};
-    const timer=setTimeout(settle,finished?(closing?0:1000):!voiced||voiceState==="unavailable"
-      ?annualReadLimit({body:speech||scene?.body})+lead
-      :voiceState==="playing"?annualReadLimit({speech,voice:true}):closing?Math.max(voiceStartupMs,annualReadLimit({body:speech||scene?.body}))+lead:voiceStartupMs+lead);
+    const settle=()=>{
+      if(!closing){go(index+1);return;}
+      voiceRun.current++;voiceApi.current?.stop();
+      if(voiced&&!finished)setClosingVoiceStalled(true);else setClosingReady(true);
+    };
+    const delay=finished?(closing?0:1000):closing&&voiced
+      ?(voiceState==="unavailable"?0:closingVoiceStartupMs+lead)
+      :!voiced||voiceState==="unavailable"?annualReadLimit({body:speech||scene?.body})+lead
+      :voiceState==="playing"?annualReadLimit({speech,voice:true}):voiceStartupMs+lead;
+    const timer=setTimeout(settle,delay);
     return()=>clearTimeout(timer);
-  },[visible,canAdvance,closing,closingReady,finished,voiced,voiceState,speech,key,index,scenicIntro]);
+  },[visible,canAdvance,closing,closingReady,closingVoiceStalled,finished,voiced,voiceState,speech,key,index,scenicIntro]);
   useEffect(()=>{
     if(!visible||!voiced||!canAdvance||closing)return;
     const timer=setTimeout(()=>go(index+1),voiceStartupMs+sceneryLeadMs+annualReadLimit({speech,voice:true}));
@@ -179,8 +201,9 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
     data-annual-scenery={scenic||undefined} data-annual-intro={scenicIntro||undefined} style={scenicIntro?{"--annual-intro-ms":sceneryLeadMs+"ms"}:undefined}>
     <Set season={season} scene={closingSkipped?null:scene} month={month} onClosingMediaSettled={closing?()=>setClosingMediaReady(true):undefined}/>
     <header className="time-header"><span>FORTUNE <b>시간의 극장</b></span>{program.sample&&<span className="time-sample">예시 풀이</span>}
-      {narration&&<NarrationMute voice={voice} onMute={()=>{voiceApi.current.stop();setVoice(false);onVoiceChange?.(false);}} onEnable={onVoiceChange?()=>{onVoiceChange(true);setVoice(true);}:undefined}/>}
-      {narration?.state==="unavailable"&&voice&&speech&&<span role="status">음성을 재생하지 못했어요. 자막으로 계속 진행됩니다. <button type="button" onClick={()=>{void voiceApi.current.unlock?.();start();}}>음성 다시 재생</button></span>}
+      {narration&&<NarrationMute voice={voice&&!closingCaptionOnly} onMute={()=>{voiceApi.current.stop();setClosingVoiceStalled(false);setVoice(false);onVoiceChange?.(false);}} onEnable={onVoiceChange&&!closingCaptionOnly?()=>{onVoiceChange(true);setVoice(true);}:undefined}/>}
+      {closingVoiceStalled&&!showQr&&<div className="time-closing-recovery" role="status"><p>마지막 음성을 끝까지 재생하지 못했어요.</p><button type="button" onClick={()=>{setClosingVoiceStalled(false);void voiceApi.current?.unlock?.();start();}}>음성 다시 재생</button><button type="button" onClick={()=>{setClosingCaptionOnly(true);setClosingVoiceStalled(false);}}>자막으로 마무리</button></div>}
+      {!closing&&!closingReady&&narration?.state==="unavailable"&&voice&&speech&&<span role="status">음성을 재생하지 못했어요. 자막으로 계속 진행됩니다. <button type="button" onClick={()=>{void voiceApi.current.unlock?.();start();}}>음성 다시 재생</button></span>}
     </header>
     <section key={key??"topic"} className="time-copy" aria-label="신년운세 이야기">
       <p className="time-kicker">{month?scene.phase:scene?.label??"한 해 돌아보기"}</p>
