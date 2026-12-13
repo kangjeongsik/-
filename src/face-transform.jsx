@@ -2,17 +2,20 @@ import React,{useEffect,useState} from "react";
 import {faceTransformConcepts,isFaceTransformConcept,transformClientMs,transformDisplayMs,transformImage,posterShareKey} from "./face-transform-client.js";
 import "./face-transform.css";
 
-export function FaceTransformConsent({value,onChange,busy}){
+export function FaceTransformConsent({value,onChange,busy,status="ready",onRetry}){
  const update=delta=>onChange({...value,...delta});
- const selected=isFaceTransformConcept(value?.concept);
+ const available=status==="ready";
+ const selected=available&&isFaceTransformConcept(value?.concept);
  return <fieldset className="face-transform-consent">
-   <legend>관상풀이 뒤 사진 연출 · 선택</legend>
-   <p>미리 골라두면 상담하는 동안 사진을 준비하고 마지막에 보여 드려요.</p>
-   <label>원하는 엔딩 <select value={value?.concept??""} disabled={busy}
+   <legend>관상풀이 뒤 AI 사진 변신</legend>
+   <p>네 가지 중 하나를 미리 고르면 상담하는 동안 사진을 준비해 마지막에 보여 드려요. 고르지 않아도 관상풀이는 계속됩니다.</p>
+   {!available&&<div role="status"><p>{status==="checking"?"사진 변신을 사용할 수 있는지 확인 중이에요.":"지금은 사진 변신을 사용할 수 없어요. 관상풀이는 계속할 수 있습니다."}</p>{status==="unavailable"&&onRetry&&<button type="button" className="photo-secondary" disabled={busy} onClick={onRetry}>변신 기능 다시 확인</button>}</div>}
+   <label>원하는 엔딩 <select value={value?.concept??""} disabled={busy||!available}
      onChange={e=>onChange(e.target.value?{concept:e.target.value}:{})}>
      <option value="">사진 연출 안 함</option>
      {Object.entries(faceTransformConcepts).map(([id,c])=><option key={id} value={id}>{c.label}</option>)}
    </select></label>
+   {!available&&<ul aria-label="사진 변신 네 가지">{Object.entries(faceTransformConcepts).map(([id,c])=><li key={id}>{c.label}</li>)}</ul>}
    {selected&&<>
      {value.concept==="feminine"&&<p>여성스러운 헤어와 메이크업으로 연출합니다. 사진으로 실제 성별을 판단하지 않습니다.</p>}
      {value.concept==="young"&&<p>성인 모습의 범위에서 연출합니다.</p>}

@@ -21,7 +21,7 @@ import {FaceGuidedProgress} from "./face-guided-progress.jsx";
 import {createFaceCaptureCue,faceCapturePrompt,startFaceCaptureCountdown} from "./photo-face-capture-cue.js";
 import "./photo-capture.css";
 
-export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=false,preflight,diagnostic=false,equipmentPreview,liveTest,readiness,fieldCheck=false,initialFaceCapture,onClearFaceCapture,onContinue,onSubmit,onBack,onFault,busy,error,onSample,onExample,captureVoiceVolume}){
+export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=false,transformPanel,onTransformRetry,preflight,diagnostic=false,equipmentPreview,liveTest,readiness,fieldCheck=false,initialFaceCapture,onClearFaceCapture,onContinue,onSubmit,onBack,onFault,busy,error,onSample,onExample,captureVoiceVolume}){
   const palm=kind==="palm";
   const remembered=initialFaceCapture?.expiresAt>Date.now()?initialFaceCapture:null;
   const restored=useRef(Boolean(remembered)).current;
@@ -473,7 +473,7 @@ export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=f
       <FaceCaptureView consent={consent} ready={ready} cameraFailed={cameraFailed} tracking={tracking} image={image} aspect={aspect} geometry={geometry}
         count={count} capturing={capturing} busy={busy} issue={issue} error={error} quality={qualityPreview} diagnostic={diagnostic}
         readinessText={photoReadinessText[analysisIssue]} canAnalyze={!analysisIssue} portraitOffered={kioskPortraitOffered} sampleAction={sampleAction} rehearsalExample={Boolean(onExample)}
-        faceAudience={faceAudience} setFaceAudience={value=>{setSelection({});setFaceAudience(value);}} offerFaceTransform={offerFaceTransform} faceTransform={selection.generation===expiresFace.current?selection.value:null} onFaceTransform={value=>setSelection({generation:expiresFace.current,value})}
+        faceAudience={faceAudience} setFaceAudience={value=>{setSelection({});setFaceAudience(value);}} offerFaceTransform={offerFaceTransform} transformPanel={transformPanel} onTransformRetry={onTransformRetry} faceTransform={selection.generation===expiresFace.current?selection.value:null} onFaceTransform={value=>setSelection({generation:expiresFace.current,value})}
         portraitConsent={portraitConsent} setPortraitConsent={setPortraitConsent} camera={camera} fieldCheck={fieldCheck} restored={restored&&connection===0}
         multiCapture={multiCapture} guidePhase={scanState?.phase} guidePanel={multiCapture&&scanState&&!image&&scanState.phase!=="idle"?<FaceGuidedProgress state={scanState}
           onNext={()=>scanRef.current.next()} onRetry={()=>scanRef.current.retry(performance.now())}
