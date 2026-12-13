@@ -88,7 +88,7 @@ export function FaceCaptureView({consent,ready,cameraFailed,tracking,image,aspec
             {["neutral","child","teen","adult"].map(id=>faceReadingAudienceOptions.find(item=>item[0]===id))
               .map(([id,label])=><option key={id} value={id}>{label}</option>)}
           </select>
-          <small>선택한 연령대는 상황에 맞는 예시를 위해 사진과 함께 OpenAI에 전달됩니다.</small>
+          <small>선택한 연령대는 상황에 맞는 예시를 위해 사진과 함께 OpenAI에 전달됩니다. 사진 엔딩이 제공되는 곳에서는 성인을 골라야 엔딩을 선택할 수 있어요.</small>
         </label>}
         {image&&readinessText&&<p className="face-capture-readiness" role="status">{readinessText}</p>}
         <div className="face-capture-actions">

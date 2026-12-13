@@ -517,7 +517,7 @@ async function sendPhoto(input,localPortrait=null,captured=null){
   setFacePortraitSession(null);
   const mediaEpoch=++analysisMediaEpoch.current;
   const validatedFace=isFace?prepareFaceAnalysisPhoto(captured,input.image):null;
-  const samePhoto=isFace?(validatedFace?{...validatedFace,transformAdultAllowed:!["child","teen"].includes(input.faceAudience)}:null):{
+  const samePhoto=isFace?(validatedFace?{...validatedFace,transformAdultAllowed:input.faceAudience==="adult"}:null):{
     kind:"palm",image:input.image,...(captured?.image===input.image?{aspect:captured.aspect,region:captured.region}:{})
   };
   setAnalysisPhoto(samePhoto);

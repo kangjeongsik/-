@@ -6,21 +6,34 @@ import {photoStoryCaptionSchedule} from "./photo-stage-cues.js";
 
 const playbackStartLimitMs=10000;
 
-export function FaceAdvisorPlayer({report,consultation,request,portrait,capturedPhoto,sound,onVoiceChange,volume,advisor,onReport,onComplete=onReport,focusRef}){
+export function FaceAdvisorPlayer({report,consultation,request,portrait,capturedPhoto,sound,onVoiceChange,volume,advisor,onReport,onComplete=onReport,focusRef,choicePaused=false,onNaturalCue}){
   const [shown,setShown]=useState(0),[playing,setPlaying]=useState(false),[mode,setMode]=useState("idle");
   const [captionOnly,setCaptionOnly]=useState(false),[visible,setVisible]=useState(()=>!document.hidden);
   const media=useRef(null),loaded=useRef([]),pending=useRef(null),clipIndex=useRef(-1),seekTarget=useRef(null);
+  const choiceBlocked=useRef(false);
   const active=useRef(0),run=useRef(0),startup=useRef(null),wantsVoice=useRef(sound),callbacks=useRef({});
   const {scenes}=consultation,profile=faceAdvisors[report.faceAdvisorId];
   const enabled=Boolean(request&&sound&&!captionOnly);
-  callbacks.current={prepare,onComplete,resume:()=>{
-    if(!wantsVoice.current||mode==="blocked")return;
+  callbacks.current={prepare,onComplete,onNaturalCue,resume:()=>{
+    if(!wantsVoice.current||mode==="blocked"||choiceBlocked.current)return;
     if(loaded.current.length)playCurrent({resume:true});else if(mode==="idle")void prepare();
   }};
   function move(index){active.current=index;setShown(index);}
   function stopAudio(){
     run.current++;clearTimeout(startup.current);startup.current=null;media.current?.pause();setPlaying(false);
   }
+  function natural(index){
+    move(index);
+    if(callbacks.current.onNaturalCue?.(scenes[index],index)){choiceBlocked.current=true;stopAudio();return true;}
+    return false;
+  }
+  useEffect(()=>{
+    if(choicePaused||!choiceBlocked.current)return;
+    choiceBlocked.current=false;
+    if(wantsVoice.current&&request&&mode!=="blocked"){
+      if(loaded.current.length)playCurrent();else void prepare();
+    }
+  },[choicePaused]);
   function captionMode(unavailable=false){
     wantsVoice.current=false;stopAudio();
     pending.current?.abort();pending.current=null;
@@ -36,7 +49,7 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
   }
   function playCurrent({resume=false}={}){
     const el=media.current,found=locate(active.current);
-    if(!el||!found||document.hidden||!wantsVoice.current)return;
+    if(!el||!found||document.hidden||!wantsVoice.current||choiceBlocked.current)return;
     const token=++run.current;
     if(!resume||clipIndex.current!==found.file){
       if(clipIndex.current!==found.file){
@@ -122,18 +135,18 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
     if(media.current)media.current.volume=Number.isFinite(volume)?Math.min(1,Math.max(0,volume)):1;
   },[sound,volume]);
   useEffect(()=>{
-    if(shown<0||playing||!visible)return;
+    if(shown<0||playing||!visible||choicePaused)return;
     const scene=scenes[shown];
     if(!scene)return;
     const plan=photoStoryCaptionSchedule(scenes,consultation.readingTargetMs);
     const delay=plan?.[shown]??Math.min(45000,Math.max(3800,Array.from(scene.text).length*150));
     const t=setTimeout(()=>{
       if(document.hidden||active.current!==shown||!media.current?.paused)return;
-      if(shown+1<scenes.length)move(shown+1);
+      if(shown+1<scenes.length)natural(shown+1);
       else callbacks.current.onComplete?.();
     },delay);
     return()=>clearTimeout(t);
-  },[shown,playing,visible,captionOnly,scenes,consultation.readingTargetMs]);
+  },[shown,playing,visible,captionOnly,scenes,consultation.readingTargetMs,choicePaused]);
   useEffect(()=>{
     if(!playing)return;
     const el=media.current;
@@ -149,7 +162,7 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
     const el=media.current,clip=loaded.current[clipIndex.current];
     if(!el||!clip||el.paused||seekTarget.current||!wantsVoice.current)return;
     const point=clip.points.findLast(cue=>cue.start<=el.currentTime+.025);
-    if(point&&active.current!==point.index)move(point.index);
+    if(point&&active.current!==point.index)natural(point.index);
   }
   function finish(){
     // An already-queued ended event can fire after a skip loads/seeks a
@@ -157,7 +170,7 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
     if(!wantsVoice.current||!media.current?.ended||media.current.seeking||startup.current!==null||seekTarget.current)return;
     setPlaying(false);
     const next=loaded.current[clipIndex.current+1]?.points[0];
-    if(next){move(next.index);playCurrent();}
+    if(next){if(!natural(next.index))playCurrent();}
     else onComplete?.();
   }
   const note=captionOnly&&mode==="unavailable"?"상담가 음성을 재생하지 못했어요. 풀이는 자막으로 계속 이어집니다.":

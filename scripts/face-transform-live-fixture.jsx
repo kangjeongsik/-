@@ -10,10 +10,10 @@ const viewToken="1".repeat(48);
 const draft={
  type:"face",viewToken,id:"TEST-QA",report:{
   schemaVersion:photoReportVersion,mode:"ai",faceConsultationStatus:"ready",
-  faceNarrationFlavor:"source-first",
+  faceNarrationFlavor:"source-first",...(q.has("advisor")?{faceAdvisorId:"female"}:{}),
   faceDigest:{edition:"mirror-v1",headline:"검증용 풀이",cards:[{id:"a",title:"눈매",interpretation:"보이는 모습의 비유",regions:["eyes"]}]},
   sections:[{key:"eyes",title:"눈",observation:"사진에서 보이는 눈",body:"전통문화 해설",visibility:"visible"}],
-  consultation:{version:3,welcome:[],title:"관상 검증",scenes:[{label:"눈",anchor:"eyes",text:"관상 검증용 한 문장.",stageFocus:["eyes"]}]}
+  consultation:{version:3,welcome:[],title:"관상 검증",scenes:Array.from({length:8},(_,i)=>({label:"대목 "+(i+1),anchor:"eyes",text:"관상 대목 "+(i+1)+"의 상담 검증 문장입니다. ".repeat(5),stageFocus:["eyes"],paragraph:true}))}
  }
 };
 function Fixture(){
