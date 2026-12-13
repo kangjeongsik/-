@@ -5,17 +5,22 @@ import {annualWaitingClips} from "./annual-theater-wait.js";
 const root="/annual-theater-media";
 const stallDeadline=10000;
 
-export function AnnualMedia({scene,month,waiting=false}){
+export function AnnualMedia({scene,month,waiting=false,onClosingMediaSettled}){
   const id=theaterMediaFor(scene,month);
   if(waiting)return <WaitingMedia/>;
-  return id?<Clip key={id} id={id}/>:null;
+  return id?<Clip key={id} id={id} onSettled={id==="closing"?onClosingMediaSettled:undefined}/>:null;
+}
+// Play the prologue once; continue with silent scenic footage while the result is pending.
+function waitingClipAt(sequence){
+  return annualWaitingClips[sequence===0?0:1+(sequence-1)%(annualWaitingClips.length-1)];
 }
 function WaitingMedia(){
-  const [index,setIndex]=useState(0);
-  const clip=annualWaitingClips[index];
-  const hasNext=index<annualWaitingClips.length-1;
-  return <Clip key={clip.id} id={clip.id} file={clip.file} waiting next={annualWaitingClips[index+1]?.file}
-    onSettled={hasNext?()=>setIndex(previous=>previous===index?previous+1:previous):undefined}/>;
+  const [{sequence,failures},setCursor]=useState({sequence:0,failures:0});
+  const clip=waitingClipAt(sequence);
+  if(sequence>=annualWaitingClips.length&&failures>=annualWaitingClips.length-1)return <div className="time-film-layer" data-wait-media data-phase="fallback" aria-hidden="true"><img alt="" src={root+"/posters/waiting-story.jpg"}/></div>;
+  return <Clip key={sequence} id={clip.id} file={clip.file} waiting next={waitingClipAt(sequence+1).file}
+    onSettled={ok=>setCursor(previous=>previous.sequence===sequence
+      ?{sequence:sequence+1,failures:ok?0:previous.failures+1}:previous)}/>;
 }
 function Clip({id,file=id,waiting=false,next,onSettled}){
   const [reduced,setReduced]=useState(()=>window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -29,14 +34,15 @@ function Clip({id,file=id,waiting=false,next,onSettled}){
     if(stall.current!==null)return;
     stall.current=setTimeout(()=>{stall.current=null;fallback();},waiting&&id!=="waiting-story"?4000:stallDeadline);
   }
-  function advance(){
+  function advance(ok){
     if(!onSettled||settled.current)return false;
     settled.current=true;
-    onSettled();return true;
+    onSettled(ok);return true;
   }
   function fallback(){
     clearStall();
-    if(!advance())setPhase("still");
+    const advanced=advance(false);
+    if(!waiting||!advanced)setPhase("still");
   }
   useEffect(()=>{
     const media=window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -51,6 +57,7 @@ function Clip({id,file=id,waiting=false,next,onSettled}){
   },[]);
   useEffect(()=>{
     if(!reduced)waitForMedia();
+    else if(!waiting)advance(false);
     return clearStall;
   },[reduced]);
   useEffect(()=>{
@@ -62,8 +69,8 @@ function Clip({id,file=id,waiting=false,next,onSettled}){
   },[next,reduced,phase]);
   function hold(){
     clearStall();
-    if(advance())return;
-    if(id==="closing"){setPhase("ended");return;}
+    if(waiting&&advance(true))return;
+    if(id==="closing"){setPhase("ended");advance(true);return;}
     const video=videoRef.current,canvas=heldRef.current;
     if(!hasPlayed.current||!video?.videoWidth||video.readyState<2||!canvas){
       setPhase("still");

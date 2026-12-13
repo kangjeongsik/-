@@ -11,14 +11,15 @@ import {annualWaitBeat,annualWaitBeatTimes} from "./annual-theater-wait.js";
 const sceneryLeadMs=1100;
 const voiceStartupMs=11000;
 const qrHoldMs=60000;
+const closingFilmDeadlineMs=16000;
 
-function Set({season="prologue",scene,month,waiting=false}){
+function Set({season="prologue",scene,month,waiting=false,onClosingMediaSettled}){
   return <div className="time-set" data-season={season} aria-hidden="true">
     <div className="time-matte"/>
     <div className="time-stage"><div className="time-orbit"/><div className="time-scenery"><div className="time-moon"/></div>
       {[0,1,2].map(i=><div className="time-arch" style={{"--ring":i}} key={i}/>)}
     </div>
-    <AnnualMedia scene={scene} month={month} waiting={waiting}/>
+    <AnnualMedia scene={scene} month={month} waiting={waiting} onClosingMediaSettled={onClosingMediaSettled}/>
   </div>;
 }
 
@@ -68,6 +69,8 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
   const [choiceSeconds,setChoiceSeconds]=useState(CONSULTATION_CHOICE_MS/1000);
   const [qrSeconds,setQrSeconds]=useState(qrHoldMs/1000);
   const [closingReady,setClosingReady]=useState(false);
+  const [closingMediaReady,setClosingMediaReady]=useState(false);
+  const [closingSkipped,setClosingSkipped]=useState(false);
   const voiceRun=useRef(0),exited=useRef(false),exitRef=useRef(null);
   exitRef.current=demoExit??finish;
   function exit(){if(exited.current)return;exited.current=true;voiceRun.current++;voiceApi.current?.stop();exitRef.current?.();}
@@ -110,38 +113,46 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
     voiceApi.current?.playScene(speech,{onFinished:()=>{if(token===voiceRun.current)setReadKey(key);}});
   };
   useEffect(()=>{
-    if(!visible||!voice||!speech)return;
+    if(!visible||!voice||!speech||closingReady)return;
     const scenicLead=scenicIntro&&!window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const timer=setTimeout(start,scenicLead?sceneryLeadMs:250);
     return()=>{clearTimeout(timer);voiceRun.current++;voiceApi.current?.stop();};
-  },[key,speech,voice,visible,scenicIntro]);
+  },[key,speech,voice,visible,scenicIntro,closingReady]);
   useEffect(()=>{
     const upcoming=annualCinematicSpeech(result,nextScene);
     if(voice&&upcoming)voiceApi.current?.prepareScene(upcoming);
   },[key,nextScene?.body,voice,result.partial]);
   const voiced=Boolean(narration?.enabled&&voice&&speech);
   const closing=index===closingIndex;
+  const showQr=closing&&(closingSkipped||closingReady&&(!scenic||closingMediaReady));
+  useEffect(()=>{
+    if(!visible||!closing||!scenic||closingMediaReady||closingSkipped)return;
+    const timer=setTimeout(()=>setClosingMediaReady(true),closingFilmDeadlineMs);
+    return()=>clearTimeout(timer);
+  },[visible,closing,scenic,closingMediaReady,closingSkipped]);
+  const qrHeading=useRef(null);
+  useEffect(()=>{if(showQr){qrHeading.current?.focus({preventScroll:true});qrHeading.current?.scrollIntoView({block:"nearest",behavior:"instant"});}},[showQr]);
+  function skipClosing(){
+    voiceRun.current++;voiceApi.current?.stop();setClosingReady(true);setClosingSkipped(true);
+  }
   const voiceState=narration?.state;
   const finished=voiced&&readKey===key;
   // Start the playback budget when narration is audible, not when its fetch starts.
   // A separate fixed deadline keeps retry/stall loops from trapping the customer.
   useEffect(()=>{
-    if(!visible||(!canAdvance&&!closing)||closing&&closingReady)return;
+    if(!visible||(!canAdvance&&!closing)||closing&&(closingReady||voiced&&voiceState==="playing"&&!finished))return;
     const lead=scenicIntro?sceneryLeadMs:250;
     const settle=()=>{if(closing){voiceRun.current++;voiceApi.current?.stop();setClosingReady(true);}else go(index+1);};
     const timer=setTimeout(settle,finished?(closing?0:1000):!voiced||voiceState==="unavailable"
       ?annualReadLimit({body:speech||scene?.body})+lead
-      :voiceState==="playing"?annualReadLimit({speech,voice:true}):voiceStartupMs+lead);
+      :voiceState==="playing"?annualReadLimit({speech,voice:true}):closing?Math.max(voiceStartupMs,annualReadLimit({body:speech||scene?.body}))+lead:voiceStartupMs+lead);
     return()=>clearTimeout(timer);
   },[visible,canAdvance,closing,closingReady,finished,voiced,voiceState,speech,key,index,scenicIntro]);
   useEffect(()=>{
-    if(!visible||!voiced||(!canAdvance&&!closing)||closing&&closingReady)return;
-    const timer=setTimeout(()=>{
-      if(closing){voiceRun.current++;voiceApi.current?.stop();setClosingReady(true);}
-      else go(index+1);
-    },voiceStartupMs+sceneryLeadMs+annualReadLimit({speech,voice:true}));
+    if(!visible||!voiced||!canAdvance||closing)return;
+    const timer=setTimeout(()=>go(index+1),voiceStartupMs+sceneryLeadMs+annualReadLimit({speech,voice:true}));
     return()=>clearTimeout(timer);
-  },[visible,voiced,canAdvance,closing,closingReady,speech,index]);
+  },[visible,voiced,canAdvance,closing,speech,index]);
   useEffect(()=>{
     if(!visible||!waitingForChoice)return;
     const deadline=Date.now()+CONSULTATION_CHOICE_MS;
@@ -151,14 +162,13 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
     return()=>{clearTimeout(timer);clearInterval(ticker);};
   },[visible,waitingForChoice,closingIndex]);
   useEffect(()=>{
-    if(!closingReady||program?.sample||!exitRef.current)return;
+    if(!showQr||program?.sample||!exitRef.current)return;
     const deadline=Date.now()+qrHoldMs;
     const ticker=setInterval(()=>setQrSeconds(Math.max(0,Math.ceil((deadline-Date.now())/1000))),1000);
     const timer=setTimeout(exit,qrHoldMs);
     return()=>{clearTimeout(timer);clearInterval(ticker);};
-  },[closingReady,program?.sample]);
+  },[showQr,program?.sample]);
   if(!program)return legacy??null;
-  const showQr=index===closingIndex||index===choiceIndex&&Boolean(door);
   let sampleQr;
   if(program.sample&&(result.previewReportUrl||result.previewUrl)){
     try{sampleQr=new URL(result.previewReportUrl??result.previewUrl,location.href).href;}catch{}
@@ -167,7 +177,7 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
   const season=month?month<3?"winter":month<6?"spring":month<9?"summer":month<12?"autumn":"winter":scene?.id;
   return <main ref={theater} className="time-theater time-consultation" data-annual-cue={key} data-annual-remembrance={remembrance||undefined} data-annual-result-qr={showQr||undefined}
     data-annual-scenery={scenic||undefined} data-annual-intro={scenicIntro||undefined} style={scenicIntro?{"--annual-intro-ms":sceneryLeadMs+"ms"}:undefined}>
-    <Set season={season} scene={scene} month={month}/>
+    <Set season={season} scene={closingSkipped?null:scene} month={month} onClosingMediaSettled={closing?()=>setClosingMediaReady(true):undefined}/>
     <header className="time-header"><span>FORTUNE <b>시간의 극장</b></span>{program.sample&&<span className="time-sample">예시 풀이</span>}
       {narration&&<NarrationMute voice={voice} onMute={()=>{voiceApi.current.stop();setVoice(false);onVoiceChange?.(false);}} onEnable={onVoiceChange?()=>{onVoiceChange(true);setVoice(true);}:undefined}/>}
       {narration?.state==="unavailable"&&voice&&speech&&<span role="status">음성을 재생하지 못했어요. 자막으로 계속 진행됩니다. <button type="button" onClick={()=>{void voiceApi.current.unlock?.();start();}}>음성 다시 재생</button></span>}
@@ -186,15 +196,15 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
       {waitingForChoice&&<p className="time-foot"><strong>{choiceSeconds}초</strong> 안에 선택하지 않으면 마지막 핵심 조언으로 넘어갑니다. QR로 12개월 전체 풀이를 볼 수 있어요.</p>}
     </section>
     {showQr&&<aside className="time-qr" aria-label={program.sample?"예시 전체 풀이 받기":"휴대전화로 전체 풀이 받기"}>
-      <h2>{program.sample?"예시 전체 풀이 받기":"휴대전화로 전체 풀이 받기"}</h2>
+      <h2 ref={qrHeading} tabIndex={-1}>{program.sample?"예시 전체 풀이 받기":"휴대전화로 전체 풀이 받기"}</h2>
       <p>{program.sample?"예시 리포트입니다. 개인 상담 결과는 포함하지 않아요.":"QR을 스캔하거나 링크를 누르면 다른 질문의 답과 12개월 풀이를 볼 수 있어요."}</p>
       <ReportQrCode result={program.sample?{previewUrl:sampleQr}:{viewToken:result.viewToken}} allowLan={allowLan} requireHttps
         openLabel={program.sample?"예시 전체 풀이 열기":"전체 풀이 열기"}/>
     </aside>}
-    {index===closingIndex&&<nav className="time-actions time-exit" aria-label="체험 종료"><button type="button" className="time-primary" onClick={exit}>처음으로</button>{closingReady&&!program.sample&&<p className="time-foot">남은 시간 {qrSeconds}초 · 시간 종료 후 첫 화면으로 돌아갑니다.</p>}</nav>}
+    {showQr&&<nav className="time-actions time-exit" aria-label="체험 종료"><button type="button" className="time-primary" onClick={exit}>처음으로</button>{!program.sample&&<p className="time-foot">남은 시간 {qrSeconds}초 · 시간 종료 후 첫 화면으로 돌아갑니다.</p>}</nav>}
     <footer className="time-timeline" aria-label="계절별 상담 진행">
       {seasons.map((x,i)=><span key={x.id} aria-current={season===x.id?"step":undefined} data-visited={Boolean(month&&month>[5,8,11,12][i]||index>=choiceIndex)||undefined}><small>{x.mark}</small> {x.label}</span>)}
-      {canAdvance&&<ConsultationSkip onClick={()=>go(index+1)}/>}
+      {(canAdvance||closing&&!showQr)&&<ConsultationSkip onClick={closing?skipClosing:()=>go(index+1)}/>}
     </footer>
   </main>;
 }

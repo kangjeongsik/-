@@ -9,7 +9,7 @@ import {createRequire} from "node:module";
 const noop=()=>{};
 const renderer=Reconciler({
  supportsMutation:true,now:()=>performance.now(),getRootHostContext:()=>({}),getChildHostContext:c=>c,
- prepareForCommit:noop,resetAfterCommit:noop,createInstance:(type,props)=>({type,props,focus:noop,getBoundingClientRect:()=>({top:0}),...audio}),createTextInstance:text=>({text}),
+ prepareForCommit:noop,resetAfterCommit:noop,createInstance:(type,props)=>({type,props,focus:noop,scrollIntoView:noop,getBoundingClientRect:()=>({top:0}),...audio}),createTextInstance:text=>({text}),
  getPublicInstance:n=>n,appendInitialChild:noop,appendChild:noop,appendChildToContainer:noop,removeChild:noop,
  removeChildFromContainer:noop,insertBefore:noop,insertInContainerBefore:noop,clearContainer:noop,detachDeletedInstance:noop,
  prepareUpdate:()=>true,commitUpdate:noop,commitTextUpdate:noop,shouldSetTextContent:()=>false,finalizeInitialChildren:()=>false
@@ -57,8 +57,12 @@ test("annual keeps final QR for a minute after speech; no selection advances to 
  for(let n=0;n<8&&!byType("div",p=>p.className==="time-doors");n++)skip();
  assert.ok(byType("div",p=>p.className==="time-doors"));
  tick(21900);assert.equal(cue(),undefined);tick(100);assert.equal(cue(),"closing");
- tick(300);render("playing");tick(7000);
+ tick(300);render("playing");tick(2000);
+ const film=byType("annual-media",p=>p.scene?.id==="closing");
+ assert.ok(film);film.onClosingMediaSettled();renderer.flushPassiveEffects();
+ tick(18000);assert.equal(byType("aside"),undefined);assert.deepEqual(finishes,[]);
  assert.equal(spoken.at(-1).text,"Sample closing.");spoken.at(-1).onFinished();renderer.flushPassiveEffects();render("ended");
+ tick(10);assert.ok(byType("aside"));
  tick(59800);assert.deepEqual(finishes,[]);tick(500);assert.deepEqual(finishes,[1]);
 });
 test("annual waiting or stalled voice is bounded and muted playback remains caption-led",t=>{
@@ -68,3 +72,13 @@ test("annual waiting or stalled voice is bounded and muted playback remains capt
  const before=cue();tick(8500);assert.notEqual(cue(),before);
 });
 
+
+test("annual QR waits for the closing film or deliberate skip even when closing voice ends first",t=>{
+ const {render,tick,byType,skip,spoken}=cabinet(t);
+ render("idle");
+ for(let n=0;n<8&&!byType("div",p=>p.className==="time-doors");n++)skip();
+ tick(22000);tick(300);render("playing");
+ spoken.at(-1).onFinished();render("ended");tick(100);
+ assert.equal(byType("aside"),undefined);
+ skip();tick(100);assert.ok(byType("aside"));
+});

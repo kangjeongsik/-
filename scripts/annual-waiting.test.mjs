@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync,existsSync} from "node:fs";
 import {annualWaitBeat,annualWaitBeatTimes,annualWaitingClips} from "../src/annual-theater-wait.js";
 
-test("late fallback preserves a distinct one-pass chain of deployed locations",()=>{
+test("late fallback preserves a distinct chain of deployed locations",()=>{
  const root=new URL("../public/annual-theater-media/",import.meta.url);
  const manifest=JSON.parse(readFileSync(new URL("manifest.json",root),"utf8"));
  assert.equal(annualWaitingClips[0].file+".mp4",manifest.waiting.file);
@@ -24,6 +24,7 @@ test("wait headlines do not pretend the analysis is done; verified preview and f
  assert.match(normal[0].detail,/2027년/);
  assert.match(normal.at(-1).detail,/아직 완성된 풀이/);
  assert(!normal.at(-1).preview);
+ assert.doesNotMatch(normal[5].detail,/직접 듣고|QR|선택/);
  const intro="확인된 첫 문장입니다.";
  assert.equal(annualWaitBeat(2027,6,intro).preview,intro);
  const failed=annualWaitBeat(2027,6,intro,true);

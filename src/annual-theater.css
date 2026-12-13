@@ -242,3 +242,7 @@
 .time-remember-cards li{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:start;padding:12px;border:1px solid #ab805960;border-radius:9px;background:#311f27}
 .time-remember-cards li>strong{padding:3px 7px;background:#634038;color:#ffdfaa;border-radius:5px;white-space:nowrap}
 .time-remember-cards li>p{margin:0;color:#fff3e2;font-size:clamp(17px,1.55vw,23px);line-height:1.55;word-break:keep-all;overflow-wrap:anywhere}
+
+/* If every wait clip fails, keep a gentle motion fallback rather than retrying broken files. */
+.time-film-layer[data-wait-media][data-phase="fallback"] img {animation:annual-wait-hold 24s ease-in-out infinite alternate}
+@media(prefers-reduced-motion:reduce){.time-film-layer[data-wait-media][data-phase="fallback"] img{animation:none}}
