@@ -99,7 +99,21 @@
 @keyframes face-live-scan-pass{0%{transform:translateY(-44%);opacity:0}13%{opacity:.9}82%{opacity:1}100%{transform:translateY(55%);opacity:0}}
 @media (prefers-reduced-motion:reduce){.face-scan-svg[data-live-sweep="true"] .face-scan-beam{animation:none!important;opacity:.35}}
 
-.face-age-stage .face-capture-audience{width:min(480px,100%);margin:12px auto;padding:16px;gap:10px}
-.face-capture-audience input[type=date]{min-width:0;width:100%;min-height:44px;padding:.3em .45em;border:1px solid #b28e63;border-radius:6px;background:#13111a;color:#fff0d9;color-scheme:dark;font:inherit}
 .face-capture-audience button{min-height:44px}
 .face-capture-audience .face-age-notice{grid-column:1/-1;margin:.3rem 0;color:#ffe2ba;line-height:1.5}
+
+.fortune-stage.face-age-stage{display:flex;flex-direction:column;align-items:center;aspect-ratio:auto;min-height:min(85dvh,780px);padding:clamp(26px,8dvh,88px) 16px 26px;gap:12px;text-align:center;box-sizing:border-box}
+.fortune-stage.face-age-stage > :is(.fortune-brand,.fortune-title,.fortune-disclaimer){position:static;inset:auto;max-width:100%;margin:0}
+.fortune-stage.face-age-stage > .fortune-brand{font-size:clamp(12px,1.6cqw,18px)}
+.fortune-stage.face-age-stage > .fortune-title{font-size:clamp(25px,3.4cqw,42px)}
+.fortune-stage.face-age-stage > .fortune-disclaimer{font-size:clamp(10px,1.3cqw,14px);margin-top:auto;padding-top:24px;line-height:1.4}
+.face-age-form{grid-template-columns:minmax(0,1fr);width:100%;max-width:440px;box-sizing:border-box;padding:clamp(13px,3.5cqw,24px);gap:12px;text-align:center}
+.face-age-form > label{font-size:clamp(15px,2cqw,19px);font-weight:700}
+.face-age-form .face-age-entry{border:1px solid #b28e63;border-radius:9px;background:#13111a;color:#fff0d9;font:inherit;font-size:clamp(17px,2cqw,22px);font-variant-numeric:tabular-nums;min-height:54px;display:grid;justify-items:center;gap:2px;padding:7px 10px;margin:0}
+.face-age-form .face-age-entry small{font-size:.7em;color:#d4bfaa}
+.face-age-form > small{font-size:13px;line-height:1.45}
+.face-age-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.face-age-actions button{border:1px solid #b28e63;border-radius:8px;padding:7px;margin:0;font-size:clamp(13px,3.6vw,17px);font-weight:700}
+.face-age-actions .photo-primary{background:#e7c88b;color:#21152e}
+.face-age-actions .photo-secondary{background:#25202e;color:#fff0d9}
+.face-age-actions button:disabled{opacity:.55;cursor:default}

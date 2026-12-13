@@ -920,7 +920,7 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
   }} />}
 {screen==="input"&&p?.[0]==="couple"&&<Suspense fallback={productLoading}><CoupleInput relationship={relationship} setRelationship={setRelationship} people={[form,partner]} setPeople={[setForm,setPartner]} price={price(p)} back={reset} confirm={()=>setScreen("pay")}/></Suspense>}
 {screen==="pay"&&p?.[0]==="couple"&&<Suspense fallback={productLoading}><CouplePayment relationship={relationship} people={[form,partner]} price={price(p)} test={PAYMENT_TEST_MODE} title={p[1]} art={p[3]?.image||"/fortune-art/lobby/couple.webp"} description={p[3]?.description} terminalUnavailable={terminalPending(PAYMENT_TEST_MODE,recoverable,settings.paymentStatus)} error={paymentError} busy={busy} recovering={Boolean(recoverable)} mock={settings.mockPayments&&settings.paymentProvider==="mock"} edit={()=>setScreen("input")} approve={approvePayment}/></Suspense>}
-{screen==="faceAge"&&p?.[0]==="face"&&<Stage className="fortune-input face-age-stage" label="관상풀이" title="이용 연령 확인">
+{screen==="faceAge"&&p?.[0]==="face"&&<Stage className="face-age-stage" label="관상풀이" title="이용 연령 확인">
   <FaceAgeForm onAdult={()=>{faceAgeApproved.current=true;setScreen("pay");}}
     onBack={()=>{reset();setLobbyUnlocked(true);setScreen("home");}}/>
 </Stage>}

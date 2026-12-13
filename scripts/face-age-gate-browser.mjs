@@ -43,7 +43,17 @@ try{
  await cdp("Page.navigate",{url:origin+"scripts/face-age-gate-fixture.html"});
  await get(()=>evaluate("Boolean(document.querySelector('#face-birthdate'))"),"birth date");
  const start=()=>evaluate("document.querySelector('.face-capture-actions .photo-primary')?.disabled ?? null");
- const enter=async(date)=>evaluate("(()=>{const i=document.querySelector('#face-birthdate');i.value="+JSON.stringify(date)+";i.form.requestSubmit();return i.value})()");
+ const enter=async(date)=>{
+   await evaluate("document.querySelector('#face-birthdate').click()");
+   await get(()=>evaluate("Boolean(document.querySelector('dialog[open] .fortune-num-pad'))"),"Saju number keypad");
+   assert.equal(await evaluate("document.querySelector('dialog[open] input').inputMode"),"numeric");
+   for(const key of date.replaceAll("-",""))await evaluate("[...document.querySelectorAll('dialog[open] .fortune-num-pad button')].find(b=>b.textContent==="+JSON.stringify(key)+").click()");
+   assert.equal(await evaluate("document.querySelector('dialog[open] input').value"),date);
+   await evaluate("document.querySelector('dialog[open] .fortune-editor-actions .primary').click()");
+   assert.equal(await evaluate("document.querySelector('#face-birthdate').textContent"),date);
+   await evaluate("document.querySelector('#face-birthdate').form.requestSubmit()");
+   return await evaluate("document.querySelector('#face-birthdate')?.textContent.includes("+JSON.stringify(date)+")??false")?"retained":"";
+ };
  const cameraCalls=()=>evaluate("window.cameraCalls");
  assert.equal(await start(),null);
  for(const date of ["2018-01-01","2010-01-01"]){assert.equal(await enter(date),"");assert.equal(await start(),null);assert.equal(await cameraCalls(),0);}
@@ -64,12 +74,8 @@ try{
  const selectFace=async()=>{await click('[data-item="face"]');await get(()=>evaluate("document.querySelector('[data-item=face]').dataset.focused==='true'"),"focused face");await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='이 운명서 열기').click()");await get(()=>evaluate("Boolean(document.querySelector('.face-age-stage #face-birthdate'))"),"face age before checkout");};
  await click(".lobby-start");
  await selectFace();
+  const layout=await evaluate("(()=>{const title=document.querySelector('.face-age-stage .fortune-title').getBoundingClientRect();const form=document.querySelector('.face-age-stage form').getBoundingClientRect();return {titleBottom:title.bottom,formTop:form.top,center:(form.left+form.right)/2,width:innerWidth,height:innerHeight}})()");
+  assert.ok(layout.titleBottom<layout.formTop && layout.formTop<layout.height/2 && Math.abs(layout.center-layout.width/2)<5,JSON.stringify(layout));
  await enter("2018-01-01");
  assert.equal(await evaluate("document.querySelector('.face-age-notice')?.textContent.includes('다른 상품')"),true);
- await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='다른 상품 보기').click()");
- await selectFace();
- await enter("1990-01-01");
- await get(()=>evaluate("document.body.textContent.includes('촬영 안내')&&!document.querySelector('#face-birthdate')"),"adult checkout");
- assert.equal(requests.some(x=>/2018-01-01|2010-01-01|1990-01-01/.test(x.url+(x.postData??""))),false);
- console.log("Kiosk menu: age gate before checkout, other products return, adult reaches checkout");
-}finally{socket?.close();browser.kill();await local.close();}
+ await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='다�
