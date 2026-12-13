@@ -1,6 +1,7 @@
 import {createLiveTarot} from "./tarot-live.js";
 import {newTarotReceipt,projectTarotPublic,tarotLiveEdition,tarotLivePolicy,tarotReceiptLimits,tarotShareKeys,tarotStarter} from "./tarot-release.js";
 import express from "express";
+import {makeFaceTransform} from "./face-transform.js";
 import fs from "fs";import path from "path";import OpenAI from "openai";
 import pg from "pg";
 import {createHash, randomBytes} from "node:crypto";
@@ -35,6 +36,8 @@ import {paidSajuReview,sajuWordingVersion} from "./reading-quality-review.js";
 import {shareOrigin, reportRetentionDays, resultExpiry, stampResult, cleanResults, withoutPhotoOriginal, createLocalResultCache} from "./report-sharing.js";
 const {version}=JSON.parse(fs.readFileSync(new URL("../package.json",import.meta.url),"utf8"));
 const app=express();
+// Private QR posters must never inherit wildcard CORS or public report caching.
+app.use("/api/face-transform",(q,s,next)=>faceTransform.router(q,s,next));
 const standardJson=express.json(),facePortraitJson=express.json({limit:"640kb"});
 app.use((q,s,next)=>((q.method==="POST"&&q.path==="/api/report"&&(q.get("x-fortune-face-portrait")==="1"||q.get("x-fortune-photo-consent")==="manual"&&publicPrelaunch&&rehearsalSessionsActive.get(q)&&rehearsalOrigin(q)))?facePortraitJson:standardJson)(q,s,next));
 app.use((req,res,next)=>{res.setHeader("Access-Control-Allow-Origin","*");res.setHeader("Access-Control-Allow-Headers","Content-Type, X-Fortune-Face-Portrait");res.setHeader("Access-Control-Allow-Methods","GET,POST,OPTIONS");if(req.method==="OPTIONS")return res.sendStatus(204);next()});
@@ -756,6 +759,16 @@ app.post("/api/payment/confirm",asyncRoute(async(q,s)=>{
  s.status(response.status).json(response.body);
 }));
 const mockPayments=!publicPrelaunch&&process.env.FORTUNE_ENABLE_MOCK_PAYMENTS==="1";
+const faceTransform=makeFaceTransform({
+ trial:publicPrelaunch,
+ active:()=>Boolean(!localReports&&!mockPayments&&pool&&ai&&photoVisionConfig()&&process.env.RENDER_EXTERNAL_HOSTNAME),
+ origin:rehearsalOrigin,
+ session:q=>rehearsalSessionsActive.get(q),
+ menu:async()=>((await getData("rehearsalMenu"))??rehearsalKeys).includes("face"),
+ settings:readSettings,sales:readSales,policy:reportPolicy,
+ ledger:async()=>await getData(publicPrelaunch?"rehearsalAiBudget":"aiBudget")??{},
+ transaction:work=>budgetTransaction(work,publicPrelaunch?"rehearsal":false)
+});
 let saleWrites=Promise.resolve();
 function withSalesLock(work){
  if(pool)return (async()=>{
@@ -961,6 +974,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     const policy=policyFor(await readSettings());
     const provider=guardedProvider(ai,budget,{...policy,verifiedImage:{model:vision,maxImageTokens}});
     const photoAbort=new AbortController();
+    const captureTag=kind==="face"?faceTransform.stamp(id,input.image,input.faceAudience):null;
     const premiumPalmWriter=kind==="palm"&&(dev?fieldCheck&&process.env.FORTUNE_PALM_WRITER!=="0":process.env.FORTUNE_PALM_WRITER==="1");
     const photoWriterDeadline=Date.now()+74000;
     s.once("close",()=>{if(!s.writableFinished)photoAbort.abort();});
@@ -995,6 +1009,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
       if(advisor)report.faceAdvisorId=advisor;
     }
     await saveReport(result);
+    if(captureTag)faceTransform.remember(id,captureTag,result);
     noteAi(kind,mode,null,report.usage);
     if(dev)await auditPhoto(orderId,kind,report.usage,null);
     if(!dev&&!rehearsal)await recordReportAudit(orderId,null,report.usage,modelSelection);

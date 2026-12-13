@@ -1,0 +1,172 @@
+import express from "express";
+import {createHmac,randomBytes,createHash} from "node:crypto";
+import {reserveBudget,settleBudget} from "./ai-budget.js";
+import {rehearsalBudget,rehearsalOrder} from "./rehearsal-live.js";
+import {seoulDay} from "../src/kiosk-review.js";
+import {captureBytes,editConfig,editPortrait,editPrompt} from "./face-transform-provider.js";
+
+const hash=x=>createHash("sha256").update(x).digest("hex");
+const hex=(v,len=64)=>typeof v==="string"&&v.length===len&&/^[0-9a-f]+$/u.test(v);
+const min=60000;
+const fields=(body,extra)=>body&&Object.keys(body).every(k=>["orderId","reportProof",...extra].includes(k));
+const denied=(s,status=403)=>s.status(status).json({code:"face_edit_unavailable"});
+
+// Single instance only. App memory is intentionally volatile: restart revokes all posters.
+// The persistent ledger receives ONLY aggregate spend and an opaque attempt id; never images or URLs.
+export function makeFaceTransform({trial,active,session,origin,menu,settings,sales,policy,transaction,ledger,
+  now=Date.now,config=editConfig(process.env,trial),edit=editPortrait,timeout=90000}){
+  const router=express.Router({strict:true});
+  const secret=randomBytes(32),items=new Map(),links=new Map();
+  const mac=(id,photo)=>createHmac("sha256",secret).update(id).update(":").update(photo).digest("hex");
+  function forget(id){
+    const item=items.get(id);
+    if(!item)return;
+    if(item.key)links.delete(item.key);
+    clearTimeout(item.timer);item.controller?.abort();items.delete(id);
+  }
+  function expire(item,deadline){
+    clearTimeout(item.timer);item.until=deadline;
+    item.timer=setTimeout(()=>forget(item.id),Math.max(0,deadline-now())).unref();
+  }
+  function current(id){
+    const item=items.get(id);
+    if(item?.until<=now()){forget(id);return;}
+    return item;
+  }
+  function stamp(id,photo,audience){
+    if(audience!=="adult"||!config||!active()||typeof photo!=="string")return null;
+    return mac(id,photo);
+  }
+  function remember(id,digest,result){
+    if(!digest||result?.type!=="face"||result.report?.mode!=="ai"||!hex(result.viewToken,48)||
+       items.size>=150||items.has(id))return;
+    const end=Date.parse(result.expiresAt);
+    if(!(end>now()))return;
+    const item={id,digest,view:hash(result.viewToken),end};
+    items.set(id,item);expire(item,Math.min(now()+30*min,end));
+  }
+  async function available(q){
+    if(!config||!active()||trial&&(!session(q)||!await menu()))return false;
+    const cfg=await settings(),state=await ledger();
+    const day=seoulDay(new Date(now()));
+    return !state.frozen&&!state.faceEditFrozen&&
+      (state.scopes?.["face-edit:"+day]?.used??0)+config.ceiling<=config.daily&&
+      (trial||cfg.salesEnabled===true&&policy(cfg,"face","check",false).orderLimit>=config.ceiling);
+  }
+  async function paid(id,proof){
+    return (await sales()).some(row=>row.orderId===id&&row.productKey==="face"&&row.provider&&row.provider!=="mock"&&
+      row.reportProofHash===proof&&!row.refund&&!row.cancellation&&row.amount>0);
+  }
+  async function claim(q){
+    if(!config||!active())return;
+    const {orderId,reportProof}=q.body??{};
+    if(typeof orderId!=="string")return;
+    if(trial){
+      const token=session(q);
+      if(!token||!origin(q)||!rehearsalOrder.test(orderId)||reportProof!==undefined||!await menu())return;
+      return current("rehearsal:"+hash(token)+":"+orderId);
+    }
+    if(!/^K[0-9]{8,24}$/u.test(orderId)||!hex(reportProof)||!await paid(orderId,hash(reportProof)))return;
+    return current(orderId);
+  }
+  async function reserve(item){
+    const cfg=await settings(),day=seoulDay(new Date(now()));
+    if(!trial&&cfg.salesEnabled!==true)throw Error("sales_disabled");
+    const base=policy(cfg,"face",item.id,false);
+    const limits=trial?rehearsalBudget(base,"face",item.id,day):base;
+    const id="face-edit:"+hash(item.id),scope="face-edit:"+day;
+    return transaction(state=>{
+      if(state.faceEditFrozen)throw Error("frozen");
+      const used=state.scopes?.[scope]?.used??0;
+      if(used+config.ceiling>config.daily)throw Error("daily_limit");
+      // Preserve existing overall receipt, attempt and (for trial) daily limits.
+      reserveBudget(state,{...limits,id,amount:config.ceiling});
+      state.scopes[scope]={used:used+config.ceiling}; // never refund independent daily headroom
+      return id;
+    });
+  }
+  function post(path,handler){
+    router.post(path,(q,s)=>Promise.resolve().then(()=>handler(q,s)).catch(()=>{
+      if(!s.headersSent&&!s.destroyed)denied(s,503);
+    }));
+  }
+  router.use((q,s,next)=>{
+    s.set({"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex, nofollow"});
+    if(![undefined,"same-origin"].includes(q.get("sec-fetch-site"))||
+      q.method==="POST"&&(!q.is("application/json")||!origin(q)))return denied(s);
+    next();
+  });
+  router.use(express.json({limit:"95kb",inflate:false}));
+  router.use((_err,_q,s,_next)=>denied(s,400));
+  router.get("/status",async(q,s)=>{
+    try{s.json({enabled:Boolean(await available(q))});}catch{s.json({enabled:false});}
+  });
+  post("/",async(q,s)=>{
+    const body=q.body??{},style=body.style;
+    if(!fields(body,["photo","style","adultSelf","editConsent"])||body.adultSelf!==true||body.editConsent!==true||
+      !editPrompt(style))return denied(s,400);
+    const photo=body.photo;delete body.photo;
+    const bytes=captureBytes(photo);
+    if(!bytes)return denied(s,400);
+    const item=await claim(q);
+    if(!item||item.key||item.digest!==mac(item.id,photo))return denied(s);
+    if(item.style)return item.style===style&&item.image?s.json({style,image:item.image}):denied(s,409);
+    if(s.destroyed||[...items.values()].filter(x=>x.controller).length>=3||
+      [...items.values()].filter(x=>x.image).length>=36)return denied(s,429);
+    item.style=style;
+    const controller=item.controller=new AbortController();
+    const abort=()=>{if(!s.writableEnded&&!item.key)forget(item.id);};
+    s.once("close",abort);
+    const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(timeout)]);
+    let attempt,output;
+    try{
+      attempt=await reserve(item);
+      signal.throwIfAborted();
+      output=await edit({bytes,style,config,signal});
+      signal.throwIfAborted();
+    }catch{
+      forget(item.id);return denied(s,503);
+    }finally{
+      bytes.fill(0);
+      if(attempt)await transaction(state=>{
+        const cost=output?.estimate;
+        if(cost>config.ceiling)state.faceEditFrozen=true;
+        settleBudget(state,attempt,cost??null);
+      }).catch(()=>{}); // durable full reservation remains if settlement failed
+    }
+    if(signal.aborted||current(item.id)!==item||await claim(q)!==item||signal.aborted){
+      forget(item.id);return denied(s);
+    }
+    delete item.controller;
+    item.image=output.image;expire(item,Math.min(now()+5*min,item.end));
+    s.json({style,image:item.image});
+  });
+  post("/share",async(q,s)=>{
+    if(!fields(q.body,["shareConsent"])||q.body.shareConsent!==true)return denied(s);
+    const item=await claim(q);
+    if(!item?.image)return denied(s,404);
+    if(!item.key){
+      item.key=randomBytes(32).toString("hex");links.set(item.key,item.id);
+      if(!trial)item.proof=hash(q.body.reportProof);
+      delete item.digest;
+      expire(item,Math.min(now()+1440*min,item.end));
+    }
+    s.json({shareKey:item.key,expiresAt:new Date(item.until).toISOString()});
+  });
+  post("/poster",async(q,s)=>{
+    const {shareKey,viewToken}=q.body??{};
+    if(!hex(shareKey)||!hex(viewToken,48)||Object.keys(q.body).length!==2)return denied(s,404);
+    const item=current(links.get(shareKey));
+    if(!item||item.key!==shareKey||item.view!==hash(viewToken)||
+      !trial&&!await paid(item.id,item.proof)||current(item.id)!==item)return denied(s,404);
+    s.json({style:item.style,image:item.image,expiresAt:new Date(item.until).toISOString()});
+  });
+  post("/discard",async(q,s)=>{
+    if(!fields(q.body,[]))return denied(s);
+    const item=await claim(q);
+    if(item&&!item.key)forget(item.id);
+    s.json({ok:true});
+  });
+  router.use((_q,s)=>denied(s,404));
+  return {router,stamp,remember};
+}

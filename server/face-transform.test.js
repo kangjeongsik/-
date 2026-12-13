@@ -1,0 +1,129 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import express from "express";
+import {createHash} from "node:crypto";
+import {once} from "node:events";
+import {makeFaceTransform} from "./face-transform.js";
+import {captureBytes,editConfig,editModel,editPortrait,editPrompt} from "./face-transform-provider.js";
+
+const hash=v=>createHash("sha256").update(v).digest("hex");
+const jpeg=(h,w,fill=1)=>"data:image/jpeg;base64,"+Buffer.from([
+  255,216,255,226,0,6,65,66,67,68,255,192,0,8,8,h>>8,h&255,w>>8,w&255,1,255,218,0,2,
+  ...Array(320).fill(fill),255,217]).toString("base64");
+const photo=jpeg(500,500),image=jpeg(1536,1024),orderId="K1234567890",reportProof="b".repeat(64),
+  viewToken="a".repeat(48),session="f".repeat(48);
+const auth={orderId,reportProof},body={...auth,photo,style:"idol",adultSelf:true,editConsent:true};
+const config={ceiling:400000,daily:1200000,key:"synthetic"};
+test("unsupported credentials, mode, model, missing or unsafe limits disable the feature",()=>{
+  const env={OPENAI_API_KEY:"synthetic",FORTUNE_FACE_EDIT_MODE:"rehearsal",FORTUNE_FACE_EDIT_VERIFIED_MODEL:editModel,
+    FORTUNE_FACE_EDIT_VERIFIED_MAX_USD:"0.40",FORTUNE_FACE_EDIT_DAILY_USD:"1.20"};
+  assert.deepEqual(editConfig(env,true),config);
+  assert.equal(editConfig(env,false),null);
+  for(const key of Object.keys(env))assert.equal(editConfig({...env,[key]:""},true),null);
+  assert.equal(editConfig({...env,FORTUNE_FACE_EDIT_DAILY_USD:"6"},true),null);
+  assert.equal(editConfig({...env,FORTUNE_FACE_EDIT_VERIFIED_MODEL:"unknown"},true),null);
+});
+test("four distinct edits use exactly one metadata-stripped capture; no source passthrough",async()=>{
+  const prompts=new Set();
+  for(const style of ["young","older","idol","feminine"]){
+    const op=await editPortrait({style,config,bytes:captureBytes(photo),call:async(url,options)=>{
+      assert.equal(url,"https://api.openai.com/v1/images/edits");
+      assert.equal(options.redirect,"error");
+      const data=options.body;
+      assert.equal(data.get("n"),"1");assert.equal(data.getAll("image").length,1);
+      assert.equal(data.get("model"),editModel);prompts.add(data.get("prompt"));
+      assert.ok(!Buffer.from(await data.get("image").arrayBuffer()).includes("ABCD"));
+      return Response.json({data:[{b64_json:image.split(",")[1]}],usage:{input_tokens:1000,output_tokens:5000}});
+    }});
+    assert.equal(op.image,image);assert.ok(op.estimate<config.ceiling);
+  }
+  assert.equal(prompts.size,4);assert.equal(editPrompt("constructor"),null);
+  await assert.rejects(editPortrait({style:"idol",config,bytes:captureBytes(photo),
+    call:async()=>Response.json({data:[{b64_json:photo.split(",")[1]}]})}));
+});
+async function fixture(t,opts={}){
+  let now=Date.now(),calls=0;
+  const trial=!!opts.trial;
+  const sales=[{orderId,reportProofHash:hash(reportProof),amount:5000,provider:"terminal",productKey:"face"}];
+  const state=opts.state??{};
+  const api=makeFaceTransform({active:()=>true,config,trial,now:()=>now,origin:q=>q.get("origin")==="https://kiosk.test",
+    menu:async()=>true,session:q=>q.get("cookie")==="active"?session:null,sales:async()=>sales,settings:async()=>({salesEnabled:true}),
+    policy:(_cfg,_kind,id)=>({orderId:id,orderLimit:1500000,attemptLimit:4}),transaction:async work=>work(state),
+    ledger:async()=>state,edit:async args=>{calls++;return opts.run?opts.run(args):{image,estimate:100000};},...opts});
+  const id=trial?"rehearsal:"+hash(session)+":TEST-"+orderId:orderId;
+  for(const age of ["neutral","teen","child",undefined])assert.equal(api.stamp(id,photo,age),null);
+  api.remember(id,api.stamp(id,photo,"adult"),{type:"face",viewToken,report:{mode:"ai"},expiresAt:new Date(now+(trial?1800000:172800000)).toISOString()});
+  const app=express();app.use("/api/face-transform",api.router);
+  const server=app.listen(0,"127.0.0.1");t.after(()=>{server.closeAllConnections();server.close();});await once(server,"listening");
+  const request=async(path="",data=body,headers={})=>{
+    const res=await fetch("http://127.0.0.1:"+server.address().port+"/api/face-transform"+path,{
+      method:path==="/status"?"GET":"POST",body:path==="/status"?undefined:JSON.stringify(data),
+      headers:{"content-type":"application/json",origin:"https://kiosk.test",...headers}});
+    assert.equal(res.headers.get("cache-control"),"private, no-store");
+    assert.ok(!res.headers.get("access-control-allow-origin"));
+    return {status:res.status,...await res.json()};
+  };
+  return {request,calls:()=>calls,advance:n=>now+=n,sales,state};
+}
+test("disallow changed capture, wrong content, age unknown, absent consent, cross-origin, closed and mock receipts",async t=>{
+  const {request,sales,calls}=await fixture(t);
+  for(const patch of [{adultSelf:undefined},{adultSelf:false},{editConsent:false},{photo:jpeg(500,500,2)},
+    {reportProof:"f".repeat(64)},{prompt:"other"},{style:"other"},{photo:"https://kiosk.test"}])
+    assert.ok((await request("",{...body,...patch})).status>=400);
+  assert.equal((await request("",body,{origin:"https://other.test"})).status,403);
+  for(const patch of [{provider:"mock"},{productKey:"premium"},{refund:{}},{cancellation:{}}]){
+    const saved={...sales[0]};Object.assign(sales[0],patch);assert.equal((await request()).status,403);sales[0]=saved;
+  }
+  assert.equal(calls(),0);
+});
+test("single use even across parallel requests and restart; consented QR expires and is bound to result",async t=>{
+  const f=await fixture(t);
+  assert.ok((await f.request("/status")).enabled);
+  const replies=await Promise.all([f.request(),f.request()]);
+  assert.ok(replies.some(x=>x.image===image));assert.equal(f.calls(),1);
+  assert.equal((await f.request("",{...body,style:"older"})).status,409);
+  assert.equal((await f.request("/share",auth)).status,403);
+  const {shareKey}=await f.request("/share",{...auth,shareConsent:true});
+  assert.match(shareKey,/^[0-9a-f]{64}$/u);
+  await f.request("/discard",auth);
+  assert.equal((await f.request("/poster",{shareKey,viewToken:"c".repeat(48)})).status,404);
+  const poster=()=>f.request("/poster",{shareKey,viewToken});
+  assert.equal((await poster()).image,image);assert.equal((await poster()).image,image);
+  assert.ok(!JSON.stringify(f.state).includes("base64"));assert.ok(!JSON.stringify(f.state).includes(shareKey));
+  f.advance(86400000);assert.equal((await poster()).status,404);
+  const another=await fixture(t,{state:f.state});assert.notEqual((await another.request()).status,200);
+  assert.equal(another.calls(),0);
+});
+test("rehearsal requires active session, matching captured result, no proof; TTL at most report lifetime",async t=>{
+  const f=await fixture(t,{trial:true}),headers={cookie:"active"};
+  const data={...body,orderId:"TEST-"+orderId,reportProof:undefined};
+  assert.equal((await f.request("/status")).enabled,false);
+  assert.equal((await f.request("",data)).status,403);
+  assert.equal((await f.request("",data,headers)).image,image);
+  const {shareKey}=await f.request("/share",{orderId:data.orderId,shareConsent:true},headers);
+  assert.equal((await f.request("/poster",{shareKey,viewToken})).image,image);
+  f.advance(1800000);assert.equal((await f.request("/poster",{shareKey,viewToken})).status,404);
+});
+test("no edit without credentials, under frozen budget, after cancellation or 5 min",async t=>{
+  for(const opts of [{config:null},{state:{frozen:true}},{state:{faceEditFrozen:true}},{config:{...config,daily:1}}]){
+    const f=await fixture(t,opts);assert.equal((await f.request("/status")).enabled,false);
+    assert.ok((await f.request()).status>=400);assert.equal(f.calls(),0);
+  }
+  const f=await fixture(t);await f.request();f.advance(300001);
+  assert.equal((await f.request("/share",{...auth,shareConsent:true})).status,404);
+  const cancelled=await fixture(t);await cancelled.request("/discard",auth);
+  assert.equal((await cancelled.request()).status,403);assert.equal(cancelled.calls(),0);
+});
+test("discard in flight and timeout cannot publish or rebill",async t=>{
+  for(const timeout of [1000,12]){
+    let started;
+    const ready=new Promise(r=>started=r);
+    const f=await fixture(t,{timeout,run:async({signal})=>{started();await once(signal,"abort");return {image};}});
+    const pending=f.request();await ready;
+    if(timeout===1000)await f.request("/discard",auth);
+    assert.ok((await pending).status>=400);
+    assert.equal((await f.request("/share",{...auth,shareConsent:true})).status,404);
+    assert.equal((await f.request()).status,403);assert.equal(f.calls(),1);
+    assert.equal(Object.values(f.state.entries)[0].status,"uncertain");
+  }
+});
