@@ -21,11 +21,11 @@ import {FaceGuidedProgress} from "./face-guided-progress.jsx";
 import {createFaceCaptureCue,faceCapturePrompt,startFaceCaptureCountdown} from "./photo-face-capture-cue.js";
 import "./photo-capture.css";
 
-export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=false,transformPanel,onTransformRetry,preflight,diagnostic=false,equipmentPreview,liveTest,readiness,fieldCheck=false,initialFaceCapture,onClearFaceCapture,onContinue,onSubmit,onBack,onFault,busy,error,onSample,onExample,captureVoiceVolume}){
+export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=false,transformPanel,onTransformRetry,preflight,diagnostic=false,equipmentPreview,liveTest,readiness,fieldCheck=false,initialFaceCapture,onClearFaceCapture,onContinue,onSubmit,onBack,onFault,busy,error,onSample,onExample,captureVoiceVolume,faceAgeApproved=false}){
   const palm=kind==="palm";
   const remembered=initialFaceCapture?.expiresAt>Date.now()&&(kind!=="face"||initialFaceCapture.faceAgeGate===faceAgeGateVersion&&facePhotoAllowed(initialFaceCapture.faceAudience))?initialFaceCapture:null;
   const restored=useRef(Boolean(remembered)).current;
-  const [faceAudience,setFaceAudience]=useState(()=>remembered?.faceAudience??"");
+  const [faceAudience,setFaceAudience]=useState(()=>remembered?.faceAudience??(faceAgeApproved?"adult":""));
   const [selection,setSelection]=useState({});
   const [portraitConsent,setPortraitConsent]=useState(Boolean(remembered?.portraitConsent));
   const portraitFrameRef=useRef(remembered?.portraitImage??null);

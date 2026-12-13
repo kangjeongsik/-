@@ -98,3 +98,8 @@
 .face-live-scan-line{stroke:#d7fdff;stroke-width:2.4;stroke-linecap:round}
 @keyframes face-live-scan-pass{0%{transform:translateY(-44%);opacity:0}13%{opacity:.9}82%{opacity:1}100%{transform:translateY(55%);opacity:0}}
 @media (prefers-reduced-motion:reduce){.face-scan-svg[data-live-sweep="true"] .face-scan-beam{animation:none!important;opacity:.35}}
+
+.face-age-stage .face-capture-audience{width:min(480px,100%);margin:12px auto;padding:16px;gap:10px}
+.face-capture-audience input[type=date]{min-width:0;width:100%;min-height:44px;padding:.3em .45em;border:1px solid #b28e63;border-radius:6px;background:#13111a;color:#fff0d9;color-scheme:dark;font:inherit}
+.face-capture-audience button{min-height:44px}
+.face-capture-audience .face-age-notice{grid-column:1/-1;margin:.3rem 0;color:#ffe2ba;line-height:1.5}

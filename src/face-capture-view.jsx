@@ -1,6 +1,7 @@
 import {FaceTransformConsent} from "./face-transform.jsx";
 import React,{useState} from "react";
-import {faceAgeBand,facePhotoAllowed,seoulBirthDate} from "./face-age-gate.js";
+import {facePhotoAllowed} from "./face-age-gate.js";
+import {FaceAgeForm} from "./face-age-form.jsx";
 import {FaceScan} from "./captured-face-frame.jsx";
 import {faceScanPhase} from "./face-scan-mesh.js";
 import "./face-capture-view.css";
@@ -73,7 +74,7 @@ export function FaceCaptureView({consent,ready,cameraFailed,tracking,image,aspec
         <p className="face-capture-message" role={issue||error?"alert":"status"}>{message}</p>
       </div>
       <aside className="face-capture-info" aria-label="촬영 안내 및 동의">
-        {sampleAction}
+        {(!ageGate||facePhotoAllowed(faceAudience))&&sampleAction}
         {guidePanel??(!image?<div className="face-capture-steps">
           <h2>이렇게 맞춰 주세요</h2>
           <ol>{steps.map(([title,line],i)=><li key={title}><span aria-hidden="true">{String(i+1).padStart(2,"0")}</span>
@@ -83,19 +84,7 @@ export function FaceCaptureView({consent,ready,cameraFailed,tracking,image,aspec
           <h2>사진을 확인해 주세요</h2>
           <p>눈·코·입과 얼굴 윤곽이 선명하게 보이면 분석을 시작하세요. 흐리거나 가려졌다면 다시 촬영할 수 있습니다. {multiCapture&&"이번 풀이는 정면 사진 한 장으로 진행합니다. 옆모습은 촬영 안내에만 사용해요."}</p>
         </div>)}
-        {!consent&&ageGate&&<form className="face-capture-audience" onSubmit={event=>{
-          event.preventDefault();
-          const form=event.currentTarget;
-          const band=faceAgeBand(new FormData(form).get("birthDate"));
-          setPhotoConsent(false);setFaceAudience(band);
-          form.reset();
-        }}>
-          <label htmlFor="face-birthdate">생년월일</label>
-          <input id="face-birthdate" name="birthDate" type="date" autoComplete="off" min="1900-01-01" max={seoulBirthDate()} required onChange={()=>{if(faceAudience)setFaceAudience("");}}/>
-          <small>이 기기에서 나이 구간만 확인합니다. 생년월일은 저장하거나 전송하지 않습니다.</small>
-          <button type="submit" className="photo-secondary">나이 확인</button>
-          {faceAudience&&<p role="status">{faceAudience==="child"?"만 14세 미만은 얼굴 촬영을 이용할 수 없어요.":faceAudience==="teen"?"현재 청소년에게는 실사진 AI 풀이를 제공하지 않아요.":"만 19세 이상으로 입력하셨습니다. 안내를 읽고 계속해 주세요."}</p>}
-        </form>}
+        {!consent&&ageGate&&!facePhotoAllowed(faceAudience)&&<FaceAgeForm onAdult={()=>setFaceAudience("adult")} onBack={onBack}/>}
         {!consent&&(!ageGate||facePhotoAllowed(faceAudience))&&<FaceConsent diagnostic={diagnostic} rehearsalExample={rehearsalExample} offer={portraitOffered&&!rehearsalExample} checked={portraitConsent} setChecked={setPortraitConsent}/>}
 
         {image&&onAnalyze&&canAnalyze&&!diagnostic&&(offerFaceTransform||transformPanel)&&faceAudience==="adult"&&<FaceTransformConsent value={offerFaceTransform?faceTransform:null} onChange={onFaceTransform} busy={busy} status={offerFaceTransform?"ready":transformPanel} onRetry={onTransformRetry}/>}

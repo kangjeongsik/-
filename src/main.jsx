@@ -10,6 +10,7 @@ import {prepareFaceAnalysisPhoto} from "./face-analysis-media.js";
 import {startFaceAnalysisSound} from "./face-analysis-audio.js";
 import {isPhotoProduct} from "./product-catalog";
 import {PhotoCapture} from "./photo-capture";
+import {FaceAgeForm} from "./face-age-form.jsx";
 import {photoReadinessIssue,photoReadinessText} from "./photo-readiness";
 import {PhotoPrivacy} from "./photo-privacy";
 import {PhotoInterlude} from "./photo-stage.jsx";
@@ -94,7 +95,7 @@ const PAYMENT_TEST_MODE=KIOSK_REVIEW||REHEARSAL||(import.meta.env.DEV&&loopbackH
 const API=import.meta.env.DEV ? "" : location.origin;
 const products=catalogProducts.map(item=>[item.key,item.name,item.price,item]);
 const deck=tarotDeck.map(card=>({...card,image:artwork(card.artKey)}));
-const idleScreens=new Set(["home","input","tarotTopics","tarotQuestions","pay","photo","reportError","result"]);
+const idleScreens=new Set(["home","faceAge","input","tarotTopics","tarotQuestions","pay","photo","reportError","result"]);
 const sectionLabels={hiddenPattern:"👀 남들은 잘 모르는 나",decisionStyle:"🧭 결정을 앞두면 나오는 습관",stressPattern:"⚡ 압박받을 때 드러나는 모습",personality:"타고난 성향",strengths:"강점",weaknesses:"보완할 점",money:"재물운",moneyHabits:"돈 관리 성향",career:"사업 · 직업운",workplace:"직장 · 조직운",love:"연애 · 배우자운",relationships:"대인관계",health:"건강 · 생활"};
 
 function ageBandFromBirth(birth){
@@ -226,6 +227,7 @@ const voicePlayer=useRef(null);
 const [voiceActive,setVoiceActive]=useState(false);
 const [lobbyAudio]=useState(createLobbyAudio);
 const [lobbyUnlocked,setLobbyUnlocked]=useState(false);
+const faceAgeApproved=useRef(false);
 const [lobbyEffects]=useState(lobbyCanAnimate);
 const menuTransition=useRef(null);
 const shuffleStarted=useRef(null);
@@ -363,14 +365,14 @@ function chooseProduct(x,effects){
   if(menuTransition.current!==null)return;
   if(recoverable&&(!recoveryUnlocked||recoverable.kind!==x[0]))return;
   if(!recoverable&&!available.has(x[0]))return;
-  setP(x);
+  faceAgeApproved.current=false;setP(x);
   if(soundOn)lobbyAudio.cue("choose");
   lobbyAudio.music(0);
   if(!["premium","annual"].includes(x[0])&&bgmOn&&settings.storyMusic!==false&&!audioEngine.current)startBgm();
   stopVoice();
   menuTransition.current=setTimeout(()=>{
     menuTransition.current=null;
-    setScreen(x[0]==="tarot"?(effects&&tarotEffects&&!recoverable?"tarotBook":"tarotTopics"):isPhotoProduct(x[0])?"pay":"input");
+    setScreen(x[0]==="tarot"?(effects&&tarotEffects&&!recoverable?"tarotBook":"tarotTopics"):x[0]==="face"?"faceAge":isPhotoProduct(x[0])?"pay":"input");
   },effects?(x[0]==="tarot"?220:lobbyTransitionMs):0);
 }
 function toggleSound(){const n=!soundOn;setSessionVoice(n);if(!n){stopAnalysisSound();tarotAudio.stopEffects();lobbyAudio.stopEffects();}}
@@ -407,7 +409,7 @@ useEffect(()=>{
   window.addEventListener("pagehide",hide);window.addEventListener("pageshow",restore);
   return()=>{window.removeEventListener("pagehide",hide);window.removeEventListener("pageshow",restore);};
 },[]);
-const reset=()=>{annualWait.current?.abort();clearAnalysisMedia();faceRetryFrame.current=null;setFacePortraitSession(null);photoRequest.current?.abort();if(livePremium){location.assign("/");return;}if(preview){preview.home();return;}setIntro(false);introducedOrder.current=null;readingLock.current=null;welcomed.current=false;reportTiming.current=null;setRelationship("partners");setRecoveryUnlocked(false);clearTimeout(menuTransition.current);menuTransition.current=null;setPaidOrder(null);stopVoice();stopBgm();setScreen("attract");setPaymentError("");setP(null);setResult(null);setDetails(false);setBusy(false);setForm({...blank});setPartner({...blank,gender:"female"});setTarotOrder([]);setSelectedCards([]);setTarotTopic("general");setTarotQuestionId(null);setTarotQrChoice(null);setStoryIndex(null);narratedOrder.current=null;setFailures(0)};
+const reset=()=>{faceAgeApproved.current=false;annualWait.current?.abort();clearAnalysisMedia();faceRetryFrame.current=null;setFacePortraitSession(null);photoRequest.current?.abort();if(livePremium){location.assign("/");return;}if(preview){preview.home();return;}setIntro(false);introducedOrder.current=null;readingLock.current=null;welcomed.current=false;reportTiming.current=null;setRelationship("partners");setRecoveryUnlocked(false);clearTimeout(menuTransition.current);menuTransition.current=null;setPaidOrder(null);stopVoice();stopBgm();setScreen("attract");setPaymentError("");setP(null);setResult(null);setDetails(false);setBusy(false);setForm({...blank});setPartner({...blank,gender:"female"});setTarotOrder([]);setSelectedCards([]);setTarotTopic("general");setTarotQuestionId(null);setTarotQrChoice(null);setStoryIndex(null);narratedOrder.current=null;setFailures(0)};
 function finishSession(keepOrder=false){
   setFaceAdvisor("");
   if(!preview&&!PAYMENT_TEST_MODE&&keepOrder!==true){try{writeKioskOrder(null);}catch{}setRecoverable(null);}
@@ -417,6 +419,7 @@ function finishSession(keepOrder=false){
 function bioDisplayScore(value){const n=Number(value);return Math.max(40,Math.min(100,Math.round(70+(Number.isFinite(n)?n:0)*0.3)))}
 function bioLabel(v){return v>=55?"활동 리듬":v>=15?"상승 리듬":v>-15?"전환 리듬":v>-55?"조절 리듬":"회복 리듬"}
 async function approvePayment(){
+  if(p?.[0]==="face"&&!faceAgeApproved.current&&!preview){setScreen("faceAge");return;}
   if(consultationVoice)void narration.unlock();
   if(paymentLock.current)return;
   const approval=Symbol("payment");
@@ -917,12 +920,16 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
   }} />}
 {screen==="input"&&p?.[0]==="couple"&&<Suspense fallback={productLoading}><CoupleInput relationship={relationship} setRelationship={setRelationship} people={[form,partner]} setPeople={[setForm,setPartner]} price={price(p)} back={reset} confirm={()=>setScreen("pay")}/></Suspense>}
 {screen==="pay"&&p?.[0]==="couple"&&<Suspense fallback={productLoading}><CouplePayment relationship={relationship} people={[form,partner]} price={price(p)} test={PAYMENT_TEST_MODE} title={p[1]} art={p[3]?.image||"/fortune-art/lobby/couple.webp"} description={p[3]?.description} terminalUnavailable={terminalPending(PAYMENT_TEST_MODE,recoverable,settings.paymentStatus)} error={paymentError} busy={busy} recovering={Boolean(recoverable)} mock={settings.mockPayments&&settings.paymentProvider==="mock"} edit={()=>setScreen("input")} approve={approvePayment}/></Suspense>}
+{screen==="faceAge"&&p?.[0]==="face"&&<Stage className="fortune-input face-age-stage" label="관상풀이" title="이용 연령 확인">
+  <FaceAgeForm onAdult={()=>{faceAgeApproved.current=true;setScreen("pay");}}
+    onBack={()=>{reset();setLobbyUnlocked(true);setScreen("home");}}/>
+</Stage>}
 {screen==="photoIntro"&&p&&(p[0]==="face"&&!preview&&!faceAdvisor?
   <Suspense fallback={productLoading}><FaceAdvisorIntro onBack={()=>finishSession(true)} onComplete={name=>{setFaceAdvisor(name);setScreen("photo");}}/></Suspense>:
   <PhotoInterlude key="intro" kind={p[0]} phase="intro" ready onComplete={()=>setScreen("photo")}/>)}
 {screen==="photo"&&paidOrder?.rehearsalLive&&p&&<div className="box center" role={rehearsalLive.photoReady?"note":"alert"}>{rehearsalLive.photoReady?"동의 후 촬영한 사진은 풀이를 위해 AI 제공사로 전송됩니다. 키오스크 리포트나 QR에는 원본 사진을 남기지 않습니다.":"이 서버의 사진 분석 설정이 확인되지 않아 테스트를 시작할 수 없습니다."}{!rehearsalLive.photoReady&&<div><button type="button" onClick={()=>{finishSession(true);setScreen("home");}}>콘텐츠 선택으로 돌아가기</button></div>}</div>}
 {screen==="photo"&&p&&(!paidOrder?.rehearsalLive||rehearsalLive.photoReady)&&<PhotoCapture key={paidOrder?.id} kind={p[0]} offerKioskPortrait={offerKioskPortrait} offerFaceTransform={offerFaceTransform} transformPanel={transformPanel} onTransformRetry={()=>setTransformRetry(n=>n+1)} captureVoiceVolume={consultationVoice?voiceVolume:0} diagnostic={Boolean(preview&&!preview.livePhoto)} equipmentPreview={Boolean(preview)}
-  liveTest={preview?.livePhoto} readiness={preview?.readiness} busy={busy} error={paymentError} fieldCheck={Boolean(preview?.fieldCheck)}
+  faceAgeApproved={faceAgeApproved.current} liveTest={preview?.livePhoto} readiness={preview?.readiness} busy={busy} error={paymentError} fieldCheck={Boolean(preview?.fieldCheck)}
   onExample={(REHEARSAL||KIOSK_REVIEW)&&!paidOrder?.rehearsalLive&&!preview?()=>sendPhoto():undefined}
   initialFaceCapture={faceRetryFrame.current} onClearFaceCapture={()=>{faceRetryFrame.current=null;setPaymentError("");}}
   onBack={()=>{if(paidOrder)finishSession(true);else reset();if(isPhotoProduct(p[0])&&!preview){setLobbyUnlocked(true);setScreen("home");}}} onSubmit={preview&&!preview.livePhoto?undefined:sendPhoto} onSample={preview&&!preview.livePhoto?()=>sendPhoto():undefined} onFault={preview?undefined:()=>void kioskSignal("camera_unavailable")}/>}
