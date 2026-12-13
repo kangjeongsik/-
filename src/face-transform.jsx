@@ -7,6 +7,7 @@ export function FaceTransformConsent({value,onChange,busy}){
  const selected=isFaceTransformConcept(value?.concept);
  return <fieldset className="face-transform-consent">
    <legend>관상풀이 뒤 사진 연출 · 선택</legend>
+   <p>미리 골라두면 상담하는 동안 사진을 준비하고 마지막에 보여 드려요.</p>
    <label>원하는 엔딩 <select value={value?.concept??""} disabled={busy}
      onChange={e=>onChange(e.target.value?{concept:e.target.value}:{})}>
      <option value="">사진 연출 안 함</option>
@@ -42,10 +43,7 @@ export function FaceTransformFinale({transformation,source,onContinue}){
    document.addEventListener("visibilitychange",conceal);
    return()=>{clearTimeout(expire);clearTimeout(settle);window.removeEventListener("pagehide",finish);document.removeEventListener("visibilitychange",conceal);};
  },[]);
- if(!concept||!photo||error)return <section className="face-transform-finale" aria-label="사진 연출 안내">
-    <p role="status">사진 연출을 표시하지 못했어요. 관상풀이는 그대로 볼 수 있습니다.</p>
-    <button type="button" className="photo-primary" onClick={onContinue}>관상 리포트 보기</button>
-  </section>;
+ if(!concept||!photo||error)return <FaceTransformationStatus source={source} onContinue={onContinue}/>;
  return <section className="face-transform-finale" aria-label="사진 연출">
    <small>FORTUNE · 운명의 거울</small><h1>{concept.title}</h1>
    <figure className={"face-transform-frame"+(phase==="reveal"?" face-transform-dissolve":"")} style={{"--face-transform-duration":transformClientMs+"ms"}}>
@@ -87,5 +85,15 @@ export function FaceTransformReportCover({posterKey,viewToken}){
     <h2>{faceTransformConcepts[photo.style].title}</h2>
     <figure className="face-transform-frame"><img src={photo.image} alt="선택한 AI 합성 사진" onError={()=>setPhoto(null)}/></figure>
     <p>AI로 연출한 이미지입니다.</p>
+ </section>;
+}
+export function FaceTransformationStatus({pending,source,onContinue}){
+ const original=transformImage(source);
+ return <section className="face-transform-finale" aria-label="사진 연출 상태">
+   <h1>{pending?"선택한 사진을 만들고 있어요":"사진 연출을 완료하지 못했어요"}</h1>
+   {original&&<><figure className="face-transform-frame"><img src={original} alt="합성하지 않은 원본 촬영 사진"/></figure>
+     <p>원본 촬영 사진 · 합성 전</p></>}
+   <p role="status">{pending?"합성이 끝나면 이 자리에서 자동으로 보여 드립니다.":"이번에는 합성 이미지를 받지 못했습니다. 원본 사진은 QR에 넣지 않아요."}</p>
+   <button type="button" className="photo-primary" onClick={onContinue}>{pending?"사진 연출 취소하고 리포트 보기":"관상 리포트 보기"}</button>
  </section>;
 }

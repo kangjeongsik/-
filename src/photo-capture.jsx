@@ -1,3 +1,4 @@
+import {faceTransformInput} from "./face-transform-client.js";
 import {makeFacePortrait} from "./face-portrait-geometry.js";
 import {drawFacePortraitWash} from "./face-portrait-wash.js";
 import {SessionFacePortrait} from "./face-portrait.jsx";
@@ -20,11 +21,12 @@ import {FaceGuidedProgress} from "./face-guided-progress.jsx";
 import {createFaceCaptureCue,faceCapturePrompt,startFaceCaptureCountdown} from "./photo-face-capture-cue.js";
 import "./photo-capture.css";
 
-export function PhotoCapture({kind,offerKioskPortrait=false,preflight,diagnostic=false,equipmentPreview,liveTest,readiness,fieldCheck=false,initialFaceCapture,onClearFaceCapture,onContinue,onSubmit,onBack,onFault,busy,error,onSample,onExample,captureVoiceVolume}){
+export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=false,preflight,diagnostic=false,equipmentPreview,liveTest,readiness,fieldCheck=false,initialFaceCapture,onClearFaceCapture,onContinue,onSubmit,onBack,onFault,busy,error,onSample,onExample,captureVoiceVolume}){
   const palm=kind==="palm";
   const remembered=initialFaceCapture?.expiresAt>Date.now()?initialFaceCapture:null;
   const restored=useRef(Boolean(remembered)).current;
   const [faceAudience,setFaceAudience]=useState(()=>normalizeFaceAudience(remembered?.faceAudience));
+  const [selection,setSelection]=useState({});
   const [portraitConsent,setPortraitConsent]=useState(Boolean(remembered?.portraitConsent));
   const portraitFrameRef=useRef(remembered?.portraitImage??null);
   const expiresFace=useRef(remembered?.expiresAt??0);
@@ -410,6 +412,7 @@ export function PhotoCapture({kind,offerKioskPortrait=false,preflight,diagnostic
     },1000);
   }
   function retake(){
+    setSelection({});
     palmRegion.current=null;setManualReview(false);scanRef.current?.clear();
     setImage(null);portraitFrameRef.current=null;setGeometry(null);setIssue("");setPalmConfirmed(false);
     if(guidedFace||palmDesk){
@@ -470,7 +473,7 @@ export function PhotoCapture({kind,offerKioskPortrait=false,preflight,diagnostic
       <FaceCaptureView consent={consent} ready={ready} cameraFailed={cameraFailed} tracking={tracking} image={image} aspect={aspect} geometry={geometry}
         count={count} capturing={capturing} busy={busy} issue={issue} error={error} quality={qualityPreview} diagnostic={diagnostic}
         readinessText={photoReadinessText[analysisIssue]} canAnalyze={!analysisIssue} portraitOffered={kioskPortraitOffered} sampleAction={sampleAction} rehearsalExample={Boolean(onExample)}
-        faceAudience={faceAudience} setFaceAudience={setFaceAudience}
+        faceAudience={faceAudience} setFaceAudience={value=>{setSelection({});setFaceAudience(value);}} offerFaceTransform={offerFaceTransform} faceTransform={selection.generation===expiresFace.current?selection.value:null} onFaceTransform={value=>setSelection({generation:expiresFace.current,value})}
         portraitConsent={portraitConsent} setPortraitConsent={setPortraitConsent} camera={camera} fieldCheck={fieldCheck} restored={restored&&connection===0}
         multiCapture={multiCapture} guidePhase={scanState?.phase} guidePanel={multiCapture&&scanState&&!image&&scanState.phase!=="idle"?<FaceGuidedProgress state={scanState}
           onNext={()=>scanRef.current.next()} onRetry={()=>scanRef.current.retry(performance.now())}
@@ -479,9 +482,10 @@ export function PhotoCapture({kind,offerKioskPortrait=false,preflight,diagnostic
         onReconnect={()=>{setCameraFailed(false);setIssue("");setConnection(value=>value+1);}}
         onAnalyze={onSubmit?()=>{
           if(!image||analysisIssue||Date.now()>=expiresFace.current)return;
-          const extra=kioskPortraitInput();
+          const transformation=faceTransformInput({...((selection.generation===expiresFace.current&&selection.value)||{}),available:offerFaceTransform&&faceAudience==="adult",kind});
+          const extra=transformation?{}:kioskPortraitInput();
           const input={image,hand,consent:true,faceAudience,...extra};
-          onSubmit(input,makeFacePortrait(geometry,aspect),{image,geometry,aspect,expiresAt:expiresFace.current,faceAudience,...extra});
+          onSubmit(input,makeFacePortrait(geometry,aspect),{image,geometry,aspect,expiresAt:expiresFace.current,faceAudience,...extra},transformation);
         }:undefined} onRetake={retake} onBack={onBack}/>
     </PhotoStage>;
   }

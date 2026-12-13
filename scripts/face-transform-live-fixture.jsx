@@ -1,5 +1,6 @@
 import React,{useState} from "react";
 import {createRoot} from "react-dom/client";
+import {PhotoCapture} from "../src/photo-capture.jsx";
 import {PhotoResult} from "../src/photo-result.jsx";
 import MobileReport from "../src/mobile-report.jsx";
 import {useFaceTransformJob} from "../src/face-transform-session.js";
@@ -17,16 +18,29 @@ const draft={
  }
 };
 function Fixture(){
- const [order,setOrder]=useState(draft.id);
- const state=useFaceTransformJob("",{deadlineMs:q.has("timeout")?350:6000});
+ const [order,setOrder]=useState(draft.id),[screen,setScreen]=useState("capture");
+ const [source,setSource]=useState(null);
+ const expiresAt=React.useRef(Date.now()+120000).current;
+ const state=useFaceTransformJob("",{deadlineMs:q.has("timeout")?350:30000});
  if(q.has("report"))return <MobileReport result={draft}/>;
+ function analysis(input,_portrait,captured,choice){
+   setSource(captured.image);setScreen("analyzing");
+   const id=order;
+   setTimeout(()=>{
+     if(document.getElementById("qa-order")?.dataset.order!==id)return;
+     if(choice)state.start({orderId:id,style:choice.concept,photo:input.image,consent:choice.consent,adult:choice.adult,share:choice.share});
+     setScreen("result");
+   },250);
+ }
  return <>
- <button id="nextGuest" onClick={()=>{state.clear();setOrder("TEST-NEXT");}}>다음 고객 (검증)</button>
- <PhotoResult key={order} result={{...draft,id:order}} capturedPhoto={{image}} offerFaceTransform={!q.has("noPhoto")}
+ <button id="nextGuest" onClick={()=>{state.clear();setOrder("TEST-NEXT");setScreen("capture");setSource(null);}}>다음 고객 (검증)</button>
+ <span id="qa-order" hidden data-order={order}/>
+ {screen==="capture"?<PhotoCapture key={order} kind="face" offerFaceTransform={!q.has("noPhoto")} initialFaceCapture={{image,aspect:1,expiresAt,faceAudience:q.has("neutral")?"neutral":"adult"}} onSubmit={analysis}/>:
+ screen==="analyzing"?<p role="status">관상 분석 중</p>:
+ <PhotoResult key={order} result={{...draft,id:order}} capturedPhoto={source?{image:source}:null}
   faceTransformation={state.state?.orderId===order?state.state:null}
-  onFaceTransformStart={choice=>state.start({orderId:order,style:choice.concept,photo:image,consent:choice.consent,adult:choice.adult,share:choice.share})}
   onFaceTransformShare={state.shareFor} onFaceTransformDismiss={state.dismissImage}
-  onFaceTransformSkip={state.clear} finish={state.clear} allowLan sound={false}/>
+  onFaceTransformSkip={state.clear} finish={state.clear} allowLan sound={false}/>}
  </>;
 }
 if(q.has("report"))history.replaceState(null,"","/view/"+viewToken+location.hash);

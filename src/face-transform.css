@@ -12,7 +12,3 @@
 .face-transform-cover{margin-bottom:1rem}
 .face-transform-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:.7rem}
 .face-transform-actions button[aria-pressed=true]{outline:2px solid #ffdca5}
-
-.face-transform-player:not([hidden]){display:contents}
-.face-transform-player[hidden]{display:none}
-.fortune-kiosk:has(> .face-transform-player:not([hidden]) > .photo-story-theater){padding-top:0}

@@ -1,6 +1,5 @@
-import {FaceTransformFinale,FaceTransformConsent} from "./face-transform.jsx";
+import {FaceTransformFinale,FaceTransformationStatus} from "./face-transform.jsx";
 import {KioskPortraitReceipt} from "./face-portrait-kiosk.jsx";
-import {faceTransformCue,faceTransformInput} from "./face-transform-client.js";
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import QRCode from "qrcode";
 import {PhotoStage} from "./photo-stage.jsx";
@@ -22,7 +21,7 @@ import {alternateFacePlayback,facePlaybackForReport} from "./face-stage-reading.
 import {palmLineStory} from "./palm-line-story.js";
 import {photoTestPresentation} from "./fortune-photo-test-presentation.js";
 
-export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,previewUrl,mobile,allowLan,finish,localValidation,shareLocalValidation=false,speak,stop,sound,onVoiceChange,advisor,faceVoiceRequest,faceVoiceVolume,faceFinaleMode,eventLookalike,onEventDone,photoStoryTest=false,offerFaceTransform=false,onFaceTransformStart,faceTransformation,onFaceTransformShare,onFaceTransformDismiss,onFaceTransformSkip}){
+export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,previewUrl,mobile,allowLan,finish,localValidation,shareLocalValidation=false,speak,stop,sound,onVoiceChange,advisor,faceVoiceRequest,faceVoiceVolume,faceFinaleMode,eventLookalike,onEventDone,photoStoryTest=false,faceTransformation,onFaceTransformShare,onFaceTransformDismiss,onFaceTransformSkip}){
   const kind=result.type,d=photoDesign[kind];
   const sample=Boolean(previewUrl)||result.report.mode==="demo";
   const liveFace=kind==="face"&&localValidation&&!sample&&result.report.mode==="ai";
@@ -79,47 +78,6 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
     "이번에는 맞춤 해설 대본을 준비하지 못했습니다. 이 사진에서 실제로 확인한 부위와 관찰을 먼저 보여 드립니다."):"";
   const hasTheater=!mobile&&consultation?.version===3&&Array.isArray(consultation.scenes)&&consultation.scenes.length>0;
   const [showReport,setShowReport]=useState(false),[showFinale,setShowFinale]=useState(false);
-  const [transformSelection,setTransformSelection]=useState({}),[choosing,setChoosing]=useState(false);
-  const choiceUsed=useRef(false),choiceFocus=useRef(null),wasChoosing=useRef(false);
-  const considering=Boolean(transformSelection.concept);
-  const choiceAt=offerFaceTransform&&kind==="face"&&!mobile&&!sample&&result.report.faceConsultationStatus==="ready"?faceTransformCue(consultation?.scenes):null;
-  const choiceScene=choiceAt===null?null:consultation.scenes[choiceAt];
-  useEffect(()=>{
-    if(!choosing)return;
-    if(!considering)choiceFocus.current?.focus({preventScroll:true});
-    const expire=setTimeout(()=>{setChoosing(false);setTransformSelection({});},considering?30000:15000);
-    return()=>clearTimeout(expire);
-  },[choosing,considering]);
-  useEffect(()=>{
-    if(wasChoosing.current&&!choosing)document.querySelector(".face-transform-player h1")?.focus({preventScroll:true});
-    wasChoosing.current=choosing;
-  },[choosing]);
-  useEffect(()=>{if(!offerFaceTransform&&choosing){setChoosing(false);setTransformSelection({});}},[offerFaceTransform,choosing]);
-  useEffect(()=>{
-    if(showFinale!=="transform"||faceTransformation?.status!=="pending")return;
-    const expire=setTimeout(()=>{onFaceTransformSkip?.();openReport(true);},18000);
-    return()=>clearTimeout(expire);
-  },[showFinale,faceTransformation?.status]);
-  function naturalCue(scene){
-    if(!choiceUsed.current&&choiceScene&&scene===choiceScene&&!document.hidden){
-      choiceUsed.current=true;setChoosing(true);return true;
-    }
-    return false;
-  }
-  function showPlayer(player){
-    if(kind!=="face")return player;
-    const choice=faceTransformInput({...transformSelection,available:offerFaceTransform,kind});
-    return <>
-      <div className="face-transform-player" hidden={choosing}>{player}</div>
-      {choosing&&<section className="face-transform-finale" role="dialog" aria-modal="true" aria-label="사진 엔딩 선택">
-        <h1 ref={choiceFocus} tabIndex={-1}>어떤 모습으로 바뀔까요?</h1>
-        <p>{considering?"고른 모습은 마지막에 보여 드려요. 동의하지 않으면 사진 없이 풀이를 이어갑니다.":"15초 안에 원하는 모습을 골라 주세요. 선택하지 않으면 사진 없이 풀이를 이어갑니다."}</p>
-        <FaceTransformConsent value={transformSelection} onChange={setTransformSelection}/>
-        <div className="face-transform-actions"><button type="button" className="photo-primary" disabled={!choice} onClick={()=>{onFaceTransformStart?.(choice);setChoosing(false);setTransformSelection({});}}>선택하고 풀이 계속 듣기</button>
-        <button type="button" className="photo-secondary" onClick={()=>{setChoosing(false);setTransformSelection({});}}>선택 없이 이어 듣기</button></div>
-      </section>}
-    </>;
-  }
   const finalePlayed=useRef(false);
   const stageHeading=useRef(null),reportHeading=useRef(null),transition=useRef(false);
   useEffect(()=>{
@@ -130,7 +88,10 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
     window.scrollTo(0,0);
   },[hasTheater,showReport]);
   function openReport(open){setShowFinale(false);transition.current=true;setShowReport(open);if(open)onEventDone?.();}
-  function directReport(){choiceUsed.current=true;setChoosing(false);if(faceTransformation)onFaceTransformSkip?.();openReport(true);}
+  function directReport(){
+    if(faceTransformation?.image||faceTransformation?.status==="pending"||faceTransformation?.status==="unavailable")completeConsultation();
+    else openReport(true);
+  }
   function finishTransform(){
     onFaceTransformDismiss?.(result.id);
     if(!faceTransformation?.share)onFaceTransformSkip?.();
@@ -146,21 +107,24 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
     }
     openReport(true);
   }
+  useEffect(()=>{
+    if(!hasTheater&&faceTransformation&&!showReport&&!finalePlayed.current)completeConsultation();
+  },[hasTheater,faceTransformation?.status,showReport]);
   if(showFinale==="transform"){
     if(faceTransformation?.status==="ready"&&faceTransformation.image)return <FaceTransformFinale
       transformation={faceTransformation} source={capturedPhoto?.image} onContinue={finishTransform}/>;
-    const pending=faceTransformation?.status==="pending";
-    return <section className="face-transform-finale"><p role="status">{pending?"선택한 사진 연출을 준비하고 있어요. 기다리지 않고 관상풀이를 볼 수도 있습니다.":"이번 사진 연출은 표시할 수 없어요. 관상풀이는 그대로 볼 수 있습니다."}</p><button type="button" className="photo-primary" onClick={()=>{onFaceTransformSkip?.();openReport(true);}}>사진 없이 리포트 보기</button></section>;
+    return <FaceTransformationStatus pending={faceTransformation?.status==="pending"} source={capturedPhoto?.image}
+      onContinue={()=>{onFaceTransformSkip?.();openReport(true);}}/>;
   }
   if(showFinale==="event"&&eventLookalike)return <ConnectedEventFinale match={eventLookalike} onContinue={()=>openReport(true)}/>;
   if(showFinale==="event")return <FaceEventEnded onContinue={()=>openReport(true)}/>;
   if(showFinale)return <FaceFinale onContinue={()=>openReport(true)}/>;
-  if(hasTheater&&!showReport&&!sample&&kind==="face"&&(!faceBrief||Boolean(faceVoiceRequest))&&faceAdvisorId(result.report.faceAdvisorId))return showPlayer(<FaceAdvisorPlayer
+  if(hasTheater&&!showReport&&!sample&&kind==="face"&&(!faceBrief||Boolean(faceVoiceRequest))&&faceAdvisorId(result.report.faceAdvisorId))return <FaceAdvisorPlayer
     report={result.report} consultation={consultation} request={faceVoiceRequest} portrait={portrait}
     capturedPhoto={capturedPhoto} sound={sound} onVoiceChange={onVoiceChange} volume={faceVoiceVolume} advisor={advisor}
-    onReport={directReport} onComplete={completeConsultation} focusRef={stageHeading} choicePaused={choosing} onNaturalCue={naturalCue}/>);
-  if(hasTheater&&!showReport)return showPlayer(<PhotoConsultationPlayer kind={kind} report={result.report} consultation={consultation}
-    speak={speak} stop={stop} sound={faceBrief?false:sound} onVoiceChange={faceBrief?undefined:onVoiceChange} faceNotice={faceNotice} autoStart={kind==="face"} theater portrait={mobile?null:portrait} capturedPhoto={mobile?null:capturedPhoto} advisor={advisor} onReport={directReport} onComplete={completeConsultation} sample={sample} focusRef={stageHeading} choicePaused={choosing} onNaturalCue={naturalCue}/>);
+    onReport={directReport} onComplete={completeConsultation} focusRef={stageHeading}/>;
+  if(hasTheater&&!showReport)return <PhotoConsultationPlayer kind={kind} report={result.report} consultation={consultation}
+    speak={speak} stop={stop} sound={faceBrief?false:sound} onVoiceChange={faceBrief?undefined:onVoiceChange} faceNotice={faceNotice} autoStart={kind==="face"} theater portrait={mobile?null:portrait} capturedPhoto={mobile?null:capturedPhoto} advisor={advisor} onReport={directReport} onComplete={completeConsultation} sample={sample} focusRef={stageHeading}/>;
   const localUrl=localValidation&&/^[a-f0-9]{48}$/.test(result.viewToken??"")?
     new URL("/view/"+result.viewToken+"?source=photo-local",location.origin).href:null;
   return <PhotoStage kind={kind} phase="result">

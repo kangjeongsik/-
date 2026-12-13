@@ -7,7 +7,7 @@ import {localPhotoVoices} from "./photo-narration-voice.js";
 import "./photo-consultation-player.css";
 import {ConsultationSkip,NarrationMute} from "./consultation-playback-controls.jsx";
 
-export function PhotoConsultationPlayer({portrait,capturedPhoto,kind,report,consultation,speak,stop,sound,onVoiceChange,onSceneChange,theater=false,onReport,onComplete,sample,focusRef,advisor,faceNotice="",autoStart=false,startIndex=0,choicePaused=false,onNaturalCue}){
+export function PhotoConsultationPlayer({portrait,capturedPhoto,kind,report,consultation,speak,stop,sound,onVoiceChange,onSceneChange,theater=false,onReport,onComplete,sample,focusRef,advisor,faceNotice="",autoStart=false,startIndex=0}){
   const [index,setIndex]=useState(startIndex),[playing,setPlaying]=useState(autoStart||Boolean(faceNotice)),[audio,setAudio]=useState(false);
   const [muted,setMuted]=useState(false),[voiceFailed,setVoiceFailed]=useState(false);
   const retryCurrent=useRef(null);
@@ -17,7 +17,7 @@ export function PhotoConsultationPlayer({portrait,capturedPhoto,kind,report,cons
   const [started,setStarted]=useState(autoStart||Boolean(faceNotice)),[shown,setShown]=useState(autoStart||faceNotice?startIndex:null);
   const [voices,setVoices]=useState([]),[chosen,setChosen]=useState(undefined);
   const voice=useRef({speak,stop,onReport,onComplete});
-  voice.current={speak,stop,onReport,onComplete,onNaturalCue};
+  voice.current={speak,stop,onReport,onComplete};
   useEffect(()=>{
     if(!theater||!window.speechSynthesis)return;
     const synth=window.speechSynthesis;
@@ -33,13 +33,13 @@ export function PhotoConsultationPlayer({portrait,capturedPhoto,kind,report,cons
   useEffect(()=>{onSceneChange?.(index);},[index,onSceneChange]);
   const last=index===playback.scenes.length-1;
   useEffect(()=>{
-    if(!playing||!scene||choicePaused)return;
+    if(!playing||!scene)return;
     let active=true,waiting,guard,submitted=false,voiceStarted=false,settled=false;
     const advance=delay=>{
       if(!active||waiting!==undefined)return;
       waiting=setTimeout(()=>{
         if(last){setPlaying(false);if(theater)(voice.current.onComplete??voice.current.onReport)?.();}
-        else {voice.current.onNaturalCue?.(playback.scenes[index+1],index+1);setIndex(index+1);}
+        else setIndex(index+1);
       },delay);
     };
     const opening=index===0||scene.label!==playback.scenes[index-1].label;
@@ -81,7 +81,7 @@ export function PhotoConsultationPlayer({portrait,capturedPhoto,kind,report,cons
       active=false;retryCurrent.current=null;clearTimeout(waiting);clearTimeout(guard);
       if(submitted)voice.current.stop?.();
     };
-  },[index,last,playing,scene,voiceEnabled,theater,playback,captionSchedule,chosen,kind,faceNotice,choicePaused]);
+  },[index,last,playing,scene,voiceEnabled,theater,playback,captionSchedule,chosen,kind,faceNotice]);
   const go=next=>{if(next>=playback.scenes.length){setPlaying(false);voice.current.onReport?.();return;}setStarted(true);setShown(next);setIndex(next);setPlaying(true);};
   if(theater){
     const visibleIndex=started?(shown??-1):-1;
