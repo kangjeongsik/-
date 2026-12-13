@@ -1,6 +1,6 @@
 import {FaceTransformConsent} from "./face-transform.jsx";
-import React from "react";
-import {faceReadingAudienceOptions} from "./face-reading-cases.js";
+import React,{useState} from "react";
+import {faceAgeBand,facePhotoAllowed,seoulBirthDate} from "./face-age-gate.js";
 import {FaceScan} from "./captured-face-frame.jsx";
 import {faceScanPhase} from "./face-scan-mesh.js";
 import "./face-capture-view.css";
@@ -41,7 +41,8 @@ function FaceConsent({diagnostic,rehearsalExample,offer,checked,setChecked}){
 
 export function FaceCaptureView({consent,ready,cameraFailed,tracking,image,aspect,geometry,count,capturing,busy,issue,error,quality,
   readinessText,canAnalyze,diagnostic,portraitOffered,portraitConsent,setPortraitConsent,
-  faceAudience,setFaceAudience,offerFaceTransform,transformPanel,onTransformRetry,faceTransform,onFaceTransform,camera,onStartCamera,onReconnect,onAnalyze,onRetake,onBack,fieldCheck,restored,multiCapture=false,guidePanel,guidePhase,sampleAction,rehearsalExample}){
+  faceAudience,setFaceAudience,ageGate,offerFaceTransform,transformPanel,onTransformRetry,faceTransform,onFaceTransform,camera,onStartCamera,onReconnect,onAnalyze,onRetake,onBack,fieldCheck,restored,multiCapture=false,guidePanel,guidePhase,sampleAction,rehearsalExample}){
+  const [photoConsent,setPhotoConsent]=useState(false);
   const phase=faceScanPhase({image,ready,count,capturing,geometry});
   const liveScanning=multiCapture&&consent&&ready&&!image&&(guidePhase==="capture"||guidePhase==="retry");
   const shownPhase=consent&&!ready&&!image?(cameraFailed?"카메라 연결 확인":"카메라 연결 중"):
@@ -82,19 +83,26 @@ export function FaceCaptureView({consent,ready,cameraFailed,tracking,image,aspec
           <h2>사진을 확인해 주세요</h2>
           <p>눈·코·입과 얼굴 윤곽이 선명하게 보이면 분석을 시작하세요. 흐리거나 가려졌다면 다시 촬영할 수 있습니다. {multiCapture&&"이번 풀이는 정면 사진 한 장으로 진행합니다. 옆모습은 촬영 안내에만 사용해요."}</p>
         </div>)}
-        {!consent&&<FaceConsent diagnostic={diagnostic} rehearsalExample={rehearsalExample} offer={portraitOffered&&!rehearsalExample} checked={portraitConsent} setChecked={setPortraitConsent}/>}
-        {image&&onAnalyze&&canAnalyze&&!diagnostic&&<label className="face-capture-audience">
-          <span>누가 듣는 풀이인가요? <small>선택</small></span>
-          <select value={faceAudience} disabled={busy} onChange={event=>setFaceAudience(event.target.value)}>
-            {["neutral","child","teen","adult"].map(id=>faceReadingAudienceOptions.find(item=>item[0]===id))
-              .map(([id,label])=><option key={id} value={id}>{label}</option>)}
-          </select>
-          <small>선택한 연령대는 상황에 맞는 예시를 위해 사진과 함께 OpenAI에 전달됩니다. 만 19세 이상은 성인을 선택하면 사진 변신 네 가지를 확인할 수 있어요.</small>
-        </label>}
+        {!consent&&ageGate&&<form className="face-capture-audience" onSubmit={event=>{
+          event.preventDefault();
+          const form=event.currentTarget;
+          const band=faceAgeBand(new FormData(form).get("birthDate"));
+          setPhotoConsent(false);setFaceAudience(band);
+          form.reset();
+        }}>
+          <label htmlFor="face-birthdate">생년월일</label>
+          <input id="face-birthdate" name="birthDate" type="date" autoComplete="off" min="1900-01-01" max={seoulBirthDate()} required onChange={()=>{if(faceAudience)setFaceAudience("");}}/>
+          <small>이 기기에서 나이 구간만 확인합니다. 생년월일은 저장하거나 전송하지 않습니다.</small>
+          <button type="submit" className="photo-secondary">나이 확인</button>
+          {faceAudience&&<p role="status">{faceAudience==="child"?"만 14세 미만은 얼굴 촬영을 이용할 수 없어요.":faceAudience==="teen"?"현재 청소년에게는 실사진 AI 풀이를 제공하지 않아요.":"만 19세 이상으로 입력하셨습니다. 안내를 읽고 계속해 주세요."}</p>}
+        </form>}
+        {!consent&&(!ageGate||facePhotoAllowed(faceAudience))&&<FaceConsent diagnostic={diagnostic} rehearsalExample={rehearsalExample} offer={portraitOffered&&!rehearsalExample} checked={portraitConsent} setChecked={setPortraitConsent}/>}
+
         {image&&onAnalyze&&canAnalyze&&!diagnostic&&(offerFaceTransform||transformPanel)&&faceAudience==="adult"&&<FaceTransformConsent value={offerFaceTransform?faceTransform:null} onChange={onFaceTransform} busy={busy} status={offerFaceTransform?"ready":transformPanel} onRetry={onTransformRetry}/>}
         {image&&readinessText&&<p className="face-capture-readiness" role="status">{readinessText}</p>}
+        {!consent&&ageGate&&facePhotoAllowed(faceAudience)&&<label className="face-capture-portrait"><input type="checkbox" checked={photoConsent} onChange={event=>setPhotoConsent(event.target.checked)}/><span>얼굴 사진 수집·이용 및 안내된 AI 분석을 위한 처리에 동의합니다.</span></label>}
         <div className="face-capture-actions">
-          {!consent&&<button type="button" className="photo-primary" onClick={onStartCamera}>동의하고 카메라 켜기</button>}
+          {!consent&&(!ageGate||facePhotoAllowed(faceAudience))&&<button type="button" className="photo-primary" disabled={ageGate&&!photoConsent} onClick={()=>{if(!ageGate||photoConsent){setPhotoConsent(false);onStartCamera();}}}>동의하고 카메라 켜기</button>}
           {image&&onAnalyze&&<button type="button" className="photo-primary" disabled={busy||!canAnalyze} onClick={onAnalyze}>{rehearsalExample?"가상 사례로 결과 보기":restored?"같은 사진으로 다시 분석":"동의하고 분석 시작"}</button>}
           {image&&<button type="button" className="photo-secondary" disabled={busy} onClick={onRetake}>다시 촬영</button>}
           {cameraFailed&&!image&&<button type="button" className="photo-primary" disabled={busy} onClick={onReconnect}>카메라 다시 연결</button>}

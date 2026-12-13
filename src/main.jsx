@@ -563,6 +563,7 @@ async function sendPhoto(input,localPortrait=null,captured=null,transformation=n
        }
       const retake=["photo_retake","palm_more_detail","invalid_input"].includes(parsed.code);
       const noExtra=preview?.fieldCheck?"":"추가 결제 없이 ";
+      if(parsed.code==="face_age_gate_required"){setAnalysisPhoto(null);setPaymentError("생년월일과 촬영 동의를 다시 확인해 주세요.");setScreen("photo");return;}
       const photoBlocked=["ai_price_unverified","ai_budget_exceeded","ai_budget_unconfigured","ai_attempt_limit","ai_input_limit","ai_output_limit","camera_analysis_unavailable","provider_auth","provider_model_access","provider_billing"];
       if(isFace)faceFailure(preview?.fieldCheck&&parsed.checkDetail?parsed.checkDetail:parsed.code);
       else if(preview?.fieldCheck&&["provider_auth","provider_model_access","provider_billing"].includes(parsed.checkDetail??parsed.code)){

@@ -1,3 +1,4 @@
+import {facePhotoGatePassed} from "../src/face-age-gate.js";
 import {createLiveTarot} from "./tarot-live.js";
 import {newTarotReceipt,projectTarotPublic,tarotLiveEdition,tarotLivePolicy,tarotReceiptLimits,tarotShareKeys,tarotStarter} from "./tarot-release.js";
 import express from "express";
@@ -961,6 +962,8 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
       noteAi(kind,"demo");
       return s.json(result);
     }
+    if(kind==="face"&&!facePhotoGatePassed(input))
+      return rejectPhoto(403,"face_age_gate_required");
     const config=photoVisionConfig();
     if(mode!=="live"||!config){
       noteAi(kind,mode,"camera_analysis_unavailable");
