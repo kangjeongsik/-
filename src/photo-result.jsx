@@ -1,4 +1,6 @@
+import {FaceTransformFinale,FaceTransformConsent} from "./face-transform.jsx";
 import {KioskPortraitReceipt} from "./face-portrait-kiosk.jsx";
+import {faceTransformInput} from "./face-transform-client.js";
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import QRCode from "qrcode";
 import {PhotoStage} from "./photo-stage.jsx";
@@ -20,11 +22,25 @@ import {alternateFacePlayback,facePlaybackForReport} from "./face-stage-reading.
 import {palmLineStory} from "./palm-line-story.js";
 import {photoTestPresentation} from "./fortune-photo-test-presentation.js";
 
-export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,previewUrl,mobile,allowLan,finish,localValidation,shareLocalValidation=false,speak,stop,sound,onVoiceChange,advisor,faceVoiceRequest,faceVoiceVolume,faceFinaleMode,eventLookalike,onEventDone,photoStoryTest=false}){
+export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,previewUrl,mobile,allowLan,finish,localValidation,shareLocalValidation=false,speak,stop,sound,onVoiceChange,advisor,faceVoiceRequest,faceVoiceVolume,faceFinaleMode,eventLookalike,onEventDone,photoStoryTest=false,offerFaceTransform=false,onFaceTransformStart,faceTransformation,onFaceTransformShare,onFaceTransformDismiss,onFaceTransformSkip}){
   const kind=result.type,d=photoDesign[kind];
   const sample=Boolean(previewUrl)||result.report.mode==="demo";
   const liveFace=kind==="face"&&localValidation&&!sample&&result.report.mode==="ai";
   const [share,setShare]=useState(false),[code,setCode]=useState("");
+  const [posterKey,setPosterKey]=useState(null),[preparingQr,setPreparingQr]=useState(false),[posterError,setPosterError]=useState(false);
+  const mounted=useRef(true);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+  async function shareReport(){
+    if(preparingQr)return;
+    if(faceTransformation?.share&&faceTransformation.status==="ready"&&!posterKey){
+      setPreparingQr(true);
+      const key=await onFaceTransformShare?.(result.id);
+      if(!mounted.current)return;
+      if(document.hidden){setPreparingQr(false);return;}
+      setPosterKey(key??null);setPosterError(!key);setPreparingQr(false);
+    }
+    setShare(true);
+  }
   const [saving,setSaving]=useState(false),[saveError,setSaveError]=useState("");
   const [reportFile,setReportFile]=useState(null);
   useEffect(()=>()=>{if(reportFile)URL.revokeObjectURL(reportFile);},[reportFile]);
@@ -63,6 +79,7 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
     "이번에는 맞춤 해설 대본을 준비하지 못했습니다. 이 사진에서 실제로 확인한 부위와 관찰을 먼저 보여 드립니다."):"";
   const hasTheater=!mobile&&consultation?.version===3&&Array.isArray(consultation.scenes)&&consultation.scenes.length>0;
   const [showReport,setShowReport]=useState(false),[showFinale,setShowFinale]=useState(false);
+  const [transformSelection,setTransformSelection]=useState({});
   const finalePlayed=useRef(false);
   const stageHeading=useRef(null),reportHeading=useRef(null),transition=useRef(false);
   useEffect(()=>{
@@ -73,12 +90,34 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
     window.scrollTo(0,0);
   },[hasTheater,showReport]);
   function openReport(open){setShowFinale(false);transition.current=true;setShowReport(open);if(open)onEventDone?.();}
+  function directReport(){if(faceTransformation&&!finalePlayed.current)onFaceTransformSkip?.();openReport(true);}
+  function finishTransform(){
+    onFaceTransformDismiss?.(result.id);
+    if(!faceTransformation?.share)onFaceTransformSkip?.();
+    openReport(true);
+  }
   function completeConsultation(){
+    if(kind==="face"&&!mobile&&!sample&&offerFaceTransform&&!finalePlayed.current){
+      finalePlayed.current=true;setShowFinale("transform");return;
+    }
     if(eventLookalike&&!mobile&&!sample&&!finalePlayed.current){finalePlayed.current=true;setShowFinale("event");return;}
     if(shouldShowFaceFinale({mode:faceFinaleMode,kind,mobile,sample,complete:true,alreadyShown:finalePlayed.current})){
       finalePlayed.current=true;setShowFinale(true);return;
     }
     openReport(true);
+  }
+  if(showFinale==="transform"){
+    if(faceTransformation?.status==="ready"&&faceTransformation.image)return <FaceTransformFinale
+      transformation={faceTransformation} source={capturedPhoto?.image} onContinue={finishTransform}/>;
+    if(!faceTransformation&&offerFaceTransform){
+      const choice=faceTransformInput({...transformSelection,available:offerFaceTransform,kind});
+      return <section className="face-transform-finale"><h1>어떤 모습으로 바뀔까요?</h1>
+        <FaceTransformConsent value={transformSelection} onChange={setTransformSelection}/>
+        <div className="face-transform-actions"><button type="button" className="photo-primary" disabled={!choice} onClick={()=>onFaceTransformStart?.(choice)}>선택한 엔딩 만들기</button>
+        <button type="button" className="photo-secondary" onClick={()=>openReport(true)}>사진 없이 리포트 보기</button></div></section>;
+    }
+    const pending=faceTransformation?.status==="pending";
+    return <section className="face-transform-finale"><p role="status">{pending?"선택한 사진 연출을 준비하고 있어요. 기다리지 않고 관상풀이를 볼 수도 있습니다.":"이번 사진 연출은 표시할 수 없어요. 관상풀이는 그대로 볼 수 있습니다."}</p><button type="button" className="photo-primary" onClick={()=>{onFaceTransformSkip?.();openReport(true);}}>사진 없이 리포트 보기</button></section>;
   }
   if(showFinale==="event"&&eventLookalike)return <ConnectedEventFinale match={eventLookalike} onContinue={()=>openReport(true)}/>;
   if(showFinale==="event")return <FaceEventEnded onContinue={()=>openReport(true)}/>;
@@ -86,9 +125,9 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
   if(hasTheater&&!showReport&&!sample&&kind==="face"&&(!faceBrief||Boolean(faceVoiceRequest))&&faceAdvisorId(result.report.faceAdvisorId))return <FaceAdvisorPlayer
     report={result.report} consultation={consultation} request={faceVoiceRequest} portrait={portrait}
     capturedPhoto={capturedPhoto} sound={sound} onVoiceChange={onVoiceChange} volume={faceVoiceVolume} advisor={advisor}
-    onReport={()=>openReport(true)} onComplete={completeConsultation} focusRef={stageHeading}/>;
+    onReport={directReport} onComplete={completeConsultation} focusRef={stageHeading}/>;
   if(hasTheater&&!showReport)return <PhotoConsultationPlayer kind={kind} report={result.report} consultation={consultation}
-    speak={speak} stop={stop} sound={faceBrief?false:sound} onVoiceChange={faceBrief?undefined:onVoiceChange} faceNotice={faceNotice} autoStart={kind==="face"} theater portrait={mobile?null:portrait} capturedPhoto={mobile?null:capturedPhoto} advisor={advisor} onReport={()=>openReport(true)} onComplete={completeConsultation} sample={sample} focusRef={stageHeading}/>;
+    speak={speak} stop={stop} sound={faceBrief?false:sound} onVoiceChange={faceBrief?undefined:onVoiceChange} faceNotice={faceNotice} autoStart={kind==="face"} theater portrait={mobile?null:portrait} capturedPhoto={mobile?null:capturedPhoto} advisor={advisor} onReport={directReport} onComplete={completeConsultation} sample={sample} focusRef={stageHeading}/>;
   const localUrl=localValidation&&/^[a-f0-9]{48}$/.test(result.viewToken??"")?
     new URL("/view/"+result.viewToken+"?source=photo-local",location.origin).href:null;
   return <PhotoStage kind={kind} phase="result">
@@ -135,11 +174,12 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
       </details>
       <p className="photo-report-note">전통문화 기반 오락 콘텐츠입니다. 사진과 손금으로 실제 성격, 건강, 수명, 재산, 능력 또는 미래를 판단할 수 없습니다.</p>
       <div className="photo-actions photo-report-actions">
-        {!mobile&&(previewUrl||result.viewToken)&&<button type="button" className="photo-primary" onClick={()=>setShare(true)}>결과 QR 보기</button>}
+        {!mobile&&(previewUrl||result.viewToken)&&<button type="button" className="photo-primary" disabled={preparingQr} onClick={()=>void shareReport()}>{preparingQr?"QR 준비 중…":"결과 QR 보기"}</button>}
         {!liveFace&&<button type="button" className="photo-secondary" disabled={saving} onClick={save}>{saving?"저장 중…":"리포트 저장"}</button>}
         {!mobile&&!sample&&kind==="face"&&portrait?.aiPortrait&&<KioskPortraitReceipt portrait={portrait} sections={sections} report={result.report}/>}
         {finish&&<button type="button" className="photo-secondary" onClick={finish}>체험 마치기</button>}
       </div>
+      {posterError&&<p role="status">사진 링크를 만들지 못했어요. QR에서 관상풀이를 확인할 수 있습니다.</p>}
       {!liveFace&&saveError&&<p role="alert">{saveError}</p>}
       {localUrl&&<p><a href={localUrl} target="_blank" rel="noreferrer">이 PC에서 상세 리포트 열기</a></p>}
       {share&&previewUrl&&<section className="photo-sample-qr" aria-label="샘플 결과 QR">
@@ -148,7 +188,7 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
         <button type="button" className="photo-secondary" onClick={()=>setShare(false)}>닫기</button>
       </section>}
     </article>
-    {share&&!previewUrl&&<ReportQrDialog result={localUrl&&!shareLocalValidation?{...result,previewUrl:localUrl}:result} localOnly={Boolean(localUrl&&!shareLocalValidation)}
+    {share&&!previewUrl&&<ReportQrDialog result={localUrl&&!shareLocalValidation?{...result,previewUrl:localUrl}:kind==="face"?{...result,facePosterShareKey:posterKey}:result} localOnly={Boolean(localUrl&&!shareLocalValidation)}
       allowLan={allowLan} close={()=>setShare(false)}/>}
   </PhotoStage>;
 }

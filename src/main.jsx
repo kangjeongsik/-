@@ -1,3 +1,4 @@
+import {useFaceTransformJob} from "./face-transform-session.js";
 import {FaceEventSwitch,freeFaceEvent,useEventPortrait} from "./face-event-connected.jsx";
 import './consultation-wait-mute.css';
 import {sessionPortrait} from "./face-portrait-session.js";
@@ -141,6 +142,17 @@ const [recoverable,setRecoverable]=useState(()=>preview||livePremium||PAYMENT_TE
 const photoRequest=useRef(null),faceRetryFrame=useRef(null);
 const [faceEventEnabled,setFaceEventEnabled]=useState(false);
 const [facePortraitSession,setFacePortraitSession]=useState(null);
+const faceTransform=useFaceTransformJob(API);
+const [offerFaceTransform,setOfferFaceTransform]=useState(false);
+const faceTransformOrder=p?.[0]==="face"&&!mobileView&&!preview&&(!PAYMENT_TEST_MODE||paidOrder?.rehearsalLive)&&["photoReveal","result"].includes(screen)?paidOrder?.id:null;
+useEffect(()=>{
+  setOfferFaceTransform(false);
+  if(!faceTransformOrder)return;
+  const abort=new AbortController();
+  fetch(API+"/api/face-transform/status",{signal:abort.signal,cache:"no-store"}).then(r=>r.ok?r.json():null)
+    .then(status=>{if(!abort.signal.aborted)setOfferFaceTransform(status?.enabled===true);}).catch(()=>{});
+  return()=>abort.abort();
+},[faceTransformOrder]);
 const [analysisPhoto,setAnalysisPhoto]=useState(null);
 const [palmStoryDisplay,setPalmStoryDisplay]=useState(null);
 const analysisSound=useRef(null),analysisMediaEpoch=useRef(0);
@@ -148,7 +160,7 @@ const consultationConceal=useRef({until:0,timer:null});
 const [consultationPhotoHidden,setConsultationPhotoHidden]=useState(false);
 function stopAnalysisSound(){analysisSound.current?.();analysisSound.current=null;}
 function clearAnalysisMedia(){
-  analysisMediaEpoch.current++;stopAnalysisSound();setAnalysisPhoto(null);faceEvent.clear();
+  analysisMediaEpoch.current++;faceTransform.clear();stopAnalysisSound();setAnalysisPhoto(null);faceEvent.clear();
   clearTimeout(consultationConceal.current.timer);consultationConceal.current={until:0,timer:null};setConsultationPhotoHidden(false);
 }
 const [offerKioskPortrait,setOfferKioskPortrait]=useState(false);
@@ -173,6 +185,7 @@ useEffect(()=>{
   const conceal=()=>{
     const keepForConsultation=screen==="result"&&isPhotoProduct(p?.[0])&&!mobileView;
     if(document.hidden){
+      faceTransform.clear();
       if(!keepForConsultation){clear();return;}
       if(consultationConceal.current.until)return;
       // Mask immediately, preserve only ephemeral media while switching tabs.
@@ -503,7 +516,8 @@ async function sendPhoto(input,localPortrait=null,captured=null){
   setResult(null);
   setFacePortraitSession(null);
   const mediaEpoch=++analysisMediaEpoch.current;
-  const samePhoto=isFace?prepareFaceAnalysisPhoto(captured,input.image):{
+  const validatedFace=isFace?prepareFaceAnalysisPhoto(captured,input.image):null;
+  const samePhoto=isFace?(validatedFace?{...validatedFace,transformAdultAllowed:!["child","teen"].includes(input.faceAudience)}:null):{
     kind:"palm",image:input.image,...(captured?.image===input.image?{aspect:captured.aspect,region:captured.region}:{})
   };
   setAnalysisPhoto(samePhoto);
@@ -946,7 +960,10 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
     <button className="secondary" onClick={reset}>상담 종료</button>
   </section>
 </Stage>}
-{!intro&&screen==="result"&&result?.report&&isPhotoProduct(result.type)&&<PhotoResult key={result.id} portrait={consultationPhotoHidden?null:facePortraitSession} capturedPhoto={consultationPhotoHidden?null:analysisPhoto} palmStoryDisplay={palmStoryDisplay} result={result} previewUrl={preview?.result?.previewUrl} mobile={mobileView} faceFinaleMode={settings.faceFinaleMode} eventLookalike={freeFaceEvent({rehearsal:REHEARSAL,enabled:faceEventEnabled,order:paidOrder,kind:result.type,preview})&&faceEvent.match?.id===result.id?faceEvent.match:null} onEventDone={faceEvent.clear} photoStoryTest={REHEARSAL&&!paidOrder?.rehearsalLive||Boolean(preview?.photoStoryTest)} advisor={faceAdvisorId(result.report.faceAdvisorId)?faceAdvisors[result.report.faceAdvisorId].name:preview?.advisorName||(result.type==="face"?faceAdvisor:undefined)||undefined} faceVoiceRequest={faceVoiceRequest(result)} faceVoiceVolume={voiceVolume} localValidation={Boolean(preview?.livePhoto)} shareLocalValidation={preview?.fieldCheck&&preview.readiness?.lanShareAvailable===true} allowLan={!preview?.cloudField&&(PAYMENT_TEST_MODE||Boolean(preview?.fieldCheck))} finish={mobileView?undefined:finishSession}
+{!intro&&screen==="result"&&result?.report&&isPhotoProduct(result.type)&&<PhotoResult key={result.id} offerFaceTransform={offerFaceTransform&&Boolean(analysisPhoto?.image&&analysisPhoto.transformAdultAllowed)&&!consultationPhotoHidden&&paidOrder?.id===result.id} onFaceTransformStart={choice=>{
+  if(result.type==="face"&&choice?.adult===true&&choice?.consent===true&&offerFaceTransform&&!document.hidden&&paidOrder?.id===result.id&&analysisPhoto?.image&&analysisPhoto.transformAdultAllowed)
+    faceTransform.start({orderId:result.id,reportProof:paidOrder.proof,style:choice.concept,share:choice.share,adult:choice.adult,consent:choice.consent,photo:analysisPhoto.image});
+}} faceTransformation={result.type==="face"&&!consultationPhotoHidden&&faceTransform.state?.orderId===result.id?faceTransform.state:null} onFaceTransformShare={faceTransform.shareFor} onFaceTransformDismiss={faceTransform.dismissImage} onFaceTransformSkip={faceTransform.clear} portrait={consultationPhotoHidden?null:facePortraitSession} capturedPhoto={consultationPhotoHidden?null:analysisPhoto} palmStoryDisplay={palmStoryDisplay} result={result} previewUrl={preview?.result?.previewUrl} mobile={mobileView} faceFinaleMode={settings.faceFinaleMode} eventLookalike={freeFaceEvent({rehearsal:REHEARSAL,enabled:faceEventEnabled,order:paidOrder,kind:result.type,preview})&&faceEvent.match?.id===result.id?faceEvent.match:null} onEventDone={faceEvent.clear} photoStoryTest={REHEARSAL&&!paidOrder?.rehearsalLive||Boolean(preview?.photoStoryTest)} advisor={faceAdvisorId(result.report.faceAdvisorId)?faceAdvisors[result.report.faceAdvisorId].name:preview?.advisorName||(result.type==="face"?faceAdvisor:undefined)||undefined} faceVoiceRequest={faceVoiceRequest(result)} faceVoiceVolume={voiceVolume} localValidation={Boolean(preview?.livePhoto)} shareLocalValidation={preview?.fieldCheck&&preview.readiness?.lanShareAvailable===true} allowLan={!preview?.cloudField&&(PAYMENT_TEST_MODE||Boolean(preview?.fieldCheck))} finish={mobileView?undefined:finishSession}
   speak={(text,rate,done,options)=>speakPhotoNarration(text,rate,done,voiceVolume,options)} stop={stopVoice} sound={consultationVoice} onVoiceChange={consultationVoiceAvailable?setSessionVoice:undefined}/>}
 {!intro&&screen==="result"&&!mobileView&&result?.report&&result.type==="annual"&&<Suspense fallback={productLoading}><AnnualTheater key={result.id} result={result} allowLan={PAYMENT_TEST_MODE} finish={finishSession} soundOn={consultationVoice} onVoiceChange={consultationVoiceAvailable?setSessionVoice:undefined} music={bgmOn!==false&&settings.storyMusic!==false} volume={Math.min(1,musicVolume/.025*.78)} narration={narration} legacy={<ConsultationFilm result={result} settings={settings} allowLan={PAYMENT_TEST_MODE} finish={finishSession} retry={()=>sendReport("live")} music={false} volume={0} soundOn={consultationVoice} onVoiceChange={consultationVoiceAvailable?setSessionVoice:undefined} narration={narration}/>}/></Suspense>}
 {!intro&&!mobileView&&result?.report&&result.type!=="annual"&&!isPhotoProduct(result.type)&&((screen==="result"&&(result.type!=="premium"||premiumJourneyReady(result)))||(screen==="loading"&&premiumOpeningReady(result)))&&<Suspense fallback={productLoading}><ConsultationFilm key={result.id} settings={settings} result={result.type==="tarot"&&result.report?.editorialVersion==="card-answers-v3-live"&&tarotQrChoice?.orderId===result.id?{...result,tarotSelectedShare:result.tarotShareKeys?.[tarotQrChoice.id]}:result} onTarotDoorChoice={id=>setTarotQrChoice(id?{orderId:result.id,id}:null)} allowLan={PAYMENT_TEST_MODE} finish={finishSession} retry={()=>sendReport("live")} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} soundOn={consultationVoice} onVoiceChange={consultationVoiceAvailable?setSessionVoice:undefined} narration={narration}/></Suspense>}

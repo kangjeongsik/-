@@ -1,3 +1,4 @@
+import {FaceTransformReportCover} from "./face-transform.jsx";
 import React,{useEffect,useState} from "react";
 import {artwork,TarotFace} from "./kiosk-design";
 import {photoPoster} from "./photo-film";
@@ -99,6 +100,7 @@ export default function MobileReport({result,error,clearResult,preview=false,bac
     </section>)}
     </>;
   return <main className="mobile-reader" data-mobile-report={kind} id="report-top">
+    {kind==="face"&&!preview&&<FaceTransformReportCover posterKey={new URLSearchParams(globalThis.location?.hash?.slice(1)).get("poster")} viewToken={globalThis.location?.pathname?.match(/^\/view\/([a-f0-9]{48})\/?$/u)?.[1]}/>}
     <header className="mobile-reader-cover">
       <img src={cover} alt=""/>
       <div><small>FORTUNE · 운명의 문</small><h1>{title}</h1>

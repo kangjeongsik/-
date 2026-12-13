@@ -1,3 +1,4 @@
+import {posterShareKey} from "./face-transform-client.js";
 import React, {useEffect,useRef,useState} from "react";
 import QRCode from "qrcode";
 import "./report-qr-quick-link.css";
@@ -60,11 +61,12 @@ export function ReportQrCode({result,allowLan,openLabel,requireHttps=false,onIma
       if(!validToken){update({error:"결과를 받을 휴대전화용 토큰을 발급하지 못했습니다. 서버 연결을 확인해 주세요."});return;}
       const target=new URL("/view/"+result.viewToken,origin);
       if(result.type==="tarot"&&result.report?.editorialVersion==="card-answers-v3-live"&&/^[a-f0-9]{48}$/u.test(result.tarotSelectedShare??""))target.searchParams.set("tarotPath",result.tarotSelectedShare);
+      if(result.type==="face"&&posterShareKey(result.facePosterShareKey))target.hash="poster="+result.facePosterShareKey;
       await encode(target.href);
     }
     void generate();
     return ()=>controller.abort();
-  },[allowLan,attempt,result.viewToken,result.previewUrl,result.tarotSelectedShare,requireHttps]);
+  },[allowLan,attempt,result.viewToken,result.previewUrl,result.tarotSelectedShare,result.facePosterShareKey,requireHttps]);
   useEffect(()=>{if(status.image)onImageReady?.(true);},[status.image,onImageReady]);
   return <>
     {status.image&&<img className="fortune-share-image" src={status.image} alt={openLabel?"전체 풀이 QR 코드":"운세 결과 열람 QR 코드"}/>}

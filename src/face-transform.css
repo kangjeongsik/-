@@ -1,0 +1,14 @@
+.face-transform-consent{margin:1rem auto;max-width:36rem;padding:.72rem;border:1px solid #735d57;border-radius:.75rem;text-align:left}
+.face-transform-consent label{display:block;padding:.32rem 0}
+.face-transform-consent p{font-size:.92rem;margin:.4rem 0;color:inherit;opacity:.88}
+.face-transform-consent select{margin-left:.5rem;color:inherit;background:#2a2027;border:1px solid #866854;padding:.3rem .45rem}
+.face-transform-finale,.face-transform-cover{text-align:center;color:#ffedce;background:#1d1520;padding:clamp(14px,3vw,32px);border-radius:1rem}
+.face-transform-finale h1,.face-transform-cover h2{font-size:clamp(1.65rem,4vw,3rem);margin:.25em 0 .55em}
+.face-transform-frame{display:grid;width:min(100%,480px,56vh);aspect-ratio:1;margin:0 auto;overflow:hidden;border:1px solid #94735f;border-radius:14px;background:#281d32}
+.face-transform-frame img{grid-area:1/1;width:100%;height:100%;object-fit:cover;object-position:center}
+.face-transform-dissolve [data-poster]{animation:face-transform-crossfade var(--face-transform-duration) ease-in-out both}
+@keyframes face-transform-crossfade{0%{opacity:0}12%{opacity:.04}50%{opacity:.5}88%,100%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.face-transform-dissolve [data-poster]{animation-duration:1ms}}
+.face-transform-cover{margin-bottom:1rem}
+.face-transform-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:.7rem}
+.face-transform-actions button[aria-pressed=true]{outline:2px solid #ffdca5}
