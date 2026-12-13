@@ -1,0 +1,49 @@
+/* Decorative activity only; these effects do not depict completed analysis. */
+.face-wait-afterglow{position:absolute;inset:3px;border:1px solid #74ecf02e;border-radius:11px;pointer-events:none;overflow:hidden}
+.face-wait-afterglow::after{content:"";position:absolute;inset:0;background:linear-gradient(117deg,transparent 34%,#64dbff22 49%,transparent 64%);transform:translateX(-105%);animation:face-wait-afterglow 6.2s ease-in-out infinite}
+@keyframes face-wait-afterglow{0%,10%{transform:translateX(-105%)}70%,100%{transform:translateX(105%)}}
+.face-wait-motion[data-wait-continues] .face-wait-annotation{position:relative;top:auto;transform:none}
+.face-wait-motion[data-wait-continues] .face-wait-notes{align-self:center}
+@media(max-width:520px){
+  .face-wait-motion[data-wait-continues]{grid-template-columns:minmax(0,1fr);row-gap:.45rem}
+  .face-wait-motion[data-wait-continues] .face-wait-photo{width:min(100%,28dvh);justify-self:center}
+}
+/* Leave the original image unchanged and within its existing session only. */
+.transform-wait-shimmer{display:flex;justify-content:center;align-items:center;gap:.36rem;min-height:1rem;margin:.8rem auto .45rem;color:#eec18c}
+.transform-wait-shimmer i{display:block;width:.43rem;height:.43rem;border-radius:50%;background:currentColor;animation:transform-wait-shimmer 1.8s ease-in-out infinite}
+.transform-wait-shimmer i:nth-child(2){animation-delay:.19s}.transform-wait-shimmer i:nth-child(3){animation-delay:.38s}
+@keyframes transform-wait-shimmer{0%,72%,100%{opacity:.44;transform:translateY(0)}35%{opacity:1;transform:translateY(-4px)}}
+/* Two light paths meet at the center, behind the existing film/fallback flow. */
+.couple-wait-continuity{display:flex;width:min(62%,10rem);height:.8rem;gap:.25rem;margin:0 auto .65rem;align-items:center;overflow:hidden}
+.couple-wait-continuity i{flex:1;height:2px;border-radius:99px;transform-origin:right;background:linear-gradient(90deg,transparent,#ff9aa9)}
+.couple-wait-continuity i+i{transform-origin:left;background:linear-gradient(90deg,#ffd492,transparent)}
+.couple-wait-continuity[data-animated] i{animation:couple-wait-converge 3.6s ease-in-out infinite}
+@keyframes couple-wait-converge{0%,100%{opacity:.56;transform:scaleX(.46)}50%{opacity:1;transform:scaleX(1)}}
+@media(prefers-reduced-motion:reduce){
+  .face-wait-afterglow::after,.transform-wait-shimmer i,.couple-wait-continuity[data-animated] i{animation:none;transform:none}
+  .face-wait-afterglow::after{display:none}
+}
+
+.cinematic-wait-loop{position:absolute;inset:0;overflow:hidden;pointer-events:none;opacity:0;transition:opacity .44s ease;z-index:0}
+.cinematic-wait-loop[data-film-playing]{opacity:1}
+.cinematic-wait-loop video{width:100%;height:100%;object-fit:cover;object-position:50% 50%;display:block}
+/* A peripheral light field leaves the session photo and status legible. */
+.cinematic-wait-loop-face{z-index:-1}
+.cinematic-wait-loop-face[data-film-playing]{opacity:.52}
+.cinematic-wait-loop-face::after,.cinematic-wait-loop-couple::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#0f0a16e6 0%,transparent 53%,#0f0a1666 100%)}
+.cinematic-wait-loop-face::after{background:radial-gradient(ellipse at center,#08152189,transparent 90%)}
+@media(prefers-reduced-motion:reduce){.cinematic-wait-loop{display:none}}
+
+.cinematic-wait-loop{opacity:1}
+.cinematic-wait-loop video{position:absolute;inset:0;opacity:0;transition:opacity .44s ease}
+.cinematic-wait-loop[data-film-playing] video{opacity:1}
+.cinematic-wait-loop-face,.cinematic-wait-loop-face[data-film-playing]{opacity:.52}
+.cinematic-wait-ambient{position:absolute;inset:0;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 35% 50%,#082634,#07121a 70%)}
+.cinematic-wait-ambient i{position:absolute;inset:8%;border-radius:50%;animation:wait-mist-shift 9s ease-in-out infinite alternate;background:radial-gradient(ellipse at 42% 50%,#4fdef634,transparent 60%);transform-origin:48% 50%}
+.cinematic-wait-ambient i+i{inset:-20%;animation-delay:-4.5s;background:radial-gradient(ellipse at 65% 47%,#1b7abc50,transparent 58%)}
+.cinematic-wait-loop-couple .cinematic-wait-ambient{background:radial-gradient(ellipse at 50% 45%,#382235,#181120 65%,#100c16)}
+.cinematic-wait-loop-couple .cinematic-wait-ambient i{background:radial-gradient(ellipse at 33% 48%,#e1a56961,transparent 48%)}
+.cinematic-wait-loop-couple .cinematic-wait-ambient i+i{background:radial-gradient(ellipse at 62% 42%,#d989b74f,transparent 45%)}
+.couple-scene-copy .couple-wait-cue{font-size:clamp(.78rem,1.7vw,1rem);margin:.5rem auto 0}
+@keyframes wait-mist-shift{0%{transform:translate3d(-5%,0,0) scale(.92);opacity:.65}100%{transform:translate3d(5%,-5%,0) scale(1.08);opacity:1}}
+@media(prefers-reduced-motion:reduce){.cinematic-wait-ambient i{animation:none}}

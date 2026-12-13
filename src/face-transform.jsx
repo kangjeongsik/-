@@ -1,6 +1,8 @@
 import React,{useEffect,useState} from "react";
 import {faceTransformConcepts,isFaceTransformConcept,transformClientMs,transformDisplayMs,transformImage,posterShareKey} from "./face-transform-client.js";
 import "./face-transform.css";
+import {useExtendedWait} from "./use-extended-wait.js";
+import "./wait-continuity.css";
 
 export function FaceTransformConsent({value,onChange,busy,status="ready",onRetry}){
  const update=delta=>onChange({...value,...delta});
@@ -92,11 +94,13 @@ export function FaceTransformReportCover({posterKey,viewToken}){
 }
 export function FaceTransformationStatus({pending,source,onContinue}){
  const original=transformImage(source);
- return <section className="face-transform-finale" aria-label="사진 연출 상태">
-   <h1>{pending?"선택한 사진을 만들고 있어요":"사진 연출을 완료하지 못했어요"}</h1>
+ const extended=useExtendedWait(Boolean(pending),25000);
+ return <section className="face-transform-finale" data-transform-pending={pending||undefined} aria-label="사진 연출 상태">
+   <h1>{pending?"선택한 모습으로 사진을 만들고 있어요":"사진 연출을 완료하지 못했어요"}</h1>
    {original&&<><figure className="face-transform-frame"><img src={original} alt="합성하지 않은 원본 촬영 사진"/></figure>
      <p>원본 촬영 사진 · 합성 전</p></>}
-   <p role="status">{pending?"합성이 끝나면 이 자리에서 자동으로 보여 드립니다.":"이번에는 합성 이미지를 받지 못했습니다. 원본 사진은 QR에 넣지 않아요."}</p>
+   {pending&&<span className="transform-wait-shimmer" aria-hidden="true"><i/><i/><i/></span>}
+   <p role="status">{pending?(extended?"사진 연출이 조금 더 걸리고 있어요. 기다리거나 연출을 취소하고 관상 리포트를 볼 수 있어요.":"합성이 끝나면 이 자리에서 자동으로 보여 드립니다."):"이번에는 합성 이미지를 받지 못했습니다. 원본 사진은 QR에 넣지 않아요."}</p>
    <button type="button" className="photo-primary" onClick={onContinue}>{pending?"사진 연출 취소하고 리포트 보기":"관상 리포트 보기"}</button>
  </section>;
 }

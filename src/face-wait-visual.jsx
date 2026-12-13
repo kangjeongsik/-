@@ -1,3 +1,5 @@
+import "./wait-continuity.css";
+import {CinematicWaitLoop} from "./cinematic-wait-loop.jsx";
 import React,{useEffect,useId,useMemo,useState} from "react";
 import {faceDisplayCrop,highlightCapturedFace} from "./face-analysis-media.js";
 import {smoothFacePath} from "./face-scan-mesh.js";
@@ -32,6 +34,7 @@ export function FaceWaitVisual({photo,ready=false}){
  const regions=useMemo(()=>anchoredRegions(photo.geometry,crop),[photo.geometry,crop]);
  const anchors=useMemo(()=>Object.fromEntries(Object.entries(regions).map(([k,v])=>[k,v.center])),[regions]);
  const [time,setTime]=useState(0);
+ const [waitAtmosphere,setWaitAtmosphere]=useState(0);
  const [reduced,setReduced]=useState(()=>window.matchMedia("(prefers-reduced-motion: reduce)").matches);
  useEffect(()=>{
   const mq=window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -60,7 +63,8 @@ export function FaceWaitVisual({photo,ready=false}){
  const origin={width:100/crop.w+"%",height:100/crop.h+"%",left:-100*crop.x/crop.w+"%",top:-100*crop.y/crop.h+"%"};
  const pathStyle=a?{"--face-wait-focus-y":(a.y*100)+"%"}:{};
  return <>
-  <div className="face-wait-motion" data-wait-phase={frame.stage} style={pathStyle}>
+  {awaiting&&<CinematicWaitLoop kind="face" onAtmosphere={setWaitAtmosphere}/>}
+  <div className="face-wait-motion" data-wait-continues={awaiting||undefined} data-wait-phase={frame.stage} style={pathStyle}>
    <figure className="face-wait-photo" style={{aspectRatio:crop.aspect}}>
     <div className="face-wait-image-plane" style={origin}><img src={photo.image} alt="이번 관상 상담에 사용하는 촬영 사진" draggable="false"/></div>
     <svg className="face-wait-guides" aria-hidden="true" viewBox="0 0 1000 1000" preserveAspectRatio="none">
@@ -72,14 +76,16 @@ export function FaceWaitVisual({photo,ready=false}){
       {a&&<g className="face-wait-leader" data-region={frame.focus}><path d={"M1000 "+py+"H"+px}/><circle cx={px} cy={py} r="15"/><circle className="face-wait-end" cx={px} cy={py} r="6"/></g>}
     </svg>
     <span aria-hidden="true" className="face-wait-camera-ticks"/>
+    {awaiting&&<span aria-hidden="true" className="face-wait-afterglow"/>}
    </figure>
    <div className="face-wait-notes">
     <div className="face-wait-annotation" data-linked={Boolean(a)} key={frame.stage+":"+frame.focus}>
      <small>{info?"전통 관상 안내":phaseName[frame.stage]}</small>
      <h2>{info?info.title:active??(frame.stage==="explain"?"상담 준비 중":frame.stage==="ready"?"결과를 열고 있어요":"먼저 전체를 살펴봐요")}</h2>
      {info&&<p>{info.copy}</p>}
-     {awaiting&&<p>분석이 끝나기를 기다리고 있어요. {seconds}초 경과</p>}
-     {awaiting&&seconds>=45&&<p>평소보다 오래 걸리고 있어요. 계속 기다리거나 아래에서 취소할 수 있어요.</p>}
+     {awaiting&&<p>촬영은 끝났어요. 방금 찍은 사진으로 풀이를 준비하고 있어요. <span aria-hidden="true">({seconds}초 경과)</span></p>}
+     {awaiting&&waitAtmosphere>0&&<p aria-hidden="true">{waitAtmosphere%2?"사진은 다시 찍지 않아도 돼요.":"준비가 끝나면 바로 상담을 시작할게요."}</p>}
+     {awaiting&&seconds>=45&&waitAtmosphere===0&&<p>조금 더 걸리고 있어요. 다시 촬영하지 않아도 됩니다.</p>}
     </div>
    </div>
   </div>

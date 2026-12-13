@@ -3,6 +3,9 @@ import {Canvas, useFrame} from "@react-three/fiber";
 import {AdditiveBlending, CatmullRomCurve3, Color, Vector3} from "three";
 import {elementColors} from "./couple-result";
 import "./couple.css";
+import {useExtendedWait} from "./use-extended-wait.js";
+import "./wait-continuity.css";
+import {CinematicWaitLoop} from "./cinematic-wait-loop.jsx";
 import "./cinema-video-fullbleed.css";
 
 const scenes = [
@@ -140,6 +143,8 @@ export function CoupleCinema({result,person,partner,enabled,sound,music,volume,d
   const motion=enabled&&!reduced;
   const [scene,setScene]=useState(0);
   const [film,setFilm]=useState("loading");
+  const [waitFilmActive,setWaitFilmActive]=useState(false);
+  const [waitAtmosphere,setWaitAtmosphere]=useState(0);
   const [previewCharts,setPreviewCharts]=useState(null);
   const video=useRef(null);
   const audio=useRef(null);
@@ -210,15 +215,22 @@ export function CoupleCinema({result,person,partner,enabled,sound,music,volume,d
   const videoVisible=motion&&film==="playing";
   const showOrbit=motion&&(film==="fallback"||film==="ended");
   const waiting=!result&&(!motion||scene>=3);
+  const finalWait=waiting&&(!motion||film==="ended"||film==="fallback"&&scene===4);
+  const extendedWait=useExtendedWait(!result,35000);
   return <main className="couple-stage couple-cinema" data-film={film} data-cinema-video-visible={videoVisible||undefined}>
     {motion&&film!=="fallback"&&film!=="ended"&&<video data-cinema-fit="cover" ref={video} className="couple-film" src={coupleFilm} muted autoPlay playsInline
       aria-hidden="true" onPlaying={()=>setFilm("playing")} onError={()=>setFilm("fallback")}
       onTimeUpdate={event=>setScene(Math.min(4,Math.floor(event.currentTarget.currentTime/shotSeconds)))}
       onEnded={()=>{setFilm("ended");setScene(4);}}/>}
-    {showOrbit&&<div className="couple-space" aria-hidden="true"><SceneBoundary><Canvas dpr={[1,1.5]} camera={{position:[0,0,9],fov:48}}><Space scene={scene} charts={charts}/></Canvas></SceneBoundary></div>}
+    {motion&&finalWait&&<CinematicWaitLoop kind="couple" onActive={setWaitFilmActive} onAtmosphere={setWaitAtmosphere}/>}
+    {showOrbit&&!waitFilmActive&&<div className="couple-space" aria-hidden="true"><SceneBoundary><Canvas dpr={[1,1.5]} camera={{position:[0,0,9],fov:48}}><Space scene={scene} charts={charts}/></Canvas></SceneBoundary></div>}
     <header className="couple-brand">FORTUNE · 운명의 문</header>
-    <div className="couple-scene-copy" aria-live="polite">
-      <h1>{motion?scenes[scene][0]:scenes[4][0]}</h1><p>{waiting?"두 사람의 원국과 관계 리포트를 준비하고 있습니다.":scenes[motion?scene:4][1]}</p>
+    <div className="couple-scene-copy" aria-live="polite" data-couple-final-wait={finalWait||undefined}>
+      {finalWait&&<span className="couple-wait-continuity" data-animated={motion||undefined} aria-hidden="true"><i/><i/></span>}
+      <h1>{motion?scenes[scene][0]:scenes[4][0]}</h1><p>{waiting
+        ?(extendedWait?"관계 풀이가 조금 더 걸리고 있어요. 다시 신청하지 않아도 준비되는 대로 이어집니다.":"두 사람의 이야기를 나란히 살펴보고 있어요. 잠시 후, 닮은 점과 서로 다른 점을 함께 짚어볼게요.")
+        :scenes[motion?scene:4][1]}</p>
+      {finalWait&&waitAtmosphere>0&&<p className="couple-wait-cue" aria-hidden="true">{waitAtmosphere%2?"풀이가 준비되면 두 분의 이야기를 들려드려요.":"다시 신청하지 않아도 상담으로 이어집니다."}</p>}
       {scene===3&&result&&<div className="couple-scene-elements">{result.charts.map((chart,i)=><div key={i}><b>{result.certificate.names[i]}</b>{Object.entries(elementColors).map(([key,color])=><span key={key} style={{color}}>{key} {chart.counts[key]}</span>)}</div>)}</div>}
       {result&&<button className="couple-button" onClick={onReady}>{!motion||scene===4?"우리의 인연 이야기 펼치기":"결과 바로 보기"}</button>}
     </div>
