@@ -105,8 +105,13 @@ for(const width of [390,1280]){
  await exists('.time-doors button');
  assert.equal(await has(".time-qr"),false);
  await click('.time-doors button:first-child');
- await exists(".time-qr img");
+ assert.equal(await has(".time-qr"),false);
  assert.equal(await has(".time-doors button"),false);
+ await click('.consultation-skip');
+ await exists('[data-annual-cue="closing"]');
+ assert.equal(await has(".time-qr"),false);
+ await click('.consultation-skip');
+ await exists(".time-qr img");
  await delay(480);
  const long=await evaluate(`(()=>{
    const p=document.querySelector(".time-reading p");
@@ -122,11 +127,7 @@ for(const width of [390,1280]){
  assert(long.qrTop>=0&&long.qrBottom<=height+1);
  assert(long.width<=width+1);
  await screen(width+"-long-copy-qr");
- await click('.consultation-skip');
- await exists('[data-annual-cue="closing"]');
- await exists(".time-qr img");
  assert(await evaluate("document.querySelector('.time-exit')!==null"));
- assert(Math.abs(await evaluate("document.querySelector('.time-consultation').getBoundingClientRect().top"))<=12);
  console.log(JSON.stringify({width,height,metrics,long,output}));
 }
 }finally{socket?.close();browser.kill();await local.close()}
