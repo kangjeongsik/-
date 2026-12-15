@@ -91,3 +91,108 @@
  .fortune-book-caption{bottom:14%}
 }
 @media(prefers-reduced-motion:reduce){.fortune-book-theatre{display:none!important}}
+/* The folio stays within the orbit at its lowest point (63.7% + 46% of
+   book height). Keep the pointer transform on the outer button unfiltered. */
+.fortune-orbit-lobby .fortune-orbit-viewport{
+  --stage-h:clamp(240px,44vh,396px);
+  height:var(--stage-h);
+  background:radial-gradient(ellipse at 50% 55%,#bd764451,transparent 58%);
+}
+@media(min-width:651px){
+  .fortune-orbit-lobby .fortune-orbit-viewport{--stage-h:clamp(270px,56vh,820px)}
+}
+@media(min-width:800px) and (orientation:portrait){
+  .fortune-orbit-lobby .fortune-orbit-viewport{--stage-h:min(55vh,1010px)}
+}
+.fortune-orbit-lobby .fortune-orbit-object{
+  --book-w:min(37cqw,calc(.447 * var(--stage-h)));
+  width:var(--book-w);height:calc(1.54 * var(--book-w));
+  transition:none;
+}
+.fortune-orbit-lobby .fortune-orbit-rim{
+  background:radial-gradient(ellipse,#945d46 0%,#45243b 45%,#241529 68%,#150d19 72%);
+  border-color:#cb9560;
+}
+.fortune-orbit-lobby .fortune-orbit-viewport::before{
+  content:"";pointer-events:none;position:absolute;left:50%;top:49%;
+  width:min(81cqw,var(--stage-h));aspect-ratio:1;transform:translate(-50%,-50%);
+  border-radius:50%;border:1px solid #ffc7804d;
+  box-shadow:0 0 0 5px #180f1d69,0 0 0 6px #eab27a42,inset 0 0 38px #fac78120;
+  background:repeating-conic-gradient(#f6be81a6 0deg .32deg,transparent .32deg 5deg);
+  mask-image:radial-gradient(closest-side,transparent 95%,#000 96%);
+}
+.fortune-orbit-lobby .fortune-orbit-model{
+  transform:rotateY(calc(var(--yaw,0deg) * 1.19));
+}
+.fortune-orbit-lobby .fortune-orbit-plate strong{
+  font-size:clamp(12px,min(3.25cqw,calc(.044 * var(--stage-h))),38px);
+  text-wrap:balance;overflow-wrap:anywhere;line-height:1.18;
+}
+.fortune-orbit-lobby .fortune-orbit-book .fortune-orbit-plate:has(img[src*="/orbit-books/"])::after{
+  background:linear-gradient(0deg,#110918fa,#130b1bb8 18%,transparent 40%,transparent 79%,#170c1980);
+  box-shadow:inset 0 0 0 2px #271726,inset 0 0 0 3px #f7c77c88;
+}
+.fortune-orbit-lobby .fortune-orbit-object[data-focused=true] .fortune-orbit-front{
+  border-color:#fdd798;
+  box-shadow:inset 0 0 0 3px #382231,inset 0 0 0 5px #d3a364,0 12px 26px #07040bd0,0 0 29px #f7ae5f54;
+}
+.fortune-orbit-lobby .fortune-orbit-front::after{
+  z-index:2;background:linear-gradient(120deg,transparent 26%,#ffc96722 38%,#fff0c688 48%,transparent 57%);
+}
+.fortune-orbit-lobby .fortune-orbit-arrow{
+  z-index:110;min-width:44px;min-height:44px;background:#231729ed;border-color:#f5cf8b;
+}
+.fortune-orbit-lobby .fortune-orbit-confirm.primary:not(:disabled){
+  border:1px solid #ffe1ab;background:linear-gradient(160deg,#fff1bd,#eebe78 67%,#d6a35e);
+  color:#271525;text-shadow:none;box-shadow:inset 0 0 0 2px #925c4244,0 4px 12px #0b040d80;
+}
+@media(min-width:800px) and (orientation:portrait){
+  .fortune-orbit-lobby .fortune-orbit-actions{padding:22px;gap:22px}
+  .fortune-orbit-lobby .fortune-orbit-actions strong{font-size:clamp(24px,3vw,36px)}
+  .fortune-orbit-lobby .fortune-orbit-actions small,.fortune-orbit-lobby .fortune-orbit-count{font-size:clamp(16px,1.85vw,22px)}
+  .fortune-orbit-lobby .fortune-orbit-confirm.primary{min-height:68px;font-size:clamp(20px,2.15vw,26px)}
+  .fortune-orbit-lobby .fortune-orbit-arrow{width:72px;height:72px;font-size:44px}
+}
+/* Gold catches first on the binding, then travels out in the fan. */
+@media(prefers-reduced-motion:no-preference){
+  .fortune-book-cover::after,.fortune-book-ejected-card::after{
+    content:"";position:absolute;pointer-events:none;inset:3%;border:1px solid #fff3c2;
+    border-radius:inherit;box-shadow:0 0 12px #feb858,inset 0 0 16px #ffc861;
+    animation:folio-catch 560ms ease-out both;
+  }
+  .fortune-book-ejected-card::after{animation-delay:var(--delay);animation-duration:760ms}
+  .fortune-book-leaves::before{
+    content:"";position:absolute;inset:15% 0;pointer-events:none;border-radius:50%;
+    background:radial-gradient(closest-side,#fff6d0,#ffc9828a 44%,transparent 100%);
+    animation:folio-fire 1150ms 210ms ease-out both;
+  }
+  .fortune-book-floor::before,.fortune-book-floor::after{
+    content:"";position:absolute;inset:8%;border:1px solid #ffe9ae;border-radius:50%;
+    pointer-events:none;animation:folio-ring 1050ms 240ms ease-out both;
+  }
+  .fortune-book-floor::after{animation-delay:415ms}
+  .fortune-book-ejected-card{animation-name:folio-flight;animation-duration:830ms}
+
+  .tarot-cinematic .fortune-three-reveal > section:nth-child(3) .fortune-flip:has(.tarot-reveal-sparks)::after{
+    content:"";position:absolute;inset:0;pointer-events:none;border-radius:4%;
+    box-shadow:0 0 0 2px #ffedac,0 0 26px #e99b5099,inset 0 0 17px #ffbe6966;
+    animation:folio-catch 560ms calc(1120ms + var(--reveal-delay,0ms)) ease both;
+  }
+}
+@keyframes folio-catch{0%,100%{opacity:0}34%{opacity:1}}
+@keyframes folio-fire{0%{opacity:0;transform:scale(.45)}35%{opacity:1}100%{opacity:0;transform:scale(1.8)}}
+@keyframes folio-ring{0%{opacity:0;transform:scale(.2)}30%{opacity:.8}100%{opacity:0;transform:scale(1.16)}}
+@keyframes folio-flight{
+  0%{opacity:0;transform:translate(-50%,-50%) translate3d(0,0,-72px) rotateX(-32deg) rotateZ(0) scale(.4)}
+  22%{opacity:1}
+  72%{opacity:1;transform:translate(-50%,-50%) translate3d(calc(.91 * var(--out-x)),calc(.78 * var(--out-y)),8px) rotateX(-4deg) rotateZ(var(--bank)) scale(.95)}
+  100%{opacity:0;transform:translate(-50%,-50%) translate3d(var(--out-x),calc(.84 * var(--out-y)),16px) rotateX(0) rotateZ(var(--bank)) scale(1)}
+}
+@media(prefers-reduced-motion:reduce){
+  .fortune-orbit-shell *::after,.fortune-orbit-shell *::before{animation:none!important;transition:none!important}
+}
+
+/* Leave clearance below the open book on the landscape cabinet preview. */
+@media(min-aspect-ratio:3/2){
+  .fortune-book-theatre .fortune-book-caption{bottom:3%}
+}
