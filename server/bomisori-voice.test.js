@@ -105,3 +105,13 @@ test("Premium QR has one dedicated call without expanding other scripts' cap",as
   assert.equal(reserveBomisori(ledger,{...order,hash,premiumQrNudge:true}),"already_requested");
   assert.equal(reserveBomisori(ledger,{...order,hash:"nineteenth-reading"}),"budget_limit");
 });
+
+test("separate 0-won rehearsal orders do not share a fixed daily character cutoff",()=>{
+  for(const scope of ["rehearsal","production"]){
+    const ledger={};
+    const base={scope,now:1,date:"2026-12-16",characters:600};
+    for(let i=0;i<20;i++)assert.equal(reserveBomisori(ledger,{...base,orderId:"order-"+i,hash:"scene-1"}),"ok");
+    assert.equal(reserveBomisori(ledger,{...base,orderId:"one-more",hash:"scene-1"}),scope==="rehearsal"?"ok":"budget_limit");
+    assert.equal(reserveBomisori(ledger,{...base,orderId:"order-0",hash:"scene-1"}),"already_requested");
+  }
+});

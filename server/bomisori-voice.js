@@ -8,7 +8,7 @@ import {vettedJourneyScene} from "../src/journey-continuity.js";
 const model="eleven_v4";
 const voiceId=faceAdvisors.female.voiceId; // Bomisori - Warm and Clear, winning audition.
 const supported=new Set(["tarot","annual","premium","saju","couple"]);
-export const bomisoriUsageLimits=Object.freeze({scene:700,order:4800,rehearsalDay:12000,productionDay:12000,calls:18});
+export const bomisoriUsageLimits=Object.freeze({scene:700,order:4800,productionDay:12000,calls:18});
 const maxAudio=768*1024;
 const entriesLimit=24;
 const err=(code,status)=>Object.assign(new Error(code),{code,status});
@@ -67,10 +67,9 @@ export function reserveBomisori(ledger,{scope,orderId,hash,characters,premiumQrN
   const order=store.orders[key]??={when:now,characters:0,calls:0,scenes:{}};
   const batch=store.days[date]??={characters:0};
   if(order.scenes[hash])return "already_requested";
-  const cap=scope==="rehearsal"?bomisoriUsageLimits.rehearsalDay:bomisoriUsageLimits.productionDay;
   const isQrNudge=premiumQrNudge&&hash===digest(PREMIUM_QR_SPOKEN);
   if((!isQrNudge&&order.calls>=bomisoriUsageLimits.calls)||order.characters+characters>bomisoriUsageLimits.order||
-    batch.characters+characters>cap)return "budget_limit";
+    scope==="production"&&batch.characters+characters>bomisoriUsageLimits.productionDay)return "budget_limit";
   order.scenes[hash]=true;order.characters+=characters;if(!isQrNudge)order.calls++;batch.characters+=characters;
   return "ok";
 }
