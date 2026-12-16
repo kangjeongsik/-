@@ -1,23 +1,68 @@
-import React,{useEffect,useState} from "react";
+import React,{useEffect,useId,useRef,useState} from "react";
 import {faceTransformConcepts,isFaceTransformConcept,transformClientMs,transformDisplayMs,transformImage,posterShareKey} from "./face-transform-client.js";
 import "./face-transform.css";
 import {useExtendedWait} from "./use-extended-wait.js";
 import "./wait-continuity.css";
+
+const endingExamples={
+ young:"조금 더 앳된 인상",
+ older:"세월이 느껴지는 인상",
+ idol:"무대 조명과 아이돌 스타일",
+ feminine:"다른 헤어·스타일의 인상"
+};
+
+function FaceEndingChooser({value,onChange,disabled,available}){
+ const dialog=useRef(null),title=useId(),intro=useId();
+ const [draft,setDraft]=useState("");
+ const picked=isFaceTransformConcept(value)?value:"";
+ const choose=next=>{
+   if(next&&!available)return;
+   if(next!==picked)onChange(next?{concept:next}:{});
+   dialog.current?.close();
+ };
+ return <>
+   <button type="button" className="face-ending-open" aria-haspopup="dialog" disabled={disabled}
+     onClick={()=>{setDraft(picked);dialog.current?.showModal();}}>
+     <span>{picked?faceTransformConcepts[picked].label:"전후 예시 보고 선택하기"}</span>
+     <span aria-hidden="true">{picked?"다시 고르기 ↗":"↗"}</span>
+   </button>
+   <dialog ref={dialog} className="face-ending-dialog" aria-labelledby={title} aria-describedby={intro}>
+     <header className="face-ending-head">
+       <div><span className="face-ending-kicker">FORTUNE · 관상 엔딩</span>
+       <h2 id={title}>만약 내가 이렇게 된다면?</h2>
+       <p id={intro}>같은 가상 인물로 만든 전후 예시예요. 실제 결과는 다를 수 있어요.</p></div>
+       <button className="face-ending-close" aria-label="예시 닫기" type="button" autoFocus onClick={()=>dialog.current?.close()}>×</button>
+     </header>
+     <div className="face-ending-grid" role="group" aria-label="네 가지 엔딩">
+       {Object.entries(faceTransformConcepts).map(([id,concept])=>
+         <button key={id} type="button" className="face-ending-card" data-ending={id} aria-pressed={draft===id}
+           onClick={()=>setDraft(id)}>
+           <div className="face-ending-pair" aria-hidden="true">
+             <div><img src="/face-ending-examples/original.jpg" decoding="async" loading="lazy" alt=""/><span>전</span></div>
+             <div><img src={"/face-ending-examples/"+id+".jpg"} decoding="async" loading="lazy" alt=""/>
+               {draft===id&&<img className="face-ending-wipe" src="/face-ending-examples/original.jpg" alt=""/>}
+               <span>후</span></div>
+           </div>
+           <strong>{concept.label}</strong><small>{endingExamples[id]}</small>
+         </button>)}
+     </div>
+     <footer className="face-ending-footer">
+       <button type="button" className="face-ending-skip" onClick={()=>choose("")}>선택 안 함</button>
+       <button type="button" className="face-ending-confirm" disabled={!draft||disabled||!available} onClick={()=>choose(draft)}>선택 완료</button>
+     </footer>
+   </dialog>
+ </>;
+}
 
 export function FaceTransformConsent({value,onChange,busy,status="ready",onRetry}){
  const update=delta=>onChange({...value,...delta});
  const available=status==="ready";
  const selected=available&&isFaceTransformConcept(value?.concept);
  return <fieldset className="face-transform-consent">
-   <legend>관상풀이 뒤 AI 사진 변신</legend>
+   <legend>만약 내가 이렇게 된다면?</legend>
    <p>네 가지 중 하나를 미리 고르면 상담하는 동안 사진을 준비해 마지막에 보여 드려요. 고르지 않아도 관상풀이는 계속됩니다.</p>
-   {!available&&<div role="status"><p>{status==="checking"?"사진 변신을 사용할 수 있는지 확인 중이에요.":"지금은 사진 변신을 사용할 수 없어요. 관상풀이는 계속할 수 있습니다."}</p>{status==="unavailable"&&onRetry&&<button type="button" className="photo-secondary" disabled={busy} onClick={onRetry}>변신 기능 다시 확인</button>}</div>}
-   <label>원하는 엔딩 <select value={value?.concept??""} disabled={busy||!available}
-     onChange={e=>onChange(e.target.value?{concept:e.target.value}:{})}>
-     <option value="">사진 연출 안 함</option>
-     {Object.entries(faceTransformConcepts).map(([id,c])=><option key={id} value={id}>{c.label}</option>)}
-   </select></label>
-   {!available&&<ul aria-label="사진 변신 네 가지">{Object.entries(faceTransformConcepts).map(([id,c])=><li key={id}>{c.label}</li>)}</ul>}
+   {!available&&<div role="status"><p>{status==="checking"?"사진 연출을 사용할 수 있는지 확인 중이에요.":"지금은 사진 연출을 사용할 수 없어요. 관상풀이는 계속할 수 있습니다."}</p>{status==="unavailable"&&onRetry&&<button type="button" className="photo-secondary" disabled={busy} onClick={onRetry}>사진 연출 다시 확인</button>}</div>}
+   <FaceEndingChooser value={available?value?.concept:null} onChange={onChange} disabled={busy} available={available}/>
    {selected&&<>
      {value.concept==="feminine"&&<p>여성스러운 헤어와 메이크업으로 연출합니다. 사진으로 실제 성별을 판단하지 않습니다.</p>}
      {value.concept==="young"&&<p>성인 모습의 범위에서 연출합니다.</p>}

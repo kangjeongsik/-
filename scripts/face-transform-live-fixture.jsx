@@ -4,6 +4,7 @@ import {PhotoCapture} from "../src/photo-capture.jsx";
 import {PhotoResult} from "../src/photo-result.jsx";
 import MobileReport from "../src/mobile-report.jsx";
 import {useFaceTransformJob} from "../src/face-transform-session.js";
+import {faceAgeGateVersion} from "../src/face-age-gate.js";
 import {photoReportVersion} from "../src/photo-culture.js";
 const q=new URLSearchParams(location.search);
 const image="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a8CgAAAAASUVORK5CYII=";
@@ -35,7 +36,7 @@ function Fixture(){
  return <>
  <button id="nextGuest" onClick={()=>{state.clear();setOrder("TEST-NEXT");setScreen("capture");setSource(null);}}>다음 고객 (검증)</button>
  <span id="qa-order" hidden data-order={order}/>
- {screen==="capture"?<PhotoCapture key={order} kind="face" offerFaceTransform={!q.has("noPhoto")} initialFaceCapture={{image,aspect:1,expiresAt,faceAudience:q.has("neutral")?"neutral":"adult"}} onSubmit={analysis}/>:
+ {screen==="capture"?<PhotoCapture key={order} kind="face" offerFaceTransform={!q.has("noPhoto")} initialFaceCapture={{image,aspect:1,expiresAt,faceAgeGate:faceAgeGateVersion,faceAudience:q.has("neutral")?"neutral":"adult"}} onSubmit={analysis}/>:
  screen==="analyzing"?<p role="status">관상 분석 중</p>:
  <PhotoResult key={order} result={{...draft,id:order}} capturedPhoto={source?{image:source}:null}
   faceTransformation={state.state?.orderId===order?state.state:null}

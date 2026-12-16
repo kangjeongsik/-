@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {existsSync} from "node:fs";
+import {existsSync,writeFileSync} from "node:fs";
 import {mkdtemp,readFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import path from "node:path";
@@ -25,7 +25,7 @@ const origin=local.resolvedUrls.local[0];
 const edge=path.join(process.env["ProgramFiles(x86)"]??"C:/Program Files (x86)","Microsoft/Edge/Application/msedge.exe");
 assert(existsSync(edge),"Microsoft Edge not installed");
 const profile=await mkdtemp(path.join(tmpdir(),"fortune-face-transform-"));
-const browser=spawn(edge,["--headless=new","--disable-gpu","--disable-background-networking","--no-first-run","--disable-extensions",
+const browser=spawn(edge,["--headless=new","--mute-audio","--disable-gpu","--disable-background-networking","--no-first-run","--disable-extensions",
   "--remote-debugging-port=0","--user-data-dir="+profile,"about:blank"],{windowsHide:true,stdio:"ignore"});
 let socket;
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -62,7 +62,10 @@ try{
  const open=url=>cdp("Page.navigate",{url});
  const chooser=async(params="")=>{await open(url+params);await exists(".face-transform-consent");};
  const opt=async(share=false)=>{
-   await evaluate("(()=>{const s=document.querySelector('.face-transform-consent select');s.value='idol';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+   await click(".face-ending-open");
+   await exists(".face-ending-dialog[open]");
+   await click('[data-ending="idol"]');
+   await click(".face-ending-confirm");
    await exists(".face-transform-consent input");
    await click(".face-transform-consent input:nth-of-type(1)");
    await click(".face-transform-consent label:nth-last-of-type(2) input");
@@ -74,13 +77,42 @@ try{
  const analysis=()=>button("같은 사진으로 다시 분석");
  await cdp("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"}]});
 
+ for(const [width,height] of [[360,740],[412,915],[1080,1920]]){
+   await cdp("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width<500});
+   await chooser();await click(".face-ending-open");await exists(".face-ending-dialog[open]");
+   await get(()=>evaluate("Array.from(document.querySelectorAll('.face-ending-pair img')).every(i=>i.complete&&i.naturalWidth>0)"),"all before/after images");
+   assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('[data-ending]'),b=>b.dataset.ending)"),["young","older","idol","feminine"]);
+   const geometry=await evaluate("(()=>{const d=document.querySelector('.face-ending-dialog');return [d.scrollWidth,d.clientWidth,...Array.from(document.querySelectorAll('[data-ending]'),b=>Math.round(b.getBoundingClientRect().width)),d.scrollHeight,d.clientHeight]})()");
+   assert(geometry[0]<=geometry[1],JSON.stringify(geometry));
+   const bounds=await evaluate("(()=>{const r=document.querySelector('.face-ending-dialog').getBoundingClientRect();return [r.left,r.right,visualViewport.width]})()");
+   assert(bounds[0]>=4&&bounds[1]<=bounds[2]-4,JSON.stringify(bounds));
+   assert(geometry.slice(2,6).every(n=>n>130),JSON.stringify(geometry));
+   assert(geometry[6]<=geometry[7]+1,JSON.stringify(geometry));
+   if(width===412&&process.env.FACE_ENDING_SCREENSHOT){
+     const {data}=await cdp("Page.captureScreenshot",{format:"png"});
+     writeFileSync(process.env.FACE_ENDING_SCREENSHOT,Buffer.from(data,"base64"));
+   }
+   for(const name of ["young","older","idol","feminine"]){
+     const sel='[data-ending="'+name+'"]';
+     await click(sel);assert.equal(await evaluate(expr(sel)+".getAttribute('aria-pressed')"),"true");
+     assert.equal(await evaluate("document.querySelectorAll('[data-ending][aria-pressed=true]').length"),1);
+   }
+   assert.equal(countRequests(),0);assert.equal(await has(".face-transform-consent input"),false);
+   await click(".face-ending-close");assert.equal(await has(".face-ending-dialog[open]"),false);
+   assert.equal(await has(".face-transform-consent input"),false);
+   await click(".face-ending-open");await click('[data-ending="young"]');await click(".face-ending-confirm");
+   await exists(".face-transform-consent input");assert.equal(countRequests(),0);
+   await click(".face-ending-open");await click(".face-ending-skip");
+   assert.equal(await has(".face-transform-consent input"),false);
+ }
+ console.log("PASS: four large accessible cards, example loading, single selection and skip at 360/412/1080");
  await chooser();await analysis();await exists(".photo-story-header");
  assert.equal(countRequests(),0);await click(".photo-story-header-actions > button");
  await exists(".fortune-face-reading");assert.equal(await has("[data-poster]"),false);
 
  await open(url+"?neutral");await exists(".face-capture-desk");
  assert.equal(await has(".face-transform-consent"),false);
- await analysis();await exists(".fortune-face-reading");assert.equal(countRequests(),0);
+ assert.equal(await has(".face-ending-open"),false);assert.equal(countRequests(),0);
 
  await chooser();await opt(true);assert.equal(countRequests(),0);await analysis();
  await exists(".photo-story-header");assert.equal(await has("[data-poster]"),false);
@@ -95,10 +127,10 @@ try{
 
  responseDelay=22000;
  await chooser("?long");await opt(false);await analysis();
- await get(()=>evaluate("document.body.textContent.includes('선택한 사진을 만들고 있어요')"),"waiting");
+ await exists("[data-transform-pending]");
  const waited=Date.now();await delay(18500);
  assert(Date.now()-waited>=18000);
- assert(await evaluate("document.body.textContent.includes('선택한 사진을 만들고 있어요')"));
+ assert(await has("[data-transform-pending]"));
  assert.equal(await has("[data-poster]"),false);
  assert.equal(countRequests(),2);
  await exists("[data-poster]");await button("관상 리포트 보기");await button("결과 QR 보기");
@@ -116,7 +148,7 @@ try{
  await chooser("?next");await opt(true);await analysis();await exists(".photo-story-header");await click("#nextGuest");
  await exists(".face-capture-desk");await delay(2600);
  assert.equal(await has("[data-poster]"),false);
- assert.equal(await evaluate(expr(".face-transform-consent select")+".value"),"");
+ assert.equal(await evaluate(expr(".face-ending-open")+"?.textContent.includes('전후 예시 보고 선택하기')"),true);
  assert(requestsSeen.some(x=>x.path.endsWith("/discard")));
  console.log("PASS: real capture/review + Face consultation, early one request, >18 s pending still shown, original-only timeout, QR consent, next guest isolation");
 }finally{socket?.close();browser.kill();await local.close()}
