@@ -53,9 +53,9 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
     const cfg=await settings(),state=await ledger();
     const day=seoulDay(new Date(now()));
     if(state.frozen||state.faceEditFrozen)return unavailable("paused");
-    if((state.scopes?.["face-edit:"+day]?.used??0)+config.ceiling>config.daily)return unavailable("limit");
+    if(!trial&&(state.scopes?.["face-edit:"+day]?.used??0)+config.ceiling>config.daily)return unavailable("limit");
     if(!trial&&(cfg.salesEnabled!==true||policy(cfg,"face","check",false).orderLimit<config.ceiling))return unavailable("setup");
-    return {enabled:true};
+    return trial?{enabled:true,dailyLimit:null}:{enabled:true};
   }
   async function paid(id,proof){
     return (await sales()).some(row=>row.orderId===id&&row.productKey==="face"&&row.provider&&row.provider!=="mock"&&
@@ -77,15 +77,16 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
     const cfg=await settings(),day=seoulDay(new Date(now()));
     if(!trial&&cfg.salesEnabled!==true)throw Error("sales_disabled");
     const base=policy(cfg,"face",item.id,false);
-    const limits=trial?rehearsalBudget(base,"face",item.id,day):base;
+    const limits=trial?{...rehearsalBudget(base,"face",item.id,day),scope:null,scopeLimit:null}:base;
     const id="face-edit:"+hash(item.id),scope="face-edit:"+day;
     return transaction(state=>{
       if(state.faceEditFrozen)throw Error("frozen");
       const used=state.scopes?.[scope]?.used??0;
-      if(used+config.ceiling>config.daily)throw Error("daily_limit");
-      // Preserve existing overall receipt, attempt and (for trial) daily limits.
+      if(!trial&&used+config.ceiling>config.daily)throw Error("daily_limit");
+      // Administrators can run more photo ending tests, but a single order
+      // still has the same reserve and attempt limits. Other AI keeps its daily cap.
       reserveBudget(state,{...limits,id,amount:config.ceiling});
-      state.scopes[scope]={used:used+config.ceiling}; // never refund independent daily headroom
+      state.scopes[scope]={used:used+config.ceiling}; // retain a cumulative reservation audit, even if there is no trial cap
       return id;
     });
   }

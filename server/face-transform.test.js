@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import {createHash} from "node:crypto";
 import {once} from "node:events";
+import {seoulDay} from "../src/kiosk-review.js";
 import {makeFaceTransform} from "./face-transform.js";
 import {captureBytes,editConfig,editModel,editPortrait,editPrompt} from "./face-transform-provider.js";
 
@@ -17,10 +18,13 @@ const config={ceiling:400000,daily:1200000,key:"synthetic"};
 test("unsupported credentials, mode, model, missing or unsafe limits disable the feature",()=>{
   const env={OPENAI_API_KEY:"synthetic",FORTUNE_FACE_EDIT_MODE:"rehearsal",FORTUNE_FACE_EDIT_VERIFIED_MODEL:editModel,
     FORTUNE_FACE_EDIT_VERIFIED_MAX_USD:"0.40",FORTUNE_FACE_EDIT_DAILY_USD:"1.20"};
-  assert.deepEqual(editConfig(env,true),config);
+  assert.deepEqual(editConfig(env,true),{...config,daily:null});
   assert.equal(editConfig(env,false),null);
-  for(const key of Object.keys(env))assert.equal(editConfig({...env,[key]:""},true),null);
-  assert.equal(editConfig({...env,FORTUNE_FACE_EDIT_DAILY_USD:"6"},true),null);
+  for(const key of Object.keys(env).filter(k=>k!=="FORTUNE_FACE_EDIT_DAILY_USD"))assert.equal(editConfig({...env,[key]:""},true),null);
+  for(const daily of ["","6"]) {
+    assert.equal(editConfig({...env,FORTUNE_FACE_EDIT_DAILY_USD:daily},true)?.daily,null);
+    assert.equal(editConfig({...env,FORTUNE_FACE_EDIT_MODE:"paid",FORTUNE_FACE_EDIT_DAILY_USD:daily},false),null);
+  }
   assert.equal(editConfig({...env,FORTUNE_FACE_EDIT_VERIFIED_MODEL:"unknown"},true),null);
 });
 test("four distinct edits use exactly one metadata-stripped capture; no source passthrough",async()=>{
@@ -130,10 +134,34 @@ test("discard in flight and timeout cannot publish or rebill",async t=>{
 });
 
 test("private rehearsal reports safe reason codes without a photo or any image request",async t=>{
- for(const [opts,reason] of [[{config:null},"setup"],[{state:{faceEditFrozen:true}},"paused"],[{config:{...config,daily:1}},"limit"],[{menu:async()=>false},"menu"]]){
+ for(const [opts,reason] of [[{config:null},"setup"],[{state:{faceEditFrozen:true}},"paused"],[{menu:async()=>false},"menu"]]){
   const f=await fixture(t,{trial:true,...opts});
   assert.deepEqual(await f.request("/status",body,{cookie:"active"}),{status:200,enabled:false,reason});
   assert.deepEqual(await f.request("/status"),{status:200,enabled:false,reason:"session"});
   assert.equal(f.calls(),0);
  }
+});
+
+test("authenticated image rehearsal ignores exhausted photo and shared daily caps, retains order protections and accounting",async t=>{
+ const now=()=>Date.parse("2026-12-16T03:00:00Z"),day=seoulDay(new Date(now()));
+ const scope="face-edit:"+day,originalUsage=3600000;
+ const state={scopes:{[scope]:{used:originalUsage},[day]:{used:15000000}}};
+ const f=await fixture(t,{trial:true,now,state}),headers={cookie:"active"};
+ const data={...body,orderId:"TEST-"+orderId,reportProof:undefined};
+ assert.deepEqual(await f.request("/status",body,headers),{status:200,enabled:true,dailyLimit:null});
+ assert.equal((await f.request("",data)).status,403);
+ assert.equal((await f.request("",{...data,adultSelf:false},headers)).status,400);
+ assert.equal((await f.request("",data,headers)).image,image);
+ assert.equal((await f.request("",{...data,style:"older"},headers)).status,409);
+ assert.equal(f.calls(),1);
+ assert.equal(state.scopes[scope].used,originalUsage+config.ceiling);
+ assert.equal(state.scopes[day].used,15000000);
+ assert.equal(Object.values(state.entries)[0].actual,100000);
+ const locked=await fixture(t,{trial:true,now,state:{scopes:state.scopes},policy:(_cfg,_kind,id)=>({orderId:id,orderLimit:100000,attemptLimit:4})});
+ assert.equal((await locked.request("",data,headers)).status,503);
+ assert.equal(locked.calls(),0);
+ const production=await fixture(t,{now,state:{scopes:{[scope]:{used:originalUsage}}}});
+ assert.equal((await production.request("/status")).enabled,false);
+ assert.ok((await production.request()).status>=400);
+ assert.equal(production.calls(),0);
 });
