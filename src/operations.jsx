@@ -4,14 +4,16 @@ import {equipmentStates} from "./equipment-status.js";
 import {lobbyProductNames} from "./kiosk-catalog.js";
 import {catalogFor,isPhotoProduct} from "./product-catalog.js";
 import "./operations.css";
+import {TestTransactionHistory} from "./test-transaction-history.jsx";
 
 const menus={
-  hq:[["home","대시보드"],["stores","매장 관리"],["devices","기기 관리"],["sales","매출 관리"],["catalog","상품 관리"],["settlement","정산 관리"],["leads","영업 관리"],["costs","AI 원가 관리"],["accounts","계정 관리"],["settings","환경 설정"]],
+  hq:[["home","대시보드"],["stores","매장 관리"],["devices","기기 관리"],["sales","매출 관리"],["test","테스트 결제 내역"],["catalog","상품 관리"],["settlement","정산 관리"],["leads","영업 관리"],["costs","AI 원가 관리"],["accounts","계정 관리"],["settings","환경 설정"]],
   owner:[["home","대시보드"],["sales","매출 조회"],["devices","매장 기기"],["settlement","정산 내역"]],
-  sales:[["leads","영업 관리"]]
+  sales:[["leads","영업 관리"]],
+  tester:[["test","테스트 결제 내역"]]
 };
 const stages={inquiry:"입점 상담",contract:"계약",installation:"설치 예정",installed:"설치 완료",closed:"종료"};
-const roles={hq:"본사",owner:"점주",sales:"영업"};
+const roles={hq:"본사",owner:"점주",sales:"영업",tester:"테스트 전용"};
 const states={pending:"예정",confirmed:"확정",paid:"지급 완료",refund:"환불",cancel:"취소",mock:"모의 결제"};
 const actions={confirm:"확정",paid:"지급 기록",refund:"환불 기록",cancel:"취소 기록",invoice:"청구액 기록",schedule:"일정 저장",simulate_refund:"조정 모의 기록"};
 const number=value=>Number.isFinite(value)?value.toLocaleString("ko-KR"):"—";
@@ -493,6 +495,7 @@ export function Operations(){
       {data.fixture&&<p className="ops-banner" role="status">로컬 합성 데이터로 운영 기능을 확인하고 있습니다.</p>}
       {error&&<p role="alert" className="ops-alert">{error}</p>}
       {selected==="home"&&<Dashboard data={data}/>}
+      {selected==="test"&&<TestTransactionHistory transactions={data.testTransactions??[]} showTitle={false}/>}
       {["stores","devices"].includes(selected)&&<Directory key={selected} data={data} devices={selected==="devices"} run={run} refresh={refresh} busy={busy}/>}
       {["sales","settlement"].includes(selected)&&<Records key={selected} data={data} settlement={selected==="settlement"} request={request} run={run} busy={busy} refresh={refresh}/>}
       {selected==="catalog"&&<Catalog data={data} run={run} refresh={refresh} busy={busy}/>}
