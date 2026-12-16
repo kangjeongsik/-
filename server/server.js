@@ -14,6 +14,7 @@ import {validWishSealPrice} from "../src/wish-seal-data.js";
 import {createCertificate} from "./couple.js";
 import {ownerOverview,updateLead,recordSettlement,recordRefund,scheduleSettlement,projectSettlementAdjustments,commissionPayment,productCostOverview,validationCostSamples,modelComparisonSample} from "./operations.js";
 import {operationsAuth} from "./operations-auth.js";
+import {operationsTransport,renderIngressVerifier} from "./operations-ingress.js";
 import {editDirectory,editOperationsCatalog} from "./operations-settings.js";
 import {publicMirrorFields} from "./face-mirror-reading.js";
 import {photoOutputLimit,photoImageBounds,photoReportVersion} from "../src/photo-culture.js";
@@ -145,7 +146,7 @@ async function putData(name,value){
 const read=()=>getData("results"),save=d=>putData("results",d);
 const readSettings=()=>fieldCheck?getData("settings").then(settings=>({...settings,resultRetentionDays:1})):getData("settings"),writeSettings=d=>putData("settings",d);
 const readSales=()=>getData("sales"),writeSales=d=>putData("sales",d);
-function asyncRoute(fn){return (req,res,next)=>Promise.resolve().then(()=>fn(req,res)).catch(next)}
+function asyncRoute(fn){return (req,res,next)=>Promise.resolve().then(()=>fn(req,res,next)).catch(next)}
 let budgetWrites=Promise.resolve();
 function budgetTransaction(work,field=false){
  if(field&&!pool)throw budgetError("ai_budget_unconfigured");
@@ -512,16 +513,16 @@ async function auditPhoto(orderId,kind,usage,code){
    data.samples=[...(data.samples??[]).slice(-499),entry];
  }).catch(()=>console.error("[PHOTO AUDIT] failed to write measurements"));
 }
-app.use("/api/operations",(q,s,next)=>{
+const verifyOperationsIngress=renderIngressVerifier();
+app.use("/api/operations",asyncRoute(async(q,s,next)=>{
  s.set("Cache-Control","no-store");
- const peer=q.socket.remoteAddress?.replace(/^::ffff:/u,"");
- if(!operationsFixture&&!q.secure&&!(opsTlsProxies.has(peer)&&q.get("x-forwarded-proto")==="https"))
+ if(!operationsFixture&&!await operationsTransport({secure:q.secure,peer:q.socket.remoteAddress,scheme:q.get("x-forwarded-proto"),host:q.get("host"),pinned:opsTlsProxies,verify:verifyOperationsIngress}))
    return s.status(426).json({error:"운영관리에는 HTTPS 연결이 필요합니다."});
  const origin=q.get("origin"),site=q.get("sec-fetch-site");
  if(site&&site!=="same-origin"&&site!=="none"||origin&&
    !["http://"+q.get("host"),"https://"+q.get("host")].includes(origin))return s.sendStatus(403);
  next();
-});
+}));
 app.post("/api/operations/login",asyncRoute(opsAuth.login));
 app.post("/api/operations/logout",asyncRoute(opsAuth.logout));
 app.post("/api/operations/password",asyncRoute(opsAuth.changePassword));
