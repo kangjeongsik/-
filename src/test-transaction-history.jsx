@@ -32,7 +32,9 @@ export function TestTransactionHistory({transactions,showTitle=true,children}){
           <dl className="test-history-amounts">
             <div><dt>표시 판매가</dt><dd>{won(row.listPriceKrw)}</dd></div>
             <div><dt>실제 결제</dt><dd>{won(row.chargedKrw)}</dd></div>
-            <div><dt>추정 AI 원가</dt><dd>{usd(row.estimatedCostMicroUsd)}</dd></div>
+            <div><dt>추정 AI 원가</dt><dd>{usd(row.estimatedCostMicroUsd)}
+              {validAmount(row.estimatedCostKrw)&&<small>거래 당시 환율 기준 {won(row.estimatedCostKrw)}</small>}
+              {row.voiceCostUnpriced===true&&<small>음성 원가는 미산정</small>}</dd></div>
             {row.hasUnconfirmedCost===true&&<div><dt>사용액 미확인</dt>
               <dd>확인 대기{validAmount(row.unconfirmedCostMicroUsd)&&row.unconfirmedCostMicroUsd>0&&
               <small>예약 {usd(row.unconfirmedCostMicroUsd)} · 확정 원가 아님</small>}</dd></div>}
