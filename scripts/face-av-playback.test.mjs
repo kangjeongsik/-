@@ -24,8 +24,8 @@ const compiled=await build({entryPoints:["src/face-advisor-player.jsx"],bundle:t
 const mod={exports:{}};
 new Function("module","require",compiled.outputFiles[0].text)(mod,createRequire(import.meta.url));
 const {FaceAdvisorPlayer}=mod.exports;
-function cabinet(t){
- const original={window:globalThis.window,document:globalThis.document,location:globalThis.location,Image:globalThis.Image};
+function cabinet(t,{request={endpoint:"/mock"}}={}){
+ const original={window:globalThis.window,document:globalThis.document,location:globalThis.location,Image:globalThis.Image,SpeechSynthesisUtterance:globalThis.SpeechSynthesisUtterance};
  Object.assign(globalThis,{window:{matchMedia:()=>({matches:false})},document:new EventTarget(),location:{protocol:"https:"},Image:class{}});
  t.mock.method(console,"info",noop);
  t.mock.timers.enable({apis:["setInterval","setTimeout","Date"],now:0});
@@ -45,7 +45,7 @@ function cabinet(t){
  const consultation={scenes:[{text:"first"},{text:"second"}]};
  const finishes=[];
  t.mock.method(globalThis,"fetch",async()=>({ok:true,json:async()=>({advisor:"female",clips:[{audio:"AA==",cues:[{start:0,end:2},{start:2,end:4}]}]})}));
- paint(React.createElement(FaceAdvisorPlayer,{report:{faceAdvisorId:"female"},consultation,sound:true,onVoiceChange:noop,request:{endpoint:"/mock"},onComplete:()=>finishes.push(1)}));
+ paint(React.createElement(FaceAdvisorPlayer,{report:{faceAdvisorId:"female"},consultation,sound:true,onVoiceChange:noop,request,onComplete:()=>finishes.push(1)}));
  return {tick,byType,finishes,host:(()=>{function find(n){if(n)return n.type==="audio"?n.stateNode:find(n.child)??find(n.sibling);}return find(root.current);})()};
 }
 test("face pending play() holds until the user chooses captions",async t=>{
@@ -91,4 +91,21 @@ test("face holds the first scene even if the mobile voice arrives after two capt
  assert.equal(byType("theater").index,0);
  host.currentTime=2.25;byType("audio").onTimeUpdate();renderer.flushPassiveEffects();
  assert.equal(byType("theater").index,1);
+});
+
+test("live report without cloud voice credential cannot begin silent; device voice is explicit and synchronized",t=>{
+ const {tick,byType,finishes}=cabinet(t,{request:null});
+ const spoken=[];
+ globalThis.SpeechSynthesisUtterance=class{constructor(text){this.text=text;}};
+ window.speechSynthesis={getVoices:()=>[{lang:"ko-KR",name:"Korean local",localService:true}],resume:noop,cancel:noop,speak:s=>spoken.push(s)};
+ tick(35000);
+ assert.equal(byType("theater").index,-1);assert.equal(finishes.length,0);
+ const alternate=React.Children.toArray(byType("theater").voiceOptions.props.children).find(e=>e.type==="button"&&e.props.children==="\uae30\uae30 \uae30\ubcf8 \uc74c\uc131\uc73c\ub85c \ub4e3\uae30")?.props;
+ assert.ok(alternate);alternate.onClick();renderer.flushPassiveEffects();
+ assert.equal(byType("theater").index,-1);
+ assert.equal(spoken[0].text,"first");
+ spoken[0].onstart();renderer.flushPassiveEffects();assert.equal(byType("theater").index,0);
+ spoken[0].onend();renderer.flushPassiveEffects();tick(250);assert.equal(spoken[1].text,"second");
+ spoken[1].onstart();renderer.flushPassiveEffects();assert.equal(byType("theater").index,1);
+ spoken[1].onend();renderer.flushPassiveEffects();assert.equal(finishes.length,1);
 });

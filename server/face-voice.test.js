@@ -89,3 +89,20 @@ test("rehearsal alone may narrate verified shortened scenes, never observations"
  await assert.rejects(service.get("observed",observed),matches("face_voice_no_script"));
  assert.equal(calls,1);
 });
+
+test("authenticated rehearsal has no fixed daily test count; production cap remains",async()=>{
+ const ledger={};let calls=0;
+ const service=createFaceVoiceService({env,uncappedRehearsal:true,transaction:async f=>f(ledger),day:()=>"2026-12-04",
+   fetcher:async (_url,opts)=>{calls++;return responses(JSON.parse(opts.body));}});
+ for(let i=0;i<6;i++)await service.get("test-"+i,result("female"));
+ assert.equal(calls,6);
+});
+test("a fully transient failure allows one explicit retry; a success remains cached",async()=>{
+ const ledger={};let calls=0;
+ const service=createFaceVoiceService({env,transaction:async f=>f(ledger),day:()=>"2026-12-04",
+   fetcher:async (_url,opts)=>{calls++;return calls===1?new Response(null,{status:503}):responses(JSON.parse(opts.body));}});
+ await assert.rejects(service.get("transient",result("female")),matches("face_voice_provider_unavailable"));
+ const returned=await service.get("transient",result("female"));
+ assert.equal(returned,await service.get("transient",result("female")));
+ assert.equal(calls,2);
+});

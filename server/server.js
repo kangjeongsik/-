@@ -1178,8 +1178,8 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
    inFlightReports.delete(id);annualVoiceDrafts.delete(id);}
 }));
 const rehearsalFaceVoice=createFaceVoiceService({
- env:{...process.env,FORTUNE_FACE_VOICE_ENABLED:process.env.FORTUNE_FACE_REHEARSAL_VOICE==="0"?"0":"1",FORTUNE_FACE_VOICE_DAILY_LIMIT:"4"},
- transaction:work=>budgetTransaction(work,"rehearsal"),allowShortened:true
+ env:{...process.env,FORTUNE_FACE_VOICE_ENABLED:process.env.FORTUNE_FACE_REHEARSAL_VOICE==="0"?"0":"1"},
+ transaction:work=>budgetTransaction(work,"rehearsal"),allowShortened:true,uncappedRehearsal:true
 });
 app.post("/api/rehearsal/face-voice",asyncRoute(async(q,s)=>{
  s.set({"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"});
@@ -1191,7 +1191,7 @@ app.post("/api/rehearsal/face-voice",asyncRoute(async(q,s)=>{
  const id="rehearsal:"+proofHash(session)+":"+orderId;
  const result=rehearsalResults.get(id);
  if(result?.type!=="face"||!(Date.parse(result.expiresAt)>Date.now()))return s.sendStatus(404);
- try{s.json(await rehearsalFaceVoice.get(id,result));}catch(err){sendFaceVoiceError(s,err);}
+ try{s.json(await rehearsalFaceVoice.get(id,result));}catch(err){console.warn("[FACE VOICE]",{scope:"rehearsal",code:err?.code??"provider"});sendFaceVoiceError(s,err);}
  finally{await budgetTransaction(ledger=>{if(ledger.faceVoice?.orders?.[proofHash(id)])noteTestVoice(ledger,id);},"rehearsal").catch(()=>{});}
 }));
 const eventPortraitDir=process.env.FORTUNE_EVENT_PORTRAITS_DIR?path.resolve(process.env.FORTUNE_EVENT_PORTRAITS_DIR):fileURLToPath(new URL("./face-event-portraits/",import.meta.url));
@@ -1229,7 +1229,7 @@ app.post("/api/face-voice",asyncRoute(async(q,s)=>{
  const created=Date.parse(result?.createdAt);
  if(result?.type!=="face"||!Number.isFinite(created)||created+30*60000<=Date.now()||
    resultExpiry(result,reportRetentionDays(await readSettings()))<=Date.now())return s.sendStatus(404);
- try{s.json(await paidFaceVoice.get("paid:"+orderId,result));}catch(err){sendFaceVoiceError(s,err);}
+ try{s.json(await paidFaceVoice.get("paid:"+orderId,result));}catch(err){console.warn("[FACE VOICE]",{scope:"paid",code:err?.code??"provider"});sendFaceVoiceError(s,err);}
 }));
 app.post(["/api/bomisori-voice","/api/tarot/bomisori-voice"],asyncRoute(async(q,s)=>{
  const tarotOnly=q.path==="/api/tarot/bomisori-voice";

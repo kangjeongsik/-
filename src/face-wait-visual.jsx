@@ -80,9 +80,9 @@ export function FaceWaitVisual({photo,ready=false}){
    </figure>
    <div className="face-wait-notes">
     <div className="face-wait-annotation" data-linked={Boolean(a)} key={frame.stage+":"+frame.focus}>
-     <small>{info?"전통 관상 안내":phaseName[frame.stage]}</small>
+     <small>{info?"분석 대기 · 상담 시작 전":phaseName[frame.stage]}</small>
      <h2>{info?info.title:active??(frame.stage==="explain"?"상담 준비 중":frame.stage==="ready"?"결과를 열고 있어요":"먼저 전체를 살펴봐요")}</h2>
-     {info&&<p>{info.copy}</p>}
+     {info&&<p>촬영한 사진에서 보이는 부분을 확인하고 있어요. 아직 개인 상담은 시작하지 않았어요.</p>}
      {awaiting&&<p>촬영은 끝났어요. 방금 찍은 사진으로 풀이를 준비하고 있어요. <span aria-hidden="true">({seconds}초 경과)</span></p>}
      {awaiting&&waitAtmosphere>0&&<p aria-hidden="true">{waitAtmosphere%2?"사진은 다시 찍지 않아도 돼요.":"준비가 끝나면 바로 상담을 시작할게요."}</p>}
      {awaiting&&seconds>=45&&waitAtmosphere===0&&<p>조금 더 걸리고 있어요. 다시 촬영하지 않아도 됩니다.</p>}

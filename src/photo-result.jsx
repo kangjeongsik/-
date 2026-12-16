@@ -12,7 +12,6 @@ import {photoReportVersion} from "./photo-culture";
 import {PhotoConsultationPlayer} from "./photo-consultation-player";
 import {composePhotoNarration} from "./photo-consultation";
 import {photoScenarioTitles} from "./photo-scenarios";
-import {faceAdvisorId} from "./face-advisors.js";
 import {FaceAdvisorPlayer} from "./face-advisor-player.jsx";
 import {FaceFinale} from "./face-finale.jsx";
 import {ConnectedEventFinale} from "./face-event-connected.jsx";
@@ -119,7 +118,7 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
   if(showFinale==="event"&&eventLookalike)return <ConnectedEventFinale match={eventLookalike} onContinue={()=>openReport(true)}/>;
   if(showFinale==="event")return <FaceEventEnded onContinue={()=>openReport(true)}/>;
   if(showFinale)return <FaceFinale onContinue={()=>openReport(true)}/>;
-  if(hasTheater&&!showReport&&!sample&&kind==="face"&&(!faceBrief||Boolean(faceVoiceRequest))&&faceAdvisorId(result.report.faceAdvisorId))return <FaceAdvisorPlayer
+  if(hasTheater&&!showReport&&!sample&&kind==="face"&&result.report.mode==="ai")return <FaceAdvisorPlayer
     report={result.report} consultation={consultation} request={faceVoiceRequest} portrait={portrait}
     capturedPhoto={capturedPhoto} sound={sound} onVoiceChange={onVoiceChange} volume={faceVoiceVolume} advisor={advisor}
     onReport={directReport} onComplete={completeConsultation} focusRef={stageHeading}/>;

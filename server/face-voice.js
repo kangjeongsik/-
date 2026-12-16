@@ -39,10 +39,11 @@ export function reserveFaceVoice(ledger,{orderId,day,limit,total}){
   const now=Date.now();
   for(const [key,data] of Object.entries(voice.orders))if(now-data.when>7*86400000)delete voice.orders[key];
   const order=createHash("sha256").update(orderId).digest("hex");
-  if(voice.orders[order])return "already_requested";
+  const previous=voice.orders[order];
+  if(previous&&(previous.retryable!==true||previous.attempts!==1))return "already_requested";
   const batch=voice.daily[day]??={count:0,characters:0};
-  if(batch.count>=limit||batch.characters+total>limit*sessionLimit)return "daily_limit";
-  batch.count++;batch.characters+=total;voice.orders[order]={when:now};
+  if(Number.isFinite(limit)&&(batch.count>=limit||batch.characters+total>limit*sessionLimit))return "daily_limit";
+  batch.count++;batch.characters+=total;voice.orders[order]={when:now,attempts:previous?2:1,retryable:false};
   return "ok";
 }
 
@@ -86,7 +87,7 @@ function validCues(cues){
     (!i||cue.start>cues[i-1].start&&cue.start+.15>=cues[i-1].end));
 }
 async function readJsonBounded(response){
-  if(!response.ok)throw error("face_voice_provider_unavailable",502);
+  if(!response.ok)throw Object.assign(error("face_voice_provider_unavailable",502),{retryable:[429,502,503,504].includes(response.status)});
   const declared=Number(response.headers.get("content-length"));
   if(declared>maxProviderBody)throw error("face_voice_bad_response",502);
   if(!response.body)throw error("face_voice_bad_response",502);
@@ -127,11 +128,11 @@ async function generateChunk(fetcher,key,advisor,chunk){
   return {audio:encoded,cues};
 }
 
-export function createFaceVoiceService({env=process.env,transaction,day=dayInSeoul,fetcher=globalThis.fetch,allowShortened=false}={}){
+export function createFaceVoiceService({env=process.env,transaction,day=dayInSeoul,fetcher=globalThis.fetch,allowShortened=false,uncappedRehearsal=false}={}){
   const key=env.ELEVENLABS_API_KEY?.trim();
-  const dailyLimit=Number(env.FORTUNE_FACE_VOICE_DAILY_LIMIT??"10");
+  const dailyLimit=uncappedRehearsal?Infinity:Number(env.FORTUNE_FACE_VOICE_DAILY_LIMIT??"10");
   const enabled=Boolean(env.FORTUNE_FACE_VOICE_ENABLED==="1"&&key&&typeof transaction==="function"&&
-    Number.isInteger(dailyLimit)&&dailyLimit>0&&dailyLimit<=300);
+    (uncappedRehearsal||Number.isInteger(dailyLimit)&&dailyLimit>0&&dailyLimit<=300));
   const entries=new Map(),pending=new Map();
   async function get(orderId,result){
     if(!enabled)throw error("face_voice_disabled",503);
@@ -144,7 +145,21 @@ export function createFaceVoiceService({env=process.env,transaction,day=dayInSeo
     const job=(async()=>{
       const reserve=await transaction(ledger=>reserveFaceVoice(ledger,{orderId,day:day(),limit:dailyLimit,total}));
       if(reserve!=="ok")throw error("face_voice_"+reserve,reserve==="already_requested"?409:429);
-      const clips=await Promise.all(chunks.map(chunk=>generateChunk(fetcher,key,advisor,chunk)));
+      // Wait for every submitted chunk before permitting an explicit retry.
+      const outcomes=await Promise.allSettled(chunks.map(chunk=>generateChunk(fetcher,key,advisor,chunk)));
+      const failed=outcomes.find(outcome=>outcome.status==="rejected");
+      if(failed){
+        // Only a single bounded retry, and never regenerate clips that already succeeded.
+        if(outcomes.every(outcome=>outcome.status==="rejected"&&outcome.reason?.retryable===true)){
+          const hash=createHash("sha256").update(orderId).digest("hex");
+          await transaction(ledger=>{
+            const reservation=ledger.faceVoice?.orders?.[hash];
+            if(reservation?.attempts===1)reservation.retryable=true;
+          }).catch(()=>{});
+        }
+        throw failed.reason;
+      }
+      const clips=outcomes.map(outcome=>outcome.value);
       const value={advisor:faceAdvisorId(result.report.faceAdvisorId),clips};
       let expires=Date.parse(result.expiresAt);
       if(!Number.isFinite(expires))expires=now+15*60000;
