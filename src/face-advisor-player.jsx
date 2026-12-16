@@ -14,17 +14,19 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
   const {scenes}=consultation,profile=faceAdvisors[report.faceAdvisorId];
   const enabled=Boolean(request&&sound&&!captionOnly);
   callbacks.current={prepare,onComplete,resume:()=>{
-    if(!wantsVoice.current||mode==="blocked")return;
+    if(!wantsVoice.current||mode==="blocked"||mode==="unavailable")return;
     if(loaded.current.length)playCurrent({resume:true});else if(mode==="idle")void prepare();
   }};
   function move(index){active.current=index;setShown(index);}
   function stopAudio(){
     run.current++;clearTimeout(startup.current);startup.current=null;media.current?.pause();setPlaying(false);
   }
-  function captionMode(unavailable=false){
+  function voiceUnavailable(){
+    stopAudio();setMode("unavailable");
+  }
+  function captionMode(){
     wantsVoice.current=false;stopAudio();
     pending.current?.abort();pending.current=null;
-    if(unavailable)setMode("unavailable");
     setCaptionOnly(true);
   }
   function locate(index){
@@ -50,7 +52,7 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
     // play() can leave paused=false without resolving when the decoder/network
     // is stuck. Fall back even before the running-media watchdog can start.
     startup.current=setTimeout(()=>{
-      if(token===run.current&&wantsVoice.current&&!document.hidden)captionMode(true);
+      if(token===run.current&&wantsVoice.current&&!document.hidden)voiceUnavailable();
     },playbackStartLimitMs);
     void el.play().then(()=>{
       if(token!==run.current)return;
@@ -61,7 +63,7 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
       if(token!==run.current||document.hidden||!wantsVoice.current)return;
       clearTimeout(startup.current);startup.current=null;
       if(error?.name==="NotAllowedError"){setMode("blocked");setPlaying(false);}
-      else captionMode(true);
+      else voiceUnavailable();
     });
   }
   async function prepare(){
@@ -81,7 +83,7 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
       setMode("ready");
       playCurrent();
     }catch{
-      if(pending.current===operation&&wantsVoice.current)captionMode(true);
+      if(pending.current===operation&&wantsVoice.current)voiceUnavailable();
     }finally{
       clearTimeout(timeout);if(pending.current===operation)pending.current=null;
     }
@@ -98,7 +100,7 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
   function go(index){
     if(index<0||index>=scenes.length)return;
     move(index);
-    if(wantsVoice.current&&request&&mode!=="blocked"){if(loaded.current.length)playCurrent();else void prepare();}
+    if(wantsVoice.current&&request&&mode!=="blocked"&&mode!=="unavailable"){if(loaded.current.length)playCurrent();else void prepare();}
   }
   useEffect(()=>{
     // Wait one task so a transient mount cannot make a second paid request.
@@ -122,18 +124,20 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
     if(media.current)media.current.volume=Number.isFinite(volume)?Math.min(1,Math.max(0,volume)):1;
   },[sound,volume]);
   useEffect(()=>{
-    if(shown<0||playing||!visible)return;
+    // In voice mode only media cue events may advance the scene. Pending
+    // generation and mobile autoplay blocks must never consume unread scenes.
+    if(enabled||shown<0||playing||!visible)return;
     const scene=scenes[shown];
     if(!scene)return;
     const plan=photoStoryCaptionSchedule(scenes,consultation.readingTargetMs);
     const delay=plan?.[shown]??Math.min(45000,Math.max(3800,Array.from(scene.text).length*150));
     const t=setTimeout(()=>{
-      if(document.hidden||active.current!==shown||!media.current?.paused)return;
+      if(document.hidden||active.current!==shown||!media.current?.paused||(wantsVoice.current&&request))return;
       if(shown+1<scenes.length)move(shown+1);
       else callbacks.current.onComplete?.();
     },delay);
     return()=>clearTimeout(t);
-  },[shown,playing,visible,captionOnly,scenes,consultation.readingTargetMs]);
+  },[enabled,shown,playing,visible,request,scenes,consultation.readingTargetMs]);
   useEffect(()=>{
     if(!playing)return;
     const el=media.current;
@@ -141,7 +145,7 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
     const timer=setInterval(()=>{
       if(!el||document.hidden)return;
       if(el.currentTime!==prior){prior=el.currentTime;lastProgress=performance.now();}
-      else if(performance.now()-lastProgress>=12000)captionMode(true);
+      else if(performance.now()-lastProgress>=12000)voiceUnavailable();
     },1000);
     return()=>clearInterval(timer);
   },[playing]);
@@ -160,12 +164,12 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
     if(next){move(next.index);playCurrent();}
     else onComplete?.();
   }
-  const note=captionOnly&&mode==="unavailable"?"상담가 음성을 재생하지 못했어요. 풀이는 자막으로 계속 이어집니다.":
+  const note=enabled&&mode==="unavailable"?"상담 음성을 재생하지 못했어요. 이 장에서 다시 듣거나 자막으로 이어갈 수 있어요.":
     enabled&&mode==="loading"?"상담가 음성을 준비 중이에요. 음성 생성에는 풀이 대본만 ElevenLabs로 전송됩니다.":
-    enabled&&mode==="blocked"?"휴대폰에서 자동 재생이 막혔어요. 아래 버튼을 누르면 현재 문단부터 들을 수 있어요.":"";
+    enabled&&mode==="blocked"?"휴대폰에서 자동 재생이 멈췄어요. 아래 버튼을 누르면 이 장부터 들을 수 있어요.":"";
   return <>
     <audio ref={media} preload="auto" hidden onTimeUpdate={updateCue} onEnded={finish} onPause={()=>{if(media.current?.paused)setPlaying(false);}}
-      onError={()=>{if(wantsVoice.current)captionMode(true);}}
+      onError={()=>{if(wantsVoice.current)voiceUnavailable();}}
       onLoadedMetadata={()=>{
         const target=seekTarget.current;
         if(target&&target.file===clipIndex.current&&media.current){
@@ -179,7 +183,8 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
       voiceOptions={note||report.faceConsultationStatus==="shortened"?<div className="photo-story-voice-options">
         {report.faceConsultationStatus==="shortened"&&<small>확인된 부분만 짧게 읽어 드립니다.</small>}
         {note&&<small role="status">{note}</small>}
-        {request&&sound&&(mode==="blocked"||mode==="unavailable")&&<button type="button" className="photo-story-text-button" onClick={()=>{if(mode==="blocked")playCurrent();else{clipIndex.current=-1;selectVoice();}}}>음성 다시 재생</button>}
+        {request&&sound&&(mode==="blocked"||mode==="unavailable")&&<button type="button" className="photo-story-text-button" onClick={()=>{if(mode==="blocked")playCurrent();else{clipIndex.current=-1;setMode("idle");void prepare();}}}>음성 다시 재생</button>}
+        {enabled&&(mode==="blocked"||mode==="unavailable")&&<button type="button" className="photo-story-text-button" onClick={selectCaption}>자막으로 계속</button>}
       </div>:null}/>
   </>;
 }

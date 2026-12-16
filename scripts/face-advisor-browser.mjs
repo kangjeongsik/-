@@ -22,7 +22,7 @@ const local=await createServer({server:{host:"127.0.0.1",port:0,hmr:false},plugi
      res.statusCode=mode==="failure"?503:200;
      res.setHeader("Content-Type","application/json");
      res.end(JSON.stringify({advisor:"female",clips:[{audio:tone(),cues:[{start:0,end:2.9},{start:3,end:5.9},{start:6,end:8.9}]}]}));
-   },mode==="delay"?1400:450);
+   },mode==="delay"?11000:450);
  });
 }}]});
 await local.listen();
@@ -30,7 +30,7 @@ const origin=local.resolvedUrls.local[0];
 const edge=path.join(process.env["ProgramFiles(x86)"]??"C:/Program Files (x86)","Microsoft/Edge/Application/msedge.exe");
 assert(existsSync(edge),"Microsoft Edge not installed");
 const profile=await mkdtemp(path.join(tmpdir(),"fortune-tarot-voice-"));
-const browser=spawn(edge,["--headless=new","--disable-gpu","--disable-background-networking","--no-first-run","--disable-extensions",
+const browser=spawn(edge,["--headless=new","--mute-audio","--disable-gpu","--disable-background-networking","--no-first-run","--disable-extensions",
   "--remote-debugging-port=0","--user-data-dir="+profile,"about:blank"],{windowsHide:true,stdio:"ignore"});
 let socket;
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -86,6 +86,8 @@ try{
  await get(()=>evaluate("Boolean(document.querySelector('.photo-story-caption'))"),"reset for playback");
  await click("button[aria-label*='음성 켜기']");
  await get(async()=> (await read()).length===1&&calls.includes("delay"),"caption before delayed audio");
+ await delay(8000);
+ assert.equal((await read()).length,1,"slow audio must not consume the first scene");
  await get(()=>evaluate("(()=>{const a=document.querySelector('audio');return a&&!a.paused&&a.currentTime>0.2})()"),"audio advancing");
  await get(async()=> (await read()).length===2,"audio-synchronized second caption");
  await click(".consultation-narration-mute");
@@ -95,9 +97,11 @@ try{
  await route("blocked");
  await get(async()=> (await read()).length===1,"caption on entry while testing browser block");
  await click("button[aria-label*='음성 켜기']");
- await get(()=>evaluate("document.querySelector('.photo-story-voice-options button')?.textContent==='상담가 음성 재생'"),"explicit audio play after rejection");
+ await get(()=>evaluate("document.querySelector('.photo-story-voice-options button')?.textContent==='음성 다시 재생'"),"explicit audio play after rejection");
+ await delay(8500);
+ assert.equal((await read()).length,1,"autoplay block must not consume the first scene");
  await click(".photo-story-voice-options button");
  await get(()=>evaluate("(()=>{const a=document.querySelector('audio');return a&&!a.paused&&a.currentTime>0.15})()"),"retry plays cached selected voice");
  assert.equal(calls.filter(x=>x==="blocked").length,1);
- console.log("PASS: automatic captions on desktop/mobile, no request while muted, failure continuation, delayed audio, cue sync, mute, blocked autoplay retry without refetch");
+ console.log("PASS: automatic captions on desktop/mobile, no request while muted, explicit failure recovery, delayed audio, cue sync, mute, blocked autoplay retry without refetch");
 }finally{socket?.close();browser.kill();await local.close();}
