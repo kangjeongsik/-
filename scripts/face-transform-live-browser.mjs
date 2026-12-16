@@ -79,8 +79,16 @@ try{
 
  for(const [width,height] of [[360,740],[412,915],[1080,1920]]){
    await cdp("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width<500});
+   await cdp("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:width===360?"no-preference":"reduce"}]});
    await chooser();await click(".face-ending-open");await exists(".face-ending-dialog[open]");
-   await get(()=>evaluate("Array.from(document.querySelectorAll('.face-ending-pair img')).every(i=>i.complete&&i.naturalWidth>0)"),"all before/after images");
+   const motion=await evaluate("Array.from(document.querySelectorAll('.face-ending-wipe'),i=>{const c=getComputedStyle(i);return [c.animationName,c.animationDelay,c.animationIterationCount]})");
+   if(width===360){
+     assert.deepEqual(motion.map(m=>m[1]),["0.1s","0.45s","0.8s","1.15s"]);
+     assert(motion.every(m=>m[0]==='face-ending-reveal'&&m[2]==='1'));
+     await get(()=>evaluate("Array.from(document.querySelectorAll('.face-ending-wipe')).every(i=>Number(getComputedStyle(i).opacity)===0)"),"four automatic dissolves end");
+     assert.equal(await has("[data-ending][aria-pressed=true]"),false);
+   }else assert(motion.every(m=>m[0]==='none'));
+   await get(()=>evaluate("Array.from(document.querySelectorAll('.face-ending-pair img:not(.face-ending-wipe)')).every(i=>i.complete&&i.naturalWidth>0)"),"all before/after images");
    assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('[data-ending]'),b=>b.dataset.ending)"),["young","older","idol","feminine"]);
    const geometry=await evaluate("(()=>{const d=document.querySelector('.face-ending-dialog');return [d.scrollWidth,d.clientWidth,...Array.from(document.querySelectorAll('[data-ending]'),b=>Math.round(b.getBoundingClientRect().width)),d.scrollHeight,d.clientHeight]})()");
    assert(geometry[0]<=geometry[1],JSON.stringify(geometry));

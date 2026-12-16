@@ -29,7 +29,11 @@
 .face-ending-pair>div{position:relative;overflow:hidden;min-width:0;background:#30252e}
 .face-ending-pair img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 37%}
 .face-ending-pair span{position:absolute;z-index:1;left:5px;bottom:5px;padding:2px 5px;border-radius:4px;color:white;background:#130c17db;font-size:.7rem;line-height:1.25}
-.face-ending-pair .face-ending-wipe{position:absolute;inset:0;pointer-events:none;animation:face-ending-reveal .85s ease-out both}
+.face-ending-pair .face-ending-wipe{position:absolute;inset:0;pointer-events:none;opacity:0}
+.face-ending-dialog[open] .face-ending-wipe{animation:face-ending-reveal 2s ease-in-out var(--ending-delay,.1s) 1 both}
+.face-ending-card:nth-child(2){--ending-delay:.45s}
+.face-ending-card:nth-child(3){--ending-delay:.8s}
+.face-ending-card:nth-child(4){--ending-delay:1.15s}
 @keyframes face-ending-reveal{from{opacity:1}to{opacity:0}}
 .face-ending-card strong{margin:.47em .17rem .16em;font-size:clamp(.84rem,2.45vw,1.25rem);line-height:1.27;overflow-wrap:anywhere}
 .face-ending-card small{margin:0 .17rem .3em;font-size:clamp(.72rem,2vw,.92rem);line-height:1.35;color:#e5d0c9;overflow-wrap:anywhere}
@@ -38,4 +42,4 @@
 .face-ending-skip{border:1px solid #ab8d82;background:#2f2230;color:#fff1da}
 .face-ending-confirm{border:1px solid #ffdb9e;background:#f3d49a;color:#2b1d25}
 .face-ending-open:disabled,.face-ending-confirm:disabled{opacity:.52;cursor:not-allowed}
-@media(prefers-reduced-motion:reduce){.face-ending-pair .face-ending-wipe{display:none;animation:none}}
+@media(prefers-reduced-motion:reduce){.face-ending-dialog[open] .face-ending-wipe{display:none;animation:none}}

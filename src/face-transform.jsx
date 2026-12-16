@@ -40,7 +40,7 @@ function FaceEndingChooser({value,onChange,disabled,available}){
            <div className="face-ending-pair" aria-hidden="true">
              <div><img src="/face-ending-examples/original.jpg" decoding="async" loading="lazy" alt=""/><span>전</span></div>
              <div><img src={"/face-ending-examples/"+id+".jpg"} decoding="async" loading="lazy" alt=""/>
-               {draft===id&&<img className="face-ending-wipe" src="/face-ending-examples/original.jpg" alt=""/>}
+               <img className="face-ending-wipe" src="/face-ending-examples/original.jpg" decoding="async" loading="lazy" alt=""/>
                <span>후</span></div>
            </div>
            <strong>{concept.label}</strong><small>{endingExamples[id]}</small>
