@@ -54,14 +54,21 @@ function FaceEndingChooser({value,onChange,disabled,available}){
  </>;
 }
 
-export function FaceTransformConsent({value,onChange,busy,status="ready",onRetry}){
+const endingUnavailable={
+ session:"실제 AI 테스트 시간이 끝났어요. 이 브라우저의 관리자 화면에서 다시 시작해 주세요.",
+ limit:"오늘 사진 연출 테스트 한도에 도달했어요.",
+ paused:"사진 연출이 안전 한도 확인을 위해 일시 중지됐어요.",
+ menu:"관리자 테스트에서 관상이 켜져 있지 않아요.",
+ setup:"지금은 사진 생성 연결이나 사용 설정을 확인해야 해요."
+};
+export function FaceTransformConsent({value,onChange,busy,status="ready",reason,onRetry}){
  const update=delta=>onChange({...value,...delta});
  const available=status==="ready";
  const selected=available&&isFaceTransformConcept(value?.concept);
  return <fieldset className="face-transform-consent">
    <legend>만약 내가 이렇게 된다면?</legend>
    <p>네 가지 중 하나를 미리 고르면 상담하는 동안 사진을 준비해 마지막에 보여 드려요. 고르지 않아도 관상풀이는 계속됩니다.</p>
-   {!available&&<div role="status"><p>{status==="checking"?"사진 연출을 사용할 수 있는지 확인 중이에요.":"지금은 사진 연출을 사용할 수 없어요. 관상풀이는 계속할 수 있습니다."}</p>{status==="unavailable"&&onRetry&&<button type="button" className="photo-secondary" disabled={busy} onClick={onRetry}>사진 연출 다시 확인</button>}</div>}
+   {!available&&<div role="status"><p>{status==="checking"?"사진 연출을 사용할 수 있는지 확인 중이에요.":((Object.hasOwn(endingUnavailable,reason)?endingUnavailable[reason]:"지금은 사진 연출을 사용할 수 없어요.")+" 관상풀이는 계속할 수 있습니다.")}</p>{status==="unavailable"&&onRetry&&<button type="button" className="photo-secondary" disabled={busy} onClick={onRetry}>사진 연출 다시 확인</button>}</div>}
    <FaceEndingChooser value={available?value?.concept:null} onChange={onChange} disabled={busy} available={available}/>
    {selected&&<>
      {value.concept==="feminine"&&<p>여성스러운 헤어와 메이크업으로 연출합니다. 사진으로 실제 성별을 판단하지 않습니다.</p>}

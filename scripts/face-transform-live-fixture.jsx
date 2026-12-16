@@ -6,6 +6,9 @@ import MobileReport from "../src/mobile-report.jsx";
 import {useFaceTransformJob} from "../src/face-transform-session.js";
 import {faceAgeGateVersion} from "../src/face-age-gate.js";
 import {photoReportVersion} from "../src/photo-culture.js";
+import "../src/style.css";
+import "../src/kiosk-polish.css";
+import "../src/consultation-wait-mute.css";
 const q=new URLSearchParams(location.search);
 const image="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a8CgAAAAASUVORK5CYII=";
 const viewToken="1".repeat(48);
@@ -36,12 +39,15 @@ function Fixture(){
  return <>
  <button id="nextGuest" onClick={()=>{state.clear();setOrder("TEST-NEXT");setScreen("capture");setSource(null);}}>다음 고객 (검증)</button>
  <span id="qa-order" hidden data-order={order}/>
- {screen==="capture"?<PhotoCapture key={order} kind="face" offerFaceTransform={!q.has("noPhoto")} initialFaceCapture={{image,aspect:1,expiresAt,faceAgeGate:faceAgeGateVersion,faceAudience:q.has("neutral")?"neutral":"adult"}} onSubmit={analysis}/>:
+ <div className="app fortune-kiosk">
+ {q.has("locked")&&<div className="fortune-utilities"><div className="audioDock"><button>음성 ON</button></div></div>}
+ {screen==="capture"?<PhotoCapture key={order} kind="face" offerFaceTransform={!q.has("noPhoto")&&!q.has("locked")} transformPanel={q.has("locked")?"unavailable":null} transformReason={q.has("locked")?"limit":undefined} initialFaceCapture={{image,aspect:1,expiresAt,faceAgeGate:faceAgeGateVersion,faceAudience:q.has("neutral")?"neutral":"adult"}} onSubmit={analysis}/>:
  screen==="analyzing"?<p role="status">관상 분석 중</p>:
  <PhotoResult key={order} result={{...draft,id:order}} capturedPhoto={source?{image:source}:null}
   faceTransformation={state.state?.orderId===order?state.state:null}
   onFaceTransformShare={state.shareFor} onFaceTransformDismiss={state.dismissImage}
   onFaceTransformSkip={state.clear} finish={state.clear} allowLan sound={false}/>}
+ </div>
  </>;
 }
 if(q.has("report"))history.replaceState(null,"","/view/"+viewToken+location.hash);

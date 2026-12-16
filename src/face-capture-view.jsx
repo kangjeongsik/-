@@ -42,7 +42,7 @@ function FaceConsent({diagnostic,rehearsalExample,offer,checked,setChecked}){
 
 export function FaceCaptureView({consent,ready,cameraFailed,tracking,image,aspect,geometry,count,capturing,busy,issue,error,quality,
   readinessText,canAnalyze,diagnostic,portraitOffered,portraitConsent,setPortraitConsent,
-  faceAudience,setFaceAudience,ageGate,offerFaceTransform,transformPanel,onTransformRetry,faceTransform,onFaceTransform,camera,onStartCamera,onReconnect,onAnalyze,onRetake,onBack,fieldCheck,restored,multiCapture=false,guidePanel,guidePhase,sampleAction,rehearsalExample}){
+  faceAudience,setFaceAudience,ageGate,offerFaceTransform,transformPanel,transformReason,onTransformRetry,faceTransform,onFaceTransform,camera,onStartCamera,onReconnect,onAnalyze,onRetake,onBack,fieldCheck,restored,multiCapture=false,guidePanel,guidePhase,sampleAction,rehearsalExample}){
   const [photoConsent,setPhotoConsent]=useState(false);
   const phase=faceScanPhase({image,ready,count,capturing,geometry});
   const liveScanning=multiCapture&&consent&&ready&&!image&&(guidePhase==="capture"||guidePhase==="retry");
@@ -87,7 +87,7 @@ export function FaceCaptureView({consent,ready,cameraFailed,tracking,image,aspec
         {!consent&&ageGate&&!facePhotoAllowed(faceAudience)&&<FaceAgeForm onAdult={()=>setFaceAudience("adult")} onBack={onBack}/>}
         {!consent&&(!ageGate||facePhotoAllowed(faceAudience))&&<FaceConsent diagnostic={diagnostic} rehearsalExample={rehearsalExample} offer={portraitOffered&&!rehearsalExample} checked={portraitConsent} setChecked={setPortraitConsent}/>}
 
-        {image&&onAnalyze&&canAnalyze&&!diagnostic&&(offerFaceTransform||transformPanel)&&faceAudience==="adult"&&<FaceTransformConsent value={offerFaceTransform?faceTransform:null} onChange={onFaceTransform} busy={busy} status={offerFaceTransform?"ready":transformPanel} onRetry={onTransformRetry}/>}
+        {image&&onAnalyze&&canAnalyze&&!diagnostic&&(offerFaceTransform||transformPanel)&&faceAudience==="adult"&&<FaceTransformConsent value={offerFaceTransform?faceTransform:null} onChange={onFaceTransform} busy={busy} status={offerFaceTransform?"ready":transformPanel} reason={transformReason} onRetry={onTransformRetry}/>}
         {image&&readinessText&&<p className="face-capture-readiness" role="status">{readinessText}</p>}
         {!consent&&ageGate&&facePhotoAllowed(faceAudience)&&<label className="face-capture-portrait"><input type="checkbox" checked={photoConsent} onChange={event=>setPhotoConsent(event.target.checked)}/><span>얼굴 사진 수집·이용 및 안내된 AI 분석을 위한 처리에 동의합니다.</span></label>}
         <div className="face-capture-actions">

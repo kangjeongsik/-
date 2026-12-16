@@ -117,3 +117,26 @@
 .face-age-actions .photo-primary{background:#e7c88b;color:#21152e}
 .face-age-actions .photo-secondary{background:#25202e;color:#fff0d9}
 .face-age-actions button:disabled{opacity:.55;cursor:default}
+/* The photo flow can grow after capture, when the optional ending and consent mount.
+   Keep them in normal flow rather than shrinking the camera row behind the text. */
+@media(max-width:760px),(orientation:portrait){
+  .fortune-kiosk:has(> .photo-cinema[data-kind="face"][data-capture-focus]),
+  .field-check:has(.photo-cinema[data-kind="face"][data-capture-focus]),
+  .field-check:has(.photo-cinema[data-kind="face"][data-capture-focus])>.fortune-kiosk{
+    height:auto;min-height:100dvh;grid-template-rows:auto auto;
+  }
+  .photo-cinema[data-kind="face"][data-capture-focus]{height:auto;min-height:0;box-sizing:border-box;max-width:100%;flex-shrink:0}
+  .photo-cinema[data-kind="face"][data-capture-focus] .face-capture-desk{height:auto;min-width:0;grid-template-rows:auto auto}
+  .photo-cinema[data-kind="face"][data-capture-focus] .face-capture-grid{grid-template-rows:auto auto;min-height:0}
+  .photo-cinema[data-kind="face"][data-capture-focus] .face-capture-screen{grid-template-rows:auto auto}
+  .photo-cinema[data-kind="face"][data-capture-focus] .face-capture-window{height:clamp(168px,34dvh,620px);min-height:0}
+  .photo-cinema[data-kind="face"][data-capture-focus] .face-capture-info{justify-content:flex-start;min-width:0}
+  .photo-cinema[data-kind="face"][data-capture-focus] .face-transform-consent{width:100%;min-inline-size:0;box-sizing:border-box;margin:0;max-width:none;overflow-wrap:anywhere}
+  .fortune-kiosk:has(> .photo-cinema[data-kind="face"][data-capture-focus]) > .consultation-wait-mute{display:none}
+  .fortune-kiosk:has(> .photo-cinema[data-kind="face"][data-capture-focus]) > .fortune-utilities{
+    position:relative;inset:auto;grid-row:2;display:flex;justify-content:center;flex-wrap:wrap;gap:.4rem;min-width:0;
+  }
+  .fortune-kiosk:has(> .photo-cinema[data-kind="face"][data-capture-focus]) > .fortune-utilities > :is(.audioDock,header){
+    position:relative;inset:auto;max-width:100%;width:auto;flex:0 1 auto;min-width:0;flex-wrap:wrap;justify-content:center;
+  }
+}

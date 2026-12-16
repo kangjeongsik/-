@@ -21,7 +21,7 @@ import {FaceGuidedProgress} from "./face-guided-progress.jsx";
 import {createFaceCaptureCue,faceCapturePrompt,startFaceCaptureCountdown} from "./photo-face-capture-cue.js";
 import "./photo-capture.css";
 
-export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=false,transformPanel,onTransformRetry,preflight,diagnostic=false,equipmentPreview,liveTest,readiness,fieldCheck=false,initialFaceCapture,onClearFaceCapture,onContinue,onSubmit,onBack,onFault,busy,error,onSample,onExample,captureVoiceVolume,faceAgeApproved=false}){
+export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=false,transformPanel,transformReason,onTransformRetry,preflight,diagnostic=false,equipmentPreview,liveTest,readiness,fieldCheck=false,initialFaceCapture,onClearFaceCapture,onContinue,onSubmit,onBack,onFault,busy,error,onSample,onExample,captureVoiceVolume,faceAgeApproved=false}){
   const palm=kind==="palm";
   const remembered=initialFaceCapture?.expiresAt>Date.now()&&(kind!=="face"||initialFaceCapture.faceAgeGate===faceAgeGateVersion&&facePhotoAllowed(initialFaceCapture.faceAudience))?initialFaceCapture:null;
   const restored=useRef(Boolean(remembered)).current;
@@ -48,7 +48,10 @@ export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=f
     faceTimer.current?.();
     faceTimer.current=null;
     faceCue.current?.stop();
-    faceCue.current=null;
+  }
+  function primeFaceCue(){
+    faceCue.current??=createFaceCaptureCue(()=>faceVolume.current,{recordings:!palm});
+    faceCue.current.prime();
   }
   const design=photoDesign[kind];
   const video=useRef(null),stream=useRef(null),timer=useRef(null),startup=useRef(null);
@@ -88,6 +91,7 @@ export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=f
     return()=>{
       document.removeEventListener("visibilitychange",hide);
       window.removeEventListener("pagehide",clear);
+      faceCue.current?.dispose();faceCue.current=null;
     };
   },[]);
   useEffect(()=>{
@@ -366,10 +370,10 @@ export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=f
   function guardedCountdown(origin){
     if(!origin||count!==null||capturing||faceTimer.current)return;
     setIssue("");setQualityPreview("");
-    faceCue.current=createFaceCaptureCue(()=>faceVolume.current);
+    faceCue.current??=createFaceCaptureCue(()=>faceVolume.current,{recordings:!palm});
     let reason="",misses=0;
     faceTimer.current=startFaceCaptureCountdown({
-      prepareMs:palm?850:2200,
+      prepareMs:palm?850:3200,
       isStable:()=>{
         const canvas=frame(palm?1024:512);
         if(!canvas)return false;
@@ -473,12 +477,12 @@ export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=f
       <FaceCaptureView consent={consent} ready={ready} cameraFailed={cameraFailed} tracking={tracking} image={image} aspect={aspect} geometry={geometry}
         count={count} capturing={capturing} busy={busy} issue={issue} error={error} quality={qualityPreview} diagnostic={diagnostic}
         readinessText={photoReadinessText[analysisIssue]} canAnalyze={!analysisIssue} portraitOffered={kioskPortraitOffered} sampleAction={sampleAction} rehearsalExample={Boolean(onExample)}
-        faceAudience={faceAudience} ageGate={!diagnostic} setFaceAudience={value=>{setSelection({});setFaceAudience(value);}} offerFaceTransform={offerFaceTransform} transformPanel={transformPanel} onTransformRetry={onTransformRetry} faceTransform={selection.generation===expiresFace.current?selection.value:null} onFaceTransform={value=>setSelection({generation:expiresFace.current,value})}
+        faceAudience={faceAudience} ageGate={!diagnostic} setFaceAudience={value=>{setSelection({});setFaceAudience(value);}} offerFaceTransform={offerFaceTransform} transformPanel={transformPanel} transformReason={transformReason} onTransformRetry={onTransformRetry} faceTransform={selection.generation===expiresFace.current?selection.value:null} onFaceTransform={value=>setSelection({generation:expiresFace.current,value})}
         portraitConsent={portraitConsent} setPortraitConsent={setPortraitConsent} camera={camera} fieldCheck={fieldCheck} restored={restored&&connection===0}
         multiCapture={multiCapture} guidePhase={scanState?.phase} guidePanel={multiCapture&&scanState&&!image&&scanState.phase!=="idle"?<FaceGuidedProgress state={scanState}
           onNext={()=>scanRef.current.next()} onRetry={()=>scanRef.current.retry(performance.now())}
           onFrontOnly={()=>scanRef.current.frontOnly()} onRestart={()=>scanRef.current.start(performance.now())}/>:null}
-        onStartCamera={()=>{if(!diagnostic&&!facePhotoAllowed(faceAudience))return;if(restored&&connection===0)setConnection(value=>value+1);setIssue("");setCameraFailed(false);setConsent(true);}}
+        onStartCamera={()=>{if(!diagnostic&&!facePhotoAllowed(faceAudience))return;primeFaceCue();if(restored&&connection===0)setConnection(value=>value+1);setIssue("");setCameraFailed(false);setConsent(true);}}
         onReconnect={()=>{setCameraFailed(false);setIssue("");setConnection(value=>value+1);}}
         onAnalyze={onSubmit?()=>{
           if(!image||analysisIssue||Date.now()>=expiresFace.current||!facePhotoAllowed(faceAudience))return;

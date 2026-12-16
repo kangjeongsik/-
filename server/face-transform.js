@@ -45,13 +45,17 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
     const item={id,digest,view:hash(result.viewToken),end};
     items.set(id,item);expire(item,Math.min(now()+30*min,end));
   }
-  async function available(q){
-    if(!config||!active()||trial&&(!session(q)||!await menu()))return false;
+  async function availability(q){
+    if(trial&&!session(q))return {enabled:false,reason:"session"};
+    const unavailable=reason=>trial?{enabled:false,reason}:{enabled:false};
+    if(!config||!active())return unavailable("setup");
+    if(trial&&!await menu())return unavailable("menu");
     const cfg=await settings(),state=await ledger();
     const day=seoulDay(new Date(now()));
-    return !state.frozen&&!state.faceEditFrozen&&
-      (state.scopes?.["face-edit:"+day]?.used??0)+config.ceiling<=config.daily&&
-      (trial||cfg.salesEnabled===true&&policy(cfg,"face","check",false).orderLimit>=config.ceiling);
+    if(state.frozen||state.faceEditFrozen)return unavailable("paused");
+    if((state.scopes?.["face-edit:"+day]?.used??0)+config.ceiling>config.daily)return unavailable("limit");
+    if(!trial&&(cfg.salesEnabled!==true||policy(cfg,"face","check",false).orderLimit<config.ceiling))return unavailable("setup");
+    return {enabled:true};
   }
   async function paid(id,proof){
     return (await sales()).some(row=>row.orderId===id&&row.productKey==="face"&&row.provider&&row.provider!=="mock"&&
@@ -99,7 +103,7 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
   router.use(express.json({limit:"95kb",inflate:false}));
   router.use((_err,_q,s,_next)=>denied(s,400));
   router.get("/status",async(q,s)=>{
-    try{s.json({enabled:Boolean(await available(q))});}catch{s.json({enabled:false});}
+    try{s.json(await availability(q));}catch{s.json({enabled:false});}
   });
   post("/",async(q,s)=>{
     const body=q.body??{},style=body.style;

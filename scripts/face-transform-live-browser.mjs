@@ -114,6 +114,14 @@ try{
    assert.equal(await has(".face-transform-consent input"),false);
  }
  console.log("PASS: four large accessible cards, example loading, single selection and skip at 360/412/1080");
+ for(const [width,height] of [[360,740],[412,915],[1080,1920]]){
+   await cdp("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width<500});
+   await chooser("?locked");
+   const layout=await evaluate("(()=>{const r=(s)=>document.querySelector(s).getBoundingClientRect();const a=r('.face-capture-title'),b=r('.face-capture-window'),c=r('.face-capture-steps'),d=r('.face-transform-consent'),e=r('.face-capture-actions'),f=r('.fortune-utilities');return [a.bottom,b.top,b.bottom,c.top,c.bottom,d.top,d.bottom,e.top,e.bottom,f.top,d.right,visualViewport.width,document.querySelector('.face-transform-consent').textContent.includes('테스트 한도')]})()");
+   for(const i of [0,2,4,6,8])assert(layout[i]<=layout[i+1]+1,JSON.stringify(layout));
+   assert(layout[10]<=layout[11]+1&&layout[12],JSON.stringify(layout));
+ }
+ console.log("PASS: no portrait photo/consent/action overlap at 360/412/1080");
  await chooser();await analysis();await exists(".photo-story-header");
  assert.equal(countRequests(),0);await click(".photo-story-header-actions > button");
  await exists(".fortune-face-reading");assert.equal(await has("[data-poster]"),false);

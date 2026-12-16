@@ -98,6 +98,7 @@ test("rehearsal requires active session, matching captured result, no proof; TTL
   const f=await fixture(t,{trial:true}),headers={cookie:"active"};
   const data={...body,orderId:"TEST-"+orderId,reportProof:undefined};
   assert.equal((await f.request("/status")).enabled,false);
+  assert.equal((await f.request("/status")).reason,"session");
   assert.equal((await f.request("",data)).status,403);
   assert.equal((await f.request("",data,headers)).image,image);
   const {shareKey}=await f.request("/share",{orderId:data.orderId,shareConsent:true},headers);
@@ -126,4 +127,13 @@ test("discard in flight and timeout cannot publish or rebill",async t=>{
     assert.equal((await f.request()).status,403);assert.equal(f.calls(),1);
     assert.equal(Object.values(f.state.entries)[0].status,"uncertain");
   }
+});
+
+test("private rehearsal reports safe reason codes without a photo or any image request",async t=>{
+ for(const [opts,reason] of [[{config:null},"setup"],[{state:{faceEditFrozen:true}},"paused"],[{config:{...config,daily:1}},"limit"],[{menu:async()=>false},"menu"]]){
+  const f=await fixture(t,{trial:true,...opts});
+  assert.deepEqual(await f.request("/status",body,{cookie:"active"}),{status:200,enabled:false,reason});
+  assert.deepEqual(await f.request("/status"),{status:200,enabled:false,reason:"session"});
+  assert.equal(f.calls(),0);
+ }
 });

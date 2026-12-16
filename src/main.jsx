@@ -153,10 +153,13 @@ const offerFaceTransform=transformPanel==="ready";
 useEffect(()=>{
   if(!faceTransformOrder)return;
   const abort=new AbortController();
-  const checked=state=>{if(!abort.signal.aborted)setTransformAvailability({order:faceTransformOrder,retry:transformRetry,state});};
+  const checked=(state,reason)=>{if(!abort.signal.aborted)setTransformAvailability({order:faceTransformOrder,retry:transformRetry,state,reason});};
   const signal=AbortSignal.any([abort.signal,AbortSignal.timeout(6000)]);
   fetch(API+"/api/face-transform/status",{signal,cache:"no-store"})
-    .then(async response=>checked(response.ok&&(await response.json())?.enabled===true?"ready":"unavailable"))
+    .then(async response=>{
+      const status=response.ok?await response.json():null;
+      checked(status?.enabled===true?"ready":"unavailable",status?.reason);
+    })
     .catch(()=>checked("unavailable"));
   return()=>abort.abort();
 },[faceTransformOrder,transformRetry]);
@@ -928,7 +931,7 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
   <Suspense fallback={productLoading}><FaceAdvisorIntro onBack={()=>finishSession(true)} onComplete={name=>{setFaceAdvisor(name);setScreen("photo");}}/></Suspense>:
   <PhotoInterlude key="intro" kind={p[0]} phase="intro" ready onComplete={()=>setScreen("photo")}/>)}
 {screen==="photo"&&paidOrder?.rehearsalLive&&p&&<div className="box center" role={rehearsalLive.photoReady?"note":"alert"}>{rehearsalLive.photoReady?"동의 후 촬영한 사진은 풀이를 위해 AI 제공사로 전송됩니다. 키오스크 리포트나 QR에는 원본 사진을 남기지 않습니다.":"이 서버의 사진 분석 설정이 확인되지 않아 테스트를 시작할 수 없습니다."}{!rehearsalLive.photoReady&&<div><button type="button" onClick={()=>{finishSession(true);setScreen("home");}}>콘텐츠 선택으로 돌아가기</button></div>}</div>}
-{screen==="photo"&&p&&(!paidOrder?.rehearsalLive||rehearsalLive.photoReady)&&<PhotoCapture key={paidOrder?.id} kind={p[0]} offerKioskPortrait={offerKioskPortrait} offerFaceTransform={offerFaceTransform} transformPanel={transformPanel} onTransformRetry={()=>setTransformRetry(n=>n+1)} captureVoiceVolume={consultationVoice?voiceVolume:0} diagnostic={Boolean(preview&&!preview.livePhoto)} equipmentPreview={Boolean(preview)}
+{screen==="photo"&&p&&(!paidOrder?.rehearsalLive||rehearsalLive.photoReady)&&<PhotoCapture key={paidOrder?.id} kind={p[0]} offerKioskPortrait={offerKioskPortrait} offerFaceTransform={offerFaceTransform} transformPanel={transformPanel} transformReason={transformAvailability?.reason} onTransformRetry={()=>setTransformRetry(n=>n+1)} captureVoiceVolume={consultationVoice?voiceVolume:0} diagnostic={Boolean(preview&&!preview.livePhoto)} equipmentPreview={Boolean(preview)}
   faceAgeApproved={faceAgeApproved.current} liveTest={preview?.livePhoto} readiness={preview?.readiness} busy={busy} error={paymentError} fieldCheck={Boolean(preview?.fieldCheck)}
   onExample={(REHEARSAL||KIOSK_REVIEW)&&!paidOrder?.rehearsalLive&&!preview?()=>sendPhoto():undefined}
   initialFaceCapture={faceRetryFrame.current} onClearFaceCapture={()=>{faceRetryFrame.current=null;setPaymentError("");}}
