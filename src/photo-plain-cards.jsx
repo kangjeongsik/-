@@ -8,14 +8,17 @@ export function PhotoPlainCards({kind,sections,palmReading,livePalm=false,faceRe
   if(kind==="face"){
     const {headline,cards}=faceDigestForReport(faceReport??{sections});
     if(!cards.length)return null;
+    const symbolFirst=faceReport?.faceDigest?.flow==="symbol-first-v1";
     return <section className="photo-plain-cards fortune-face-reading" aria-label="한눈에 보는 관상 풀이">
       <h2>한눈에 보는 관상 풀이</h2>
       <p><strong>오늘의 한 줄</strong> · {headline}</p>
-      {cards.map(({id,category,title,basis,interpretation,practice})=><article key={id}>
+      {cards.map(({id,category,title,basis,interpretation,practice,meaning})=><article key={id}>
         <h3>{title}</h3>
+        {symbolFirst&&meaning&&<><p>{meaning}</p>
+          <p className="fortune-face-basis"><b>사진에서 보이는 모습</b> {basis}</p></>}
         {(interpretation??"").split(/\n\n/u).map((line,i)=><p className="fortune-face-answer" key={i}>{line}</p>)}
         {practice&&<p className="fortune-face-practice"><b>생활에 옮기면</b> {practice}</p>}
-        {basis&&<p className="fortune-face-basis"><b>풀이에 참고한 부위</b> {basis}</p>}
+        {basis&&!(symbolFirst&&meaning)&&<p className="fortune-face-basis"><b>풀이에 참고한 부위</b> {basis}</p>}
       </article>)}
     </section>;
   }

@@ -2,7 +2,8 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createPhotoReport} from "./photo-report.js";
-import {publicMirrorFields} from "./face-mirror-reading.js";
+import {createRecoveredFaceReport} from "./face-recovery-report.js";
+import {mirrorReading,publicMirrorFields} from "./face-mirror-reading.js";
 import {faceDigestForReport,facePlaybackForReport} from "../src/face-stage-reading.js";
 
 const fixture=()=>JSON.parse(readFileSync(new URL("./face-recovery-fixture.json",import.meta.url),"utf8"));
@@ -67,4 +68,75 @@ test("only revised, ready report text crosses QR boundary; legacy reports are un
   assert.deepEqual(publicMirrorFields({...report,faceConsultationStatus:"observations"},report.sections),{});
   delete report.faceDigest.edition;
   assert.deepEqual(publicMirrorFields(report,report.sections),{});
+});
+
+function assertFlow(report){
+  const scenes=checkPlayback(report);
+  const {faceDigest}=publicMirrorFields(report,report.sections);
+  assert.equal(faceDigest.flow,"symbol-first-v1");
+  const cards=faceDigest.cards.filter(c=>c.basis);
+  assert.equal(new Set(cards.map(c=>c.practice)).size,cards.length);
+  for(const [i,section] of report.sections.entries()){
+    const {meaning,basis,interpretation,practice}=cards[i];
+    const spoken=scenes.filter(s=>s.stageFocus.includes(section.key)).map(s=>s.text).join(" ");
+    assert.equal(spoken,[meaning,basis,interpretation,practice].join(" "));
+    assert.ok(meaning.includes({forehead:"이마",browCenter:"명궁",brows:"눈썹",eyes:"눈매",nose:"재백궁",chin:"턱"}[section.key]));
+    assert.notEqual(meaning,interpretation);
+    assert.ok(practice.length<=90);
+  }
+  assert.equal(report.faceDigest.followupMode,"pick-one-v1");
+  return cards;
+}
+test("live playback and public QR agree on all four steps without an extra pair of examples",async()=>{
+  for(const age of ["adult","teen","child","neutral"]){
+    const cards=assertFlow(await generate(fixture(),age));
+    if(age!=="adult")continue;
+    const eye=cards.find(c=>c.meaning.includes("눈매"));
+    assert.match(eye.interpretation,/식탁/);
+    assert.doesNotMatch(eye.interpretation,/책임 있는 자리/);
+    assert.match(cards.find(c=>c.meaning.includes("명궁")).interpretation,/귀인이 꼭 멀리서/);
+  }
+});
+test("strong evidence, one cue and disagreement yield different readings and endings",async()=>{
+  const evidence=fixture();
+  const provider={responses:{create:async()=>({status:"completed",output_text:JSON.stringify(evidence)})}};
+  async function read(review){
+    const {report}=await createRecoveredFaceReport(provider,"gpt-5.2","face",
+      {consent:true,image,faceAudience:"adult",faceAdvisorId:"female"},null,undefined,
+      {premium:true,faceConsultation:true,sourcedFace:true,faceEvidenceReview:{run:async()=>review}});
+    return assertFlow(report).find(c=>c.meaning.includes("재백궁"));
+  }
+  const shape=evidence.faceShapeEvidence;
+  const partial=await read(shape);
+  assert.match(partial.interpretation,/곧은 콧등 하나/);
+  shape.nose.bridgeProfile="prominent";
+  const full=await read(shape);
+  assert.match(full.interpretation,/겨울이 끝난 날/);
+  const conflict=await read({...shape,nose:{...shape.nose,tip:"not_full"}});
+  assert.match(conflict.interpretation,/확인하기 어려워요/);
+  assert.doesNotMatch(JSON.stringify([partial,conflict]),/겨울이 끝난 날/);
+  assert.equal(new Set([partial,full,conflict].map(c=>c.practice)).size,3);
+});
+test("long observations retain symbol, complete evidence, interpretation and action instead of legacy fallback",()=>{
+  const groups=["forehead","browCenter","brows","eyes","nose","chin"].map(region=>({
+    region,title:region,observation:"가".repeat(131)+"요. "+"나".repeat(131)+"요.",evidence:[],
+    context:"다".repeat(132)+"요."
+  }));
+  const source={groups,plan:{version:3,title:"기존",scenes:[]},digest:{cards:[]}};
+  const {plan,digest}=mirrorReading(source,"adult");
+  assert.equal(digest.flow,"symbol-first-v1");
+  assert.ok(plan.scenes.length<=27&&plan.scenes.length>=6);
+  assert.ok(plan.scenes.every(s=>[...s.text].length<=165));
+  assert.ok(plan.scenes.reduce((n,s)=>n+[...s.text].length,0)<=2450);
+  for(const c of digest.cards){
+    const voice=plan.scenes.filter(s=>s.stageFocus.includes(c.regions[0])).map(s=>s.text).join(" ");
+    assert.equal(voice,[c.meaning,c.basis,c.interpretation,c.practice].join(" "));
+  }
+});
+test("previous mirror reports retain their original public layout",async()=>{
+  const report=await generate(fixture(),"adult");
+  delete report.faceDigest.flow;
+  const {faceDigest}=publicMirrorFields(report,report.sections);
+  assert.equal(faceDigest.flow,undefined);
+  assert.ok(faceDigest.cards.every(c=>!("meaning" in c)));
 });

@@ -3,22 +3,110 @@ import {faceModelStory} from "./face-model-story.js";
 import {sourcedFaceVoiceSceneLimit} from "./sourced-face-consultation.js";
 
 const edition="mirror-v1";
+const flow="symbol-first-v1";
 const count=value=>Array.from(value).length;
-const shared={
-  forehead:"“어떤 부분부터 내가 직접 해봐도 될까?” 새로 배우는 날에는 잘하는 모습을 보여 주기보다, 내 손으로 처음 해 보는 한 가지를 남겨 보세요.",
-  browCenter:"“어디서부터 막혔는지 같이 봐줄래?” 한 가지를 콕 짚어 물으면, 막연히 어렵다고 할 때보다 곁에 있는 사람이 손을 내밀기 쉬워져요.",
-  brows:"“내가 들어줄까, 같이 방법을 찾아볼까?” 가까운 사람이 고민을 꺼내면 답을 서둘러 말하기 전에 먼저 물어보세요.",
-  eyes:"“우리 둘 다 놓치고 싶지 않은 건 뭘까?” 의견이 다를 때 같은 마음인 부분부터 하나 찾으면, 그다음 얘기가 한결 쉬워져요.",
-  nose:"“이걸 다음 주에도 갖고 싶을까?” 당장 사고 싶은 게 있다면 이름을 적어 두세요. 마음이 바뀌었을 때, 무엇이 달라졌는지도 같이 살펴보세요.",
-  chin:"“우리 다음에도 이거 같이 하자.” 즐거운 시간이 끝날 때 딱 한마디를 보태 보세요. 오래 가는 즐거움이 꼭 거창하게 시작되진 않아요."
+// Keep the symbol, checked observation, interpretation and invitation separate.
+// Only a verified rule may select a matched historical interpretation.
+const symbols={
+  forehead:"이마는 옛 관상에서 인생의 첫 장, 초년을 뜻해요.",
+  browCenter:"미간은 옛 관상에서 여러 풀이가 만나는 자리, 명궁이에요.",
+  brows:"눈썹은 옛 관상에서 형제자매의 인연을 그리는 선이에요.",
+  eyes:"눈매로 옛사람들은 벼슬, 곧 여럿 사이에서 맡는 자리를 이야기했어요.",
+  nose:"코는 옛 관상에서 재물을 담아 두는 곳간, 재백궁이에요.",
+  chin:"턱은 옛 관상에서 인생의 뒷날을 받쳐 주는 자리예요."
 };
-const reflection={
-  forehead:"조금 서툴러도 끝나고 나서 한 번 더 궁금해진 게 있었나요? 잘해 보이고 싶은 마음과 더 배우고 싶은 마음은 그때 갈려요.",
-  browCenter:"누군가 도와줄까 하고 물을 때, 설명하는 시간이 더 걸릴 것 같아 그냥 혼자 하겠다고 대답한 적 있나요?",
-  brows:"내 편을 들어줬으면 했는데 고칠 점부터 알려줘서 섭섭했던 날이 있죠. 같은 말도 언제 듣느냐에 따라 다르게 들려요.",
-  eyes:"둘 다 즐거운 하루를 보내고 싶은데, 한 사람은 여러 곳에 가고 싶고 다른 한 사람은 한 곳에 오래 있고 싶다면 어떻게 할까요?",
-  nose:"꼭 갖고 싶었던 물건이 막상 생기고 나니 금세 시들해진 적 있나요? 반대로 별생각 없이 골랐는데 오래 아끼게 된 건 뭔가요?",
-  chin:"오래전 즐거웠던 날을 떠올려 보세요. 어디에 갔는지보다 누구랑 어떤 얘기를 하며 웃었는지가 먼저 생각나기도 하죠."
+const matched={
+  forehead:{"roomy-forehead":[
+    "가로와 세로가 함께 넉넉한 이마를 옛사람들은 초년에 여러 길이 열리는 모습에 빗댔어요. 여기서 재밌는 건 길이 하나가 아니라는 거예요. 처음 잘했던 일이 평생 하고 싶은 일과 꼭 같지는 않거든요.",
+    "다음에는 늘 하던 일 옆에서 제일 궁금했던 역할을 딱 하루만 바꿔 맡아 보세요."
+  ]},
+  eyes:{"long-clear-eyes":[
+    "가로로 긴 눈과 또렷한 경계, 이 둘이 만날 때 옛 관상에선 책임 있는 자리를 떠올렸어요. 그런데 직함을 가리고도 그 자리를 알아보는 방법이 있어요. 의견이 팽팽할 때 다들 누구 쪽을 돌아보는지 보는 거죠.",
+    "그 시선이 내게 온다면 이렇게 물어보세요. “우리 둘 다 절대 놓치고 싶지 않은 게 뭐예요?”"
+  ]},
+  brows:{
+    "brows-past-eye-corners":[
+      "눈꼬리를 넘어 이어진 눈썹을 옛사람들은 서로 힘이 되는 인연에 빗댔어요. 어디까지 손을 뻗어 주느냐는 얘기죠. 때로는 대신 해주는 것보다, 상대가 혼자 해낼 때까지 옆을 지켜 주는 게 더 어려워요.",
+      "다음에 부탁을 받으면 “내가 맡을까, 네 옆에서 같이 해 볼까?” 하고 먼저 물어보세요."
+    ],
+    "crescent-brows":[
+      "고르게 휜 눈썹에서 옛 관상은 형제자매가 화목한 모습을 그렸어요. 부드럽게 휜 선처럼 관계에도 방향을 바꿀 틈이 있죠. 사이가 좋다는 게 매번 같은 생각을 한다는 뜻은 아니니까요.",
+      "서운한 말이 들리면 바로 답하기 전에 “내가 이렇게 들었는데, 맞아?” 하고 되물어 보세요."
+    ]
+  },
+  nose:{
+    "full-straight-nose":[
+      "곧고 높은 콧대와 도톰한 코끝이 함께 보일 때 옛사람들은 곡식이 차곡차곡 쌓인 곳간을 그렸어요. 그런데 곳간 주인이 웃는 날은 수확한 날이 아니라 겨울이 끝난 날이에요. 얼마나 남았는지 그때 알 수 있으니까요.",
+      "지난달 가장 많이 들어온 돈 중 오늘까지 남은 몫을 한번 찾아보세요."
+    ],
+    "upturned-nostrils":[
+      "코끝이 들리고 그 아래가 또렷한 모습을 옛 관상은 모은 몫을 지키는 이야기와 연결했어요. 곳간으로 치면 문이죠. 문이 열려 있다고 무조건 잃는 건 아니죠. 마음에 드는 일에 기꺼이 쓴 돈과, 잊은 사이 빠져나간 돈은 전혀 다르니까요.",
+      "이번 달 자동 결제 중에 오늘 처음 본다면 다시 신청하지 않을 것 하나를 찾아보세요."
+    ]
+  },
+  chin:{"round-full-chin":[
+    "둥근 턱끝에 아래턱의 도톰함이 더해지면, 옛사람들은 훗날에도 서로 기댈 사람이 있는 장면을 그렸어요. 늘 누군가를 챙기던 사람이 하루쯤 쉬어도 빈자리를 채워 줄 사람이 있다는 뜻으로 읽어 볼게요.",
+    "평소 혼자 도맡던 일 하나에 “다음엔 우리 번갈아 해 볼까?” 하고 제안해 보세요."
+  ]}
+};
+// Modern metaphors for individual cues, not claims that a full rule matched.
+const detailsByCue={
+  forehead:{"covered-curve":[
+    "머리카락에 가린 이마의 높이까지 짐작하지는 않을게요. 보이는 곡선을 따라 첫 장을 넘겨 보면, 초년이 꼭 어린 시절만은 아니에요. 어제까지 능숙했던 사람도 새 일을 시작하는 날엔 다시 첫날을 맞으니까요.",
+    "새로운 일을 시작할 때 “첫 주가 끝나면 나 혼자 뭘 해 보고 싶지?” 하고 한 가지를 골라 보세요."
+  ]},
+  eyes:{long:[
+    "옛 벼슬 풀이에는 길이뿐 아니라 눈의 맑은 경계도 필요해요. 여기서는 가로로 뻗은 선만 따라가 볼게요. 길게 놓인 식탁에서 양 끝의 말을 다 들은 사람은, 두 사람이 사실 같은 걸 원한다는 걸 먼저 알아차릴 수 있죠.",
+    "말이 엇갈릴 때 “잠깐, 둘 다 이걸 원한 거 아니야?” 하고 같은 마음부터 짚어 보세요."
+  ]},
+  browCenter:{narrow:[
+    "가까이 놓인 양쪽 끝을 보니, 귀인이 꼭 멀리서 찾아와야 할까 싶어요. 이 간격으로 누가 도와줄지 맞힐 순 없지만, 늘 곁에 있어서 오히려 부탁하기 어려웠던 한 사람은 떠올릴 수 있죠.",
+    "그 사람에게 “답은 안 줘도 돼. 딱 오 분만 내 얘기 들어줄래?” 하고 물어보세요."
+  ],"clear-gap":[
+    "이 여백만으로 귀인이 나타날지는 알 수 없어요. 대신 여러 풀이가 모이는 이 빈자리를, 내 생각 말고도 다른 답이 들어올 틈으로 읽어 볼게요. 내 편만 들어주는 사람보다 놓친 걸 짚어 주는 한 사람이 떠오르지 않나요?",
+    "그 사람에게 “내 생각에서 딱 한 군데만 고친다면 어디야?” 하고 물어보세요."
+  ]},
+  nose:{bridge:[
+    "곧은 콧등 하나로 곳간이 얼마나 찰지는 몰라요. 옛 관상은 높이와 코끝까지 함께 봤거든요. 이 선을 돈이 오가는 길로 상상해 보세요. 한 번 들어온 돈이 매달 나갈 약속으로 바뀌는 순간, 다음 달의 여유가 달라져요.",
+    "최근 새로 생긴 고정비 하나를 열두 달치로 바꿔 보세요. 그래도 같은 선택을 할까요?"
+  ]},
+  chin:{"rounded-soft":[
+    "둥글게 이어진 턱선을 따라 뒷날을 그려 볼까요? 둥근 선에서 끝을 찾기 어렵듯이, 오래가는 인연에는 일이 끝나도 대화가 이어지는 순간이 있어요. 볼일이 사라지고도 목소리가 궁금한 사람이 있나요?",
+    "그 사람에게 오늘은 용건 없이 딱 한 줄만 보내 보세요. “별일 없지? 오늘 문득 네 목소리가 듣고 싶었어.”"
+  ],rounded:[
+    "둥근 턱끝 하나로 말년의 복을 점치지는 않아요. 이 둥근 선을 다시 돌아오는 계절로 읽어 볼게요. 나이 들어서도 기다려지는 날은 큰 기념일보다 해마다 누군가와 함께하던 평범한 하루일지도 몰라요.",
+    "다음 계절에도 같이 하고 싶은 작은 약속 하나를 달력에 남겨 보세요."
+  ]}
+};
+const uncertainReading={
+  nose:"사진에서 확실한 부분만으로는 옛 관상이 보던 코의 여러 조건을 함께 확인하기 어려워요. 재물운 대신 곳간의 비유만 빌릴게요. 들어온 몫과 나중까지 남은 몫 사이에는, 기억도 못 한 작은 지출이 숨어 있기도 해요.",
+  brows:"눈썹 끝이 닿는 위치가 분명하지 않으면 길이에 얽힌 풀이는 잠시 접어 둘게요. 형제자매라는 상징에서 빌려 올 건 가까운 사이일수록 서로의 마음을 다 안다고 여기기 쉽다는 점이에요."
+};
+const invitations={
+  forehead:"처음 맡는 일이라면 “여기서 제가 직접 해 볼 부분은 어디예요?”라고 물어보세요.",
+  browCenter:"“어디서부터 막혔는지 여기 한 줄만 같이 봐줄래?” 이렇게 부탁의 크기를 줄여 보세요.",
+  brows:"다음에 고민을 들으면 “내가 들어줄까, 같이 방법을 찾아볼까?” 하고 먼저 물어보세요.",
+  eyes:"의견이 갈리면 두 사람이 각자 꼭 지키고 싶은 것 하나씩만 나란히 적어 보세요.",
+  nose:"지난달 결제 중에 까맣게 잊고 있던 금액 하나를 찾아보세요.",
+  chin:"오래 함께하고 싶은 사람과 다음 달에도 지킬 수 있는 작은 약속을 잡아 보세요."
+};
+// Brief readings also cover observations that did not match a named case.
+// No extra role, wealth or character claim is invented from a single cue.
+const limitedReading={
+  forehead:"보이는 부분만으로 초년의 길흉을 가르진 않아요. 인생의 첫 장은 새로 배우는 날에도 열리니까요.",
+  browCenter:"이 모습 하나로 귀인을 고를 수는 없죠. 명궁에 여러 풀이가 모이듯, 뜻밖의 질문 하나가 내 생각을 넓혀 주기도 해요.",
+  brows:"보이는 선만으로 친한 사이라고 정할 수는 없어요. 인연을 잇는다는 건 서로 필요한 걸 묻는 일이기도 해요.",
+  eyes:"이 모습만으로 옛 벼슬 풀이를 붙이긴 어려워요. 직함보다 의견이 갈릴 때 실제로 맡았던 역할을 떠올려 볼게요.",
+  nose:"이 단서만으로 재물운을 읽기는 어려워요. 곳간에서 중요한 건 들어온 몫과 남은 몫의 차이예요.",
+  chin:"보이는 윤곽만으로 노후를 점치진 않아요. 뒷날의 복을 시간이 흘러도 함께하고 싶은 사람으로 읽어 볼게요."
+};
+const briefAction={
+  forehead:"처음 배울 일 하나를 골라 보세요.",
+  browCenter:"막힌 곳 하나만 짚어 물어보세요.",
+  brows:"듣길 바라는지 먼저 물어보세요.",
+  eyes:"둘 다 바라는 걸 한 줄로 적어 보세요.",
+  nose:"지난달에 남은 몫을 확인해 보세요.",
+  chin:"다시 만날 날 하나를 잡아 보세요."
 };
 const companion={
   intro:"“그냥 내가 할게.” 이 말, 입 밖으로는 참 쉽게 나오죠. 그런데 그 뒤에 “왜 매번 나만 하지?”라는 생각이 따라온다면, 오늘 이야기를 한번 들어 보세요.",
@@ -30,27 +118,33 @@ const discovery={
   headline:"잘했는지보다 끝나고도 다시 해보고 싶었는지 떠올려 보세요.",
   close:"처음에 해보고 싶은 게 있느냐고 물었죠. 한 가지라도 떠올랐다면 오늘 가까운 사람에게 이렇게 말해 보세요. “다음엔 나도 같이 해볼래.”"
 };
-function chapter(g,adult,young,story){
-  const copy=!young&&(adult||g.region!=="eyes")&&!g.disputed&&!g.tentative&&mirrorChapters[g.region];
-  // A specific historical interpretation must never be introduced by a single cue.
-  if(copy&&(g.region!=="eyes"||g.rule==="long-clear-eyes")&&
-    (g.region!=="browCenter"||g.caseId==="clear-gap")&&
-    (g.region!=="forehead"||g.caseId==="covered-curve")&&
-    (g.region!=="chin"||g.caseId==="rounded-soft")){
-    const limit=g.region==="forehead"?"이 사진만으로 이마 전체의 크기는 짐작하지 않을게요. ":"";
-    return {...copy,tradition:limit+copy.tradition};
-  }
-  // Keep the existing age/feature-specific library for other cues. Give each
-  // passage its own concrete question instead of replaying the QR explanation.
-  const interpretation=g.interpretation||g.context||g.meaning;
-  const scene=story?.beats[g.region]||reflection[g.region];
-  const answer=shared[g.region];
-  return {tradition:g.meaning,scene,answer,interpretation,practice:g.practice,
-    detail:g.meaning,extra:[scene,answer].join(" ")};
+function uncertain(g){
+  return g.disputed||g.tentative||g.readingCertainty==="leaning";
+}
+function chapter(g,adult,young){
+  const key=g.region;
+  const provisional=uncertain(g);
+  // The speech normalizer also produces these two exact, checked phrasings.
+  const cueId=g.caseId??(g.observation==="두 눈썹의 안쪽 끝이 서로 가까워 보여요."?"narrow":
+    g.observation==="두 눈은 옆으로 길고, 눈꼬리가 크게 올라가거나 내려가지 않았어요."?"long":null);
+  const cue=provisional?null:matched[key]?.[g.rule]??detailsByCue[key]?.[cueId];
+  // Keep the existing verified interpretation for the remaining classified
+  // cases. Never substitute an illustration for a missing interpretation.
+  const interpretation=provisional?uncertainReading[key]:
+    (!young?cue?.[0]:null)??(g.interpretation||g.context);
+  const reading=interpretation&&interpretation!==g.meaning&&count(interpretation)<=sourcedFaceVoiceSceneLimit?
+    interpretation:limitedReading[key];
+  const action=young?g.practice:provisional?null:cue?.[1]??(g.caseId||g.rule||g.readingAngle?g.practice:null);
+  const practice=action&&count(action)<=90?action:invitations[key];
+  const featured=key==="eyes"?g.rule==="long-clear-eyes":
+    g.caseId&&g.caseId===({forehead:"covered-curve",browCenter:"clear-gap",chin:"rounded-soft"})[key];
+  const extra=featured&&cue&&!young&&(adult||key!=="eyes")?mirrorChapters[key]:null;
+  return {meaning:symbols[key],interpretation:reading,practice,
+    detail:extra?[extra.detail,extra.extra].join("\n\n"):null};
 }
 function topics(cards,groups,adult){
-  const nose=groups.find(g=>g.region==="nose");
-  const career=groups.some(g=>g.rule==="long-clear-eyes"&&!g.disputed);
+  const nose=groups.find(g=>g.region==="nose"&&!uncertain(g));
+  const career=groups.some(g=>g.rule==="long-clear-eyes"&&!uncertain(g));
   return cards.filter(c=>c.topicAnswer).map(c=>{
     const key=c.id.replace("face-answer-","");
     const entry=adult&&mirrorTopics[key];
@@ -80,11 +174,11 @@ function topics(cards,groups,adult){
 export function mirrorReading(source,audience){
   const {groups,digest,plan}=source;
   const adult=audience==="adult",young=audience==="child"||audience==="teen";
-  const story=(adult||audience==="teen")?faceModelStory(groups,audience):null;
+  const story=(adult||audience==="teen")?faceModelStory(groups.filter(g=>!uncertain(g)),audience):null;
   const arc=story&&story.id!=="align"?
     {intro:story.focus+" "+story.open,headline:story.focus,close:story.end}:
     young?discovery:companion;
-  if(groups.some(g=>!Object.hasOwn(shared,g.region)))return source;
+  if(groups.some(g=>!Object.hasOwn(symbols,g.region)))return source;
   const scenes=[],cards=[],details=[];
   function say(anchor,label,text,focus=true){
     let line="";
@@ -98,24 +192,40 @@ export function mirrorReading(source,audience){
     }
     emit();
   }
-  say(groups[0].region,"오늘 거울에서 찾을 한마디",arc.intro+" 얼굴로 앞날을 맞히기보다, 옛 관상에 얽힌 이야기에서 내게 맞는 답을 골라보는 시간이에요.",false);
-  for(const [i,g] of groups.entries()){
-    const {tradition,scene,answer,interpretation,practice,detail,extra}=chapter(g,adult,young,story);
-    say(g.region,g.title,g.observation+" "+tradition);
-    const reading=interpretation&&interpretation!==tradition?interpretation:null;
-    if(reading)say(g.region,g.title,reading);
-    else if(scene!==tradition)say(g.region,g.title,scene);
-    // Say one concrete example or application, not two stock passages per feature.
-    say(g.region,g.title,reading?(practice||answer):answer);
-    details.push({...g,mirrorDetail:detail+"\n\n"+extra});
-    cards.push({id:"sourced-"+i,title:g.title,meaning:g.meaning,interpretation,practice,basis:g.observation,regions:[g.region]});
+  const chapters=groups.map(g=>chapter(g,adult,young));
+  function assemble(compact){
+    scenes.length=cards.length=details.length=0;
+    const start=compact?"얼굴로 앞날을 맞히기보다 옛 관상의 비유에서 오늘의 한마디를 찾아볼게요.":
+      arc.intro+" 얼굴로 앞날을 맞히기보다, 옛 관상에 얽힌 이야기에서 내게 맞는 답을 골라보는 시간이에요.";
+    say(groups[0].region,"오늘 거울에서 찾을 한마디",start,false);
+    for(const [i,g] of groups.entries()){
+      const {meaning,detail}=chapters[i];
+      const interpretation=compact&&!uncertain(g)&&matched[g.region]?.[g.rule]?
+        matched[g.region][g.rule][0].split(/(?<=\.)\s+/u)[0]:
+        compact?limitedReading[g.region]:chapters[i].interpretation;
+      const practice=compact?briefAction[g.region]:chapters[i].practice;
+      // One continuous shot for the symbol and visible evidence, then a full
+      // beat for the meaning and exactly one short application to close.
+      say(g.region,g.title,meaning+" "+g.observation);
+      if(compact)say(g.region,g.title,interpretation+" "+practice);
+      else{
+        say(g.region,g.title,interpretation);
+        say(g.region,g.title,practice);
+      }
+      details.push({...g,mirrorDetail:detail??[meaning,interpretation,practice].join("\n\n")});
+      cards.push({id:"sourced-"+i,title:g.title,meaning,interpretation,practice,basis:g.observation,regions:[g.region]});
+    }
+    say(null,"오늘의 관상 이야기",compact?arc.headline:arc.close);
+    return scenes.reduce((n,s)=>n+count(s.text),0);
   }
-  say(null,"오늘의 관상 이야기",arc.close);
-  const total=scenes.reduce((n,s)=>n+count(s.text),0);
-  if(total>2450||scenes.length>27||scenes.length<6||scenes.some(s=>count(s.text)>sourcedFaceVoiceSceneLimit))return source;
+  let total=assemble(false);
+  // Never fall back to a legacy examples-only script when evidence runs long.
+  if(total>2450||scenes.length>27)total=assemble(true);
+  if(total>2450||scenes.length>27||scenes.length<6||scenes.some(s=>count(s.text)>sourcedFaceVoiceSceneLimit))
+    throw Error("photo_retake");
   const pacing=total>=1100?{guidedFacePacing:true,readingTargetMs:Math.min(234000,Math.max(180000,Math.round((total*150+scenes.length*420)/1000)*1000))}:{};
   return {groups:details,plan:{version:plan.version,title:plan.title,scenes,...pacing},
-    digest:{...digest,edition,headline:arc.headline,cards:[...cards,...topics(digest.cards,groups,adult)]}};
+    digest:{...digest,edition,flow,headline:arc.headline,cards:[...cards,...topics(digest.cards,groups,adult)]}};
 }
 
 // The public QR must not include the stored face report, evidence, geometry or
@@ -124,12 +234,14 @@ export function publicMirrorFields(report,sections){
   const d=report?.faceDigest;
   if(report?.faceNarrationFlavor!=="source-first"||report.faceConsultationStatus!=="ready"||
     d?.edition!==edition||!Array.isArray(d.cards)||typeof d.headline!=="string")return {};
+  const current=d.flow===flow;
   const cards=d.cards.map(({id,title,interpretation,practice,regions,topicAnswer})=>{
     const card={id,title,interpretation};
     if(topicAnswer)return card;
     const basis=sections.find(s=>s.key===regions?.[0]&&s.visibility==="visible")?.observation;
-    return {...card,practice,basis};
+    const meaning=current&&Object.hasOwn(symbols,regions?.[0])?symbols[regions[0]]:null;
+    return {...card,practice,basis,...(meaning?{meaning}:{})};
   });
   if(cards.some(c=>Object.values(c).some(value=>typeof value!=="string")))return {};
-  return {faceConsultationStatus:"ready",faceDigest:{edition,headline:d.headline,cards}};
+  return {faceConsultationStatus:"ready",faceDigest:{edition,...(current?{flow}:{}),headline:d.headline,cards}};
 }

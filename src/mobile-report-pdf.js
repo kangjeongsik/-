@@ -77,17 +77,22 @@ export async function saveMobileReport({result,title,cover,created,returnBlob=fa
   if(photo&&result.report?.mode!=="ai")text("샘플 · 실제 촬영 및 분석 결과가 아닙니다.");
   if(result.type==="face"&&result.report?.schemaVersion===photoReportVersion){
     const {headline,cards}=faceDigestForReport(result.report);
+    const symbolFirst=result.report.faceDigest?.flow==="symbol-first-v1";
     if(cards.length){
       text("오늘의 한 줄",{size:30,weight:700,after:2});
       text(headline,{size:25,after:13});
     }
     for(const card of cards){
       text(card.title,{size:29,weight:700,after:1});
+      if(symbolFirst&&card.meaning){
+        text(card.meaning,{size:24,after:1});
+        text("사진에서 보이는 모습  "+card.basis,{size:21,after:1});
+      }
       text(card.interpretation,{size:24,after:1});
-      if(card.practice)text("생활에 옮기면  "+card.practice,{size:23,after:1});
-      if(card.basis)text("풀이에 참고한 부위  "+card.basis,{size:21,after:14});
+      if(card.practice)text("생활에 옮기면  "+card.practice,{size:23,after:symbolFirst?14:1});
+      if(card.basis&&!(symbolFirst&&card.meaning))text("풀이에 참고한 부위  "+card.basis,{size:21,after:14});
     }
-    if(!cards.length||result.report.faceDigest?.edition==="mirror-v1"){
+    if(!cards.length||(!symbolFirst&&result.report.faceDigest?.edition==="mirror-v1")){
       if(!cards.length)text("AI 상담 대본이 준비되지 않아 사진 관찰과 전통 해설을 담았습니다.",{size:23,after:12});
       for(const section of result.report.sections.filter(section=>section.visibility==="visible")){
         text(section.title,{size:29,weight:700,after:2});
