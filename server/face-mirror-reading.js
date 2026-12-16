@@ -3,7 +3,8 @@ import {faceModelStory} from "./face-model-story.js";
 import {sourcedFaceVoiceSceneLimit} from "./sourced-face-consultation.js";
 
 const edition="mirror-v1";
-const flow="symbol-first-v1";
+const flow="observation-first-v2";
+const previousFlow="symbol-first-v1";
 const count=value=>Array.from(value).length;
 // Keep the symbol, checked observation, interpretation and invitation separate.
 // Only a verified rule may select a matched historical interpretation.
@@ -12,7 +13,7 @@ const symbols={
   browCenter:"미간은 옛 관상에서 여러 풀이가 만나는 자리, 명궁이에요.",
   brows:"눈썹은 옛 관상에서 형제자매의 인연을 그리는 선이에요.",
   eyes:"눈매로 옛사람들은 벼슬, 곧 여럿 사이에서 맡는 자리를 이야기했어요.",
-  nose:"코는 옛 관상에서 재물을 담아 두는 곳간, 재백궁이에요.",
+  nose:"코는 전통 관상에서 재물운을 뜻하는 재백궁이에요. 이 사진의 코는 어떻게 풀이할까요?",
   chin:"턱은 옛 관상에서 인생의 뒷날을 받쳐 주는 자리예요."
 };
 const matched={
@@ -35,12 +36,16 @@ const matched={
     ]
   },
   nose:{
+    "full-nose-openings":[
+      "전통 관상에선 곧고 높은 콧대와 도톰한 코끝을 재물이 들어오는 상징으로 읽었어요. 반면 위로 향한 코끝 아래쪽은 번 돈을 남기는 데 더 신경 쓰는 쪽으로 봤죠. 돈이 들어오는 흐름과 손에 남는 흐름을 따로 읽는 거예요.",
+      "노후에 남길 몫을 먼저 떼어 두고, 남은 돈으로 한 달 지출 계획을 세워보세요."
+    ],
     "full-straight-nose":[
-      "곧고 높은 콧대와 도톰한 코끝이 함께 보일 때 옛사람들은 곡식이 차곡차곡 쌓인 곳간을 그렸어요. 그런데 곳간 주인이 웃는 날은 수확한 날이 아니라 겨울이 끝난 날이에요. 얼마나 남았는지 그때 알 수 있으니까요.",
+      "전통 관상에서는 곧고 높은 콧대에 도톰한 코끝이 더해진 모습을 넉넉한 곳간에 빗댔어요. 큰돈이 한 번에 들어온다는 예고보다, 들어온 재물을 차곡차곡 쌓아 가는 쪽의 풀이예요.",
       "지난달 가장 많이 들어온 돈 중 오늘까지 남은 몫을 한번 찾아보세요."
     ],
     "upturned-nostrils":[
-      "코끝이 들리고 그 아래가 또렷한 모습을 옛 관상은 모은 몫을 지키는 이야기와 연결했어요. 곳간으로 치면 문이죠. 문이 열려 있다고 무조건 잃는 건 아니죠. 마음에 드는 일에 기꺼이 쓴 돈과, 잊은 사이 빠져나간 돈은 전혀 다르니까요.",
+      "전통 관상에서는 코끝 아래쪽이 위로 향한 모습을 열린 곳간에 빗댔어요. 수입이 적다는 뜻이 아니라, 들어온 몫이 어디에 쓰이는지 살펴보고 남기는 데 더 신경 쓰라는 풀이예요.",
       "이번 달 자동 결제 중에 오늘 처음 본다면 다시 신청하지 않을 것 하나를 찾아보세요."
     ]
   },
@@ -130,7 +135,7 @@ function chapter(g,adult,young){
   const cue=provisional?null:matched[key]?.[g.rule]??detailsByCue[key]?.[cueId];
   // Keep the existing verified interpretation for the remaining classified
   // cases. Never substitute an illustration for a missing interpretation.
-  const interpretation=provisional?uncertainReading[key]:
+  const interpretation=young&&g.rule==="full-nose-openings"?limitedReading.nose:provisional?uncertainReading[key]:
     (!young?cue?.[0]:null)??(g.interpretation||g.context);
   const reading=interpretation&&interpretation!==g.meaning&&count(interpretation)<=sourcedFaceVoiceSceneLimit?
     interpretation:limitedReading[key];
@@ -160,7 +165,10 @@ function topics(cards,groups,adult){
       return extra?{...c,interpretation:c.interpretation+"\n\n"+extra}:c;
     }
     let first=entry.first,second=entry.second;
-    if(key==="money"&&nose){
+    if(key==="money"&&nose?.rule==="full-nose-openings"){
+      first=matched.nose["full-nose-openings"][0];
+      second=matched.nose["full-nose-openings"][1];
+    }else if(key==="money"&&nose){
       first="전통에서 재백궁이라 부른 코에는 재물을 담는 곳간 이야기가 따라와요. 모양이 앞으로 모을 돈을 정해 주지는 않아요. 곳간이 가득 찬 날보다 한 계절이 지나고도 얼마나 남았는지를 생각해 보세요.";
     }
     if(key==="work"&&!career){
@@ -200,19 +208,22 @@ export function mirrorReading(source,audience){
     say(groups[0].region,"오늘 거울에서 찾을 한마디",start,false);
     for(const [i,g] of groups.entries()){
       const {meaning,detail}=chapters[i];
-      const interpretation=compact&&!uncertain(g)&&matched[g.region]?.[g.rule]?
+      const combined=!young&&!uncertain(g)&&g.rule==="full-nose-openings";
+      const interpretation=compact&&combined?
+        "곧고 높은 콧대와 도톰한 코끝은 재물이 들어오는 상징으로, 위로 향한 코끝 아래는 번 돈을 남기는 데 신경 쓰는 상징으로 읽어요.":
+        compact&&!young&&!uncertain(g)&&matched[g.region]?.[g.rule]?
         matched[g.region][g.rule][0].split(/(?<=\.)\s+/u)[0]:
         compact?limitedReading[g.region]:chapters[i].interpretation;
-      const practice=compact?briefAction[g.region]:chapters[i].practice;
+      const practice=compact&&!combined?briefAction[g.region]:chapters[i].practice;
       // One continuous shot for the symbol and visible evidence, then a full
       // beat for the meaning and exactly one short application to close.
-      say(g.region,g.title,meaning+" "+g.observation);
+      say(g.region,g.title,g.observation+" "+meaning);
       if(compact)say(g.region,g.title,interpretation+" "+practice);
       else{
         say(g.region,g.title,interpretation);
         say(g.region,g.title,practice);
       }
-      details.push({...g,mirrorDetail:detail??[meaning,interpretation,practice].join("\n\n")});
+      details.push({...g,mirrorDetail:[meaning,interpretation,practice,detail].filter(Boolean).join("\n\n")});
       cards.push({id:"sourced-"+i,title:g.title,meaning,interpretation,practice,basis:g.observation,regions:[g.region]});
     }
     say(null,"오늘의 관상 이야기",compact?arc.headline:arc.close);
@@ -234,14 +245,14 @@ export function publicMirrorFields(report,sections){
   const d=report?.faceDigest;
   if(report?.faceNarrationFlavor!=="source-first"||report.faceConsultationStatus!=="ready"||
     d?.edition!==edition||!Array.isArray(d.cards)||typeof d.headline!=="string")return {};
-  const current=d.flow===flow;
+  const supported=d.flow===flow||d.flow===previousFlow;
   const cards=d.cards.map(({id,title,interpretation,practice,regions,topicAnswer})=>{
     const card={id,title,interpretation};
     if(topicAnswer)return card;
     const basis=sections.find(s=>s.key===regions?.[0]&&s.visibility==="visible")?.observation;
-    const meaning=current&&Object.hasOwn(symbols,regions?.[0])?symbols[regions[0]]:null;
+    const meaning=supported&&Object.hasOwn(symbols,regions?.[0])?(d.flow===previousFlow&&regions[0]==="nose"?"코는 옛 관상에서 재물을 담아 두는 곳간, 재백궁이에요.":symbols[regions[0]]):null;
     return {...card,practice,basis,...(meaning?{meaning}:{})};
   });
   if(cards.some(c=>Object.values(c).some(value=>typeof value!=="string")))return {};
-  return {faceConsultationStatus:"ready",faceDigest:{edition,...(current?{flow}:{}),headline:d.headline,cards}};
+  return {faceConsultationStatus:"ready",faceDigest:{edition,...(supported?{flow:d.flow}:{}),headline:d.headline,cards}};
 }

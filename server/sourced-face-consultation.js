@@ -186,10 +186,13 @@ export function reconcileFaceShapeEvidence(primary,review){
  return {shape,disagreements,fields:fieldsByRegion};
 }
 
-function ruleFromFacts(region,facts,structured){
+function ruleFromFacts(region,facts,structured,verified){
  if(structured?.view!=="front")return null;
  const has=(key,value)=>facts.some(f=>f.key===key&&f.value===value);
  if(region==="nose"){
+  if(verified&&has("bridge","straight")&&has("bridgeProfile","prominent")&&has("tip","full")&&has("upturnedOpenings","confirmed"))
+   return {id:"full-nose-openings",keys:["bridge","bridgeProfile","tip","upturnedOpenings"],
+     speech:"전통 관상에서는 곧고 높은 콧대와 도톰한 코끝을 재물이 넉넉한 상징으로, 위로 향한 코끝 아래는 들어온 돈을 남기는 데 신경 쓸 상징으로 따로 봤어요."};
   if(has("upturnedOpenings","confirmed")&&!has("tip","full"))
    return {id:"upturned-nostrils",keys:["upturnedOpenings"],speech:"옛 관상책에는 이 모양을 두고, 돈이 들어와도 모아 두기 어려운 모습에 빗댄 풀이가 있어요."};
   if(!has("upturnedOpenings","confirmed")&&structured.nose?.tipDirection!=="upturned"&&has("bridge","straight")&&has("bridgeProfile","prominent")&&has("tip","full"))
@@ -254,7 +257,7 @@ export function buildSourcedFaceConsultation(sections,structured,verification){
   const facts=section?.visibility==="visible"?structuredEvidence(key,source):[];
   const tentative=strict&&key==="nose"?tentativeNoseObservation(section,structured,verification?.evidence):null;
   if(!quotes.length&&!facts.length&&!tentative)continue;
-  const factRule=disputed?null:ruleFromFacts(key,facts,source);
+  const factRule=disputed?null:ruleFromFacts(key,facts,source,strict);
   const rule=(structured||strict)&&(key==="nose"||key==="brows")?null:findRule(key,quotes);
   const speakable=quotes.filter(q=>spoken(q)&&(!strict||key!=="nose")&&(!strict||key!=="brows"||
    !/눈꼬리|눈의 바깥|눈가.{0,8}끝|길|짧|연장|뻗/u.test(q)));

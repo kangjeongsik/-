@@ -73,13 +73,13 @@ test("only revised, ready report text crosses QR boundary; legacy reports are un
 function assertFlow(report){
   const scenes=checkPlayback(report);
   const {faceDigest}=publicMirrorFields(report,report.sections);
-  assert.equal(faceDigest.flow,"symbol-first-v1");
+  assert.equal(faceDigest.flow,"observation-first-v2");
   const cards=faceDigest.cards.filter(c=>c.basis);
   assert.equal(new Set(cards.map(c=>c.practice)).size,cards.length);
   for(const [i,section] of report.sections.entries()){
     const {meaning,basis,interpretation,practice}=cards[i];
     const spoken=scenes.filter(s=>s.stageFocus.includes(section.key)).map(s=>s.text).join(" ");
-    assert.equal(spoken,[meaning,basis,interpretation,practice].join(" "));
+    assert.equal(spoken,[basis,meaning,interpretation,practice].join(" "));
     assert.ok(meaning.includes({forehead:"이마",browCenter:"명궁",brows:"눈썹",eyes:"눈매",nose:"재백궁",chin:"턱"}[section.key]));
     assert.notEqual(meaning,interpretation);
     assert.ok(practice.length<=90);
@@ -111,11 +111,20 @@ test("strong evidence, one cue and disagreement yield different readings and end
   assert.match(partial.interpretation,/곧은 콧등 하나/);
   shape.nose.bridgeProfile="prominent";
   const full=await read(shape);
-  assert.match(full.interpretation,/겨울이 끝난 날/);
+  assert.match(full.interpretation,/넉넉한 곳간/);
   const conflict=await read({...shape,nose:{...shape.nose,tip:"not_full"}});
   assert.match(conflict.interpretation,/확인하기 어려워요/);
-  assert.doesNotMatch(JSON.stringify([partial,conflict]),/겨울이 끝난 날/);
+  assert.doesNotMatch(JSON.stringify([partial,conflict]),/넉넉한 곳간/);
   assert.equal(new Set([partial,full,conflict].map(c=>c.practice)).size,3);
+  Object.assign(shape.nose,{tipDirection:"upturned",openings:"clearly_visible"});
+  const combined=await read(shape);
+  assert.match(combined.basis,/곧고 높고.*도톰.*위로 향해/);
+  assert.match(combined.interpretation,/재물이 들어오는.*번 돈을 남기는/);
+  assert.match(combined.practice,/한 달 지출 계획/);
+  const onlyVisible=await read({...shape,nose:{...shape.nose,tipDirection:"unclear"}});
+  assert.doesNotMatch(onlyVisible.interpretation,/재물이 들어오는 상징.*번 돈을 남기는/);
+  const disagreed=await read({...shape,nose:{...shape.nose,openings:"not_clearly_visible"}});
+  assert.doesNotMatch(disagreed.interpretation,/재물이 들어오는 상징/);
 });
 test("long observations retain symbol, complete evidence, interpretation and action instead of legacy fallback",()=>{
   const groups=["forehead","browCenter","brows","eyes","nose","chin"].map(region=>({
@@ -124,13 +133,13 @@ test("long observations retain symbol, complete evidence, interpretation and act
   }));
   const source={groups,plan:{version:3,title:"기존",scenes:[]},digest:{cards:[]}};
   const {plan,digest}=mirrorReading(source,"adult");
-  assert.equal(digest.flow,"symbol-first-v1");
+  assert.equal(digest.flow,"observation-first-v2");
   assert.ok(plan.scenes.length<=27&&plan.scenes.length>=6);
   assert.ok(plan.scenes.every(s=>[...s.text].length<=165));
   assert.ok(plan.scenes.reduce((n,s)=>n+[...s.text].length,0)<=2450);
   for(const c of digest.cards){
     const voice=plan.scenes.filter(s=>s.stageFocus.includes(c.regions[0])).map(s=>s.text).join(" ");
-    assert.equal(voice,[c.meaning,c.basis,c.interpretation,c.practice].join(" "));
+    assert.equal(voice,[c.basis,c.meaning,c.interpretation,c.practice].join(" "));
   }
 });
 test("previous mirror reports retain their original public layout",async()=>{
