@@ -13,7 +13,7 @@ const lookup=q=>{
   return value?hash(value):null;
 };
 const stamp=account=>hash(JSON.stringify([account.passwordHash,account.role,account.storeId,account.revision]));
-const operator=(id,row)=>row&&!row.disabled&&(row.role==="owner"?kioskId(row.storeId):["hq","sales"].includes(row.role))?
+const operator=(id,row)=>row&&!row.disabled&&(row.role==="owner"?kioskId(row.storeId):["hq","sales","tester"].includes(row.role))?
   {id,role:row.role,...(row.role==="owner"?{storeId:row.storeId}:{}),...(row.mustChange?{mustChange:true}:{})}:null;
 const own=(object,key)=>Object.hasOwn(object??{},key)?object[key]:null;
 async function makeHash(password){
@@ -33,18 +33,20 @@ export function operationsAuth(bootstrap,{fixture,secure,store=memoryStore()}){
   const attempts=new Map();
   let pending=0;
   const dummy=randomBytes(16).toString("hex")+":"+randomBytes(64).toString("hex");
-  const account=(data,id)=>own(data.accounts,id)??own(bootstrap,id);
+  const primaryAccount=id=>{const row=own(bootstrap,id);return row?.role==="tester"?null:row;};
+  const account=(data,id)=>own(data.accounts,id)??primaryAccount(id);
   const cookieOptions={httpOnly:true,sameSite:"strict",secure,path:"/api/operations"};
   function fixtureOperator(data,credential){
     if(!fixture)return null;
     const initial=operatorFor(bootstrap,credential);
     return initial&&!own(data.accounts,initial.id)?operator(initial.id,account(data,initial.id)):null;
   }
-  function resolve(data,q){
+  function sessionOperator(data,q){
     const session=own(data.sessions,lookup(q)),current=session&&account(data,session.id);
     if(current&&session.expires>Date.now()&&session.stamp===stamp(current))return operator(session.id,current);
-    return fixtureOperator(data,q.body?.credential);
+    return null;
   }
+  function resolve(data,q){return sessionOperator(data,q)??fixtureOperator(data,q.body?.credential);}
   function issue(data,q,id,current,token){
     data.sessions??={};
     const now=Date.now();
@@ -90,12 +92,15 @@ export function operationsAuth(bootstrap,{fixture,secure,store=memoryStore()}){
     async role(q){return resolve(await store.read(),q);},
     async list(){
       const data=await store.read();
-      return Object.entries({...bootstrap,...data.accounts}).flatMap(([id,row])=>kioskId(id)&&row?.role?
-        [{id,role:row.role,storeId:row.storeId,disabled:row.disabled===true,mustChange:row.mustChange===true}]:[]);
+      return Object.keys({...bootstrap,...data.accounts}).flatMap(id=>{
+        const row=account(data,id);
+        return kioskId(id)&&row?.role?
+        [{id,role:row.role,storeId:row.storeId,disabled:row.disabled===true,mustChange:row.mustChange===true}]:[];
+      });
     },
     async save(q,input,stores){
       const id=kioskId(input?.id),{role,storeId,disabled,reset,existing=false}=input??{};
-      if(!id||!["hq","owner","sales"].includes(role)||role==="owner"&&!stores.includes(storeId)||
+      if(!id||!["hq","owner","sales","tester"].includes(role)||role==="owner"&&!stores.includes(storeId)||
         typeof disabled!=="boolean"||typeof reset!=="boolean")return {status:400};
       const temporaryPassword=reset?randomBytes(18).toString("base64url"):null;
       const passwordHash=reset?await makeHash(temporaryPassword):null;
@@ -103,6 +108,11 @@ export function operationsAuth(bootstrap,{fixture,secure,store=memoryStore()}){
         const actor=resolve(data,q);
         if(actor?.role!=="hq"||actor.mustChange||actor.id===id)return {status:403};
         const previous=account(data,id);
+        // A tester is a managed account. Legacy fixture credentials alone cannot manage one.
+        if(role==="tester"||previous?.role==="tester"){
+          const signedIn=sessionOperator(data,q);
+          if(signedIn?.id!==actor.id||!encoded(account(data,actor.id)?.passwordHash))return {status:403};
+        }
         if(Boolean(previous)!==existing)return {status:409};
         if(!previous&&!reset)return {status:400};
         data.accounts??={};
