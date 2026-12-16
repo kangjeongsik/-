@@ -8,11 +8,13 @@ const playbackStartLimitMs=10000;
 
 export function FaceAdvisorPlayer({report,consultation,request,portrait,capturedPhoto,sound,onVoiceChange,volume,advisor,onReport,onComplete=onReport,focusRef}){
   const [shown,setShown]=useState(0),[playing,setPlaying]=useState(false),[mode,setMode]=useState("idle");
-  const [captionOnly,setCaptionOnly]=useState(false),[visible,setVisible]=useState(()=>!document.hidden);
+  const [captionOnly,setCaptionOnly]=useState(false),[voiceStarted,setVoiceStarted]=useState(false),[visible,setVisible]=useState(()=>!document.hidden);
   const media=useRef(null),loaded=useRef([]),pending=useRef(null),clipIndex=useRef(-1),seekTarget=useRef(null);
+  const cueStart=useRef(null);
   const active=useRef(0),run=useRef(0),startup=useRef(null),wantsVoice=useRef(sound),callbacks=useRef({});
   const {scenes}=consultation,profile=faceAdvisors[report.faceAdvisorId];
   const enabled=Boolean(request&&sound&&!captionOnly);
+  const holdForVoice=enabled&&!voiceStarted;
   callbacks.current={prepare,onComplete,resume:()=>{
     if(!wantsVoice.current||mode==="blocked"||mode==="unavailable")return;
     if(loaded.current.length)playCurrent({resume:true});else if(mode==="idle")void prepare();
@@ -41,6 +43,7 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
     if(!el||!found||document.hidden||!wantsVoice.current)return;
     const token=++run.current;
     if(!resume||clipIndex.current!==found.file){
+      cueStart.current=found.point.start;setVoiceStarted(false);
       if(clipIndex.current!==found.file){
         clipIndex.current=found.file;seekTarget.current={file:found.file,time:found.point.start};
         el.src=found.clip.url;el.load();
@@ -56,7 +59,6 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
     },playbackStartLimitMs);
     void el.play().then(()=>{
       if(token!==run.current)return;
-      clearTimeout(startup.current);startup.current=null;
       if(document.hidden||!wantsVoice.current){el.pause();return;}
       setPlaying(true);setMode("ready");
     }).catch(error=>{
@@ -151,7 +153,12 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
   },[playing]);
   function updateCue(){
     const el=media.current,clip=loaded.current[clipIndex.current];
-    if(!el||!clip||el.paused||seekTarget.current||!wantsVoice.current)return;
+    if(!el||!clip||el.paused||el.seeking||seekTarget.current||!wantsVoice.current)return;
+    if(cueStart.current!==null){
+      if(el.currentTime<=cueStart.current+.03)return;
+      cueStart.current=null;setVoiceStarted(true);
+    }
+    clearTimeout(startup.current);startup.current=null;
     const point=clip.points.findLast(cue=>cue.start<=el.currentTime+.025);
     if(point&&active.current!==point.index)move(point.index);
   }
@@ -166,7 +173,8 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
   }
   const note=enabled&&mode==="unavailable"?"상담 음성을 재생하지 못했어요. 이 장에서 다시 듣거나 자막으로 이어갈 수 있어요.":
     enabled&&mode==="loading"?"상담가 음성을 준비 중이에요. 음성 생성에는 풀이 대본만 ElevenLabs로 전송됩니다.":
-    enabled&&mode==="blocked"?"휴대폰에서 자동 재생이 멈췄어요. 아래 버튼을 누르면 이 장부터 들을 수 있어요.":"";
+    enabled&&mode==="blocked"?"휴대폰에서 자동 재생이 멈췄어요. 아래 버튼을 누르면 이 장부터 들을 수 있어요.":
+    holdForVoice?"상담 음성을 준비하고 있어요. 음성이 시작되면 첫 장면과 자막이 함께 나와요.":"";
   return <>
     <audio ref={media} preload="auto" hidden onTimeUpdate={updateCue} onEnded={finish} onPause={()=>{if(media.current?.paused)setPlaying(false);}}
       onError={()=>{if(wantsVoice.current)voiceUnavailable();}}
@@ -177,7 +185,8 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
         }
       }}/>
     <PhotoConsultationTheater kind="face" report={report} consultation={consultation} portrait={portrait} capturedPhoto={capturedPhoto}
-      scene={scenes[shown]} index={shown} playing={shown>=0&&visible} audio={playing}
+      scene={holdForVoice?undefined:scenes[shown]} index={holdForVoice?-1:shown}
+      holdForVoice={holdForVoice} playing={!holdForVoice&&shown>=0&&visible} audio={!holdForVoice&&playing}
       canStart={false} toggle={()=>go(0)} go={go} onReport={onReport} onComplete={onComplete} advisor={advisor} focusRef={focusRef}
       voiceEnabled={enabled} onMute={request&&onVoiceChange?selectCaption:undefined} onEnable={request&&onVoiceChange?selectVoice:undefined}
       voiceOptions={note||report.faceConsultationStatus==="shortened"?<div className="photo-story-voice-options">

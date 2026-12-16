@@ -38,6 +38,10 @@ test("live photo entry assembles supported chapters, bookends and full QR from o
   const scenes=checkPlayback(report);
   assert.equal(scenes.length,14);
   assert.match(scenes[0].text,/왜 매번 나만 하지/);
+  const eyes=report.faceDigest.cards.find(c=>c.regions?.[0]==="eyes");
+  const eyesSpoken=scenes.filter(s=>s.anchor==="eyes").map(s=>s.text).join(" ");
+  assert.ok(eyesSpoken.includes(eyes.interpretation),"speak the visible feature’s interpretation, not only examples");
+  assert.ok(eyesSpoken.indexOf(eyes.basis)<eyesSpoken.indexOf(eyes.interpretation));
   assert.match(scenes.at(-1).text,/우리 같이 할까/);
   assert.match(report.sections.find(g=>g.key==="eyes").body,/판단을 믿어서/);
   assert.match(report.faceDigest.cards.at(-1).interpretation,/같은 질문이 세 번/);

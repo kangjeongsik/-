@@ -79,15 +79,15 @@ try{
  await get(()=>evaluate("Boolean(document.querySelector('.photo-story-caption'))"),"mobile caption on entry");
  await click("button[aria-label*='음성 켜기']");
 
- await get(async()=> (await read()).length===1&&calls.includes("failure"),"caption while provider pending");
+ await get(async()=> (await read()).length===0&&calls.includes("failure"),"no caption while provider pending");
  await get(()=>evaluate("document.querySelector('.photo-story-voice-options')?.textContent.includes('재생하지 못했어요')"),"fallback notice");
- assert.equal((await read())[0],"첫 문단을 맨 위부터 읽습니다.");
+ assert.equal((await read()).length,0,"failed voice does not expose captions unless chosen");
  await route("delay");
  await get(()=>evaluate("Boolean(document.querySelector('.photo-story-caption'))"),"reset for playback");
  await click("button[aria-label*='음성 켜기']");
- await get(async()=> (await read()).length===1&&calls.includes("delay"),"caption before delayed audio");
+ await get(async()=> (await read()).length===0&&calls.includes("delay"),"no caption before delayed audio");
  await delay(8000);
- assert.equal((await read()).length,1,"slow audio must not consume the first scene");
+ assert.equal((await read()).length,0,"slow audio must not expose the first scene");
  await get(()=>evaluate("(()=>{const a=document.querySelector('audio');return a&&!a.paused&&a.currentTime>0.2})()"),"audio advancing");
  await get(async()=> (await read()).length===2,"audio-synchronized second caption");
  await click(".consultation-narration-mute");
@@ -99,7 +99,7 @@ try{
  await click("button[aria-label*='음성 켜기']");
  await get(()=>evaluate("document.querySelector('.photo-story-voice-options button')?.textContent==='음성 다시 재생'"),"explicit audio play after rejection");
  await delay(8500);
- assert.equal((await read()).length,1,"autoplay block must not consume the first scene");
+ assert.equal((await read()).length,0,"autoplay block must not expose the first scene");
  await click(".photo-story-voice-options button");
  await get(()=>evaluate("(()=>{const a=document.querySelector('audio');return a&&!a.paused&&a.currentTime>0.15})()"),"retry plays cached selected voice");
  assert.equal(calls.filter(x=>x==="blocked").length,1);

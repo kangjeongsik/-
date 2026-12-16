@@ -102,8 +102,11 @@ export function mirrorReading(source,audience){
   for(const [i,g] of groups.entries()){
     const {tradition,scene,answer,interpretation,practice,detail,extra}=chapter(g,adult,young,story);
     say(g.region,g.title,g.observation+" "+tradition);
-    if(scene!==tradition)say(g.region,g.title,scene);
-    say(g.region,g.title,answer);
+    const reading=interpretation&&interpretation!==tradition?interpretation:null;
+    if(reading)say(g.region,g.title,reading);
+    else if(scene!==tradition)say(g.region,g.title,scene);
+    // Say one concrete example or application, not two stock passages per feature.
+    say(g.region,g.title,reading?(practice||answer):answer);
     details.push({...g,mirrorDetail:detail+"\n\n"+extra});
     cards.push({id:"sourced-"+i,title:g.title,meaning:g.meaning,interpretation,practice,basis:g.observation,regions:[g.region]});
   }

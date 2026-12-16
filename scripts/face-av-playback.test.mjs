@@ -49,7 +49,7 @@ function cabinet(t){
  return {tick,byType,finishes,host:(()=>{function find(n){if(n)return n.type==="audio"?n.stateNode:find(n.child)??find(n.sibling);}return find(root.current);})()};
 }
 test("face pending play() holds until the user chooses captions",async t=>{
- const {tick,finishes,byType}=cabinet(t);tick(100);await new Promise(r=>setImmediate(r));renderer.flushPassiveEffects();tick(70000);assert.equal(finishes.length,0);assert.equal(byType("theater").index,0);
+ const {tick,finishes,byType}=cabinet(t);tick(100);await new Promise(r=>setImmediate(r));renderer.flushPassiveEffects();tick(70000);assert.equal(finishes.length,0);assert.equal(byType("theater").index,-1);
  byType("theater").onMute();renderer.flushPassiveEffects();tick(8000);assert.equal(finishes.length,1);
 });
 test("face ignores late end from an older cue during seek",async t=>{
@@ -77,14 +77,18 @@ test("face holds the first scene even if the mobile voice arrives after two capt
  t.mock.method(globalThis,"fetch",()=>new Promise(resolve=>{deliver=resolve;}));
  tick(100);
  await new Promise(r=>setImmediate(r));renderer.flushPassiveEffects();
- tick(20000);
- assert.equal(byType("theater").index,0);
+ tick(35000);
+ assert.equal(byType("theater").index,-1);
  deliver({ok:true,json:async()=>({advisor:"female",clips:[{audio:"AA==",cues:[{start:0,end:2},{start:2,end:4}]}]})});
  await new Promise(r=>setImmediate(r));renderer.flushPassiveEffects();
  byType("audio").onLoadedMetadata();
  assert.equal(host.currentTime,0);
  resolvePlayback();await new Promise(r=>setImmediate(r));renderer.flushPassiveEffects();
+ assert.equal(byType("theater").audio,false);
+ assert.equal(byType("theater").index,-1);
+ host.currentTime=.2;byType("audio").onTimeUpdate();renderer.flushPassiveEffects();
  assert.equal(byType("theater").audio,true);
+ assert.equal(byType("theater").index,0);
  host.currentTime=2.25;byType("audio").onTimeUpdate();renderer.flushPassiveEffects();
  assert.equal(byType("theater").index,1);
 });
