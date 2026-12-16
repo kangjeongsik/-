@@ -1,4 +1,5 @@
 import {mirrorChapters,mirrorTopics} from "./face-mirror-copy.js";
+import {faceObservationExemplars} from "./face-observation-exemplars.js";
 import {faceModelStory} from "./face-model-story.js";
 import {sourcedFaceVoiceSceneLimit} from "./sourced-face-consultation.js";
 
@@ -126,13 +127,24 @@ const discovery={
 function uncertain(g){
   return g.disputed||g.tentative||g.readingCertainty==="leaning";
 }
+const exemplarsByRule={
+  "roomy-forehead":"wide-high","brows-past-eye-corners":"past","crescent-brows":"crescent",
+  "long-clear-eyes":"long-clear","full-nose-openings":"full-nose-openings","full-straight-nose":"store",
+  "upturned-nostrils":"watch","round-full-chin":"round-full"
+};
+export function selectFaceObservationExemplar(g){
+  if(uncertain(g)||!g.observation?.trim())return null;
+  const normalizedCase=g.region==="browCenter"&&g.observation==="두 눈썹의 안쪽 끝이 서로 가까워 보여요."?"narrow":
+    g.region==="eyes"&&g.observation==="두 눈은 옆으로 길고, 눈꼬리가 크게 올라가거나 내려가지 않았어요."?"long":null;
+  return faceObservationExemplars[g.region]?.[exemplarsByRule[g.rule]??g.caseId??normalizedCase]??null;
+}
 function chapter(g,adult,young){
   const key=g.region;
   const provisional=uncertain(g);
   // The speech normalizer also produces these two exact, checked phrasings.
   const cueId=g.caseId??(g.observation==="두 눈썹의 안쪽 끝이 서로 가까워 보여요."?"narrow":
     g.observation==="두 눈은 옆으로 길고, 눈꼬리가 크게 올라가거나 내려가지 않았어요."?"long":null);
-  const cue=provisional?null:matched[key]?.[g.rule]??detailsByCue[key]?.[cueId];
+  const cue=provisional?null:selectFaceObservationExemplar(g)??matched[key]?.[g.rule]??detailsByCue[key]?.[cueId];
   // Keep the existing verified interpretation for the remaining classified
   // cases. Never substitute an illustration for a missing interpretation.
   const interpretation=young&&g.rule==="full-nose-openings"?limitedReading.nose:provisional?uncertainReading[key]:
@@ -211,10 +223,10 @@ export function mirrorReading(source,audience){
       const combined=!young&&!uncertain(g)&&g.rule==="full-nose-openings";
       const interpretation=compact&&combined?
         "곧고 높은 콧대와 도톰한 코끝은 재물이 들어오는 상징으로, 위로 향한 코끝 아래는 번 돈을 남기는 데 신경 쓰는 상징으로 읽어요.":
-        compact&&!young&&!uncertain(g)&&matched[g.region]?.[g.rule]?
-        matched[g.region][g.rule][0].split(/(?<=\.)\s+/u)[0]:
+        compact&&!young&&selectFaceObservationExemplar(g)?
+        selectFaceObservationExemplar(g)[0].split(/(?<=[.!?])\s+/u)[0]:
         compact?limitedReading[g.region]:chapters[i].interpretation;
-      const practice=compact&&!combined?briefAction[g.region]:chapters[i].practice;
+      const practice=compact&&!combined&&!selectFaceObservationExemplar(g)?briefAction[g.region]:chapters[i].practice;
       // One continuous shot for the symbol and visible evidence, then a full
       // beat for the meaning and exactly one short application to close.
       say(g.region,g.title,g.observation+" "+meaning);

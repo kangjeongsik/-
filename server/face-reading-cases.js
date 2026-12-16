@@ -92,6 +92,7 @@ export function distinguishFaceGroups(groups,{rawNose,checkedNose,audience}={}){
    else if(g.readingAngle==="store-near")id="tentative-store";
    else if(g.readingAngle==="watch-near")id="tentative-watch";
    else if(g.readingAngle==="tip-outline")id="tip";
+   else if(!g.disputed&&!g.tentative&&g.evidence.some(f=>f.feature==="tip"&&f.value==="full")&&!g.evidence.some(f=>f.feature==="upturnedOpenings"||(f.feature==="bridge"&&f.value==="straight")))id="tip";
    else if(g.readingAngle==="straight-outline")id=different("openings",["clearly_visible","not_clearly_visible"])? "bridge-opening-split":
      different("tip",["full","not_full"])? "bridge-tip-split":"bridge";
   }

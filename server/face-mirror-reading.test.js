@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createPhotoReport} from "./photo-report.js";
 import {createRecoveredFaceReport} from "./face-recovery-report.js";
-import {mirrorReading,publicMirrorFields} from "./face-mirror-reading.js";
+import {faceObservationExemplars} from "./face-observation-exemplars.js";
+import {mirrorReading,publicMirrorFields,selectFaceObservationExemplar} from "./face-mirror-reading.js";
 import {faceDigestForReport,facePlaybackForReport} from "../src/face-stage-reading.js";
 
 const fixture=()=>JSON.parse(readFileSync(new URL("./face-recovery-fixture.json",import.meta.url),"utf8"));
@@ -94,7 +95,7 @@ test("live playback and public QR agree on all four steps without an extra pair 
     const eye=cards.find(c=>c.meaning.includes("눈매"));
     assert.match(eye.interpretation,/식탁/);
     assert.doesNotMatch(eye.interpretation,/책임 있는 자리/);
-    assert.match(cards.find(c=>c.meaning.includes("명궁")).interpretation,/귀인이 꼭 멀리서/);
+    assert.match(cards.find(c=>c.meaning.includes("명궁")).interpretation,/가까운 사람에게 부탁할 일을 좁혀/);
   }
 });
 test("strong evidence, one cue and disagreement yield different readings and endings",async()=>{
@@ -114,7 +115,7 @@ test("strong evidence, one cue and disagreement yield different readings and end
   assert.match(full.interpretation,/넉넉한 곳간/);
   const conflict=await read({...shape,nose:{...shape.nose,tip:"not_full"}});
   assert.match(conflict.interpretation,/확인하기 어려워요/);
-  assert.doesNotMatch(JSON.stringify([partial,conflict]),/넉넉한 곳간/);
+  assert.doesNotMatch(JSON.stringify([partial,conflict]),/넉넉한 곳간에 빗댔어요/);
   assert.equal(new Set([partial,full,conflict].map(c=>c.practice)).size,3);
   Object.assign(shape.nose,{tipDirection:"upturned",openings:"clearly_visible"});
   const combined=await read(shape);
@@ -142,6 +143,27 @@ test("long observations retain symbol, complete evidence, interpretation and act
     assert.equal(voice,[c.basis,c.meaning,c.interpretation,c.practice].join(" "));
   }
 });
+test("five distinct examples per region are selected by visible case and never by unsupported evidence",()=>{
+  for(const [region,bank] of Object.entries(faceObservationExemplars)){
+    assert.ok(Object.keys(bank).length>=5);
+    assert.equal(new Set(Object.values(bank).map(pair=>pair[1])).size,Object.keys(bank).length);
+    for(const [caseId,expected] of Object.entries(bank)){
+      const observation="사진에서 실제 보이는 부분을 살폈어요.";
+      const group={region,caseId,observation,title:region,evidence:[]};
+      assert.deepEqual(selectFaceObservationExemplar(group),expected);
+      assert.equal(selectFaceObservationExemplar({...group,disputed:true}),null);
+      assert.equal(selectFaceObservationExemplar({...group,readingCertainty:"leaning"}),null);
+      assert.equal(selectFaceObservationExemplar({...group,observation:""}),null);
+      const other={region:region==="eyes"?"chin":"eyes",observation,title:"비교",evidence:[]};
+      const {digest,plan}=mirrorReading({groups:[group,other],plan:{version:3,title:"기존",scenes:[]},digest:{cards:[]}},"adult");
+      const card=digest.cards[0];
+      assert.deepEqual([card.interpretation,card.practice],expected,`${region}:${caseId}`);
+      const spoken=plan.scenes.filter(s=>s.stageFocus.includes(region)).map(s=>s.text).join(" ");
+      assert.equal(spoken,[card.basis,card.meaning,...expected].join(" "));
+    }
+  }
+});
+
 test("previous mirror reports retain their original public layout",async()=>{
   const report=await generate(fixture(),"adult");
   delete report.faceDigest.flow;
