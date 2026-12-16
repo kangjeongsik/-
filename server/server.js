@@ -23,6 +23,7 @@ import {createFaceVoiceService,sendFaceVoiceError} from "./face-voice.js";
 import {createBomisoriVoice} from "./bomisori-voice.js";
 import {faceAdvisorId} from "../src/face-advisors.js";
 import {rehearsalSessions,rehearsalOrder,rehearsalTrialMs,rehearsalBudget} from "./rehearsal-live.js";
+import {beginTestTransaction,finishTestTransaction,testTransactions,noteTestVoice} from "./rehearsal-transactions.js";
 import {attachRenderField} from "./render-field.js";
 import {palmWriterModel,writePalmConsultation} from "./palm-writer.js";
 import {portraitConfig,portraitSaleReservation,makeLocalPortraitReservations,startKioskPortrait,portraitWithoutHoldingReport,PORTRAIT_ATTEMPT,portraitOutputEstimateUsd} from "./face-portrait-live.js";
@@ -116,7 +117,7 @@ const operationsFixture=Boolean(isolatedDir&&process.env.FORTUNE_OPERATIONS_FIXT
 const fieldCheck=operationsFixture&&process.env.FORTUNE_ENABLE_FIELD_CHECK==="1"&&!process.env.RENDER;
 if(isolatedDir)fs.mkdirSync(isolatedDir,{recursive:true});
 const filePath=name=>path.resolve(isolatedDir??"server",name+".json");
-const defaults={settings:defaultSettings,rehearsalMenu:null,sales:[],results:{},leads:{},deviceStatus:{},aiBudget:{},operationsAuth:{},photoAudits:{}};
+const defaults={settings:defaultSettings,rehearsalMenu:null,sales:[],results:{},leads:{},deviceStatus:{},aiBudget:{},rehearsalAiBudget:{},tarotRehearsalVoiceBudget:{},operationsAuth:{},photoAudits:{}};
 let operators={};
 try{operators=JSON.parse(process.env.FORTUNE_OPERATORS_JSON??"{}")??{};}
 catch{console.error("[OPERATIONS] invalid role configuration");}
@@ -302,6 +303,17 @@ if(publicPrelaunch)setInterval(()=>{sweepRehearsalResults();renderFieldCache.swe
 const rehearsalOrigin=q=>q.get("origin")==="https://"+process.env.RENDER_EXTERNAL_HOSTNAME&&
  ["same-origin",undefined].includes(q.get("sec-fetch-site"));
 const rehearsalLiveReady=()=>Boolean(ai&&pool);
+const testDevice=q=>{const d=rehearsalSessionsActive.device(q);return d?{key:proofHash(d.key),label:d.label}:null;};
+async function rehearsalTransactionView(filter={}){
+ const [ledger,voice]=await Promise.all([getData("rehearsalAiBudget"),getData("tarotRehearsalVoiceBudget")]);
+ return testTransactions(ledger,{...filter,auxVoiceLedger:voice});
+}
+app.get("/api/rehearsal/transactions",asyncRoute(async(q,s)=>{
+ s.set({"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"});
+ if(!publicPrelaunch||![undefined,"same-origin","none"].includes(q.get("sec-fetch-site")))return s.sendStatus(403);
+ const device=testDevice(q);if(!device)return s.sendStatus(401);
+ s.json({transactions:await rehearsalTransactionView({browserKey:device.key})});
+}));
 app.get("/api/rehearsal/session",(q,s)=>{
  if(!publicPrelaunch)return s.sendStatus(404);
  s.set({"Cache-Control":"no-store","Referrer-Policy":"no-referrer"});
@@ -329,7 +341,8 @@ app.post("/api/admin/rehearsal-menu",asyncRoute(async(q,s)=>{
  if(Object.hasOwn(q.body,"live")){
    if(typeof q.body.live!=="boolean"||!rehearsalOrigin(q)||Object.hasOwn(q.body,"selection"))return s.sendStatus(403);
    if(q.body.live&&!rehearsalLiveReady())return s.status(503).json({code:"ai_budget_unconfigured"});
-   if(q.body.live)rehearsalSessionsActive.start(q,s);else rehearsalSessionsActive.stop(q,s);
+   if(Object.hasOwn(q.body,"deviceLabel")&&(!q.body.live||q.body.deviceLabel!=="pc1"))return s.sendStatus(400);
+   if(q.body.live)rehearsalSessionsActive.start(q,s,{deviceLabel:q.body.deviceLabel});else rehearsalSessionsActive.stop(q,s);
    return s.json({enabled:q.body.live,remainingMs:q.body.live?rehearsalTrialMs:0,ready:rehearsalLiveReady(),photoReady:q.body.live&&Boolean(photoVisionConfig()),bomisoriReady:q.body.live&&rehearsalBomisori.enabled});
  }
  if(Object.hasOwn(q.body,"selection")){
@@ -517,12 +530,15 @@ async function operationsRole(q,s,allowPasswordChange=false){
  const role=await opsAuth.role(q);
  if(!role)s.sendStatus(401);
  else if(role.mustChange&&!allowPasswordChange){s.status(403).json({code:"password_change_required"});return null;}
+ else if(role.role==="tester"&&!allowPasswordChange){s.sendStatus(403);return null;}
  return role;
 }
 app.post("/api/operations/overview",asyncRoute(async(q,s)=>{
  const operator=await operationsRole(q,s,true);
  if(!operator)return;
  if(operator.mustChange)return s.json({mustChange:true,role:operator.role,id:operator.id,fixture:operationsFixture});
+ if(operator.role==="tester")return s.json({role:operator.role,id:operator.id,today:saleDay(),version,fixture:operationsFixture,
+   testTransactions:await rehearsalTransactionView({deviceId:"pc1-test"})});
  const settings=operator.role==="sales"?null:await readSettings();
  const knownDevices=settings&&new Map(Object.entries(settings.stores??{}).flatMap(([storeId,store])=>
    Object.entries(store.devices??{}).map(([deviceId,device])=>[storeId+"/"+deviceId,{storeId,deviceId,name:device.name,operating:device.operating,registered:true}])));
@@ -569,7 +585,8 @@ app.post("/api/operations/overview",asyncRoute(async(q,s)=>{
  }
  const transactions=sales?ownerOverview(sales).transactions:undefined;
  const accounts=settings?await opsAuth.list():undefined;
- s.json({...meta,leads,stores,storeSales,devices,transactions,accounts,exchangeRate:settings?.exchangeRate,validationSamples,modelComparisons,productCosts:sales?productCostOverview(sales,await getData("aiBudget")):undefined,
+ const testHistory=operator.role==="hq"?await rehearsalTransactionView():undefined;
+ s.json({...meta,leads,stores,storeSales,devices,transactions,testTransactions:testHistory,accounts,exchangeRate:settings?.exchangeRate,validationSamples,modelComparisons,productCosts:sales?productCostOverview(sales,await getData("aiBudget")):undefined,
    photoSamples:sales&&operationsFixture?(await photoAudits.read()).samples??[]:undefined,
    ai:settings?aiStatus(settings):undefined});
 }));
@@ -880,7 +897,12 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
   return s.status(status).json({code,...(fieldCheck&&dev&&reason!==code?{checkDetail:reason}:{})});
  };
   const rehearsal=publicPrelaunch&&typeof orderId==="string"&&rehearsalOrder.test(orderId);
-  let id=orderId, trialSale, budget=budgetTransaction;
+  let id=orderId, trialSale, budget=budgetTransaction, testRow, testDone=false;
+ async function finishTest(report){
+   if(!testRow||testDone)return;
+   await budget(work=>finishTestTransaction(work,testRow,{complete:Boolean(report),estimatedUsd:report?.usage?.estimatedUsd}));
+   testDone=true;
+ }
   if(rehearsal){
     const session=rehearsalSessionsActive.get(q);
     if(!session||!rehearsalOrigin(q))return s.status(403).json({code:"rehearsal_login_required"});
@@ -953,6 +975,13 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     if(!saved&&sale?.reportAttempts?.some(attempt=>attempt.code===null&&attempt.usage))
       return s.status(410).json({code:"result_expired"});
   }
+  if(rehearsal){
+    const device=testDevice(q);
+    if(!device)return s.status(403).json({code:"rehearsal_login_required"});
+    const cfg=await readSettings();
+    const price=catalogFor(cfg,configuredStore,trialSale.businessDate,true,configuredDevice).find(item=>item.key===kind)?.price;
+    testRow=await budget(ledger=>beginTestTransaction(ledger,{key:id,receipt:orderId,productKey:kind,device,price,exchangeRate:cfg.exchangeRate}));
+  }
   if(isPhotoProduct(kind)){
     if(dev&&mode==="demo"){
       const result={type:kind,id:orderId,title:products.find(item=>item.key===kind).name,charts:[],
@@ -1013,6 +1042,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     }
     await saveReport(result);
     if(captureTag)faceTransform.remember(id,captureTag,result);
+    await finishTest(report);
     noteAi(kind,mode,null,report.usage);
     if(dev)await auditPhoto(orderId,kind,report.usage,null);
     if(!dev&&!rehearsal)await recordReportAudit(orderId,null,report.usage,modelSelection);
@@ -1127,6 +1157,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
   }
   if(mode==="live")await saveReport(result);
   else localResultCache.store(result,reportRetentionDays(await readSettings()));
+  await finishTest(report);
   noteAi(kind,mode,null,report.usage);
   if(report.usage)console.info("[REPORT USAGE]",{version,port:PORT,orderId,kind,...report.usage});
   if(!dev&&!rehearsal)await recordReportAudit(orderId,null,report.usage,modelSelection);
@@ -1141,7 +1172,8 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
   const diagnostic=dev&&localReports&&e.reportUsage?{usage:e.reportUsage}:undefined;
   if(s.headersSent)return s.end(JSON.stringify({code:reason,...diagnostic})+"\n");
   if(!s.destroyed)return s.status(["photo_retake","palm_more_detail","invalid_input"].includes(reason)?422:502).json({code:reason,...diagnostic});
- }finally{clearInterval(streamHeartbeat);try{await releaseReceipt?.();}catch{console.warn("[PREMIUM] receipt lease release failed");}
+ }finally{clearInterval(streamHeartbeat);try{await finishTest(null);}catch{console.warn("[TEST TRANSACTIONS] update unavailable");}
+   try{await releaseReceipt?.();}catch{console.warn("[PREMIUM] receipt lease release failed");}
    inFlightReports.delete(id);annualVoiceDrafts.delete(id);}
 }));
 const rehearsalFaceVoice=createFaceVoiceService({
@@ -1159,6 +1191,7 @@ app.post("/api/rehearsal/face-voice",asyncRoute(async(q,s)=>{
  const result=rehearsalResults.get(id);
  if(result?.type!=="face"||!(Date.parse(result.expiresAt)>Date.now()))return s.sendStatus(404);
  try{s.json(await rehearsalFaceVoice.get(id,result));}catch(err){sendFaceVoiceError(s,err);}
+ finally{await budgetTransaction(ledger=>{if(ledger.faceVoice?.orders?.[proofHash(id)])noteTestVoice(ledger,id);},"rehearsal").catch(()=>{});}
 }));
 const eventPortraitDir=process.env.FORTUNE_EVENT_PORTRAITS_DIR?path.resolve(process.env.FORTUNE_EVENT_PORTRAITS_DIR):fileURLToPath(new URL("./face-event-portraits/",import.meta.url));
 const eventPortraitFile=/^[a-z0-9_-]+\.(?:jpg|png|webp)$/i;
@@ -1240,6 +1273,11 @@ app.post(["/api/bomisori-voice","/api/tarot/bomisori-voice"],asyncRoute(async(q,
    if(!s.destroyed)s.type("audio/mpeg").send(bytes);
  }catch(e){
    if(!s.destroyed)s.status(e.status??502).json({code:e.code?.startsWith("bomisori_")?e.code:"bomisori_unavailable"});
+ }finally{
+   if(publicPrelaunch){
+     const separate=tarotOnly?await getData("tarotRehearsalVoiceBudget").catch(()=>null):null;
+     await budgetTransaction(ledger=>{if((separate??ledger).bomisoriVoice?.orders?.[proofHash(id)]?.characters)noteTestVoice(ledger,id);},"rehearsal").catch(()=>{});
+   }
  }
 }));
 app.post("/api/report-narration",asyncRoute(async(q,s)=>{

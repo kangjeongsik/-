@@ -31,3 +31,18 @@ test("rehearsal uses a separate TEST order format and clamps spending",()=>{
  assert.equal(rehearsalBudget({orderLimit:100000},"premium","trial","day").orderLimit,100000);
  assert.equal(rehearsalBudget({},"face","trial","day").scopeLimit,15000000);
 });
+
+test("a new test session retains the same browser device and can only label PC1 on authorized start",()=>{
+ const auth=rehearsalSessions(()=>10);
+ const list={};const res={cookie(k,v){list[k]=v;},clearCookie(k){delete list[k];}};
+ const req=()=>({get:()=>Object.entries(list).map(([k,v])=>k+"="+v).join("; ")});
+ assert.equal(auth.device(req()),null);
+ auth.start(req(),res,{deviceLabel:"pc1"});
+ assert.equal(auth.device(req()).label,"pc1-test");
+ const first=auth.device(req()).key;
+ auth.stop(req(),res);
+ assert.equal(auth.device(req()),null);
+ auth.start(req(),res,{deviceLabel:"pc1"});
+ assert.equal(auth.device(req()).key,first);
+ assert.equal(auth.device({get:()=>""}),null);
+});
