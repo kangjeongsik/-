@@ -97,3 +97,42 @@ test("kiosk cannot silently switch to another account; HQ still works remotely",
   assert.equal((await invoke(auth,"enrollOwner",req({id:"sajutaro002",pin,confirmation:pin},h+"; "+d))).code,409);
   assert.equal((await auth.role(req({},h))).role,"hq");
 });
+
+test("enrollment rollout OFF preserves legacy owner sessions and never makes 1234 usable",async()=>{
+  const legacy={hq:{role:"hq",passwordHash},[owner]:{role:"owner",storeId:"kiosk-1",passwordHash}};
+  const opts={secure:true,fixture:false,ownerDevicePin:false};
+  const state={};
+  const store={read:async()=>state,change:async work=>work(state)};
+  const auth=operationsAuth(legacy,{...opts,store});
+  const accepted=await ownerLogin(auth,password);
+  assert.equal(accepted.data.ok,true);
+  const cookie=accepted.cookies.fortune_ops.value;
+  assert.deepEqual(await operationsAuth(legacy,{...opts,store}).role(req({},cookie)),{id:owner,role:"owner",storeId:"kiosk-1"});
+  assert.equal((await ownerLogin(auth,"1234")).code,401);
+  const head=await hq(auth);
+  assert.equal((await invoke(auth,"enrollOwner",req({id:owner},head))).code,404);
+  assert.equal((await finish(auth,head)).code,404);
+});
+
+test("freezing new enrollment never removes an already paired owner's token and PIN requirements",async()=>{
+  const opts={secure:true,fixture:false};
+  const state={},store={read:async()=>state,change:async work=>work(state)};
+  const bootstrap={hq:{role:"hq",passwordHash}};
+  const on=operationsAuth(bootstrap,{...opts,ownerDevicePin:true,store});
+  const head=await hq(on);
+  assert.equal((await on.save(req({},head),make,stores)).status,200);
+  const armed=await invoke(on,"enrollOwner",req({id:owner},head));
+  const device=armed.cookies.fortune_owner_kiosk.value;
+  assert.equal((await ownerLogin(on,"1234",device)).data.pinSetupRequired,true);
+  assert.equal((await finish(on,device)).data.ok,true);
+  const off=operationsAuth(bootstrap,{...opts,ownerDevicePin:false,store});
+  assert.equal((await ownerLogin(off,pin)).code,401);
+  const session=(await ownerLogin(off,pin,device)).cookies.fortune_ops;
+  assert.equal(session.options.maxAge,300000);
+  assert.equal(await off.role(req({},session.value)),null);
+  assert.deepEqual(await off.role(req({},session.value+"; "+device)),{id:owner,role:"owner",storeId:"kiosk-1"});
+  const ownerHash=state.accounts[owner].deviceHash;
+  const remoteHQ=await hq(off);
+  assert.equal((await off.save(req({},remoteHQ),{...make,existing:true},stores)).status,409);
+  assert.equal(state.accounts[owner].deviceHash,ownerHash);
+});

@@ -18,7 +18,7 @@ test("same-host customer validation blocks fresh card approvals and anonymous ge
  const prior={productKey:"saju",orderId:"K202612170000008",amount:5000,provider:"synthetic-existing",reportProofHash:createHash("sha256").update(reportProof).digest("hex")};
  const before=JSON.stringify([prior]);await writeFile(file,before);
  const env={...process.env,PORT:String(port),RENDER:"",RENDER_EXTERNAL_HOSTNAME:"operator.example.test",
-  VITE_FORTUNE_SITE_MODE:"customer-validation",FORTUNE_PAID_RELEASE_APPROVED:"1",FORTUNE_ENABLE_MOCK_PAYMENTS:"1",
+  VITE_FORTUNE_SITE_MODE:"customer-validation",FORTUNE_PAID_RELEASE_APPROVED:"1",FORTUNE_OWNER_DEVICE_PIN:"",FORTUNE_ENABLE_MOCK_PAYMENTS:"1",
   FORTUNE_LOCAL_DATA_DIR:dir,FORTUNE_SHARE_LISTEN:"0",OPENAI_API_KEY:"",DATABASE_URL:"",ELEVENLABS_API_KEY:"",ELEVENLABS_VOICE_READ_KEY:""};
  const p=spawn(process.execPath,[resolve("server/server.js")],{env,cwd:dir,windowsHide:true,stdio:["ignore","pipe","pipe"]});
  let logs="";p.stdout.on("data",v=>logs+=v);p.stderr.on("data",v=>logs+=v);
@@ -33,6 +33,7 @@ test("same-host customer validation blocks fresh card approvals and anonymous ge
   }
   assert.ok(ready,logs);
   const settings=await (await fetch(base+"/api/settings")).json();
+  assert.equal((await fetch(base+"/api/operations/access")).status,426,"HTTP may not bypass operations HTTPS");
   assert.equal(settings.mockPayments,false);
   assert.equal(settings.paymentStatus,"unavailable");
   const keys=Object.values(settings.saleVoiceReady);assert(keys.length>0&&keys.every(x=>x===false));

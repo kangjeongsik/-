@@ -47,13 +47,14 @@ export function operationsAuth(bootstrap,{fixture,secure,ownerDevicePin=false,st
     const initial=operatorFor(bootstrap,credential);
     return initial&&!(ownerDevicePin&&initial.role==="owner")&&!own(data.accounts,initial.id)?operator(initial.id,account(data,initial.id)):null;
   }
+  const needsOwnerDevice=row=>row?.role==="owner"&&(ownerDevicePin||Boolean(row.deviceHash));
   function sessionOperator(data,q){
     const session=own(data.sessions,lookup(q)),current=session&&account(data,session.id);
-    if(current&&(!ownerDevicePin||current.role!=="owner"||deviceMatches(q,current))&&session.expires>Date.now()&&session.stamp===stamp(current))return operator(session.id,current);
+    if(current&&(!needsOwnerDevice(current)||deviceMatches(q,current))&&session.expires>Date.now()&&session.stamp===stamp(current))return operator(session.id,current);
     return null;
   }
   function resolve(data,q){return sessionOperator(data,q)??fixtureOperator(data,q.body?.credential);}
-  const sessionTtl=current=>ownerDevicePin&&current.role==="owner"?ownerTtl:ttl;
+  const sessionTtl=current=>needsOwnerDevice(current)?ownerTtl:ttl;
   function issue(data,q,id,current,token){
     data.sessions??={};
     const now=Date.now();
@@ -73,8 +74,8 @@ export function operationsAuth(bootstrap,{fixture,secure,ownerDevicePin=false,st
       const data=await store.read();
       const legacy=fixtureOperator(data,credential);
       const id=legacy?.id??kioskId(username),current=account(data,id);
-      const kioskOwner=ownerDevicePin&&current?.role==="owner";
-      if(kioskOwner&&password==="1234"&&operator(id,current)&&!current.deviceHash&&pendingDevice(q,current)){
+      const kioskOwner=needsOwnerDevice(current);
+      if(ownerDevicePin&&kioskOwner&&password==="1234"&&operator(id,current)&&!current.deviceHash&&pendingDevice(q,current)){
         const started=await store.change(latest=>{
           const fresh=account(latest,id);
           if(!fresh||fresh.disabled||fresh.deviceHash||!pendingDevice(q,fresh))return false;
@@ -147,6 +148,7 @@ export function operationsAuth(bootstrap,{fixture,secure,ownerDevicePin=false,st
           const signedIn=sessionOperator(data,q);
           if(signedIn?.id!==actor.id||!encoded(account(data,actor.id)?.passwordHash))return {status:403};
         }
+        if(previous?.role==="owner"&&previous.deviceHash&&!ownerDevicePin)return {status:409};
         if(Boolean(previous)!==existing)return {status:409};
         if(!previous&&!reset)return {status:400};
         if(previous&&previous.role!==role&&!reset)return {status:400};
@@ -217,7 +219,7 @@ export function operationsAuth(bootstrap,{fixture,secure,ownerDevicePin=false,st
       const {currentPassword,password}=q.body??{},data=await store.read();
       const key=lookup(q),actor=key&&resolve(data,q),current=actor&&account(data,actor.id);
       if(!current)return s.sendStatus(401);
-      if(ownerDevicePin&&actor.role==="owner")return s.sendStatus(403);
+      if(needsOwnerDevice(current))return s.sendStatus(403);
       if(!validPassword(password)||typeof currentPassword!=="string"||currentPassword.length>256||currentPassword===password)return s.sendStatus(400);
       if(pending>=4)return s.sendStatus(429);
       const ip=q.ip,now=Date.now(),recent=attempts.get(ip);

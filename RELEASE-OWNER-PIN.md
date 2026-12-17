@@ -1,4 +1,7 @@
-# Store operator enrollment — RC58.18
+﻿# Store operator enrollment — RC58.18
+
+- Initial rollout: leave FORTUNE_OWNER_DEVICE_PIN unset (or 0) to preserve existing logins and disable new enrollment. Already-paired accounts retain device-bound access when enrollment is frozen.
+- Enable FORTUNE_OWNER_DEVICE_PIN=1 only for coordinated rollout after reviewing active owners; do not accept payment as part of this change.
 
 - On the physical store kiosk, use the dedicated kiosk browser profile. HQ signs in and creates the account under 계정 관리 with the verified store. Select 이 키오스크 등록. HQ opens a five-minute activation on that browser. The operator enters their ID and 1234 to open only the enrollment form, then chooses a new 4–12 digit PIN. No owner authorization is issued until the new PIN is saved.
 - The server issues a short-lived secure HttpOnly device cookie and signs HQ out when enrollment starts. The device cookie is renewed only after the operator sets a new PIN. Keep HQ passwords out of kiosk browser password storage. A different browser/profile or clearing the profile requires HQ re-enrollment. Do not transport/copy the profile. This is browser-profile binding, not a hardware attestation.

@@ -477,7 +477,8 @@ function operationsStore(name,lock){
    queued=next.catch(()=>{});return next;
  }};
 }
-const opsAuth=operationsAuth(operators,{fixture:operationsFixture,secure:!operationsFixture,ownerDevicePin:!operationsFixture,store:operationsStore("operationsAuth",270017)});
+const ownerDevicePin=!operationsFixture&&process.env.FORTUNE_OWNER_DEVICE_PIN==="1";
+const opsAuth=operationsAuth(operators,{fixture:operationsFixture,secure:!operationsFixture,ownerDevicePin,store:operationsStore("operationsAuth",270017)});
 const opsSettings=operationsStore("settings",270018);
 const resultStore=operationsStore("results",270023);
 app.post("/api/operations/retention",asyncRoute(async(q,s)=>{
@@ -541,7 +542,7 @@ app.post("/api/operations/logout",asyncRoute(opsAuth.logout));
 app.post("/api/operations/password",asyncRoute(opsAuth.changePassword));
 app.post("/api/operations/owner-enrollment",asyncRoute(opsAuth.enrollOwner));
 app.post("/api/operations/owner-pin",asyncRoute(opsAuth.finishOwnerEnrollment));
-app.get("/api/operations/access",(q,s)=>s.json({fixture:operationsFixture,ownerDevicePin:!operationsFixture,version}));
+app.get("/api/operations/access",(q,s)=>s.json({fixture:operationsFixture,ownerDevicePin,version}));
 async function operationsRole(q,s,allowPasswordChange=false){
  const role=await opsAuth.role(q);
  if(!role)s.sendStatus(401);
