@@ -1,3 +1,7 @@
+import {foreignLanguage,intlProducts,entryCopy,publicLocaleEnabled} from "./locale-entry.js";
+import {confirmLocaleVoice} from "./foreign-guidance.js";
+import {prepareLanguageDevice,waitForLocaleVoice} from "./locale-devices.js";
+import {selectLocalVoice} from "./foreign-report-local.js";
 import {useFaceTransformJob} from "./face-transform-session.js";
 import './consultation-wait-mute.css';
 import {sessionPortrait} from "./face-portrait-session.js";
@@ -70,6 +74,12 @@ const AnnualWaiting=lazy(()=>import("./annual-theater.jsx").then(m=>({default:m.
 const loadPremium=()=>import("./premium-experience");
 const PremiumCinema=lazy(()=>loadPremium().then(m=>({default:m.PremiumCinema})));
 const MobileReader=lazy(()=>import("./mobile-report"));
+const loadLanguages=()=>import("./language-entry.jsx");
+const LanguagePicker=lazy(()=>loadLanguages().then(m=>({default:m.LanguagePicker})));
+const ForeignLobby=lazy(()=>loadLanguages().then(m=>({default:m.ForeignLobby})));
+const ForeignJourney=lazy(()=>import("./foreign-journey.jsx").then(m=>({default:m.ForeignJourney})));
+const ForeignReport=lazy(()=>import("./foreign-report.jsx"));
+const languageLoading=<main role="status" aria-label="Loading · 読み込み中 · 加载中">FORTUNE · …</main>;
 const productLoading=<main className="fortune-screen-recovery" role="status"><h1>상담 화면을 준비하고 있습니다</h1><p>잠시만 기다려 주세요. 결제 버튼을 다시 누르지 않아도 됩니다.</p></main>;
 class KioskScreenBoundary extends React.Component{
   state={failed:false};
@@ -94,7 +104,7 @@ const PAYMENT_TEST_MODE=KIOSK_REVIEW||REHEARSAL||(import.meta.env.DEV&&loopbackH
 const API=import.meta.env.DEV ? "" : location.origin;
 const products=catalogProducts.map(item=>[item.key,item.name,item.price,item]);
 const deck=tarotDeck.map(card=>({...card,image:artwork(card.artKey)}));
-const idleScreens=new Set(["home","faceAge","input","tarotTopics","tarotQuestions","pay","photo","reportError","result"]);
+const idleScreens=new Set(["language","home","faceAge","input","tarotTopics","tarotQuestions","pay","photo","reportError","result"]);
 const sectionLabels={hiddenPattern:"👀 남들은 잘 모르는 나",decisionStyle:"🧭 결정을 앞두면 나오는 습관",stressPattern:"⚡ 압박받을 때 드러나는 모습",personality:"타고난 성향",strengths:"강점",weaknesses:"보완할 점",money:"재물운",moneyHabits:"돈 관리 성향",career:"사업 · 직업운",workplace:"직장 · 조직운",love:"연애 · 배우자운",relationships:"대인관계",health:"건강 · 생활"};
 
 function ageBandFromBirth(birth){
@@ -133,6 +143,36 @@ function TarotWaitNote({question}){
  return <p className="analysis-request-status" role="status">{question&&<strong>{question}<br/></strong>}{lines[step]}</p>;
 }
 function App({initialScreen="attract",posterOnly=false,preview,livePremium=false}){const mobileView=preview?.mobile||location.pathname.startsWith("/view/")||new URLSearchParams(location.search).has("result");const [viewError,setViewError]=useState("");const blank={name:"",birth:"",time:"",calendar:"solar",leap:false,gender:"male",ziSect:2};const[details,setDetails]=useState(false),[screen,setScreen]=useState(initialScreen),[paymentError,setPaymentError]=useState(""),[p,setP]=useState(()=>livePremium?products.find(([key])=>key==="premium"):preview?.product??null),[form,setForm]=useState(blank),[partner,setPartner]=useState({...blank,gender:"female"}),[result,setResult]=useState(initialScreen==="result"?preview?.result??null:null),[admin,setAdmin]=useState(false),[pin,setPin]=useState(""),[loginError,setLoginError]=useState(""),[loginBusy,setLoginBusy]=useState(false),[stats,setStats]=useState(null),[settings,setSettings]=useState({storeName:"오늘의 운세",idleSeconds:120,prices:{saju:5000,tarot:5000,couple:7000,premium:9000},paymentProvider:"mock"}),[online,setOnline]=useState(navigator.onLine),[idle,setIdle]=useState(120),[busy,setBusy]=useState(false),[tarotOrder,setTarotOrder]=useState([]),[paidOrder,setPaidOrder]=useState(null),[selectedCards,setSelectedCards]=useState([]),[tarotTopic,setTarotTopic]=useState("general"),[tarotQuestionId,setTarotQuestionId]=useState(null),[failures,setFailures]=useState(0);
+const languageMenu=publicLocaleEnabled(import.meta.env.VITE_FORTUNE_MULTILINGUAL_RELEASE)&&!preview&&!livePremium&&!mobileView;
+const [locale,setLocale]=useState("ko"),[languageReady,setLanguageReady]=useState("idle");
+const foreign=languageMenu&&foreignLanguage(locale);
+const languageDevice=useRef(null);
+function clearLanguageDevice(){const old=languageDevice.current;languageDevice.current=null;old?.controller.abort();old?.localize?.dispose?.();}
+function openLanguages(){clearLanguageDevice();setLocale("ko");setLanguageReady("idle");setScreen("language");}
+async function selectLanguage(tag){
+  if(!languageMenu||!(tag==="ko"||foreignLanguage(tag)))return;
+  clearLanguageDevice();setLocale(tag);
+  if(tag==="ko"){setLanguageReady("idle");openLobby();return;}
+  // Do not store language, names or report data across customers. Keep the Korean
+  // audio engine shut down from the first tap; do not unlock it for a foreign session.
+  stopVoice();setLobbyUnlocked(true);setLanguageReady("checking");setScreen("home");
+  const controller=new AbortController(),entry={controller,localize:null,locale:tag};
+  languageDevice.current=entry;
+  const timer=setTimeout(()=>{controller.abort();if(languageDevice.current===entry)setLanguageReady("unavailable");},10000);
+  try{
+    const voice=()=>confirmLocaleVoice(tag,controller.signal);
+    const spoken=!soundOn||settings.consultantVoiceEnabled===false||settings.storyVoiceVolume===0?Promise.resolve():selectLocalVoice(globalThis.speechSynthesis?.getVoices(),tag)?voice():waitForLocaleVoice(tag,globalThis.speechSynthesis,controller.signal).then(v=>{if(!v)throw Error("no_language_voice");return voice();});
+    const [pack,greeting]=await Promise.allSettled([prepareLanguageDevice(tag,controller.signal),spoken]);
+    if(pack.status!=="fulfilled")throw Error("language_engine_missing");
+    const localize=pack.value;
+    if(languageDevice.current!==entry||controller.signal.aborted||greeting.status!=="fulfilled"){localize.dispose();if(languageDevice.current===entry)setLanguageReady("unavailable");return;}
+    entry.localize=localize;setLanguageReady("ready");
+  }catch{if(languageDevice.current===entry)setLanguageReady("unavailable");}
+  finally{clearTimeout(timer);}
+}
+useEffect(()=>()=>{clearLanguageDevice();},[]);
+useEffect(()=>{if(mobileView)return;const old=document.documentElement.lang;
+  document.documentElement.lang=locale;return()=>{document.documentElement.lang=old;};},[locale,mobileView]);
 const selectedTarotQuestion=tarotQuestion(tarotTopic,tarotQuestionId);
 const tarotReadingTitle=selectedTarotQuestion?.title??tarotTopics[tarotTopic];
 const [relationship,setRelationship]=useState("partners");
@@ -255,11 +295,11 @@ const musicVolume=Number.isFinite(settings.storyMusicVolume)?Math.max(0,Math.min
 const voiceVolume=Number.isFinite(settings.storyVoiceVolume)?Math.max(0,Math.min(settings.storyVoiceVolume,100))/100:.9;
 const lobbyMusicAllowed=settings.storyMusic!==false&&musicEnabled;
 const lobbyVolume=(screen==="attract"?.12:.16)*musicVolume/.025;
-const voiceAllowed=soundOn&&settings.consultantVoiceEnabled!==false;
+const voiceAllowed=!foreign&&soundOn&&settings.consultantVoiceEnabled!==false;
 const consultationVoiceAvailable=settings.consultantVoiceEnabled!==false&&voiceVolume>0;
-const consultationVoice=consultationVoiceAvailable&&soundOn;
+const consultationVoice=!foreign&&consultationVoiceAvailable&&soundOn;
 function setSessionVoice(enabled){
-  if(enabled&&consultationVoiceAvailable)void narration.unlock();
+  if(enabled&&consultationVoiceAvailable&&!foreign)void narration.unlock();
   else stopVoice();
   setSoundOn(Boolean(enabled));
   try{localStorage.setItem("kioskSound",enabled?"on":"off");}catch{}
@@ -287,6 +327,7 @@ function stopFixedVoice(){
   setVoiceActive(false);
   try{speechToken.current++;clearTimeout(voiceTimer.current);window.speechSynthesis.onvoiceschanged=null;window.speechSynthesis.cancel();setVoiceStatus("");if(audioEngine.current)audioEngine.current.gain.gain.setTargetAtTime(musicVolume,audioEngine.current.context.currentTime,.2)}catch{}}
 function playGuidance(cue){
+  if(foreign||screen==="language")return;
   const source=guidanceClip(settings.consultantVoice,cue);
   stopVoice();
   if(!(p?consultationVoice:voiceAllowed)||!source||!voiceVolume)return;
@@ -300,7 +341,7 @@ function playGuidance(cue){
   void player.play().catch(done);
 }
 function directSpeak(text,rate=.88,pitch=.88,force=false,done,localOnly=false){
-  if((!voiceAllowed&&!force)||!text)return false;
+  if(foreign||(!voiceAllowed&&!force)||!text)return false;
   stopVoice();
   if(!("speechSynthesis" in window)){setVoiceStatus("음성 엔진을 사용할 수 없습니다");return false}
   if(localOnly&&!window.speechSynthesis.getVoices().some(v=>v.localService&&v.lang.toLowerCase().startsWith("ko")))return false;
@@ -360,6 +401,7 @@ function faceVoiceRequest(result){
   return null;
 }
 function chooseProduct(x,effects){
+  if(foreign&&(!intlProducts.includes(x?.[0])||languageReady!=="ready"||!languageDevice.current?.localize||(recoverable&&(!recoveryUnlocked||recoverable.kind!==x[0]))))return;
   setFaceAdvisor("");
   if(menuTransition.current!==null)return;
   if(recoverable&&(!recoveryUnlocked||recoverable.kind!==x[0]))return;
@@ -408,16 +450,17 @@ useEffect(()=>{
   window.addEventListener("pagehide",hide);window.addEventListener("pageshow",restore);
   return()=>{window.removeEventListener("pagehide",hide);window.removeEventListener("pageshow",restore);};
 },[]);
-const reset=()=>{faceAgeApproved.current=false;annualWait.current?.abort();clearAnalysisMedia();faceRetryFrame.current=null;setFacePortraitSession(null);photoRequest.current?.abort();if(livePremium){location.assign("/");return;}if(preview){preview.home();return;}setIntro(false);introducedOrder.current=null;readingLock.current=null;welcomed.current=false;reportTiming.current=null;setRelationship("partners");setRecoveryUnlocked(false);clearTimeout(menuTransition.current);menuTransition.current=null;setPaidOrder(null);stopVoice();stopBgm();setScreen("attract");setPaymentError("");setP(null);setResult(null);setDetails(false);setBusy(false);setForm({...blank});setPartner({...blank,gender:"female"});setTarotOrder([]);setSelectedCards([]);setTarotTopic("general");setTarotQuestionId(null);setTarotQrChoice(null);setStoryIndex(null);narratedOrder.current=null;setFailures(0)};
+const reset=()=>{clearLanguageDevice();setLocale("ko");setLanguageReady("idle");faceAgeApproved.current=false;annualWait.current?.abort();clearAnalysisMedia();faceRetryFrame.current=null;setFacePortraitSession(null);photoRequest.current?.abort();if(livePremium){location.assign("/");return;}if(preview){preview.home();return;}setIntro(false);introducedOrder.current=null;readingLock.current=null;welcomed.current=false;reportTiming.current=null;setRelationship("partners");setRecoveryUnlocked(false);clearTimeout(menuTransition.current);menuTransition.current=null;setPaidOrder(null);stopVoice();stopBgm();setScreen("attract");setPaymentError("");setP(null);setResult(null);setDetails(false);setBusy(false);setForm({...blank});setPartner({...blank,gender:"female"});setTarotOrder([]);setSelectedCards([]);setTarotTopic("general");setTarotQuestionId(null);setTarotQrChoice(null);setStoryIndex(null);narratedOrder.current=null;setFailures(0)};
 function finishSession(keepOrder=false){
   setFaceAdvisor("");
   if(!preview&&!PAYMENT_TEST_MODE&&keepOrder!==true){try{writeKioskOrder(null);}catch{}setRecoverable(null);}
-  finishing.current=true;
+  finishing.current=!foreign;
   reset();
 }
 function bioDisplayScore(value){const n=Number(value);return Math.max(40,Math.min(100,Math.round(70+(Number.isFinite(n)?n:0)*0.3)))}
 function bioLabel(v){return v>=55?"활동 리듬":v>=15?"상승 리듬":v>-15?"전환 리듬":v>-55?"조절 리듬":"회복 리듬"}
 async function approvePayment(){
+  if(foreign&&(!intlProducts.includes(p?.[0])||!languageDevice.current?.localize||!selectLocalVoice(globalThis.speechSynthesis?.getVoices(),locale))){setLanguageReady("unavailable");setScreen("home");return;}
   if(p?.[0]==="face"&&!faceAgeApproved.current&&!preview){setScreen("faceAge");return;}
   if(consultationVoice)void narration.unlock();
   if(paymentLock.current)return;
@@ -638,7 +681,7 @@ async function sendReport(mode="live",selected=selectedCards,order=paidOrder){
   setBusy(true);stopVoice();
   let partialResult=result?.partial&&result.id===order.id&&mode==="live"?{...result,failed:false}:null;
   setResult(partialResult);
-  if(introducedOrder.current!==order.id){introducedOrder.current=order.id;setIntro(p[0]!=="annual");}
+  if(introducedOrder.current!==order.id){introducedOrder.current=order.id;setIntro(!foreign&&p[0]!=="annual");}
   if(["premium","couple","annual"].includes(p[0]))stopBgm();
   else if(bgmOn&&settings.storyMusic!==false&&!audioEngine.current)startBgm();
   const useStory=!["premium","couple","annual"].includes(p[0])&&settings.storyEnabled!==false&&narratedOrder.current!==order.id;
@@ -683,7 +726,7 @@ async function sendReport(mode="live",selected=selectedCards,order=paidOrder){
     }
     stopBgm();
     setResult(data);
-    if(kind!=="annual")setScreen("result");
+    if(foreign||kind!=="annual")setScreen("result");
   }catch(error){
     if(readingLock.current!==running)return;
     console.info("[REPORT UI]",{kind,mode,code:error.message,requestMs:Math.round(performance.now()-reportTiming.current.requestedAt),
@@ -801,7 +844,7 @@ useEffect(()=>{
 useEffect(()=>{storySpeechChanged(voiceActive);if(tarotActive)tarotAudio.musicVolume(musicVolume/.025,voiceActive);},[voiceActive,musicVolume,tarotActive]);
 const guidanceScreen=intro?"intro":screen;
 useEffect(()=>{
-  if(mobileView)return;
+  if(mobileView||foreign||screen==="language")return;
   if(guidanceScreen==="intro"||guidanceScreen==="result"||guidanceScreen==="loading"&&!consultationVoice){stopVoice();return;}
   const cue=guidanceForScreen(screen,p?.[0]);
   if(screen==="attract"&&finishing.current){finishing.current=false;playGuidance("finish");}
@@ -811,7 +854,7 @@ useEffect(()=>{
   }
   else stopVoice();
   return stopVoice;
-},[guidanceScreen,p?.[0],voiceAllowed,consultationVoice,settings.consultantVoice,voiceRate,voiceVolume,mobileView]);
+},[guidanceScreen,p?.[0],voiceAllowed,consultationVoice,settings.consultantVoice,voiceRate,voiceVolume,mobileView,foreign]);
 useEffect(()=>{
   if(screen==="home")return()=>{
     clearTimeout(menuTransition.current);
@@ -912,11 +955,33 @@ useEffect(()=>{
   },tarotEffects?420:120);
   return()=>clearTimeout(timer);
 },[screen,selectedCards.length,cueTarot,tarotEffects]);
+if(languageMenu&&screen==="language"&&!admin)return <Suspense fallback={languageLoading}><LanguagePicker onChoose={selectLanguage} onBack={reset}/></Suspense>;
+if(foreign&&!admin&&screen!=="admin"){
+  const t=entryCopy[locale],kind=p?.[0];
+  if(screen==="result"&&result)return <Suspense fallback={languageLoading}><ForeignReport key={result.id} result={result} locale={locale} localize={languageDevice.current?.localize} voiceEnabled={soundOn&&consultationVoiceAvailable} onFinish={finishSession}/></Suspense>;
+  if(screen==="home"||!p)return <Suspense fallback={languageLoading}><ForeignLobby locale={locale} ready={languageReady} products={shownOffers} available={available} known={Array.isArray(settings.offers)||KIOSK_REVIEW} recoverable={recoverable} recoveryUnlocked={recoveryUnlocked} unlockRecovery={()=>setScreen("admin")} voice={soundOn&&consultationVoiceAvailable} toggleVoice={consultationVoiceAvailable?toggleSound:undefined} onChoose={x=>chooseProduct(x,false)} onBack={openLanguages}/></Suspense>;
+  const returnOne=()=>{if(screen==="reportError"){finishSession(true);return;}
+    setPaymentError("");
+    if(screen==="tarotQuestions"){setTarotQuestionId(null);setScreen("tarotTopics");return;}
+    if(!paidOrder){setForm({...blank});setPartner({...blank,gender:"female"});setRelationship("partners");setTarotQuestionId(null);setTarotTopic("general");setP(null);setScreen("home");}
+  };
+  return <Suspense fallback={languageLoading}><ForeignJourney locale={locale} screen={screen} kind={kind} title={t.names[kind]}
+    price={Number(p[2]).toLocaleString(locale)} noCharge={PAYMENT_TEST_MODE||settings.mockPayments&&settings.paymentProvider==="mock"}
+    recovering={Boolean(recoverable)} terminalUnavailable={terminalPending(PAYMENT_TEST_MODE,recoverable,settings.paymentStatus)}
+    busy={busy} voiceEnabled={soundOn&&consultationVoiceAvailable} error={paymentError} form={form} setForm={setForm} partner={partner} setPartner={setPartner}
+    relationship={relationship} setRelationship={setRelationship} back={returnOne}
+    edit={()=>setScreen(kind==="tarot"?"tarotQuestions":"input")} next={()=>setScreen("pay")} approve={approvePayment} begin={begin}
+    retry={()=>sendReport(PAYMENT_TEST_MODE&&kind==="tarot"?"demo":"live")} orderId={paidOrder?.id}
+    tarotTopic={tarotTopic} setTarotTopic={key=>{if(!Object.hasOwn(tarotTopics,key))return;setTarotTopic(key);setTarotQuestionId(null);setScreen("tarotQuestions");}}
+    tarotQuestionId={tarotQuestionId} selectQuestion={id=>{if(!tarotQuestion(tarotTopic,id))return;setTarotQuestionId(id);setPaymentError("");setScreen("pay");}}
+    tarotOrder={tarotOrder} selectedCards={selectedCards} selectCard={previewTarot} startShuffle={startTarotShuffle}
+    readTarot={()=>sendReport(PAYMENT_TEST_MODE&&!paidOrder?.rehearsalLive?"demo":"live")}/></Suspense>;
+}
 if(mobileView&&(!result||result.report||result.certificate))return <Suspense fallback={productLoading}><MobileReader result={result} error={viewError} clearResult={setResult}/></Suspense>;
  if(admin&&!mobileView)return <Admin cardChargingBlocked={REHEARSAL} stats={stats} pin={pin} settings={settings} setSettings={setSettings} close={()=>{setAdmin(false);setPin("");setScreen(recoverable?"home":"attract");}}/>;
 return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!mobileView&&!intro&&screen!=="result"&&screen!=="loading"&&<div className="fortune-utilities"><div className="audioDock" aria-label="음향 설정"><button onClick={toggleSound}>{soundOn?"🔊 음성 ON":"🔇 음성 OFF"}</button><button disabled={settings.storyMusic===false} onClick={toggleBgm}>{musicEnabled&&settings.storyMusic!==false?"♫ 분위기 ON":"♪ 분위기 OFF"}</button>{!online&&<div className="net bad" role="status">오프라인 · 일부 기능 제한</div>}{idleScreens.has(screen)&&idle<=15&&<span className="net" role="status">대기 화면까지 {idle}초</span>}</div><header> <b>FORTUNE</b><div className="headBtns">{REHEARSAL&&<button onClick={()=>setScreen("admin")}>관리자</button>}<button onClick={()=>document.documentElement.requestFullscreen?.()}>전체화면</button></div><button disabled={Boolean(preview)||busy||tarotShuffling||["loading","approved","tarotPick","tarotReveal","reportError"].includes(screen)} className="adminSecret" hidden={Boolean(preview)||KIOSK_REVIEW} type="button" aria-label="관리자 로그인" title="" onClick={()=>setScreen("admin")}></button></header></div>}{mobileView&&<div className="mobileResultHeader"><b>🔮 나의 운세 결과</b><small>개인 결과 열람 전용</small></div>}{mobileView&&viewError&&<main className="box center"><h2 role="status">{viewError}</h2></main>}
 {screen==="admin"&&<main className="box center"><h2>🔐 관리자 로그인</h2><input className="pin" type="password" inputMode="numeric" placeholder="PIN" value={pin} onChange={e=>setPin(e.target.value)}/><button className="primary" disabled={loginBusy} onClick={adminLogin}>{loginBusy?"확인 중...":"로그인"}</button>{loginError&&<p role="alert" style={{color:"#ffd28a",fontWeight:700,overflowWrap:"anywhere"}}>{loginError}</p>}<button className="secondary" onClick={reset}>취소</button></main>}
-{!mobileView&&screen==="attract"&&<AttractScreen start={openLobby} posterOnly={posterOnly}/>}
+{!mobileView&&screen==="attract"&&<AttractScreen start={languageMenu?openLanguages:openLobby} languageMenu={languageMenu} posterOnly={posterOnly}/>}
 {!mobileView&&screen==="home"&&<HomeScreen products={shownOffers} price={price} choose={chooseProduct} effects={lobbyEffects} available={available} saleStatusKnown={Array.isArray(settings.offers)} recoverable={recoverable} recoveryUnlocked={recoveryUnlocked} unlockRecovery={()=>setScreen("admin")}/>}
 
 {screen==="tarotBook"&&<FortuneOrbitInterlude onDone={()=>setScreen(current=>current==="tarotBook"?"tarotTopics":current)}/>}

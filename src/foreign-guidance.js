@@ -45,7 +45,7 @@ export function startLocaleGuidance(locale,key,{signal,engine=globalThis.speechS
  try{engine.speak(u);}catch{finish("Voice playback failed");}
  return {started,stop};
 }
-export function confirmLocaleVoice(locale,signal){return startLocaleGuidance(locale,"welcome",{signal}).started;}
+export function confirmLocaleVoice(locale,signal){return startLocaleGuidance(locale,"welcome",{signal,timeout:6500}).started;}
 export function playLocaleStage(locale,screen){
  if(!stage[screen])return undefined;
  const clip=startLocaleGuidance(locale,stage[screen]);

@@ -21,7 +21,7 @@ const productDetails = {
 };
 
 
-export function AttractScreen({start, posterOnly}) {
+export function AttractScreen({start, posterOnly, languageMenu=false}) {
   const [line, setLine] = useState(0);
   const [animate] = useState(lobbyCanAnimate);
   const [playing,setPlaying] = useState(false);
@@ -61,7 +61,7 @@ export function AttractScreen({start, posterOnly}) {
     </div>
     <button type="button" className="lobby-start" onClick={start}>
       <span>운명의 문을 열어보세요</span>
-      <small>화면을 터치하여 시작</small>
+      <small>{languageMenu?"시작 · Tap to start · タップして開始 · 点击开始":"화면을 터치하여 시작"}</small>
     </button>
   </main>;
 }
