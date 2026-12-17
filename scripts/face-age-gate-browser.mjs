@@ -6,8 +6,8 @@ import path from "node:path";
 import {spawn} from "node:child_process";
 import {createServer} from "vite";
 
-const local=await createServer({server:{host:"127.0.0.1",port:0}}); await local.listen();
-const origin=local.resolvedUrls.local[0];
+const local=await createServer({configFile:false,server:{host:"127.0.0.1",port:0}}); await local.listen();
+const origin="http://127.0.0.1:"+local.httpServer.address().port+"/";
 const edge=path.join(process.env["ProgramFiles(x86)"]??"C:/Program Files (x86)","Microsoft/Edge/Application/msedge.exe");
 assert(existsSync(edge),"Microsoft Edge not installed");
 const profile=await mkdtemp(path.join(tmpdir(),"fortune-face-transform-"));
@@ -25,7 +25,7 @@ try{
  const requests=[];
  socket.addEventListener("message",e=>{
   const r=JSON.parse(e.data);
-  if(r.method==="Runtime.exceptionThrown")console.error(JSON.stringify(r.params.exceptionDetails));
+  if(r.method==="Runtime.exceptionThrown")console.error(JSON.stringify(r.params.exceptionDetails));if(r.method==="Log.entryAdded"&&r.params.entry.level==="error")console.error(r.params.entry.text);
   if(r.method==="Network.requestWillBeSent")requests.push(r.params.request);
   if(!waits.has(r.id))return;
   const {resolve,reject}=waits.get(r.id);waits.delete(r.id);
@@ -37,7 +37,7 @@ try{
   if(data.exceptionDetails)throw Error(data.exceptionDetails.exception?.description??expression);
   return data.result.value;
  };
- await cdp("Page.enable");await cdp("Network.enable");await cdp("Runtime.enable");
+ await cdp("Page.enable");await cdp("Network.enable");await cdp("Runtime.enable");await cdp("Log.enable");
 
  await cdp("Emulation.setDeviceMetricsOverride",{width:360,height:780,deviceScaleFactor:2,mobile:true});
  const layoutOnly=process.argv.includes("--layout-only");
