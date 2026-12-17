@@ -1,0 +1,12 @@
+# Foreign camera readiness (candidate)
+
+**Do not enable camera products outside Korean based on the language-picker or report tests.** The current camera flow contains Korean legal disclosures, voice and prompts outside the report renderer. The candidate guard must run at product selection before setting checkout/age state, opening the camera or making an analysis request. Mark these products as currently unavailable in each selected language and show a way back and to change language. Korean retains the original path. Do not persist a draft order or set an authorization header merely to preview or translate the screens.
+
+## Scope for a production-ready release
+
+1. Author and review English, Japanese, and Simplified Chinese legal language for FaceAgeForm, PhotoPrivacy, FaceCaptureView, PalmCaptureView, and all optional portrait/transform disclosures. Cover operator AI transfer and retention terms without changing them; consent must be active and optional capture generation independent from required analysis.
+2. Use the existing PhotoCapture state, tracker, device interlocks, request modes, and onSubmit. Localize PhotoStage, Face/Palm overlays, before/after review, age rejection, camera permission errors, preview quality, low light, posture, reconnect, and retakes. Convert machine-facing issue values to stable keys at the display boundary. Never parse a translated error to make capture or retry decisions.
+3. Localize a dedicated on-device countdown and prompts. Select a verified same-locale local voice or ship vetted offline recordings. Reuse motion, hide/blur and cancellation guards; select the audio before starting the countdown. Exercise the visual and audible events together. Never route a foreign session through Korean clips, nor emit position/capture tones for an abandoned session.
+4. Verify at least three kiosk runs per foreign locale per enabled camera product across real camera + supported phone browser: age consent accepted/rejected, normal capture, permission/retake/departure, and report text/subtitle/physical voice/authorized QR. Synthetic footage or harnesses should be marked as mock; no test with a minor's real image. Preserve no-PG/0-won validation policy, report proof, platform budgets, age enforcement, retention, and sensitive-image boundary. Enable each product/locale only after passing on target hardware; do not treat availability of browser translation as proof of native camera readiness.
+
+No separate order, camera, API or payment lane is needed for this scope.
