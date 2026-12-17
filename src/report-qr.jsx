@@ -3,6 +3,7 @@ import React, {useEffect,useRef,useState} from "react";
 import QRCode from "qrcode";
 import "./report-qr-quick-link.css";
 import {shareOrigin} from "../server/report-sharing";
+import {isForeignLocale} from "./foreign-report-local.js";
 
 const errors={
   share_no_lan:"공유에 사용할 LAN 주소를 자동으로 찾지 못했습니다. 같은 네트워크의 주소를 설정해 주세요.",
@@ -12,7 +13,14 @@ const errors={
   share_disabled:"이 로컬 서버에서 LAN 공유가 꺼져 있습니다."
 };
 
-export function ReportQrCode({result,allowLan,openLabel,requireHttps=false,onImageReady}){
+const localeQrCopy={
+ en:{error:"The secure report QR code is temporarily unavailable.",wait:"Preparing your private report QR code…",retry:"Try QR code again",alt:"QR code for your private report"},
+ ja:{error:"現在、安全な閲覧用QRコードを表示できません。",wait:"閲覧用QRコードを準備しています…",retry:"QRコードを再表示",alt:"鑑定結果の閲覧用QRコード"},
+ "zh-CN":{error:"暂时无法显示可安全查看报告的二维码。",wait:"正在生成私人报告二维码…",retry:"重新生成二维码",alt:"私人报告二维码"}
+};
+export function ReportQrCode({result,allowLan,openLabel,requireHttps=false,onImageReady,locale}){
+  const language=isForeignLocale(locale)?locale:null;
+  const copy=language?localeQrCopy[language]:null;
   const [attempt,setAttempt]=useState(0);
   const [status,setStatus]=useState({image:"",error:"",href:""});
   useEffect(()=>{
@@ -36,9 +44,9 @@ export function ReportQrCode({result,allowLan,openLabel,requireHttps=false,onIma
       }catch{update({href,error:preview?"미리 보기 QR을 만들지 못했습니다.":"QR 이미지를 만들지 못했습니다. 다시 시도해 주세요."});}
     }
     async function generate(){
-      if(result.previewUrl){await encode(result.previewUrl,true);return;}
+      if(!language&&result.previewUrl){await encode(result.previewUrl,true);return;}
       const validToken=/^[a-f0-9]{48}$/.test(result.viewToken||"");
-      if(requireHttps&&!validToken){
+      if((requireHttps||language)&&!validToken){
         update({error:"전체 풀이 링크가 발급되지 않아 QR을 표시할 수 없어요.",retryable:false});return;
       }
       let settings;
@@ -60,19 +68,20 @@ export function ReportQrCode({result,allowLan,openLabel,requireHttps=false,onIma
       }
       if(!validToken){update({error:"결과를 받을 휴대전화용 토큰을 발급하지 못했습니다. 서버 연결을 확인해 주세요."});return;}
       const target=new URL("/view/"+result.viewToken,origin);
+      if(language)target.searchParams.set("lang",language);
       if(result.type==="tarot"&&result.report?.editorialVersion==="card-answers-v3-live"&&/^[a-f0-9]{48}$/u.test(result.tarotSelectedShare??""))target.searchParams.set("tarotPath",result.tarotSelectedShare);
       if(result.type==="face"&&posterShareKey(result.facePosterShareKey))target.hash="poster="+result.facePosterShareKey;
       await encode(target.href);
     }
     void generate();
     return ()=>controller.abort();
-  },[allowLan,attempt,result.viewToken,result.previewUrl,result.tarotSelectedShare,result.facePosterShareKey,requireHttps]);
+  },[allowLan,attempt,result.viewToken,result.previewUrl,result.tarotSelectedShare,result.facePosterShareKey,requireHttps,language]);
   useEffect(()=>{if(status.image)onImageReady?.(true);},[status.image,onImageReady]);
   return <>
-    {status.image&&<img className="fortune-share-image" src={status.image} alt={openLabel?"전체 풀이 QR 코드":"운세 결과 열람 QR 코드"}/>}
+    {status.image&&<img className="fortune-share-image" src={status.image} alt={copy?.alt??(openLabel?"전체 풀이 QR 코드":"운세 결과 열람 QR 코드")}/>}
     {openLabel&&status.href&&<a className="time-qr-link" href={status.href} target="_blank" rel="noreferrer">{openLabel}</a>}
-    {status.error&&<div className="fortune-share-feedback"><p role="alert">{status.error}</p>{status.retryable!==false&&<button type="button" className="secondary" onClick={()=>setAttempt(value=>value+1)}>QR 다시 시도</button>}</div>}
-    {!status.image&&!status.error&&<p role="status">결과 열람 QR을 준비하고 있습니다.</p>}
+    {status.error&&<div className="fortune-share-feedback"><p role="alert">{copy?.error??status.error}</p>{status.retryable!==false&&<button type="button" className="secondary" onClick={()=>setAttempt(value=>value+1)}>{copy?.retry??"QR 다시 시도"}</button>}</div>}
+    {!status.image&&!status.error&&<p role="status">{copy?.wait??"결과 열람 QR을 준비하고 있습니다."}</p>}
   </>;
 }
 

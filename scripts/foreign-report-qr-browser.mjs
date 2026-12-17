@@ -7,6 +7,7 @@ import {spawn} from "node:child_process";
 import {createServer} from "vite";
 
 
+process.env.VITE_FORTUNE_MULTILINGUAL_RELEASE="1";
 const local=await createServer({server:{host:"127.0.0.1",port:0,hmr:false},plugins:[{
  name:"foreign-qr-browser-qa",configureServer(server){server.middlewares.use((req,res,next)=>{
    if(req.url==="/api/dev/photo-readiness"&&req.method==="GET"){

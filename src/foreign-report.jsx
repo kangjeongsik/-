@@ -3,11 +3,12 @@ import React,{useEffect,useRef,useState} from "react";
 import {isForeignLocale,localizedSections,readSubtitleLines,selectLocalVoice} from "./foreign-report-local.js";
 import {createReportLocalizer} from "./report-localize.js";
 import "./foreign-report.css";
+import {ReportQrCode} from "./report-qr.jsx";
 
 const copy={
-  en:{title:"Your reading",start:"Start listening",next:"Next chapter",previous:"Previous chapter",finish:"Finish",ready:"Preparing narration…",voice:"Audio could not start on this device. You can still read your consultation.",note:"An entertainment reading inspired by tradition. It is not a prediction or professional advice.",expired:"This private reading has expired.",loading:"Loading your private reading…",failed:"This private reading could not be opened.",unavailable:"The reading is not available in English. Please ask staff for help. Do not pay again.",stop:"Stop audio",translate:"View in English",translating:"Translating on this device…"},
-  ja:{title:"あなたの鑑定結果",start:"音声で聞く",next:"次の章",previous:"前の章",finish:"終了する",ready:"音声を準備しています…",voice:"この端末では音声を再生できません。鑑定結果は文章で読めます。",note:"伝統文化をもとにした娯楽です。将来を予測するものではなく、専門的な助言でもありません。",expired:"この鑑定結果の閲覧期限が切れました。",loading:"鑑定結果を読み込んでいます…",failed:"鑑定結果を開けませんでした。",unavailable:"日本語の鑑定結果を表示できません。再度お支払いせず、スタッフにお尋ねください。",stop:"音声を停止",translate:"日本語で表示する",translating:"この端末で翻訳しています…"},
-  "zh-CN":{title:"您的解读结果",start:"播放语音",next:"下一章",previous:"上一章",finish:"结束",ready:"正在准备语音…",voice:"此设备无法播放语音。您仍可阅读解读内容。",note:"本内容源自传统文化，仅供娱乐，不代表对未来的预测，也不构成专业建议。",expired:"此私人解读的查看期限已过。",loading:"正在加载您的私人解读…",failed:"无法打开此私人解读。",unavailable:"简体中文解读暂不可用。请勿重复付款，并联系工作人员。",stop:"停止语音",translate:"查看简体中文解读",translating:"正在此设备上翻译…"}
+  en:{title:"Your reading",start:"Start listening",next:"Next chapter",previous:"Previous chapter",finish:"Finish",ready:"Preparing narration…",voice:"Audio could not start on this device. You can still read your consultation.",note:"An entertainment reading inspired by tradition. It is not a prediction or professional advice.",expired:"This private reading has expired.",loading:"Loading your private reading…",failed:"This private reading could not be opened.",unavailable:"The reading is not available in English. Please ask staff for help. Do not pay again.",stop:"Stop audio",qr:"Scan to read this privately on your phone",open:"Open your private reading",qrNote:"Anyone with this link can read it until it expires. Keep the link private.",translate:"View in English",translating:"Translating on this device…"},
+  ja:{title:"あなたの鑑定結果",start:"音声で聞く",next:"次の章",previous:"前の章",finish:"終了する",ready:"音声を準備しています…",voice:"この端末では音声を再生できません。鑑定結果は文章で読めます。",note:"伝統文化をもとにした娯楽です。将来を予測するものではなく、専門的な助言でもありません。",expired:"この鑑定結果の閲覧期限が切れました。",loading:"鑑定結果を読み込んでいます…",failed:"鑑定結果を開けませんでした。",unavailable:"日本語の鑑定結果を表示できません。再度お支払いせず、スタッフにお尋ねください。",stop:"音声を停止",qr:"スマートフォンで鑑定結果を読む",open:"鑑定結果を開く",qrNote:"有効期限内はリンクを知っている方が閲覧できます。リンクは公開しないでください。",translate:"日本語で表示する",translating:"この端末で翻訳しています…"},
+  "zh-CN":{title:"您的解读结果",start:"播放语音",next:"下一章",previous:"上一章",finish:"结束",ready:"正在准备语音…",voice:"此设备无法播放语音。您仍可阅读解读内容。",note:"本内容源自传统文化，仅供娱乐，不代表对未来的预测，也不构成专业建议。",expired:"此私人解读的查看期限已过。",loading:"正在加载您的私人解读…",failed:"无法打开此私人解读。",unavailable:"简体中文解读暂不可用。请勿重复付款，并联系工作人员。",stop:"停止语音",qr:"用手机扫码查看私人解读",open:"打开您的私人解读",qrNote:"链接到期前，任何持有此链接的人都可以查看。请勿公开分享。",translate:"查看简体中文解读",translating:"正在此设备上翻译…"}
 };
 export default function ForeignReport({result,locale,onFinish,voiceEnabled=true,mobile=false,error,expired=false,localize}){
   const [chapter,setChapter]=useState(0),[caption,setCaption]=useState(""),[state,setState]=useState("idle");
@@ -85,8 +86,9 @@ export default function ForeignReport({result,locale,onFinish,voiceEnabled=true,
     const play=index=>{
       if(active.current!==run)return;
       if(index===queue.length){active.current=null;setState("done");return;}
-      const next=queue[index],utterance=new SpeechSynthesisUtterance(next);
-      utterance.voice=voice;utterance.lang=voice.lang;
+      const next=queue[index];
+      let utterance;
+      try{utterance=new SpeechSynthesisUtterance(next);utterance.voice=voice;utterance.lang=voice.lang;}catch{fail();return;}
       setState("preparing");
       run.timer=setTimeout(fail,4500);
       let audible=false;
@@ -117,6 +119,10 @@ export default function ForeignReport({result,locale,onFinish,voiceEnabled=true,
         {caption&&state!=="failed"&&<p className="foreign-caption" role="status">{caption}</p>}
         {state==="failed"&&<p role="status">{words.voice}</p>}
       </div>}
+      {current+1===sections.length&&/^[a-f0-9]{48}$/u.test(result?.viewToken??"")&&<section className="foreign-qr">
+        <h3>{words.qr}</h3><p>{words.qrNote}</p>
+        <ReportQrCode result={result} locale={locale} requireHttps openLabel={words.open}/>
+      </section>}
       <nav>
         {current>0&&<button type="button" className="secondary" onClick={()=>go(current-1)}>{words.previous}</button>}
         {current+1<sections.length&&<button type="button" className="primary" onClick={()=>go(current+1)}>{words.next}</button>}
