@@ -5,6 +5,7 @@ import {PhotoPrivacy} from "./photo-privacy";
 import {CapturedPalmFrame} from "./captured-palm-frame.jsx";
 import {FaceAnalysisWait} from "./face-analysis-wait.jsx";
 import "./photo-stage.css";
+import {AnalysisWaitLoop} from "./analysis-wait-loop.jsx";
 import "./palm-capture-view.css";
 
 export function PhotoStage({kind,phase="capture",onFilmDone,filmEnded=false,showFilm=true,quietFaceWait=false,quietPalmWait=false,captureFocus=false,children}){
@@ -46,7 +47,7 @@ export function PhotoEntry({kind,enter,back,entryLabel,alternateEntry}){
 
 function FaceReveal({ready,onComplete,onCancel,photo}){
   useEffect(()=>{if(ready)onComplete();},[ready,onComplete]);
-  return <PhotoStage kind="face" phase="reveal" showFilm={false} quietFaceWait><FaceAnalysisWait photo={photo} ready={ready} onCancel={ready?undefined:onCancel}/></PhotoStage>;
+  return <PhotoStage kind="face" phase="reveal" showFilm={false} quietFaceWait><div className="photo-wait-film" data-kind="face" aria-hidden="true"><AnalysisWaitLoop kind="face"/></div><FaceAnalysisWait photo={photo} ready={ready} onCancel={ready?undefined:onCancel}/></PhotoStage>;
 }
 
 export function PhotoInterlude(props){
@@ -88,6 +89,7 @@ function PalmReveal({ready,onComplete,onCancel,photo}){
   },[note,ready]);
   const [title,copy]=palmNotes[note]??["상담을 준비하고 있어요","사진에서 구분할 수 있는 손금을 살펴보고 있어요. 준비가 끝나면 상담이 시작됩니다."];
   return <PhotoStage kind="palm" phase="reveal" captureFocus quietPalmWait showFilm={false}>
+    <div className="photo-wait-film" data-kind="palm" aria-hidden="true"><AnalysisWaitLoop kind="palm"/></div>
     <section className="face-capture-desk palm-analysis" aria-labelledby="palm-wait-title">
       <div className="face-capture-title">
         <p className="photo-kicker">손금 상담 준비 중</p>

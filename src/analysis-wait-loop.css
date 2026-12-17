@@ -4,3 +4,9 @@
 .premium-cinema>.analysis-wait-loop[data-playing=true]{opacity:.6}
 @media(max-width:680px){.fortune-story>.analysis-wait-loop[data-playing=true]{opacity:.35;mask-image:linear-gradient(#000,transparent 78%)}}
 @media(prefers-reduced-motion:reduce){.analysis-wait-loop{display:none}}
+.analysis-wait-loop[data-playing=true]{transition:opacity .36s ease-out}
+
+.film-world>.analysis-wait-loop[data-playing=true]{opacity:.58}
+.photo-wait-film{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.photo-wait-film>.analysis-wait-loop[data-playing=true]{opacity:.26;object-position:center}
+.photo-wait-film[data-kind=face]>.analysis-wait-loop[data-playing=true]{opacity:.20}

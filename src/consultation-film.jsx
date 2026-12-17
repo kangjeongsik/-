@@ -1,3 +1,4 @@
+import {AnalysisWaitLoop} from "./analysis-wait-loop.jsx";
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import {artwork,TarotFace} from "./kiosk-design";
 import {ReportQrDialog,ReportQrCode} from "./report-qr";
@@ -361,10 +362,6 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   useEffect(()=>{
     if(!playing||!expectsVoice||!narration.enabled||!voiceCue)return;
     const run=++voiceRun.current;
-    if(!result.partial&&next&&!next.clip&&!next.fork&&!next.finale&&!next.tarotDoors&&!next.branchDirection){
-      const candidate=result.type==="tarot"?tarotNarrationText(next):sceneNarrationText(next);
-      if(candidate)void callbacks.current.prepareScene?.(candidate);
-    }
     const play=()=>{
       if(document.hidden||!canNarrate.current||movedFrom.current===scene.key||run!==voiceRun.current)return;
       callbacks.current.playScene(script,{sceneId:voiceCue,readyOnly:false,onFinished:()=>{
@@ -384,6 +381,18 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
       callbacks.current.stop();
     };
   },[voiceCue,script,expectsVoice,playing,narration.enabled]);
+  useEffect(()=>{
+    if(!playing||!voice||!narration.enabled||!scene||scene.fork||scene.tarotDoors||scene.finale)return;
+    // Warm narration even while a connecting clip is playing. Do not synthesize
+    // anything past a branch the customer has not chosen.
+    let count=0;
+    for(const ahead of scenes.slice(current+1)){
+      if(ahead.fork||ahead.finale||ahead.tarotDoors)break;
+      if(ahead.clip||ahead.branchDirection)continue;
+      const text=result.type==="tarot"?tarotNarrationText(ahead):sceneNarrationText(ahead);
+      if(text){void callbacks.current.prepareScene?.(text);if(++count===2)break;}
+    }
+  },[current,scene?.key,playing,voice,narration.enabled,result.partial,selectionScope]);
   const spokeQrFor=useRef(null);
   useEffect(()=>{
     if(!premiumEnd||!share||!qrScannable||!voice||!narration.enabled)return;
@@ -454,7 +463,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   }
   const mute=()=>{callbacks.current.stop();setVoiceOverride(false);onVoiceChange?.(false);};
   const narrationControl=voiceFailed?null:<NarrationMute voice={voice} onMute={mute} onEnable={onVoiceChange?()=>{onVoiceChange(true);setVoiceOverride(true);}:undefined}/>;
-  const transitionControls=<div className="consultation-transition-controls">{narrationControl}{next&&<ConsultationSkip onClick={()=>move(next)}/>}</div>;
+  const transitionControls=<div className="consultation-transition-controls">{narrationControl}{next&&!(premium&&result.partial)&&<ConsultationSkip onClick={()=>move(next)}/>}</div>;
   if(scene?.branchDirection){
     const door=journeyDoorsForStage(result.lifeStage).find(item=>item.id===scene.theme);
     return <JourneyRouteTransition scene={scene} direction={scene.branchDirection} title={door?.name} controls={transitionControls}/>;
@@ -466,6 +475,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const background=endingVista||(!visualization&&!scene?.fork&&(scene?.still??(result.type!=="premium"&&scene?.art?"/fortune-art/"+scene.art:null)));
   return <main className="consultation-film continuity-film" data-tarot-v3={tarotV3||undefined} data-premium={premium||undefined} data-phase={phase} data-tarot-door-choice={tarotDoorChoice||undefined} data-speaking={speaking||undefined} style={{"--film-accent":scene?.color,"--element-light":strongest?.[1]>0?colors[strongest[0]]:undefined}}>
     <div className="film-world" aria-hidden="true">
+      {bridge&&<AnalysisWaitLoop kind="premium-bridge"/>}
       {tarotDoorChoice&&<div className="tarot-door-bleed"/>}
       {background&&<div key={background} className="film-art" style={{backgroundImage:`url("${background}")`}}/>}
       {!!background&&<div className="continuity-vignette"/>}
@@ -546,7 +556,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
       {expectsVoice&&!revealReading&&<div className="film-status" role="status">
         {voiceFailed?"상담 음성을 불러오지 못했어요. 접수와 이 장면은 그대로 유지됩니다. 직원에게 알려 주세요.":"상담 음성을 준비하고 있어요."}
       </div>}
-      {!voiceFailed&&next&&!routeSelectionPending&&(!scene?.fork||firstDoor)&&(!tarotDoors||tarotEnding)&&<nav className="consultation-bottom-action" aria-label="장면 이동">
+      {!voiceFailed&&next&&!(premium&&result.partial)&&!routeSelectionPending&&(!scene?.fork||firstDoor)&&(!tarotDoors||tarotEnding)&&<nav className="consultation-bottom-action" aria-label="장면 이동">
         <ConsultationSkip onClick={()=>tarotOpening?revealTarotDoor(tarotEnding.id):move(next)}/>
       </nav>}
       {waitingForChoice&&!tarotV3&&(premium&&scene?.fork?<div className="premium-fork-countdown"><strong role="timer" aria-label="선택까지 남은 시간">{forkSeconds}<span>초</span></strong><p>{PREMIUM_CHOICE_HINT}</p></div>:<p className="consultation-choice-timing">{CONSULTATION_CHOICE_HINT}</p>)}

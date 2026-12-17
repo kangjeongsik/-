@@ -1150,7 +1150,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
   async function hybridReport(){
     const checkpoint=resume?saved.draft:null;
     let journal=checkpoint?.journal??{};
-    const outcome=await optimizedPremiumPreview(provider,prepared,{mode:"hybrid",
+    const outcome=await optimizedPremiumPreview(provider,prepared,{mode:"hybrid",parallelBackChapters:true,
       checkpoint:checkpoint?.chapters??{},journal,
       persist:(chapters,calls)=>{
         journal=calls;

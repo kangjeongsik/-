@@ -27,16 +27,16 @@ test("validated opening is playable but never considered a full report",()=>{
   assert.equal(premiumJourneyReady(build([...sections].reverse(),false)),true);
 });
 
-test("the film keeps the same instance across the verified opening and complete result",()=>{
+test("production starts early only through the buffered premium path",()=>{
   const ui=readFileSync(new URL("../src/main.jsx",import.meta.url),"utf8");
-  const chapterCallback=ui.match(/const onFirstChapter=[\s\S]*?\}:undefined/)?.[0]??"";
-  assert.match(chapterCallback,/setResult\(partialResult\)/);
-  assert.doesNotMatch(chapterCallback,/setScreen\("result"\)/);
-  assert.match(ui,/<AnnualWaiting ready=\{annualJourneyReady\(result\)\}/);
-  assert.match(ui,/<PremiumCinema ready=\{premiumJourneyReady\(result\)\} preparedCount=/);
-  assert.match(ui,/screen==="loading"&&premiumOpeningReady\(result\)\)\)&&<Suspense[^>]*><ConsultationFilm key=\{result.id\}/);
+  assert.ok(ui.includes("const reportReadyToPresent=Boolean(preludeDone&&result?.report&&!result.partial&&!result.failed"));
+  assert.ok(ui.includes('screen==="result"&&!result.partial&&(result.type!=="premium"||premiumJourneyReady(result))'));
+  assert.ok(ui.includes("voice.prepareScene(script)"));
+  assert.ok(ui.includes("<AnnualWaiting ready={reportReadyToPresent}"));
+  assert.ok(ui.includes("<PremiumCinema ready={reportReadyToPresent}"));
+  assert.ok(ui.includes('screen==="loading"&&premiumAlreadyPlaying'));
+  assert.ok(ui.includes("canStartPremiumOpening(result)"));
 });
-
 test("no-capture face and palm examples do not play real-capture interludes",()=>{
   const ui=readFileSync(new URL("../src/main.jsx",import.meta.url),"utf8");
   assert.match(ui,/setResult\(module\.rehearsalPhoto\(p\[0\],paidOrder.id\)\);setScreen\("result"\)/);

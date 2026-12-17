@@ -119,9 +119,12 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
     return()=>{clearTimeout(timer);voiceRun.current++;voiceApi.current?.stop();};
   },[key,speech,voice,visible,scenicIntro,closingReady,narration?.enabled]);
   useEffect(()=>{
-    const upcoming=annualCinematicSpeech(result,nextScene);
-    if(voice&&narration?.enabled&&upcoming&&!result.partial)void voiceApi.current?.prepareScene(upcoming);
-  },[key,nextScene?.body,voice,result.partial,narration?.enabled]);
+    if(!voice||!narration?.enabled||result.partial)return;
+    for(const upcoming of timeline.slice(index+1,Math.min(choiceIndex,index+3))){
+      const text=annualCinematicSpeech(result,upcoming);
+      if(text)void voiceApi.current?.prepareScene(text);
+    }
+  },[index,timeline,choiceIndex,voice,result,narration?.enabled]);
   const voiced=Boolean(voice&&speech);
   const closing=index===closingIndex;
   const showQr=closing&&(closingSkipped||closingReady&&(!scenic||closingMediaReady));

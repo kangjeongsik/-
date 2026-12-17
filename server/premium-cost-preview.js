@@ -40,12 +40,20 @@ function build(prepared,group,focus,accepted,repair){
   return {instructions,input,schema:request.schema};
 }
 
-export async function optimizedPremiumPreview(provider,prepared,{mode,progress,checkpoint={},journal={},persist,stressAnnual=false}={}){
+export async function optimizedPremiumPreview(provider,prepared,{mode,progress,checkpoint={},journal={},persist,stressAnnual=false,parallelBackChapters=false}={}){
   if(prepared.kind!=="premium"||!prepared.compactPremium||!["sol","astra","hybrid"].includes(mode))throw Error("preview_only");
   const starter=mode==="astra"?astra:sol;
   const focus=premiumFocus(prepared),year=prepared.evidence.timing.years[0]?.year;
   const book={...checkpoint},calls={...journal},attempts=[],sectionModels={},repairs={};
-  const save=()=>persist?.(book,calls);
+  let storage=Promise.resolve(),timingJob;
+  // Journal each shared checkpoint in order before dispatching provider calls.
+  const ordered=fn=>{
+    const write=storage.then(fn);
+    storage=write.catch(()=>{});
+    return write;
+  };
+  const save=()=>ordered(()=>persist?.({...book},{...calls}));
+  const emitProgress=(partial,group)=>ordered(()=>progress?.({...book},partial,group));
   const rule={complete:false,customerVoice:true,plainLanguage:true,lifeStage:prepared.adaptation?.people?.[0]?.stage};
   const start=performance.now();let firstMs=null;
   const validate=(key,s)=>{
@@ -120,13 +128,27 @@ export async function optimizedPremiumPreview(provider,prepared,{mode,progress,c
   }
   try{
     for(const group of compactGroups){
+      // Publish the validated opening first. The remaining narrative and calendar
+      // use the same accepted opening and can start together. Corrections and the
+      // final cross-chapter checks still run in deterministic chapter order.
+      if(group.id==="relationships"&&parallelBackChapters&&!timingJob){
+        const timing=compactGroups.find(candidate=>candidate.id==="timing");
+        const missing=timing.keys.filter(key=>!book[key]);
+        if(missing.length)timingJob=generate({...timing,keys:missing},starter,"initial")
+          .then(sections=>({sections}),error=>({error}));
+      }
       const keys=group.keys.filter(key=>!book[key]);
       if(!keys.length){
         if(group.id==="identity")firstMs=Math.round(performance.now()-start);
-        if(group.id!=="timing")await progress?.({...book},{...compactReport(book,focus,rule),filmEdition:"highlights-5m-v1"},group.id);
+        if(group.id!=="timing")await emitProgress({...compactReport(book,focus,rule),filmEdition:"highlights-5m-v1"},group.id);
         continue;
       }
-      const output=await generate({...group,keys},starter,"initial");
+      let output;
+      if(group.id==="timing"&&timingJob){
+        const drafted=await timingJob;
+        if(drafted.error)throw drafted.error;
+        output=drafted.sections;
+      }else output=await generate({...group,keys},starter,"initial");
       for(const key of keys){
         const candidate=stressAnnual&&mode==="hybrid"&&key==="annual"?
           {...output[key],headline:(year+1)+"년 · 연도 충돌 테스트"}:output[key];
@@ -141,7 +163,7 @@ export async function optimizedPremiumPreview(provider,prepared,{mode,progress,c
       }
       // Ready chapters are the actual player contract, not just an HTTP success.
       if(group.id==="identity")firstMs=Math.round(performance.now()-start);
-      if(group.id!=="timing")await progress?.({...book},{...compactReport(book,focus,rule),filmEdition:"highlights-5m-v1"},group.id);
+      if(group.id!=="timing")await emitProgress({...compactReport(book,focus,rule),filmEdition:"highlights-5m-v1"},group.id);
     }
     let report;
     for(let checks=0;checks<=3;checks++){

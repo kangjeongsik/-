@@ -4,18 +4,24 @@ import test from "node:test";
 import {selectPhotoNarrator,speakPhotoNarration} from "./photo-narration-voice.js";
 
 const source=name=>readFileSync(new URL(name,import.meta.url),"utf8");
-test("the three non-annual wait videos use present assets and keep decorative media non-blocking",()=>{
-  const code=source("analysis-wait-loop.jsx");
-  const clips=[...code.matchAll(/\b(saju|tarot|premium):"(\/[^"]+\.mp4)"/g)];
-  assert.deepEqual(clips.map(match=>match[1]),["saju","tarot","premium"]);
-  for(const [, , path] of clips) assert.ok(statSync(new URL("../public"+path,import.meta.url)).size>100000,path);
-  assert.match(code,/autoPlay muted playsInline loop/);
-  assert.match(code,/prefers-reduced-motion: reduce/);
-  assert.match(code,/onError=\{\(\)=>\{setPlaying\(false\);setFailed\(true\);/);
-  assert.match(source("fortune-story.jsx"),/<AnalysisWaitLoop key=\{kind\} kind=\{kind\}\/>/);
-  assert.match(source("premium-experience.jsx"),/<AnalysisWaitLoop kind="premium" enabled=\{enabled\}\/>/);
+import {waitingClips,waitClip} from "./analysis-wait-sequences.js";
+test("each 6-shot montage uses existing clips and repeats only its atmospheric tail",()=>{
+ for(const [kind,clips] of Object.entries(waitingClips)){
+   assert.equal(new Set(clips).size,6);
+   for(const path of clips)assert.ok(statSync(new URL("../public"+path,import.meta.url)).size>100000,path);
+   assert.equal(waitClip(kind,0),"/wait-films/"+kind+"-prologue.mp4");
+   assert.ok(statSync(new URL("../public"+waitClip(kind,0),import.meta.url)).size<4500000);
+   assert.deepEqual([1,2,3,4].map(i=>waitClip(kind,i)),[clips[4],clips[5],clips[4],clips[5]]);
+ }
+ assert.equal(waitClip("face",0),"/wait-films/face-optical-light.mp4");
+ assert.equal(waitClip("palm",0),"/wait-films/palm-prologue.mp4");
+ const code=source("analysis-wait-loop.jsx");
+ assert.match(code,/autoPlay muted playsInline/);
+ assert.match(code,/prefers-reduced-motion: reduce/);
+ assert.ok(code.includes("onError={()=>settle(false)} onEnded={()=>settle(true)}"));
+ assert.ok(source("fortune-story.jsx").includes('<AnalysisWaitLoop key={kind} kind={kind}/>'));
+ assert.ok(source("premium-experience.jsx").includes('<AnalysisWaitLoop kind="premium" enabled={enabled}/>'));
 });
-
 const make=(name,lang,options={})=>({name,voiceURI:name,lang,localService:true,...options});
 const heami=make("Heami","ko-KR");
 const normal=make("Default","ko-KR",{default:true});

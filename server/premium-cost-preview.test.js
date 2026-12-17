@@ -3,6 +3,7 @@ import {test} from "node:test";
 import {prepareReport} from "./report.js";
 import {computedPremiumYear,optimizedPremiumPreview} from "./premium-cost-preview.js";
 import {consultationScenes} from "../src/consultation-scenes.js";
+import {openingVoiceScripts,premiumOpeningBufferMs,canStartPremiumOpening} from "../src/consultation-start.js";
 
 const review={mode:"candidate-year",focus:"",plainLanguage:true};
 const p={...prepareReport("premium",{person:{birth:"1990-10-08",time:"11:35",calendar:"solar",gender:"female"}},"2026-12-12","11:00:00"),
@@ -85,4 +86,44 @@ test("a recovered journal reuses completed requests and does not reissue an unco
    checkpoint:unsafe.book,journal:unsafe.journal});
  assert.equal(ambiguous.error,"premium_attempt_unconfirmed");
  assert.equal(repeats.length,0);
+});
+
+test("prepares opening first then overlaps calendar and relationships without reissuing on resume",async()=>{
+  const calls=[],checkpoints=[],writes=[],schedule=[],coverage=[];
+  let calendarStarted,relationshipsStarted;
+  const calendarLatch=new Promise(r=>{calendarStarted=r;});
+  const relationsLatch=new Promise(r=>{relationshipsStarted=r;});
+  const mock=provider(calls),base=mock.responses.create;
+  mock.responses.create=async (req,options)=>{
+    const keys=Object.keys(req.text.format.schema.properties.sections.properties);
+    if(keys.includes("summary"))schedule.push("opening");
+    if(keys.includes("decade")){schedule.push("timing");calendarStarted();await relationsLatch;}
+    if(keys.includes("love")){schedule.push("relationships");relationshipsStarted();await calendarLatch;}
+    return base(req,options);
+  };
+  const result=await optimizedPremiumPreview(mock,p,{mode:"hybrid",parallelBackChapters:true,
+    persist:(book,journal)=>{writes.push(structuredClone({book,journal}));},
+    progress:(_book,report)=>{
+      checkpoints.push(report.sections.length);schedule.push("checkpoint:"+report.sections.length);
+      const draft={id:"synthetic",type:"premium",readingDate:p.today,charts:p.charts,timing:p.evidence.timing,report,partial:true};
+      assert.ok(openingVoiceScripts(draft).length>=1);
+      coverage.push(premiumOpeningBufferMs(draft));
+      assert.ok(canStartPremiumOpening(draft),"Buffered preview should be playable");
+      assert.equal(canStartPremiumOpening({...draft,failed:true}),false);
+      assert.equal(canStartPremiumOpening({...draft,report:{...report,sections:report.sections.slice(0,2)}}),false);
+    }
+  });
+  assert.equal(result.error,undefined);
+  assert.equal(result.report.sections.length,12);
+  assert.equal(calls.length,3);
+  assert.deepEqual(checkpoints,[5,9]);
+  assert.ok(coverage[0]>=35000,"Simulated buffer: "+coverage.join(", "));
+  assert.deepEqual(schedule,["opening","checkpoint:5","timing","relationships","checkpoint:9"]);
+  const final=writes.at(-1);
+  assert.ok(Object.values(final.journal).every(x=>x.state==="ready"));
+  const repeated=[];
+  const resumed=await optimizedPremiumPreview(provider(repeated),p,{mode:"hybrid",parallelBackChapters:true,checkpoint:final.book,journal:final.journal});
+  assert.equal(resumed.error,undefined);
+  assert.deepEqual(resumed.report,result.report);
+  assert.equal(repeated.length,0);
 });
