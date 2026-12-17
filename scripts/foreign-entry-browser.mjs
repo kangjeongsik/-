@@ -6,6 +6,7 @@ import path from "node:path";
 import {spawn} from "node:child_process";
 import {createServer} from "vite";
 import {products} from "../src/product-catalog.js";
+import {foreignJourneyCopy} from "../src/foreign-journey-copy.js";
 
 process.env.VITE_FORTUNE_MULTILINGUAL_RELEASE="1";
 process.env.VITE_FORTUNE_SITE_MODE="production";
@@ -128,7 +129,7 @@ try{
       await click(stage("input"," .primary"));
     }
     await until(()=>text(stage("pay")),kind+" checkout");
-    assert.match(await text(stage("pay")),/0/u);
+    assert.equal(await text(stage("pay"," p > strong")),foreignJourneyCopy[locale].noCharge);
     assert.doesNotMatch(await text(stage("pay")),noHangul);
     if(kind==="couple"){
      assert.equal(await run($(stage("pay"," .primary"))+".disabled"),true);
