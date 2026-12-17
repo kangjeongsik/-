@@ -50,7 +50,8 @@ export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=f
     faceCue.current?.stop();
   }
   function primeFaceCue(){
-    faceCue.current??=createFaceCaptureCue(()=>faceVolume.current,{recordings:!palm});
+    if(!faceVolume.current)return;
+    faceCue.current??=createFaceCaptureCue(()=>faceVolume.current,{recordings:true});
     faceCue.current.prime();
   }
   const design=photoDesign[kind];
@@ -373,10 +374,10 @@ export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=f
   function guardedCountdown(origin){
     if(document.hidden||!origin||count!==null||capturing||faceTimer.current)return;
     setIssue("");setQualityPreview("");
-    faceCue.current??=createFaceCaptureCue(()=>faceVolume.current,{recordings:!palm});
+    faceCue.current??=createFaceCaptureCue(()=>faceVolume.current,{recordings:true});
     let reason="",misses=0;
     faceTimer.current=startFaceCaptureCountdown({
-      prepareMs:palm?850:3200,
+      prepareMs:3200,
       isStable:()=>{
         const canvas=frame(palm?1024:512);
         if(!canvas)return false;
@@ -466,8 +467,8 @@ export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=f
           setPalmMode(value);setGeometry(null);setQualityPreview("");setIssue("");
         }}
         onConfirm={setPalmConfirmed}
-        onStartCamera={()=>{setIssue("");setCameraFailed(false);setConsent(true);}}
-        onReconnect={()=>{setCameraFailed(false);setIssue("");setConnection(value=>value+1);}}
+        onStartCamera={()=>{primeFaceCue();setIssue("");setCameraFailed(false);setConsent(true);}}
+        onReconnect={()=>{primeFaceCue();setCameraFailed(false);setIssue("");setConnection(value=>value+1);}}
         onManual={takePalmManually} onRetake={retake} onContinue={onContinue}
         onAnalyze={onSubmit?()=>{if(image&&palmConfirmed&&!analysisIssue&&!busy)onSubmit({image,hand,consent:true},null,{image,aspect,region:palmRegion.current});}:undefined}/>
     </PhotoStage>;
@@ -489,7 +490,7 @@ export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=f
           onNext={()=>scanRef.current.next()} onRetry={()=>scanRef.current.retry(performance.now())}
           onFrontOnly={()=>scanRef.current.frontOnly()} onRestart={()=>scanRef.current.start(performance.now())}/>:null}
         onStartCamera={()=>{if(!diagnostic&&!facePhotoAllowed(faceAudience))return;primeFaceCue();if(restored&&connection===0)setConnection(value=>value+1);setIssue("");setCameraFailed(false);setConsent(true);}}
-        onReconnect={()=>{setCameraFailed(false);setIssue("");setConnection(value=>value+1);}}
+        onReconnect={()=>{primeFaceCue();setCameraFailed(false);setIssue("");setConnection(value=>value+1);}}
         onAnalyze={onSubmit?()=>{
           if(!image||analysisIssue||Date.now()>=expiresFace.current||!facePhotoAllowed(faceAudience))return;
           const transformation=faceTransformInput({...((selection.generation===expiresFace.current&&selection.value)||{}),available:offerFaceTransform&&faceAudience==="adult",kind});

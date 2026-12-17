@@ -19,7 +19,7 @@ import {alternateFacePlayback,facePlaybackForReport} from "./face-stage-reading.
 import {palmLineStory} from "./palm-line-story.js";
 import {photoTestPresentation} from "./fortune-photo-test-presentation.js";
 
-export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,previewUrl,mobile,allowLan,finish,localValidation,shareLocalValidation=false,speak,stop,sound,onVoiceChange,advisor,faceVoiceRequest,faceVoiceVolume,faceFinaleMode,photoStoryTest=false,faceTransformation,onFaceTransformShare,onFaceTransformDismiss,onFaceTransformSkip}){
+export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,previewUrl,mobile,allowLan,finish,localValidation,shareLocalValidation=false,speak,stop,sound,onVoiceChange,advisor,faceVoiceRequest,faceVoiceVolume,faceVoiceOutput,faceFinaleMode,photoStoryTest=false,faceTransformation,onFaceTransformShare,onFaceTransformDismiss,onFaceTransformSkip}){
   const kind=result.type,d=photoDesign[kind];
   const sample=Boolean(previewUrl)||result.report.mode==="demo";
   const liveFace=kind==="face"&&localValidation&&!sample&&result.report.mode==="ai";
@@ -115,7 +115,7 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
   }
   if(showFinale)return <FaceFinale onContinue={()=>openReport(true)}/>;
   if(hasTheater&&!showReport&&!sample&&kind==="face"&&result.report.mode==="ai")return <FaceAdvisorPlayer
-    report={result.report} consultation={consultation} request={faceVoiceRequest} portrait={portrait}
+    report={result.report} consultation={consultation} request={faceVoiceRequest} voiceOutput={faceVoiceOutput} portrait={portrait}
     capturedPhoto={capturedPhoto} sound={sound} onVoiceChange={onVoiceChange} volume={faceVoiceVolume} advisor={advisor}
     onReport={directReport} onComplete={completeConsultation} focusRef={stageHeading}/>;
   if(hasTheater&&!showReport)return <PhotoConsultationPlayer kind={kind} report={result.report} consultation={consultation}

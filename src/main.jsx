@@ -22,6 +22,7 @@ import {CatalogAdmin} from "./catalog-admin";
 import EquipmentCheck from "./equipment-check.jsx";
 
 
+import {primeFaceVoiceOutput,releaseFaceVoiceOutput} from "./face-voice-output.js";
 import React,{lazy,Suspense,useCallback,useEffect,useRef,useState}from"react";import{createRoot}from"react-dom/client";import packageInfo from "../package.json";import"./style.css";
 import { artwork, serviceDesign, Stage, TarotSpread, TarotReveal, TarotTopics, prepareTarotDeck, tarotRevealArt } from "./kiosk-design";
 import { AttractScreen, HomeScreen, lobbyTransitionMs } from "./lobby";
@@ -139,7 +140,7 @@ const [relationship,setRelationship]=useState("partners");
 const welcomed=useRef(false);
 const reportTiming=useRef(null);
 const [recoverable,setRecoverable]=useState(()=>preview||livePremium||PAYMENT_TEST_MODE?null:readKioskOrder());
-const photoRequest=useRef(null),faceRetryFrame=useRef(null);
+const photoRequest=useRef(null),faceRetryFrame=useRef(null),faceVoiceOutput=useRef(null);
 const [facePortraitSession,setFacePortraitSession]=useState(null);
 const faceTransform=useFaceTransformJob(API);
 const [transformAvailability,setTransformAvailability]=useState(null);
@@ -490,6 +491,7 @@ async function approvePayment(){
       :error.message);
   }finally{if(paymentLock.current===approval){paymentLock.current=null;setBusy(false);}}
 }
+useEffect(()=>()=>{releaseFaceVoiceOutput(faceVoiceOutput.current);faceVoiceOutput.current=null;},[paidOrder?.id]);
 async function sendPhoto(input,localPortrait=null,captured=null,transformation=null){
   if((REHEARSAL||KIOSK_REVIEW)&&paidOrder&&!paidOrder.rehearsalLive&&isPhotoProduct(p?.[0])){
     const epoch=sessionEpoch.current;
@@ -512,6 +514,7 @@ async function sendPhoto(input,localPortrait=null,captured=null,transformation=n
    const analysisIssue=localPhoto?photoReadinessIssue(preview.readiness):"";
   if(analysisIssue){setPaymentError(photoReadinessText[analysisIssue]);return;}
   if(input?.consent!==true||!input?.image)return;
+  if(p?.[0]==="face"&&consultationVoice)faceVoiceOutput.current=primeFaceVoiceOutput(faceVoiceOutput.current);
   if(localPhoto&&!photoTestOrder.current){
     const resumed=preview?.fieldCheck?null:new URLSearchParams(location.search).get("resume");
     photoTestOrder.current={id:/^TEST-K[0-9]{8,24}$/.test(resumed??"")?resumed:
@@ -990,7 +993,7 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
     <button className="secondary" onClick={reset}>상담 종료</button>
   </section>
 </Stage>}
-{!intro&&screen==="result"&&result?.report&&isPhotoProduct(result.type)&&<PhotoResult key={result.id} faceTransformation={result.type==="face"&&!consultationPhotoHidden&&faceTransform.state?.orderId===result.id?faceTransform.state:null} onFaceTransformShare={faceTransform.shareFor} onFaceTransformDismiss={faceTransform.dismissImage} onFaceTransformSkip={faceTransform.clear} portrait={consultationPhotoHidden?null:facePortraitSession} capturedPhoto={consultationPhotoHidden?null:analysisPhoto} palmStoryDisplay={palmStoryDisplay} result={result} previewUrl={preview?.result?.previewUrl} mobile={mobileView} faceFinaleMode={settings.faceFinaleMode} photoStoryTest={Boolean(preview?.photoStoryTest)} advisor={faceAdvisorId(result.report.faceAdvisorId)?faceAdvisors[result.report.faceAdvisorId].name:preview?.advisorName||(result.type==="face"?faceAdvisor:undefined)||undefined} faceVoiceRequest={faceVoiceRequest(result)} faceVoiceVolume={voiceVolume} localValidation={Boolean(preview?.livePhoto)} shareLocalValidation={preview?.fieldCheck&&preview.readiness?.lanShareAvailable===true} allowLan={!preview?.cloudField&&(PAYMENT_TEST_MODE||Boolean(preview?.fieldCheck))} finish={mobileView?undefined:finishSession}
+{!intro&&screen==="result"&&result?.report&&isPhotoProduct(result.type)&&<PhotoResult key={result.id} faceTransformation={result.type==="face"&&!consultationPhotoHidden&&faceTransform.state?.orderId===result.id?faceTransform.state:null} onFaceTransformShare={faceTransform.shareFor} onFaceTransformDismiss={faceTransform.dismissImage} onFaceTransformSkip={faceTransform.clear} portrait={consultationPhotoHidden?null:facePortraitSession} capturedPhoto={consultationPhotoHidden?null:analysisPhoto} palmStoryDisplay={palmStoryDisplay} result={result} previewUrl={preview?.result?.previewUrl} mobile={mobileView} faceFinaleMode={settings.faceFinaleMode} photoStoryTest={Boolean(preview?.photoStoryTest)} advisor={faceAdvisorId(result.report.faceAdvisorId)?faceAdvisors[result.report.faceAdvisorId].name:preview?.advisorName||(result.type==="face"?faceAdvisor:undefined)||undefined} faceVoiceRequest={faceVoiceRequest(result)} faceVoiceVolume={voiceVolume} faceVoiceOutput={faceVoiceOutput.current} localValidation={Boolean(preview?.livePhoto)} shareLocalValidation={preview?.fieldCheck&&preview.readiness?.lanShareAvailable===true} allowLan={!preview?.cloudField&&(PAYMENT_TEST_MODE||Boolean(preview?.fieldCheck))} finish={mobileView?undefined:finishSession}
   speak={(text,rate,done,options)=>speakPhotoNarration(text,rate,done,voiceVolume,options)} stop={stopVoice} sound={consultationVoice} onVoiceChange={consultationVoiceAvailable?setSessionVoice:undefined}/>}
 {!intro&&screen==="result"&&!mobileView&&result?.report&&result.type==="annual"&&<Suspense fallback={productLoading}><AnnualTheater key={result.id} result={result} allowLan={PAYMENT_TEST_MODE} finish={finishSession} soundOn={consultationVoice} onVoiceChange={consultationVoiceAvailable?setSessionVoice:undefined} music={bgmOn!==false&&settings.storyMusic!==false} volume={Math.min(1,musicVolume/.025*.78)} narration={narration} legacy={<ConsultationFilm result={result} settings={settings} allowLan={PAYMENT_TEST_MODE} finish={finishSession} retry={()=>sendReport("live")} music={false} volume={0} soundOn={consultationVoice} onVoiceChange={consultationVoiceAvailable?setSessionVoice:undefined} narration={narration}/>}/></Suspense>}
 {!intro&&!mobileView&&result?.report&&result.type!=="annual"&&!isPhotoProduct(result.type)&&((screen==="result"&&(result.type!=="premium"||premiumJourneyReady(result)))||(screen==="loading"&&premiumOpeningReady(result)))&&<Suspense fallback={productLoading}><ConsultationFilm key={result.id} settings={settings} result={result.type==="tarot"&&result.report?.editorialVersion==="card-answers-v3-live"&&tarotQrChoice?.orderId===result.id?{...result,tarotSelectedShare:result.tarotShareKeys?.[tarotQrChoice.id]}:result} onTarotDoorChoice={id=>setTarotQrChoice(id?{orderId:result.id,id}:null)} allowLan={PAYMENT_TEST_MODE} finish={finishSession} retry={()=>sendReport("live")} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} soundOn={consultationVoice} onVoiceChange={consultationVoiceAvailable?setSessionVoice:undefined} narration={narration}/></Suspense>}

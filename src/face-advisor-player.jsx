@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from "react";
+import {primeFaceVoiceOutput,releaseFaceVoiceOutput} from "./face-voice-output.js";
 import {faceAdvisors} from "./face-advisors.js";
 import {decodeFaceVoice} from "./face-advisor-audio.js";
 import {PhotoConsultationTheater} from "./photo-consultation-theater.jsx";
@@ -7,11 +8,11 @@ import {speakPhotoNarration} from "./photo-narration-voice.js";
 
 const playbackStartLimitMs=10000;
 
-export function FaceAdvisorPlayer({report,consultation,request,portrait,capturedPhoto,sound,onVoiceChange,volume,advisor,onReport,onComplete=onReport,focusRef}){
+export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portrait,capturedPhoto,sound,onVoiceChange,volume,advisor,onReport,onComplete=onReport,focusRef}){
   const [shown,setShown]=useState(0),[playing,setPlaying]=useState(false),[mode,setMode]=useState(request?"idle":"unavailable");
   const [reason,setReason]=useState(""),[slow,setSlow]=useState(false);
   const [captionOnly,setCaptionOnly]=useState(false),[voiceStarted,setVoiceStarted]=useState(false),[visible,setVisible]=useState(()=>!document.hidden);
-  const media=useRef(null),loaded=useRef([]),pending=useRef(null),clipIndex=useRef(-1),seekTarget=useRef(null);
+  const media=useRef(null),sharedHost=useRef(null),eventHandlers=useRef({}),loaded=useRef([]),pending=useRef(null),clipIndex=useRef(-1),seekTarget=useRef(null);
   const recoveryUsed=useRef(new Set()),cueStart=useRef(null),deviceVoice=useRef(false),localTimer=useRef(null);
   const active=useRef(0),run=useRef(0),startup=useRef(null),wantsVoice=useRef(sound),callbacks=useRef({});
   const {scenes}=consultation,profile=faceAdvisors[report.faceAdvisorId];
@@ -135,6 +136,7 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
   }
   function selectVoice(){
     if(!onVoiceChange)return;
+    if(!loaded.current.length&&media.current)primeFaceVoiceOutput(media.current);
     wantsVoice.current=true;setCaptionOnly(false);onVoiceChange(true);
     setMode(loaded.current.length?"ready":"idle");
     if(active.current>=0)void prepare();
@@ -145,6 +147,17 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
     if(wantsVoice.current&&deviceVoice.current){playLocal();return;}
     if(wantsVoice.current&&request&&mode!=="blocked"&&mode!=="unavailable"){if(loaded.current.length)playCurrent();else void prepare();}
   }
+  useEffect(()=>{
+    if(!voiceOutput)return;
+    const el=voiceOutput;
+    el.hidden=true;media.current=el;sharedHost.current?.append(el);
+    const bindings=Object.keys(eventHandlers.current).map(type=>[type,()=>eventHandlers.current[type]?.()]);
+    for(const [type,fn] of bindings)el.addEventListener(type,fn);
+    return ()=>{
+      for(const [type,fn] of bindings)el.removeEventListener(type,fn);
+      releaseFaceVoiceOutput(el);el.remove();if(media.current===el)media.current=null;
+    };
+  },[voiceOutput]);
   useEffect(()=>{
     const el=media.current;
     const visibility=()=>{
@@ -210,7 +223,7 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
   function finish(){
     // An already-queued ended event can fire after a skip loads/seeks a
     // different cue. Advance only if the current element actually ended.
-    if(!wantsVoice.current||!media.current?.ended||media.current.seeking||startup.current!==null||seekTarget.current)return;
+    if(!loaded.current[clipIndex.current]||!wantsVoice.current||!media.current?.ended||media.current.seeking||startup.current!==null||seekTarget.current)return;
     setPlaying(false);
     const next=loaded.current[clipIndex.current+1]?.points[0];
     if(next){move(next.index);playCurrent();}
@@ -221,15 +234,16 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
     enabled&&mode==="loading"?(slow?"상담가 음성 준비가 길어지고 있어요. 음성이 준비되면 자동으로 시작합니다.":"상담가 음성을 준비 중이에요. 음성 생성에는 풀이 대본만 ElevenLabs로 전송됩니다."):
     enabled&&mode==="blocked"?"상담 음성을 다시 연결하고 있어요.":
     holdForVoice?"상담 음성을 준비하고 있어요. 음성이 시작되면 첫 장면과 자막이 함께 나와요.":"";
-  return <>
-    <audio ref={media} preload="auto" hidden onTimeUpdate={updateCue} onEnded={finish} onPause={()=>{if(media.current?.paused)setPlaying(false);}}
-      onError={()=>{if(wantsVoice.current)voiceUnavailable();}}
-      onLoadedMetadata={()=>{
+  eventHandlers.current={timeupdate:updateCue,ended:finish,pause:()=>{if(media.current?.paused)setPlaying(false);},
+    error:()=>{if(loaded.current[clipIndex.current]&&wantsVoice.current)voiceUnavailable();},loadedmetadata:()=>{
         const target=seekTarget.current;
         if(target&&target.file===clipIndex.current&&media.current){
           seekTarget.current=null;try{media.current.currentTime=target.time;}catch{}
         }
-      }}/>
+      }};
+  return <>
+    {voiceOutput?<span hidden ref={sharedHost}/>:<audio ref={media} preload="auto" hidden onTimeUpdate={updateCue} onEnded={finish}
+      onPause={eventHandlers.current.pause} onError={eventHandlers.current.error} onLoadedMetadata={eventHandlers.current.loadedmetadata}/>}
     <PhotoConsultationTheater kind="face" report={report} consultation={consultation} portrait={portrait} capturedPhoto={capturedPhoto}
       scene={holdForVoice?undefined:scenes[shown]} index={holdForVoice?-1:shown}
       holdForVoice={holdForVoice} playing={!holdForVoice&&shown>=0&&visible} audio={!holdForVoice&&playing}
