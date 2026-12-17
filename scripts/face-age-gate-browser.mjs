@@ -11,7 +11,7 @@ const origin=local.resolvedUrls.local[0];
 const edge=path.join(process.env["ProgramFiles(x86)"]??"C:/Program Files (x86)","Microsoft/Edge/Application/msedge.exe");
 assert(existsSync(edge),"Microsoft Edge not installed");
 const profile=await mkdtemp(path.join(tmpdir(),"fortune-face-transform-"));
-const browser=spawn(edge,["--headless=new","--disable-gpu","--disable-background-networking","--no-first-run","--disable-extensions",
+const browser=spawn(edge,["--headless=new","--mute-audio","--disable-gpu","--disable-background-networking","--no-first-run","--disable-extensions",
   "--remote-debugging-port=0","--user-data-dir="+profile,"about:blank"],{windowsHide:true,stdio:"ignore"});
 let socket;
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));

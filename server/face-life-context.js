@@ -45,5 +45,5 @@ const stages={
    later:"오래 만나고 싶은 사람과 기념일 말고 평범한 날에도 지킬 수 있는 작은 약속을 정해 보세요."}}
 };
 export function faceLifeContext(stage){
- return Object.hasOwn(stages,stage)?stages[stage]:null;
+ return typeof stage==="string"&&Object.hasOwn(stages,stage)?stages[stage]:null;
 }

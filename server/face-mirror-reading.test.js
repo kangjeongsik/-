@@ -180,6 +180,8 @@ test("adult stage changes spoken examples and public Q&A, never the science-free
  for(const [i,report] of reports.entries()){
    checkPlayback(report);
    assert.deepEqual(evidence(report),evidence(baseline));
+   const regional=r=>r.faceDigest.cards.filter(c=>c.basis).map(({id,meaning,interpretation})=>[id,meaning,interpretation]);
+   assert.deepEqual(regional(report),regional(baseline));
    const publicFields=publicMirrorFields(report,report.sections);
    assert.ok(publicFields.faceDigest);
    const exposed=JSON.stringify({report,publicFields});
@@ -192,6 +194,7 @@ test("adult stage changes spoken examples and public Q&A, never the science-free
     [/처음 고정 지출/u,/지출이 몰린 달/u,/한 번 들어온 돈은 따로/u][i]);
  }
  assert.equal(new Set(reports.map(r=>r.consultation.scenes.filter(s=>s.label==="오늘 거울에서 찾을 한마디").map(s=>s.text).join(" "))).size,3);
- assert.deepEqual(await generate(fixture(),"adult","1990-01-01"),baseline);
- assert.deepEqual(await generate(fixture(),"teen","later"),await generate(fixture(),"teen"));
+ const reading=({usage,...rest})=>rest;
+ for(const invalid of ["1990-01-01",["later"],{stage:"later"},75])assert.deepEqual(reading(await generate(fixture(),"adult",invalid)),reading(baseline));
+ assert.deepEqual(reading(await generate(fixture(),"teen","later")),reading(await generate(fixture(),"teen")));
 });
