@@ -94,6 +94,7 @@ try{
 
  const entry=async(locale)=>{
   await click("button.lobby-start");
+  await until(()=>run("document.querySelectorAll('[data-locale-picker] button[data-lang]').length===4"),"language picker hydration");
   assert.deepEqual(await run("Array.from(document.querySelectorAll('[data-locale-picker] button[data-lang]'),e=>e.dataset.lang)"),["ko","en","ja","zh-CN"]);
   await click("[data-lang="+JSON.stringify(locale)+"]");
  };
