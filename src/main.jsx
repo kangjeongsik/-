@@ -230,7 +230,7 @@ const voicePlayer=useRef(null);
 const [voiceActive,setVoiceActive]=useState(false);
 const [lobbyAudio]=useState(createLobbyAudio);
 const [lobbyUnlocked,setLobbyUnlocked]=useState(false);
-const faceAgeApproved=useRef(false);
+const faceAgeApproved=useRef(false),faceConsultationStage=useRef("");
 const [lobbyEffects]=useState(lobbyCanAnimate);
 const menuTransition=useRef(null);
 const shuffleStarted=useRef(null);
@@ -366,7 +366,7 @@ function chooseProduct(x,effects){
   if(menuTransition.current!==null)return;
   if(recoverable&&(!recoveryUnlocked||recoverable.kind!==x[0]))return;
   if(!recoverable&&!available.has(x[0]))return;
-  faceAgeApproved.current=false;setP(x);
+  faceAgeApproved.current=false;faceConsultationStage.current="";setP(x);
   if(soundOn)lobbyAudio.cue("choose");
   lobbyAudio.music(0);
   if(!["premium","annual"].includes(x[0])&&bgmOn&&settings.storyMusic!==false&&!audioEngine.current)startBgm();
@@ -410,7 +410,7 @@ useEffect(()=>{
   window.addEventListener("pagehide",hide);window.addEventListener("pageshow",restore);
   return()=>{window.removeEventListener("pagehide",hide);window.removeEventListener("pageshow",restore);};
 },[]);
-const reset=()=>{faceAgeApproved.current=false;annualWait.current?.abort();clearAnalysisMedia();faceRetryFrame.current=null;setFacePortraitSession(null);photoRequest.current?.abort();if(livePremium){location.assign("/");return;}if(preview){preview.home();return;}setIntro(false);introducedOrder.current=null;readingLock.current=null;welcomed.current=false;reportTiming.current=null;setRelationship("partners");setRecoveryUnlocked(false);clearTimeout(menuTransition.current);menuTransition.current=null;setPaidOrder(null);stopVoice();stopBgm();setScreen("attract");setPaymentError("");setP(null);setResult(null);setDetails(false);setBusy(false);setForm({...blank});setPartner({...blank,gender:"female"});setTarotOrder([]);setSelectedCards([]);setTarotTopic("general");setTarotQuestionId(null);setTarotQrChoice(null);setStoryIndex(null);narratedOrder.current=null;setFailures(0)};
+const reset=()=>{faceAgeApproved.current=false;faceConsultationStage.current="";annualWait.current?.abort();clearAnalysisMedia();faceRetryFrame.current=null;setFacePortraitSession(null);photoRequest.current?.abort();if(livePremium){location.assign("/");return;}if(preview){preview.home();return;}setIntro(false);introducedOrder.current=null;readingLock.current=null;welcomed.current=false;reportTiming.current=null;setRelationship("partners");setRecoveryUnlocked(false);clearTimeout(menuTransition.current);menuTransition.current=null;setPaidOrder(null);stopVoice();stopBgm();setScreen("attract");setPaymentError("");setP(null);setResult(null);setDetails(false);setBusy(false);setForm({...blank});setPartner({...blank,gender:"female"});setTarotOrder([]);setSelectedCards([]);setTarotTopic("general");setTarotQuestionId(null);setTarotQrChoice(null);setStoryIndex(null);narratedOrder.current=null;setFailures(0)};
 function finishSession(keepOrder=false){
   setFaceAdvisor("");
   if(!preview&&!PAYMENT_TEST_MODE&&keepOrder!==true){try{writeKioskOrder(null);}catch{}setRecoverable(null);}
@@ -936,7 +936,7 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
 {screen==="input"&&p?.[0]==="couple"&&<Suspense fallback={productLoading}><CoupleInput relationship={relationship} setRelationship={setRelationship} people={[form,partner]} setPeople={[setForm,setPartner]} price={price(p)} back={reset} confirm={()=>setScreen("pay")}/></Suspense>}
 {screen==="pay"&&p?.[0]==="couple"&&<Suspense fallback={productLoading}><CouplePayment relationship={relationship} people={[form,partner]} price={price(p)} test={PAYMENT_TEST_MODE} title={p[1]} art={p[3]?.image||"/fortune-art/lobby/couple.webp"} description={p[3]?.description} terminalUnavailable={terminalPending(PAYMENT_TEST_MODE,recoverable,settings.paymentStatus)} error={paymentError} busy={busy} recovering={Boolean(recoverable)} mock={settings.mockPayments&&settings.paymentProvider==="mock"} edit={()=>setScreen("input")} approve={approvePayment}/></Suspense>}
 {screen==="faceAge"&&p?.[0]==="face"&&<Stage className="face-age-stage" label="관상풀이" title="이용 연령 확인">
-  <FaceAgeForm onAdult={()=>{faceAgeApproved.current=true;setScreen("pay");}}
+  <FaceAgeForm onAdult={stage=>{faceAgeApproved.current=true;faceConsultationStage.current=stage;setScreen("pay");}}
     onBack={()=>{reset();setLobbyUnlocked(true);setScreen("home");}}/>
 </Stage>}
 {screen==="photoIntro"&&p&&(p[0]==="face"&&!preview&&!faceAdvisor?
@@ -944,7 +944,7 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
   <PhotoInterlude key="intro" kind={p[0]} phase="intro" ready onComplete={()=>setScreen("photo")}/>)}
 {screen==="photo"&&paidOrder?.rehearsalLive&&p&&<div className="box center" role={rehearsalLive.photoReady?"note":"alert"}>{rehearsalLive.photoReady?"동의 후 촬영한 사진은 풀이를 위해 AI 제공사로 전송됩니다. 키오스크 리포트나 QR에는 원본 사진을 남기지 않습니다.":"이 서버의 사진 분석 설정이 확인되지 않아 테스트를 시작할 수 없습니다."}{!rehearsalLive.photoReady&&<div><button type="button" onClick={()=>{finishSession(true);setScreen("home");}}>콘텐츠 선택으로 돌아가기</button></div>}</div>}
 {screen==="photo"&&p&&(!paidOrder?.rehearsalLive||rehearsalLive.photoReady)&&<PhotoCapture key={paidOrder?.id} kind={p[0]} offerKioskPortrait={offerKioskPortrait} offerFaceTransform={offerFaceTransform} transformPanel={transformPanel} transformReason={transformAvailability?.reason} onTransformRetry={()=>setTransformRetry(n=>n+1)} captureVoiceVolume={consultationVoice?voiceVolume:0} diagnostic={Boolean(preview&&!preview.livePhoto)} equipmentPreview={Boolean(preview)}
-  faceAgeApproved={faceAgeApproved.current} liveTest={preview?.livePhoto} readiness={preview?.readiness} busy={busy} error={paymentError} fieldCheck={Boolean(preview?.fieldCheck)}
+  faceAgeApproved={faceAgeApproved.current} initialFaceStage={faceConsultationStage.current} liveTest={preview?.livePhoto} readiness={preview?.readiness} busy={busy} error={paymentError} fieldCheck={Boolean(preview?.fieldCheck)}
   onExample={(REHEARSAL||KIOSK_REVIEW)&&!paidOrder?.rehearsalLive&&!preview?()=>sendPhoto():undefined}
   initialFaceCapture={faceRetryFrame.current} onClearFaceCapture={()=>{faceRetryFrame.current=null;setPaymentError("");}}
   onBack={()=>{if(paidOrder)finishSession(true);else reset();if(isPhotoProduct(p[0])&&!preview){setLobbyUnlocked(true);setScreen("home");}}} onSubmit={preview&&!preview.livePhoto?undefined:sendPhoto} onSample={preview&&!preview.livePhoto?()=>sendPhoto():undefined} onFault={preview?undefined:()=>void kioskSignal("camera_unavailable")}/>}

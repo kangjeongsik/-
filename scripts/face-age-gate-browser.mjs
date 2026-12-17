@@ -70,6 +70,12 @@ try{
  await get(async()=>await cameraCalls()===1,"adult with consent");
  assert.equal(requests.some(x=>/2018-01-01|2010-01-01|1990-01-01/.test(x.url+(x.postData??""))),false);
  console.log("Mobile viewport: child/teen blocked, adult consent required, DOB cleared and not transmitted");
+ await cdp("Page.navigate",{url:origin+"scripts/face-age-gate-fixture.html?stageFixture"});
+ await get(()=>evaluate("Boolean(window.acceptedStages&&document.querySelector('#face-birthdate'))"),"stage form fixture");
+ for(const date of ["2018-01-01","2000-01-01","1980-01-01","1960-01-01"])assert.equal(await enter(date),"");
+ assert.deepEqual(await evaluate("window.acceptedStages"),[["young"],["midlife"],["later"]]);
+ assert.equal(requests.some(x=>/2000-01-01|1980-01-01|1960-01-01/.test(x.url+(x.postData??""))),false);
+ console.log("Numeric DOB entry passes only coarse adult stage to its callback; no raw date requests");
  }
  await cdp("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"}]});
  await cdp("Page.navigate",{url:origin+"kiosk-review"});

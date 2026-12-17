@@ -1,3 +1,4 @@
+import {faceLifeContext} from "./face-life-context.js";
 import {mirrorChapters,mirrorTopics} from "./face-mirror-copy.js";
 import {faceObservationExemplars} from "./face-observation-exemplars.js";
 import {faceModelStory} from "./face-model-story.js";
@@ -159,7 +160,7 @@ function chapter(g,adult,young){
   return {meaning:symbols[key],interpretation:reading,practice,
     detail:extra?[extra.detail,extra.extra].join("\n\n"):null};
 }
-function topics(cards,groups,adult){
+function topics(cards,groups,adult,life){
   const nose=groups.find(g=>g.region==="nose"&&!uncertain(g));
   const career=groups.some(g=>g.rule==="long-clear-eyes"&&!uncertain(g));
   return cards.filter(c=>c.topicAnswer).map(c=>{
@@ -187,17 +188,18 @@ function topics(cards,groups,adult){
       first=c.interpretation;
       second="지금 하는 일에서 누가 시키지 않아도 손이 먼저 가는 부분이 있나요? 다음 업무를 고를 때 그 일을 실제로 얼마나 자주 할 수 있는지, 먼저 해 본 사람에게 물어보세요.";
     }
-    return {...c,title:entry.title,interpretation:first+"\n\n"+second};
+    return {...c,title:entry.title,interpretation:first+"\n\n"+(life?.topic[key]??second)};
   });
 }
 
-export function mirrorReading(source,audience){
+export function mirrorReading(source,audience,stage){
   const {groups,digest,plan}=source;
   const adult=audience==="adult",young=audience==="child"||audience==="teen";
   const story=(adult||audience==="teen")?faceModelStory(groups.filter(g=>!uncertain(g)),audience):null;
-  const arc=story&&story.id!=="align"?
+  const life=adult?faceLifeContext(stage):null;
+  const arc=life?.arc??(story&&story.id!=="align"?
     {intro:story.focus+" "+story.open,headline:story.focus,close:story.end}:
-    young?discovery:companion;
+    young?discovery:companion);
   if(groups.some(g=>!Object.hasOwn(symbols,g.region)))return source;
   const scenes=[],cards=[],details=[];
   function say(anchor,label,text,focus=true){
@@ -215,7 +217,7 @@ export function mirrorReading(source,audience){
   const chapters=groups.map(g=>chapter(g,adult,young));
   function assemble(compact){
     scenes.length=cards.length=details.length=0;
-    const start=compact?"얼굴로 앞날을 맞히기보다 옛 관상의 비유에서 오늘의 한마디를 찾아볼게요.":
+    const start=compact?(life?.arc.headline??"얼굴로 앞날을 맞히기보다 옛 관상의 비유에서 오늘의 한마디를 찾아볼게요."):
       arc.intro+" 얼굴로 앞날을 맞히기보다, 옛 관상에 얽힌 이야기에서 내게 맞는 답을 골라보는 시간이에요.";
     say(groups[0].region,"오늘 거울에서 찾을 한마디",start,false);
     for(const [i,g] of groups.entries()){
@@ -226,7 +228,7 @@ export function mirrorReading(source,audience){
         compact&&!young&&selectFaceObservationExemplar(g)?
         selectFaceObservationExemplar(g)[0].split(/(?<=[.!?])\s+/u)[0]:
         compact?limitedReading[g.region]:chapters[i].interpretation;
-      const practice=compact&&!combined&&!selectFaceObservationExemplar(g)?briefAction[g.region]:chapters[i].practice;
+      const practice=life?.action[g.region]??(compact&&!combined&&!selectFaceObservationExemplar(g)?briefAction[g.region]:chapters[i].practice);
       // One continuous shot for the symbol and visible evidence, then a full
       // beat for the meaning and exactly one short application to close.
       say(g.region,g.title,g.observation+" "+meaning);
@@ -238,7 +240,7 @@ export function mirrorReading(source,audience){
       details.push({...g,mirrorDetail:[meaning,interpretation,practice,detail].filter(Boolean).join("\n\n")});
       cards.push({id:"sourced-"+i,title:g.title,meaning,interpretation,practice,basis:g.observation,regions:[g.region]});
     }
-    say(null,"오늘의 관상 이야기",compact?arc.headline:arc.close);
+    say(null,"오늘의 관상 이야기",compact&&!life?arc.headline:arc.close);
     return scenes.reduce((n,s)=>n+count(s.text),0);
   }
   let total=assemble(false);
@@ -248,7 +250,7 @@ export function mirrorReading(source,audience){
     throw Error("photo_retake");
   const pacing=total>=1100?{guidedFacePacing:true,readingTargetMs:Math.min(234000,Math.max(180000,Math.round((total*150+scenes.length*420)/1000)*1000))}:{};
   return {groups:details,plan:{version:plan.version,title:plan.title,scenes,...pacing},
-    digest:{...digest,edition,flow,headline:arc.headline,cards:[...cards,...topics(digest.cards,groups,adult)]}};
+    digest:{...digest,edition,flow,headline:arc.headline,cards:[...cards,...topics(digest.cards,groups,adult,life)]}};
 }
 
 // The public QR must not include the stored face report, evidence, geometry or

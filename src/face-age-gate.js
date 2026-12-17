@@ -7,7 +7,7 @@ export function seoulBirthDate(now=new Date()){
   return [parts.year,parts.month,parts.day].join("-");
 }
 
-export function faceAgeBand(value,now){
+function faceAgeYears(value,now){
   if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value))return "";
   const [y,m,d]=value.split("-").map(Number);
   const feb=y%4===0&&(y%100!==0||y%400===0)?29:28;
@@ -15,7 +15,21 @@ export function faceAgeBand(value,now){
   const today=seoulBirthDate(now);
   if(value>today)return "";
   const age=Number(today.slice(0,4))-y-Number(today.slice(5)<value.slice(5));
-  return age<14?"child":age<19?"teen":"adult";
+  return age;
+}
+
+export function faceAgeBand(value,now){
+  const age=faceAgeYears(value,now);
+  return age===""?"":age<14?"child":age<19?"teen":"adult";
+}
+
+// DOB remains on the kiosk. Only this coarse adult example category travels.
+export function faceConsultationStage(value,now){
+  const age=faceAgeYears(value,now);
+  return age===""||age<19?"":age<35?"young":age<55?"midlife":"later";
+}
+export function adultFaceConsultationStage(value){
+  return ["young","midlife","later"].includes(value)?value:"";
 }
 
 export function facePhotoAllowed(band){

@@ -9,9 +9,9 @@ import {faceDigestForReport,facePlaybackForReport} from "../src/face-stage-readi
 
 const fixture=()=>JSON.parse(readFileSync(new URL("./face-recovery-fixture.json",import.meta.url),"utf8"));
 const image="data:image/jpeg;base64,"+Buffer.from([0xff,0xd8,0xff,0xc0,0,8,8,0,64,0,64,1,0xff,0xd9]).toString("base64");
-async function generate(evidence,faceAudience){
+async function generate(evidence,faceAudience,faceExampleStage){
   const provider={responses:{create:async()=>({status:"completed",output_text:JSON.stringify(evidence)})}};
-  const {report}=await createPhotoReport(provider,"gpt-5.2","face",{consent:true,image,faceAudience,faceAdvisorId:"female"},
+  const {report}=await createPhotoReport(provider,"gpt-5.2","face",{consent:true,image,faceAudience,faceExampleStage,faceAdvisorId:"female"},
     null,undefined,{premium:true,faceConsultation:true,recoveredFace:true});
   return report;
 }
@@ -170,4 +170,26 @@ test("previous mirror reports retain their original public layout",async()=>{
   const {faceDigest}=publicMirrorFields(report,report.sections);
   assert.equal(faceDigest.flow,undefined);
   assert.ok(faceDigest.cards.every(c=>!("meaning" in c)));
+});
+
+test("adult stage changes spoken examples and public Q&A, never the science-free observed evidence",async()=>{
+ const baseline=await generate(fixture(),"adult");
+ const stages=["young","midlife","later"];
+ const reports=await Promise.all(stages.map(stage=>generate(fixture(),"adult",stage)));
+ const evidence=r=>r.sections.map(({key,observation})=>[key,observation]);
+ for(const [i,report] of reports.entries()){
+   checkPlayback(report);
+   assert.deepEqual(evidence(report),evidence(baseline));
+   const publicFields=publicMirrorFields(report,report.sections);
+   assert.ok(publicFields.faceDigest);
+   const exposed=JSON.stringify({report,publicFields});
+   assert.doesNotMatch(exposed,/faceExampleStage|birthdate/u);
+   assert.ok(!Object.hasOwn(report,"lifeStage"));
+   assert.notEqual(report.consultation.scenes[0].text,baseline.consultation.scenes[0].text);
+   assert.match(report.faceDigest.cards.find(c=>c.id==="face-answer-money").interpretation,
+    [/처음 고정 지출/u,/지출이 몰린 달/u,/한 번 들어온 돈은 따로/u][i]);
+ }
+ assert.equal(new Set(reports.map(r=>r.consultation.scenes[0].text)).size,3);
+ assert.deepEqual(await generate(fixture(),"adult","1990-01-01"),baseline);
+ assert.deepEqual(await generate(fixture(),"teen","later"),await generate(fixture(),"teen"));
 });

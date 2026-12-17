@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {faceAgeBand,faceAgeGateVersion,facePhotoGatePassed,seoulBirthDate} from "../src/face-age-gate.js";
+import {faceAgeBand,faceConsultationStage,adultFaceConsultationStage,faceAgeGateVersion,facePhotoGatePassed,seoulBirthDate} from "../src/face-age-gate.js";
 const now=new Date("2026-12-12T15:30:00Z");
 test("age transitions on birthdays in Korea, not UTC",()=>{
   assert.equal(seoulBirthDate(now),"2026-12-13");
@@ -16,4 +16,10 @@ test("real photo requires the current gate, photo consent and adult band",()=>{
   assert.equal(facePhotoGatePassed(accepted),true);
   for(const invalid of [{...accepted,faceAgeGate:undefined},{...accepted,faceAudience:"teen"},{...accepted,faceAudience:"child"},{...accepted,faceAudience:"neutral"},{...accepted,consent:false},null])
     assert.equal(facePhotoGatePassed(invalid),false);
+});
+test("adult life context moves on Seoul birthdays and never accepts a minor or raw input as stage",()=>{
+ assert.deepEqual(["2007-12-14","2007-12-13","1991-12-14","1991-12-13","1971-12-14","1971-12-13","2027-01-01"].map(d=>faceConsultationStage(d,now)),
+   ["","young","young","midlife","midlife","later",""]);
+ for(const invalid of [19,"adult","teen","1990-01-01","",null,{},["young"]])assert.equal(adultFaceConsultationStage(invalid),"");
+ for(const valid of ["young","midlife","later"])assert.equal(adultFaceConsultationStage(valid),valid);
 });

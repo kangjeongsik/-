@@ -141,7 +141,7 @@ export async function createRecoveredFaceReport(ai,model,kind,input,rates,signal
         }
         const checked=makeSourcedFacePlan(report.sections,faceShape,review,{quality:report.quality,questionFirst:true,audience,extended:true,lively:true,businessFocus:true,respectfulFlow:true,choiceFollowup:true,comboReading:true,coherentFlow:true,lifeStage:input.faceExampleStage});
         if(!checked)throw fail("photo_retake","show_details");
-        const sourced=mirrorReading(checked,audience);
+        const sourced=mirrorReading(checked,audience,input.faceExampleStage);
         report.faceConsultationStatus="ready";
         report.consultation=sourced.plan;report.faceDigest=sourced.digest;
         report.faceNarrationFlavor="source-first";

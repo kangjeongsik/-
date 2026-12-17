@@ -84,7 +84,7 @@ export function FaceCaptureView({consent,ready,cameraFailed,tracking,image,aspec
           <h2>사진을 확인해 주세요</h2>
           <p>눈·코·입과 얼굴 윤곽이 선명하게 보이면 분석을 시작하세요. 흐리거나 가려졌다면 다시 촬영할 수 있습니다. {multiCapture&&"이번 풀이는 정면 사진 한 장으로 진행합니다. 옆모습은 촬영 안내에만 사용해요."}</p>
         </div>)}
-        {!consent&&ageGate&&!facePhotoAllowed(faceAudience)&&<FaceAgeForm onAdult={()=>setFaceAudience("adult")} onBack={onBack}/>}
+        {!consent&&ageGate&&!facePhotoAllowed(faceAudience)&&<FaceAgeForm onAdult={stage=>setFaceAudience("adult",stage)} onBack={onBack}/>}
         {!consent&&(!ageGate||facePhotoAllowed(faceAudience))&&<FaceConsent diagnostic={diagnostic} rehearsalExample={rehearsalExample} offer={portraitOffered&&!rehearsalExample} checked={portraitConsent} setChecked={setPortraitConsent}/>}
 
         {image&&onAnalyze&&canAnalyze&&!diagnostic&&(offerFaceTransform||transformPanel)&&faceAudience==="adult"&&<FaceTransformConsent value={offerFaceTransform?faceTransform:null} onChange={onFaceTransform} busy={busy} status={offerFaceTransform?"ready":transformPanel} reason={transformReason} onRetry={onTransformRetry}/>}
