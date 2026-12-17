@@ -3,11 +3,11 @@ import {createRoot} from "react-dom/client";
 import {FaceAdvisorPlayer} from "../src/face-advisor-player.jsx";
 const params=new URLSearchParams(location.search);
 
-if(params.get("mode")==="blocked"){
+if(["blocked","alwaysBlocked"].includes(params.get("mode"))){
  const realPlay=HTMLMediaElement.prototype.play;
  let deny=true;
  HTMLMediaElement.prototype.play=function(){
-   if(deny){deny=false;return Promise.reject(new DOMException("Needs a gesture","NotAllowedError"));}
+   if(deny||params.get("mode")==="alwaysBlocked"){deny=false;return Promise.reject(new DOMException("Needs a gesture","NotAllowedError"));}
    return realPlay.call(this);
  };
 }

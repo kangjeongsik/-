@@ -77,19 +77,24 @@ export function createFaceCaptureCue(getVolume,{recordings=true}={}){
 
 // Check the live frame during the announcement and every digit.
 // Elapsed time is measured per step so a temporarily busy UI never skips a number.
-export function startFaceCaptureCountdown({isStable,onStep,onCancel,onCapture,prepareMs=2200,now=()=>performance.now()}){
+export function startFaceCaptureCountdown({isStable,onStep,onCancel,onCapture,prepareMs=2200,now=()=>performance.now(),visibility=globalThis.document}){
   let step="prepare",deadline=now()+prepareMs,active=true,timer;
   function stop(){
     if(!active)return;
     active=false;
     clearInterval(timer);
+    visibility?.removeEventListener?.("visibilitychange",onVisibility);
   }
+  function cancel(){if(active){stop();onCancel();}}
+  function onVisibility(){if(visibility?.hidden)cancel();}
+  visibility?.addEventListener?.("visibilitychange",onVisibility);
   onStep(step);
   timer=setInterval(()=>{
     if(!active)return;
+    if(visibility?.hidden){cancel();return;}
     let stable=false;
     try{stable=isStable();}catch{}
-    if(!stable){stop();onCancel();return;}
+    if(!stable){cancel();return;}
     if(now()<deadline)return;
     if(step===1){stop();onCapture();return;}
     step=step==="prepare"?3:step-1;
@@ -97,4 +102,11 @@ export function startFaceCaptureCountdown({isStable,onStep,onCancel,onCapture,pr
     onStep(step);
   },200);
   return stop;
+}
+
+export function guardVisibleCapture(visibility=globalThis.document){
+  let abandoned=visibility?.hidden===true;
+  const changed=()=>{if(visibility?.hidden)abandoned=true;};
+  visibility?.addEventListener?.("visibilitychange",changed);
+  return {active:()=>!abandoned&&!visibility?.hidden,dispose:()=>visibility?.removeEventListener?.("visibilitychange",changed)};
 }

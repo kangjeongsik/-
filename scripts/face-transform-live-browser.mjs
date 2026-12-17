@@ -9,7 +9,7 @@ import {createServer} from "vite";
 const key="2".repeat(64),viewToken="1".repeat(48),requestsSeen=[];
 const image="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a8CgAAAAASUVORK5CYII=";
 let responseDelay=0,providerError=false;
-const local=await createServer({server:{host:"127.0.0.1",port:0},plugins:[{name:"face-transform-live-qa",configureServer(server){server.middlewares.use(async(req,res,next)=>{
+const local=await createServer({server:{host:"127.0.0.1",port:0,hmr:false},plugins:[{name:"face-transform-live-qa",configureServer(server){server.middlewares.use(async(req,res,next)=>{
 const json=value=>{res.setHeader("Content-Type","application/json");res.end(JSON.stringify(value));};
 if(req.url==="/api/settings")return json({shareOrigin:"https://fortuneqa.invalid"});
 if(!req.url?.startsWith("/api/face-transform"))return next();
@@ -25,7 +25,7 @@ const origin=local.resolvedUrls.local[0];
 const edge=path.join(process.env["ProgramFiles(x86)"]??"C:/Program Files (x86)","Microsoft/Edge/Application/msedge.exe");
 assert(existsSync(edge),"Microsoft Edge not installed");
 const profile=await mkdtemp(path.join(tmpdir(),"fortune-face-transform-"));
-const browser=spawn(edge,["--headless=new","--mute-audio","--disable-gpu","--disable-background-networking","--no-first-run","--disable-extensions",
+const browser=spawn(edge,["--headless=new","--mute-audio","--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1","--disable-gpu","--disable-background-networking","--no-first-run","--disable-extensions",
   "--remote-debugging-port=0","--user-data-dir="+profile,"about:blank"],{windowsHide:true,stdio:"ignore"});
 let socket;
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -61,10 +61,10 @@ try{
  const button=text=>evaluate("Array.from(document.querySelectorAll('button')).find(e=>e.textContent.trim()==="+JSON.stringify(text)+").click()");
  const open=url=>cdp("Page.navigate",{url});
  const chooser=async(params="")=>{await open(url+params);await exists(".face-transform-consent");};
- const opt=async(share=false)=>{
+ const opt=async(share=false,style="idol")=>{
    await click(".face-ending-open");
    await exists(".face-ending-dialog[open]");
-   await click('[data-ending="idol"]');
+   await click('[data-ending="'+style+'"]');
    await click(".face-ending-confirm");
    await exists(".face-transform-consent input");
    await click(".face-transform-consent input:nth-of-type(1)");
@@ -75,11 +75,12 @@ try{
 
  const countRequests=()=>requestsSeen.filter(x=>x.path==="/api/face-transform").length;
  const analysis=()=>button("같은 사진으로 다시 분석");
+ if(!process.argv.includes("--branches-only")){
  await cdp("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"}]});
 
  for(const [width,height] of [[360,740],[412,915],[1080,1920]]){
    await cdp("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width<500});
-   await cdp("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:width===360?"no-preference":"reduce"}]});
+ await cdp("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:width===360?"no-preference":"reduce"}]});
    await chooser();await click(".face-ending-open");await exists(".face-ending-dialog[open]");
    const motion=await evaluate("Array.from(document.querySelectorAll('.face-ending-wipe'),i=>{const c=getComputedStyle(i);return [c.animationName,c.animationDelay,c.animationIterationCount]})");
    if(width===360){
@@ -167,4 +168,20 @@ try{
  assert.equal(await evaluate(expr(".face-ending-open")+"?.textContent.includes('전후 예시 보고 선택하기')"),true);
  assert(requestsSeen.some(x=>x.path.endsWith("/discard")));
  console.log("PASS: real capture/review + Face consultation, early one request, >18 s pending still shown, original-only timeout, QR consent, next guest isolation");
+ }
+ responseDelay=0;
+ await cdp("Emulation.setDeviceMetricsOverride",{width:412,height:915,deviceScaleFactor:1,mobile:true});
+ await cdp("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:"reduce"}]});
+ for(const style of ["young","older","idol","feminine"]){
+   const before=countRequests();
+   await chooser("?branch="+style);await opt(false,style);
+   assert.equal(countRequests(),before);
+   await analysis();
+   await exists("[data-poster]");
+   assert.equal(countRequests(),before+1);
+   const submitted=requestsSeen.filter(x=>x.path==="/api/face-transform").at(-1);
+   assert.equal(submitted.body.style,style);
+   assert.equal(submitted.body.adultSelf,true);
+ }
+ console.log("PASS: each of the four post-analysis branches submits exactly one consented mock request, never before analysis");
 }finally{socket?.close();browser.kill();await local.close()}

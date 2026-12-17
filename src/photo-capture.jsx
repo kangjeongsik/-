@@ -18,7 +18,7 @@ import {faceAgeGateVersion,facePhotoAllowed} from "./face-age-gate.js";
 import {photoReadinessIssue,photoReadinessText} from "./photo-readiness";
 import {createGuidedFaceCapture,guidedTurnLimit} from "./face-guided-capture.js";
 import {FaceGuidedProgress} from "./face-guided-progress.jsx";
-import {createFaceCaptureCue,faceCapturePrompt,startFaceCaptureCountdown} from "./photo-face-capture-cue.js";
+import {createFaceCaptureCue,faceCapturePrompt,guardVisibleCapture,startFaceCaptureCountdown} from "./photo-face-capture-cue.js";
 import "./photo-capture.css";
 
 export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=false,transformPanel,transformReason,onTransformRetry,preflight,diagnostic=false,equipmentPreview,liveTest,readiness,fieldCheck=false,initialFaceCapture,onClearFaceCapture,onContinue,onSubmit,onBack,onFault,busy,error,onSample,onExample,captureVoiceVolume,faceAgeApproved=false}){
@@ -278,16 +278,19 @@ export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=f
     return image;
   }
   async function take(manual=false){
+    if(document.hidden)return;
     if(palm&&!manual&&!palmCaptureHasDetail(video.current?.videoWidth??0,video.current?.videoHeight??0)){
       setIssue("손바닥 주름이 선명하도록 더 높은 해상도의 카메라로 전환해 주세요.");return;
     }
     const epoch=++burstEpoch.current;
+    const visibilityGate=guardVisibleCapture();
+    const currentBurst=()=>epoch===burstEpoch.current&&visibilityGate.active();
     let best=null,fallback=null,lastIssue="촬영 대상을 안내선 안에 맞춰 주세요.";
     setCapturing(true);
     try{
       for(let i=0;i<4;i++){
         if(i)await new Promise(resolve=>setTimeout(resolve,115));
-        if(epoch!==burstEpoch.current)return;
+        if(!currentBurst())return;
         // The larger frame exists only for drawing on this PC.
         const portraitFrame=kind==="face"?frame(1280):null;
         const canvas=portraitFrame?makeAnalysisFrameFromPortrait(portraitFrame,photoImageBounds.face):frame(palm?1440:photoImageBounds.face);
@@ -343,12 +346,12 @@ export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=f
         }catch{lastIssue="특징점을 확인하지 못했습니다. 다시 촬영해 주세요.";}
         finally{canvas.width=0;if(portraitFrame)portraitFrame.width=0;}
       }
-      if(epoch!==burstEpoch.current)return;
+      if(!currentBurst())return;
       best??=fallback;
       if(best){
         if(kind==="face"&&best.geometry){
           const drawing=await drawFacePortraitWash(best.localDrawingFrame??best.image,best.geometry,best.aspect);
-          if(epoch!==burstEpoch.current)return;
+          if(!currentBurst())return;
           if(drawing)best.geometry={...best.geometry,faceWash:drawing};
         }
         portraitFrameRef.current=kind==="face"&&offerKioskPortrait?best.localDrawingFrame??best.image:null;
@@ -365,10 +368,10 @@ export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=f
         faceRetryAt.current=performance.now()+800;
         setIssue(lastIssue+(auto||guidedFace?" 위치와 초점이 맞으면 다시 자동으로 촬영합니다.":""));
       }else{setIssue(lastIssue);setAuto(false);}
-    }finally{if(epoch===burstEpoch.current)setCapturing(false);}
+    }finally{visibilityGate.dispose();if(epoch===burstEpoch.current)setCapturing(false);}
   }
   function guardedCountdown(origin){
-    if(!origin||count!==null||capturing||faceTimer.current)return;
+    if(document.hidden||!origin||count!==null||capturing||faceTimer.current)return;
     setIssue("");setQualityPreview("");
     faceCue.current??=createFaceCaptureCue(()=>faceVolume.current,{recordings:!palm});
     let reason="",misses=0;
@@ -408,7 +411,7 @@ export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=f
     void take(true);
   }
   function countdown(){
-    if(count!==null||capturing||timer.current!==null||faceTimer.current)return;
+    if(document.hidden||count!==null||capturing||timer.current!==null||faceTimer.current)return;
     primeFaceCue();
     faceTimer.current=startFaceCaptureCountdown({
       prepareMs:3200,
