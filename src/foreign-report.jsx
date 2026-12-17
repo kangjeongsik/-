@@ -1,0 +1,128 @@
+
+import React,{useEffect,useRef,useState} from "react";
+import {isForeignLocale,localizedSections,readSubtitleLines,selectLocalVoice} from "./foreign-report-local.js";
+import {createReportLocalizer} from "./report-localize.js";
+import "./foreign-report.css";
+
+const copy={
+  en:{title:"Your reading",start:"Start listening",next:"Next chapter",previous:"Previous chapter",finish:"Finish",ready:"Preparing narration…",voice:"Audio could not start on this device. You can still read your consultation.",note:"An entertainment reading inspired by tradition. It is not a prediction or professional advice.",expired:"This private reading has expired.",loading:"Loading your private reading…",failed:"This private reading could not be opened.",unavailable:"The reading is not available in English. Please ask staff for help. Do not pay again.",stop:"Stop audio",translate:"View in English",translating:"Translating on this device…"},
+  ja:{title:"あなたの鑑定結果",start:"音声で聞く",next:"次の章",previous:"前の章",finish:"終了する",ready:"音声を準備しています…",voice:"この端末では音声を再生できません。鑑定結果は文章で読めます。",note:"伝統文化をもとにした娯楽です。将来を予測するものではなく、専門的な助言でもありません。",expired:"この鑑定結果の閲覧期限が切れました。",loading:"鑑定結果を読み込んでいます…",failed:"鑑定結果を開けませんでした。",unavailable:"日本語の鑑定結果を表示できません。再度お支払いせず、スタッフにお尋ねください。",stop:"音声を停止",translate:"日本語で表示する",translating:"この端末で翻訳しています…"},
+  "zh-CN":{title:"您的解读结果",start:"播放语音",next:"下一章",previous:"上一章",finish:"结束",ready:"正在准备语音…",voice:"此设备无法播放语音。您仍可阅读解读内容。",note:"本内容源自传统文化，仅供娱乐，不代表对未来的预测，也不构成专业建议。",expired:"此私人解读的查看期限已过。",loading:"正在加载您的私人解读…",failed:"无法打开此私人解读。",unavailable:"简体中文解读暂不可用。请勿重复付款，并联系工作人员。",stop:"停止语音",translate:"查看简体中文解读",translating:"正在此设备上翻译…"}
+};
+export default function ForeignReport({result,locale,onFinish,voiceEnabled=true,mobile=false,error,expired=false,localize}){
+  const [chapter,setChapter]=useState(0),[caption,setCaption]=useState(""),[state,setState]=useState("idle");
+  const active=useRef(null);
+  const [translation,setTranslation]=useState(null);
+  const mobileRequest=useRef(null);
+  const translated=translation?.source===result&&translation?.locale===locale;
+  const pending=translated&&translation.pending;
+  const localizedResult=translated&&translation.result?translation.result:result;
+  function clear(){
+    if(!active.current)return;
+    clearTimeout(active.current.timer);
+    active.current=null;
+    globalThis.speechSynthesis?.cancel();
+  }
+  useEffect(()=>()=>clear(),[]);
+  useEffect(()=>()=>{mobileRequest.current=null;},[result,locale,expired]);
+  useEffect(()=>{
+    if(!result||!isForeignLocale(locale)||localizedSections(result,locale).length||!localize||expired||result.partial)return;
+    let active=true;
+    setTranslation({source:result,locale,pending:true});
+    Promise.resolve().then(()=>localize(result)).then(next=>{if(active)setTranslation({source:result,locale,result:next});}).catch(()=>{if(active)setTranslation({source:result,locale,failed:true});});
+    return ()=>{active=false;};
+  },[result,locale,localize,expired]);
+
+  const words=copy[locale],sections=localizedSections(localizedResult,locale);
+  const current=Math.min(chapter,Math.max(0,sections.length-1));
+  const scene=sections[current];
+  useEffect(()=>{
+    clear();setCaption("");setState("idle");
+    if(!scene||mobile||!voiceEnabled||expired)return;
+    const engine=globalThis.speechSynthesis;
+    let started=false;
+    const start=()=>{
+      if(started||!selectLocalVoice(engine?.getVoices(),locale))return;
+      started=true;speak();
+    };
+    const wait=setTimeout(()=>{if(!started)setState("failed");},2500);
+    engine?.addEventListener?.("voiceschanged",start);
+    start();
+    return ()=>{clearTimeout(wait);engine?.removeEventListener?.("voiceschanged",start);clear();};
+  },[scene?.title,scene?.body,locale,mobile,voiceEnabled,expired,result?.id,current]);
+  if(!isForeignLocale(locale))return null;
+  async function translate(){
+    const request={};mobileRequest.current=request;
+    setTranslation({source:result,locale,pending:true});
+    let handle;
+    try{
+      handle=await createReportLocalizer(locale);
+      if(mobileRequest.current!==request)return;
+      const next=await handle(result);
+      if(mobileRequest.current===request)setTranslation({source:result,locale,result:next});
+    }catch{if(mobileRequest.current===request)setTranslation({source:result,locale,failed:true});}
+    finally{handle?.dispose?.();}
+  }
+  if(expired||!result||!sections.length){
+    const canTranslate=mobile&&result&&!expired&&!pending&&!(translated&&translation.failed)&&!result.partial;
+    const message=expired?words.expired:!result?(error?words.failed:words.loading):pending?words.translating:canTranslate?words.title:words.unavailable;
+    return <main className="mobile-reader mobile-reader-empty" lang={locale} data-foreign-report={locale}>
+      <small>FORTUNE</small><h1>{message}</h1>
+      {canTranslate&&<button type="button" className="primary" onClick={translate}>{words.translate}</button>}
+      {onFinish&&<button type="button" className="secondary" onClick={onFinish}>{words.finish}</button>}
+    </main>;
+  }
+  function go(index){clear();setCaption("");setState("idle");setChapter(index);}
+  function speak(){
+    clear();setCaption("");
+    const engine=globalThis.speechSynthesis;
+    const voice=selectLocalVoice(engine?.getVoices(),locale);
+    if(!voice||!globalThis.SpeechSynthesisUtterance){setState("failed");return;}
+    const run={timer:null};
+    active.current=run;
+    const queue=readSubtitleLines(sections[current].title+(locale==="en"?". ":"。")+sections[current].body,locale);
+    const fail=()=>{if(active.current!==run)return;clear();setState("failed");};
+    const play=index=>{
+      if(active.current!==run)return;
+      if(index===queue.length){active.current=null;setState("done");return;}
+      const next=queue[index],utterance=new SpeechSynthesisUtterance(next);
+      utterance.voice=voice;utterance.lang=voice.lang;
+      setState("preparing");
+      run.timer=setTimeout(fail,4500);
+      let audible=false;
+      utterance.onstart=()=>{
+        if(active.current!==run)return;
+        audible=true;clearTimeout(run.timer);run.timer=setTimeout(fail,Math.max(20000,next.length*230));
+        setCaption(next);setState("playing");
+      };
+      utterance.onend=()=>{
+        if(active.current!==run)return;
+        if(!audible){fail();return;}
+        clearTimeout(run.timer);play(index+1);
+      };
+      utterance.onerror=fail;
+      try{engine.speak(utterance);}catch{fail();}
+    };
+    play(0);
+  }
+  return <main className="mobile-reader foreign-report" lang={locale} data-foreign-report={locale}>
+    <header><small>FORTUNE</small><h1>{words.title}</h1></header>
+    {mobile?sections.map(({title,body},index)=><article key={index} className="mobile-reader-reading">
+      <h2>{title}</h2><p>{body}</p>
+    </article>):<article className="mobile-reader-reading">
+      <span>{current+1} / {sections.length}</span><h2>{sections[current].title}</h2>
+      <p>{sections[current].body}</p>
+      {voiceEnabled&&<div className="foreign-voice">
+        {state==="preparing"&&!caption&&<p role="status">{words.ready}</p>}
+        {caption&&state!=="failed"&&<p className="foreign-caption" role="status">{caption}</p>}
+        {state==="failed"&&<p role="status">{words.voice}</p>}
+      </div>}
+      <nav>
+        {current>0&&<button type="button" className="secondary" onClick={()=>go(current-1)}>{words.previous}</button>}
+        {current+1<sections.length&&<button type="button" className="primary" onClick={()=>go(current+1)}>{words.next}</button>}
+        {current+1===sections.length&&onFinish&&<button type="button" className="primary" onClick={()=>{clear();onFinish();}}>{words.finish}</button>}
+      </nav>
+    </article>}
+    <footer>{words.note}</footer>
+  </main>;
+}

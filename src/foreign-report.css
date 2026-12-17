@@ -1,0 +1,4 @@
+.foreign-report { padding:clamp(1rem,4vw,3rem); }
+.foreign-report article p { white-space:pre-line; overflow-wrap:anywhere; }
+.foreign-report nav,.foreign-voice { display:flex; gap:.8rem; align-items:start; flex-wrap:wrap; }
+.foreign-caption { margin-block:.8rem; width:100%; padding:.8rem; border:1px solid currentColor; border-radius:.7rem; }
