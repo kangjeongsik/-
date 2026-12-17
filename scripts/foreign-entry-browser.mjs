@@ -90,7 +90,7 @@ try{
     create:async({targetLanguage})=>({translate:async value=>localized[targetLanguage==="zh"?"zh-CN":targetLanguage][value==="오늘의 선택"?0:1],destroy(){}})
   }});
  `});
- 
+
  const entry=async(locale)=>{
   await click("button.lobby-start");
   assert.deepEqual(await run("Array.from(document.querySelectorAll('[data-locale-picker] button[data-lang]'),e=>e.dataset.lang)"),["ko","en","ja","zh-CN"]);
