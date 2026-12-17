@@ -1,13 +1,14 @@
 import React,{useRef,useState} from "react";
 import {tarotDeck} from "./tarot-data.js";
+import {tarotQuestions} from "./tarot-question-bank.js";
 import {benchmarkKey,benchmarkEnds,benchmarkBudgetUsd} from "./operator-benchmark-policy.js";
 const names={saju:"하루의 문",tarot:"운명의 카드",couple:"인연의 여정",annual:"신년운세",premium:"프리미엄 종합운세",face:"관상 풀이",palm:"손금 풀이"};
 const kinds=Object.keys(names), photos=["face","palm"];
 const productInput=(kind,run,fixtures)=>{
  const person={birth:["1990-05-15","1985-09-24","1994-02-08"][run],time:["10:30","14:10","08:40"][run],calendar:"solar",gender:"male",ziSect:2};
- if(kind==="tarot")return {topic:"general",cards:tarotDeck.slice(run*3,run*3+3).map(({id},i)=>({id,reversed:i===run}))};
+ if(kind==="tarot"){const topic=["work","relationships","money"][run];return {topic,questionId:tarotQuestions(topic)[0].id,cards:tarotDeck.slice(run*3,run*3+3).map(({id},i)=>({id,reversed:i===run}))};}
  if(kind==="couple")return {person,partner:{...person,birth:["1992-03-07","1987-07-16","1995-06-18"][run],gender:"female"},relationship:"partners"};
- if(kind==="face")return {consent:true,faceAgeGate:"dob-v1",faceAudience:"adult",image:fixtures.face};
+ if(kind==="face")return {consent:true,faceAgeGate:"dob-v1",faceAudience:"adult",faceExampleStage:["young","midlife","later"][run],image:fixtures.face};
  if(kind==="palm")return {consent:true,hand:"right",image:fixtures.palm};
  return {person};
 };
