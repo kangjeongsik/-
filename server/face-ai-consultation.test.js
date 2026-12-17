@@ -85,6 +85,7 @@ test("Render staff path uses one vision request for face and preserves the palm 
     const prompt=body.input[0].content[0].text;
     assert.equal(body.input[0].content.length,2);
     assert.equal(body.store,false);
+    assert.doesNotMatch(prompt,/faceExampleStage|앞으로 내 시간을/u);
     assert.equal(body.max_output_tokens,face?faceConsultationOutputLimit:photoOutputLimit);
     assert.equal(Boolean(body.text.format.schema.properties.faceConsultation),false);
     assert.equal(Boolean(body.text.format.schema.properties.faceShapeEvidence),face);
@@ -153,7 +154,10 @@ test("Render staff path uses one vision request for face and preserves the palm 
     const palm=await load({kind:"palm",orderId:"TEST-K202612041003",input:{image,consent:true,hand:"right"}});
     assert.equal(palm.report.faceConsultationStatus,undefined);
     assert.equal((await post("/face-voice",{orderId:palm.id})).status,404);
-    assert.deepEqual(seen,["face","face","palm"]);
+    const later=await load({...face,orderId:"TEST-K202612041004",input:{...input,faceAudience:"adult",faceExampleStage:"later"}});
+    assert.match(later.report.consultation.scenes.slice(0,3).map(s=>s.text).join(" "),/앞으로 내 시간을 어디에/u);
+    assert.doesNotMatch(JSON.stringify(cache.get(later.viewToken)),/data:image|faceExampleStage|faceAudience/u);
+    assert.deepEqual(seen,["face","face","palm","face"]);
   }finally{server.close();}
 });
 
