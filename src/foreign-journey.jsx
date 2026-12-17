@@ -3,6 +3,7 @@ import {futureBirth,validBirth,validPerson} from "./birth-input";
 import {tarotQuestions} from "./tarot-question-bank";
 import {foreignJourneyCopy,foreignTopics,foreignTarotQuestion,foreignTopic} from "./foreign-journey-copy.js";
 import "./foreign-journey.css";
+import {playLocaleStage} from "./foreign-guidance.js";
 
 const ready=person=>validPerson(person)&&!futureBirth(person);
 function BirthFields({value,setValue,title,t}){
@@ -30,12 +31,13 @@ function BirthFields({value,setValue,title,t}){
 function BirthSummary({person,title,t}){
  return <dl aria-label={title}><dt>{title}{person.name&&(" · "+person.name)}</dt><dd>{person.birth} · {t[person.calendar]}{person.calendar==="lunar"&&person.leap&&(" · "+t.leap)} · {person.timeUnknown?t.unknown:person.time} · {t[person.gender]}</dd></dl>;
 }
-export function ForeignJourney({locale,screen,kind,title,price,noCharge,recovering,terminalUnavailable,busy,error,form,setForm,partner,setPartner,relationship,setRelationship,back,edit,next,approve,begin,retry,orderId,tarotTopic,setTarotTopic,tarotQuestionId,selectQuestion,tarotOrder=[],selectedCards=[],selectCard,readTarot,startShuffle}){
+export function ForeignJourney({locale,screen,kind,title,price,noCharge,recovering,terminalUnavailable,busy,error,form,setForm,partner,setPartner,relationship,setRelationship,back,edit,next,approve,begin,retry,orderId,tarotTopic,setTarotTopic,tarotQuestionId,selectQuestion,tarotOrder=[],selectedCards=[],selectCard,readTarot,startShuffle,voiceEnabled=false}){
  const t=foreignJourneyCopy[locale];
  const [consent,setConsent]=useState(false);
  const heading=useRef(null);
  useEffect(()=>{setConsent(false);heading.current?.focus({preventScroll:true});window.scrollTo(0,0);},[screen,kind]);
  useEffect(()=>{if(screen==="tarotShuffle")startShuffle?.();},[screen,startShuffle]);
+ useEffect(()=>voiceEnabled?playLocaleStage(locale,screen):undefined,[locale,screen,voiceEnabled]);
  if(!t)return null;
  const couple=kind==="couple", tariff="₩"+price;
  const personReady=kind==="tarot"?typeof tarotQuestionId==="string":validPerson(form)&&!futureBirth(form)&&(!couple||ready(partner));
