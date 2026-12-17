@@ -1,3 +1,4 @@
+import {benchmarkKey,benchmarkEnds,benchmarkPolicy} from "../src/operator-benchmark-policy.js";
 import {faceAdvisors} from "../src/face-advisors.js";
 import {createVoiceMetadataCheck,paidVoiceConfigured} from "./paid-voice-readiness.js";
 import {facePhotoGatePassed} from "../src/face-age-gate.js";
@@ -917,6 +918,9 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
   return s.status(status).json({code,...(fieldCheck&&dev&&reason!==code?{checkDetail:reason}:{})});
  };
   const rehearsal=publicPrelaunch&&typeof orderId==="string"&&rehearsalOrder.test(orderId);
+  const benchmark=q.get("x-fortune-operator-benchmark")!==undefined;
+  if(benchmark&&(!customerValidation||!rehearsal||q.get("x-fortune-operator-benchmark")!==benchmarkKey||Date.now()>=benchmarkEnds))
+    return s.status(403).json({code:"benchmark_closed"});
   let id=orderId, trialSale, budget=budgetTransaction, testRow, testDone=false;
  async function finishTest(report){
    if(!testRow||testDone)return;
@@ -942,7 +946,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     budget=work=>budgetTransaction(work,"rehearsal");
   }
   // A staff-authorized validation uses actual commercial generation policy but stays on a separate usage/receipt ledger.
-  const policyFor=(settings)=>rehearsal&&!customerValidation
+  const policyFor=(settings)=>benchmark?benchmarkPolicy(reportPolicy(settings,kind,id,false),kind,id):rehearsal&&!customerValidation
     ?rehearsalBudget(reportPolicy(settings,kind,id,false),kind,id,seoulDay())
     :reportPolicy(settings,kind,id,rehearsal?false:dev);
   const saveReport=async(data)=>{
