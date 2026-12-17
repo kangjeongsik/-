@@ -168,6 +168,12 @@ try{
     if(kind==="annual")for(let i=1;i<annual.length;i++)await click(report+" nav .primary");
     await click(report+" nav .primary");
     const nextLocale=kind==="annual"&&n===3?(locale==="en"?"ja":locale==="ja"?"zh-CN":null):locale;
+    if(kind==="annual"){
+      await until(()=>run("Boolean(document.querySelector('button.lobby-start'))"),"annual returned to attract");
+      const suffix="?fixture-round="+locale+"-"+n;
+      await cdp("Page.navigate",{url:origin+"/"+suffix});
+      await until(()=>run("location.search==="+JSON.stringify(suffix)),"fresh renderer after annual");
+    }
     if(nextLocale)await entry(nextLocale);
    }
   }
