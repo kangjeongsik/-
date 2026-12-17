@@ -14,13 +14,12 @@ import {composePhotoNarration} from "./photo-consultation";
 import {photoScenarioTitles} from "./photo-scenarios";
 import {FaceAdvisorPlayer} from "./face-advisor-player.jsx";
 import {FaceFinale} from "./face-finale.jsx";
-import {ConnectedEventFinale} from "./face-event-connected.jsx";
 import {shouldShowFaceFinale} from "./face-finale-mode.js";
 import {alternateFacePlayback,facePlaybackForReport} from "./face-stage-reading.js";
 import {palmLineStory} from "./palm-line-story.js";
 import {photoTestPresentation} from "./fortune-photo-test-presentation.js";
 
-export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,previewUrl,mobile,allowLan,finish,localValidation,shareLocalValidation=false,speak,stop,sound,onVoiceChange,advisor,faceVoiceRequest,faceVoiceVolume,faceFinaleMode,eventLookalike,onEventDone,photoStoryTest=false,faceTransformation,onFaceTransformShare,onFaceTransformDismiss,onFaceTransformSkip}){
+export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,previewUrl,mobile,allowLan,finish,localValidation,shareLocalValidation=false,speak,stop,sound,onVoiceChange,advisor,faceVoiceRequest,faceVoiceVolume,faceFinaleMode,photoStoryTest=false,faceTransformation,onFaceTransformShare,onFaceTransformDismiss,onFaceTransformSkip}){
   const kind=result.type,d=photoDesign[kind];
   const sample=Boolean(previewUrl)||result.report.mode==="demo";
   const liveFace=kind==="face"&&localValidation&&!sample&&result.report.mode==="ai";
@@ -86,7 +85,7 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
     heading?.focus({preventScroll:true});
     window.scrollTo(0,0);
   },[hasTheater,showReport]);
-  function openReport(open){setShowFinale(false);transition.current=true;setShowReport(open);if(open)onEventDone?.();}
+  function openReport(open){setShowFinale(false);transition.current=true;setShowReport(open);}
   function directReport(){
     if(faceTransformation?.image||faceTransformation?.status==="pending"||faceTransformation?.status==="unavailable")completeConsultation();
     else openReport(true);
@@ -100,7 +99,6 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
     if(kind==="face"&&!mobile&&!sample&&faceTransformation&&!finalePlayed.current){
       finalePlayed.current=true;setShowFinale("transform");return;
     }
-    if(eventLookalike&&!mobile&&!sample&&!finalePlayed.current){finalePlayed.current=true;setShowFinale("event");return;}
     if(shouldShowFaceFinale({mode:faceFinaleMode,kind,mobile,sample,complete:true,alreadyShown:finalePlayed.current})){
       finalePlayed.current=true;setShowFinale(true);return;
     }
@@ -115,8 +113,6 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
     return <FaceTransformationStatus pending={faceTransformation?.status==="pending"} source={capturedPhoto?.image}
       onContinue={()=>{onFaceTransformSkip?.();openReport(true);}}/>;
   }
-  if(showFinale==="event"&&eventLookalike)return <ConnectedEventFinale match={eventLookalike} onContinue={()=>openReport(true)}/>;
-  if(showFinale==="event")return <FaceEventEnded onContinue={()=>openReport(true)}/>;
   if(showFinale)return <FaceFinale onContinue={()=>openReport(true)}/>;
   if(hasTheater&&!showReport&&!sample&&kind==="face"&&result.report.mode==="ai")return <FaceAdvisorPlayer
     report={result.report} consultation={consultation} request={faceVoiceRequest} portrait={portrait}
@@ -188,5 +184,3 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
       allowLan={allowLan} close={()=>setShare(false)}/>}
   </PhotoStage>;
 }
-
-function FaceEventEnded({onContinue}){return <section className="face-event finale-connected"><p>촬영 사진 표시가 종료되었습니다.</p><button type="button" onClick={onContinue}>리포트 보기</button></section>;}

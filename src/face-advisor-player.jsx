@@ -12,7 +12,7 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
   const [reason,setReason]=useState(""),[slow,setSlow]=useState(false);
   const [captionOnly,setCaptionOnly]=useState(false),[voiceStarted,setVoiceStarted]=useState(false),[visible,setVisible]=useState(()=>!document.hidden);
   const media=useRef(null),loaded=useRef([]),pending=useRef(null),clipIndex=useRef(-1),seekTarget=useRef(null);
-  const cueStart=useRef(null),deviceVoice=useRef(false),localTimer=useRef(null);
+  const recoveryUsed=useRef(new Set()),cueStart=useRef(null),deviceVoice=useRef(false),localTimer=useRef(null);
   const active=useRef(0),run=useRef(0),startup=useRef(null),wantsVoice=useRef(sound),callbacks=useRef({});
   const {scenes}=consultation,profile=faceAdvisors[report.faceAdvisorId];
   const enabled=Boolean(sound&&!captionOnly);
@@ -95,7 +95,11 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
     }).catch(error=>{
       if(token!==run.current||document.hidden||!wantsVoice.current)return;
       clearTimeout(startup.current);startup.current=null;
-      if(error?.name==="NotAllowedError"){setMode("blocked");setPlaying(false);}
+      if(error?.name==="NotAllowedError"&&!recoveryUsed.current.has(active.current)){
+        recoveryUsed.current.add(active.current);
+        setMode("loading");setPlaying(false);
+        setTimeout(()=>{if(token===run.current&&wantsVoice.current&&!document.hidden)playCurrent({resume:true});},360);
+      }
       else voiceUnavailable();
     });
   }
@@ -212,12 +216,10 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
     if(next){move(next.index);playCurrent();}
     else onComplete?.();
   }
-  const cloudRetryable=request&&!["missing","face_voice_http_403","face_voice_http_404","face_voice_daily_limit","face_voice_disabled","face_voice_already_requested","face_voice_no_script","face_voice_unusable_script","face_voice_wrong_profile"].includes(reason);
-  const note=enabled&&mode==="unavailable"?(reason==="device"?"이 기기의 한국어 읽기 음성을 시작하지 못했어요. 기기 설정을 확인하거나 자막으로 이어갈 수 있어요.":
-    "선택한 상담가 음성을 재생하지 못했어요. 다시 시도하거나 기기 기본 음성, 자막을 선택해 주세요."):
+  const note=enabled&&mode==="unavailable"?"상담이 현재 장면에서 멈췄습니다. 직원에게 알려 주세요.":
     enabled&&mode==="device"?"기기 기본 한국어 음성으로 읽고 있어요. 상담가 음성과는 다릅니다.":
-    enabled&&mode==="loading"?(slow?"상담가 음성 준비가 길어지고 있어요. 기다리거나 기기 기본 음성으로 들을 수 있어요.":"상담가 음성을 준비 중이에요. 음성 생성에는 풀이 대본만 ElevenLabs로 전송됩니다."):
-    enabled&&mode==="blocked"?"휴대폰에서 자동 재생이 멈췄어요. 아래 버튼을 누르면 이 장부터 들을 수 있어요.":
+    enabled&&mode==="loading"?(slow?"상담가 음성 준비가 길어지고 있어요. 음성이 준비되면 자동으로 시작합니다.":"상담가 음성을 준비 중이에요. 음성 생성에는 풀이 대본만 ElevenLabs로 전송됩니다."):
+    enabled&&mode==="blocked"?"상담 음성을 다시 연결하고 있어요.":
     holdForVoice?"상담 음성을 준비하고 있어요. 음성이 시작되면 첫 장면과 자막이 함께 나와요.":"";
   return <>
     <audio ref={media} preload="auto" hidden onTimeUpdate={updateCue} onEnded={finish} onPause={()=>{if(media.current?.paused)setPlaying(false);}}
@@ -236,9 +238,6 @@ export function FaceAdvisorPlayer({report,consultation,request,portrait,captured
       voiceOptions={note||report.faceConsultationStatus==="shortened"?<div className="photo-story-voice-options">
         {report.faceConsultationStatus==="shortened"&&<small>확인된 부분만 짧게 읽어 드립니다.</small>}
         {note&&<small role="status">{note}</small>}
-        {sound&&(mode==="blocked"||mode==="unavailable"&&cloudRetryable)&&<button type="button" className="photo-story-text-button" onClick={()=>{if(mode==="blocked")playCurrent();else{clipIndex.current=-1;setMode("idle");void prepare();}}}>음성 다시 재생</button>}
-        {enabled&&(mode==="blocked"||mode==="unavailable"||mode==="loading"&&slow)&&<button type="button" className="photo-story-text-button" onClick={useDeviceVoice}>기기 기본 음성으로 듣기</button>}
-        {enabled&&(mode==="blocked"||mode==="unavailable"||mode==="loading"&&slow)&&<button type="button" className="photo-story-text-button" onClick={selectCaption}>자막으로 계속</button>}
       </div>:null}/>
   </>;
 }

@@ -55,7 +55,7 @@ function FaceEndingChooser({value,onChange,disabled,available}){
 }
 
 const endingUnavailable={
- session:"실제 AI 테스트 시간이 끝났어요. 이 브라우저의 관리자 화면에서 다시 시작해 주세요.",
+ session:"운영 권한을 확인해 주세요. 이 기기에서 관리자 로그인이 필요합니다.",
  limit:"오늘 사진 연출 테스트 한도에 도달했어요.",
  paused:"사진 연출이 안전 한도 확인을 위해 일시 중지됐어요.",
  menu:"관리자 테스트에서 관상이 켜져 있지 않아요.",

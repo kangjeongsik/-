@@ -9,12 +9,8 @@ import {useAnnualScore} from "./use-annual-score.jsx";
 import {annualWaitBeat,annualWaitBeatTimes} from "./annual-theater-wait.js";
 
 const sceneryLeadMs=1100;
-const voiceStartupMs=11000;
 const qrHoldMs=60000;
 const closingFilmDeadlineMs=16000;
-const closingVoiceStartupMs=25000;
-const closingVoiceWatchdogMs=120000;
-const closingRecoveryMs=60000;
 
 function Set({season="prologue",scene,month,waiting=false,onClosingMediaSettled}){
   return <div className="time-set" data-season={season} aria-hidden="true">
@@ -74,8 +70,6 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
   const [closingReady,setClosingReady]=useState(false);
   const [closingMediaReady,setClosingMediaReady]=useState(false);
   const [closingSkipped,setClosingSkipped]=useState(false);
-  const [closingVoiceStalled,setClosingVoiceStalled]=useState(false);
-  const [closingCaptionOnly,setClosingCaptionOnly]=useState(false);
   const voiceRun=useRef(0),exited=useRef(false),exitRef=useRef(null);
   exitRef.current=demoExit??finish;
   function exit(){if(exited.current)return;exited.current=true;voiceRun.current++;voiceApi.current?.stop();exitRef.current?.();}
@@ -88,6 +82,7 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
   const month=scene?.month??null;
   const speech=annualCinematicSpeech(result,scene);
   const key=scene?.cue??scene?.id;
+  const voiceCue=key?"annual:"+key:null;
   const scenic=Boolean(theaterMediaFor(scene,month));
   const scenicIntro=scenic&&index<choiceIndex;
   const score=month?theaterMediaFor(scene,month):scene?.id==="summary"?"opening":scene?.id==="closing"?"closing":null;
@@ -115,19 +110,19 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
     if(!speech||!key)return;
     setReadKey(null);
     const token=++voiceRun.current;
-    voiceApi.current?.playScene(speech,{onFinished:()=>{if(token===voiceRun.current)setReadKey(key);}});
+    voiceApi.current?.playScene(speech,{sceneId:voiceCue,readyOnly:false,onFinished:()=>{if(token===voiceRun.current)setReadKey(key);}});
   };
   useEffect(()=>{
-    if(!visible||!voice||!speech||closingReady||closingCaptionOnly)return;
+    if(!visible||!voice||!speech||closingReady||!narration?.enabled)return;
     const scenicLead=scenicIntro&&!window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const timer=setTimeout(start,scenicLead?sceneryLeadMs:250);
     return()=>{clearTimeout(timer);voiceRun.current++;voiceApi.current?.stop();};
-  },[key,speech,voice,visible,scenicIntro,closingReady,closingCaptionOnly]);
+  },[key,speech,voice,visible,scenicIntro,closingReady,narration?.enabled]);
   useEffect(()=>{
     const upcoming=annualCinematicSpeech(result,nextScene);
-    if(voice&&upcoming)voiceApi.current?.prepareScene(upcoming);
-  },[key,nextScene?.body,voice,result.partial]);
-  const voiced=Boolean(narration?.enabled&&voice&&speech&&!closingCaptionOnly);
+    if(voice&&narration?.enabled&&upcoming&&!result.partial)void voiceApi.current?.prepareScene(upcoming);
+  },[key,nextScene?.body,voice,result.partial,narration?.enabled]);
+  const voiced=Boolean(voice&&speech);
   const closing=index===closingIndex;
   const showQr=closing&&(closingSkipped||closingReady&&(!scenic||closingMediaReady));
   useEffect(()=>{
@@ -140,41 +135,18 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
   function skipClosing(){
     voiceRun.current++;voiceApi.current?.stop();setClosingReady(true);setClosingSkipped(true);
   }
-  const voiceState=narration?.state;
+  const sameVoiceCue=Boolean(voiceCue&&narration?.sceneId===voiceCue);
   const finished=voiced&&readKey===key;
-  // A kiosk with a player stuck in its active state must offer recovery, not expose QR.
+  const revealReading=!voiced||finished||sameVoiceCue&&narration?.state==="playing";
+  const voiceFailed=voiced&&(!narration?.enabled||sameVoiceCue&&["unavailable","blocked","failed"].includes(narration?.state));
   useEffect(()=>{
-    if(!visible||!closing||closingReady||closingVoiceStalled||!voiced||voiceState!=="playing"||finished)return;
-    const timer=setTimeout(()=>{voiceRun.current++;voiceApi.current?.stop();setClosingVoiceStalled(true);},closingVoiceWatchdogMs);
+    if(!visible||(!canAdvance&&!closing)||closingReady||voiced&&!finished)return;
+    const delay=finished?1000:annualReadLimit({body:speech||scene?.body})+(scenicIntro?sceneryLeadMs:250);
+    const timer=setTimeout(()=>{
+      if(closing)setClosingReady(true);else go(index+1);
+    },delay);
     return()=>clearTimeout(timer);
-  },[visible,closing,closingReady,closingVoiceStalled,voiced,voiceState,finished]);
-  useEffect(()=>{
-    if(!visible||!closingVoiceStalled||showQr||!exitRef.current)return;
-    const timer=setTimeout(exit,closingRecoveryMs);
-    return()=>clearTimeout(timer);
-  },[visible,closingVoiceStalled,showQr]);
-  // Start the playback budget when narration is audible, not when its fetch starts.
-  // A separate fixed deadline keeps retry/stall loops from trapping the customer.
-  useEffect(()=>{
-    if(!visible||(!canAdvance&&!closing)||closing&&(closingVoiceStalled||closingReady||voiced&&voiceState==="playing"&&!finished))return;
-    const lead=scenicIntro?sceneryLeadMs:250;
-    const settle=()=>{
-      if(!closing){go(index+1);return;}
-      voiceRun.current++;voiceApi.current?.stop();
-      if(voiced&&!finished)setClosingVoiceStalled(true);else setClosingReady(true);
-    };
-    const delay=finished?(closing?0:1000):closing&&voiced
-      ?(voiceState==="unavailable"?0:closingVoiceStartupMs+lead)
-      :!voiced||voiceState==="unavailable"?annualReadLimit({body:speech||scene?.body})+lead
-      :voiceState==="playing"?annualReadLimit({speech,voice:true}):voiceStartupMs+lead;
-    const timer=setTimeout(settle,delay);
-    return()=>clearTimeout(timer);
-  },[visible,canAdvance,closing,closingReady,closingVoiceStalled,finished,voiced,voiceState,speech,key,index,scenicIntro]);
-  useEffect(()=>{
-    if(!visible||!voiced||!canAdvance||closing)return;
-    const timer=setTimeout(()=>go(index+1),voiceStartupMs+sceneryLeadMs+annualReadLimit({speech,voice:true}));
-    return()=>clearTimeout(timer);
-  },[visible,voiced,canAdvance,closing,speech,index]);
+  },[visible,canAdvance,closing,closingReady,voiced,finished,speech,key,index,scenicIntro]);
   useEffect(()=>{
     if(!visible||!waitingForChoice)return;
     const deadline=Date.now()+CONSULTATION_CHOICE_MS;
@@ -201,18 +173,18 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
     data-annual-scenery={scenic||undefined} data-annual-intro={scenicIntro||undefined} style={scenicIntro?{"--annual-intro-ms":sceneryLeadMs+"ms"}:undefined}>
     <Set season={season} scene={closingSkipped?null:scene} month={month} onClosingMediaSettled={closing?()=>setClosingMediaReady(true):undefined}/>
     <header className="time-header"><span>FORTUNE <b>시간의 극장</b></span>{program.sample&&<span className="time-sample">예시 풀이</span>}
-      {narration&&<NarrationMute voice={voice&&!closingCaptionOnly} onMute={()=>{voiceApi.current.stop();setClosingVoiceStalled(false);setVoice(false);onVoiceChange?.(false);}} onEnable={onVoiceChange&&!closingCaptionOnly?()=>{onVoiceChange(true);setVoice(true);}:undefined}/>}
-      {closingVoiceStalled&&!showQr&&<div className="time-closing-recovery" role="status"><p>마지막 음성을 끝까지 재생하지 못했어요.</p><button type="button" onClick={()=>{setClosingVoiceStalled(false);void voiceApi.current?.unlock?.();start();}}>음성 다시 재생</button><button type="button" onClick={()=>{setClosingCaptionOnly(true);setClosingVoiceStalled(false);}}>자막으로 마무리</button></div>}
-      {!closing&&!closingReady&&narration?.state==="unavailable"&&voice&&speech&&<span role="status">음성을 재생하지 못했어요. 자막으로 계속 진행됩니다. <button type="button" onClick={()=>{void voiceApi.current.unlock?.();start();}}>음성 다시 재생</button></span>}
+      {narration&&!voiceFailed&&<NarrationMute voice={voice} onMute={()=>{voiceApi.current.stop();setVoice(false);onVoiceChange?.(false);}} onEnable={onVoiceChange?()=>{onVoiceChange(true);setVoice(true);}:undefined}/>}
+      {voiced&&!revealReading&&<p role="status">{voiceFailed?"상담 음성을 불러오지 못했어요. 접수와 이 장면은 그대로 유지됩니다. 직원에게 알려 주세요.":"상담 음성을 준비하고 있어요."}</p>}
     </header>
     <section key={key??"topic"} className="time-copy" aria-label="신년운세 이야기">
       <p className="time-kicker">{month?scene.phase:scene?.label??"한 해 돌아보기"}</p>
       <h1 ref={heading} tabIndex={-1}>{title}</h1>
-      {remembrance?<ul className="time-remember-cards" aria-label="기억할 달과 장면">
+      {door&&index===choiceIndex&&<p className="time-selection">선택한 이야기 · {scene?.label}</p>}
+      {revealReading&&(remembrance?<ul className="time-remember-cards" aria-label="기억할 달과 장면">
         {scene.cards.map(card=><li key={card.month}><strong>{card.month}월</strong><p>{card.text}</p></li>)}
       </ul>:scene&&<div className="time-reading">
         <p>{month?speech.slice(scene.title.length+2)||scene.body:speech||scene.body}</p>
-      </div>}
+      </div>)}
       {index===choiceIndex&&!door&&<div className="time-doors" aria-label="관심 분야">
         {program.branches.map(x=><button key={x.id} type="button" onClick={()=>{setReadKey(null);setDoor(selected=>selected??x.id);}}><span>{x.mark} · {x.label}</span><strong>{x.title}</strong></button>)}
       </div>}
@@ -227,7 +199,7 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
     {showQr&&<nav className="time-actions time-exit" aria-label="체험 종료"><button type="button" className="time-primary" onClick={exit}>처음으로</button>{!program.sample&&<p className="time-foot">남은 시간 {qrSeconds}초 · 시간 종료 후 첫 화면으로 돌아갑니다.</p>}</nav>}
     <footer className="time-timeline" aria-label="계절별 상담 진행">
       {seasons.map((x,i)=><span key={x.id} aria-current={season===x.id?"step":undefined} data-visited={Boolean(month&&month>[5,8,11,12][i]||index>=choiceIndex)||undefined}><small>{x.mark}</small> {x.label}</span>)}
-      {(canAdvance||closing&&!showQr)&&<ConsultationSkip onClick={closing?skipClosing:()=>go(index+1)}/>}
+      {!voiceFailed&&(canAdvance||closing&&!showQr)&&<ConsultationSkip onClick={closing?skipClosing:()=>go(index+1)}/>}
     </footer>
   </main>;
 }

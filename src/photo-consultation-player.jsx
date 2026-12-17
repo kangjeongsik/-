@@ -10,7 +10,7 @@ import {ConsultationSkip,NarrationMute} from "./consultation-playback-controls.j
 export function PhotoConsultationPlayer({portrait,capturedPhoto,kind,report,consultation,speak,stop,sound,onVoiceChange,onSceneChange,theater=false,onReport,onComplete,sample,focusRef,advisor,faceNotice="",autoStart=false,startIndex=0}){
   const [index,setIndex]=useState(startIndex),[playing,setPlaying]=useState(autoStart||Boolean(faceNotice)),[audio,setAudio]=useState(false);
   const [muted,setMuted]=useState(false),[voiceFailed,setVoiceFailed]=useState(false);
-  const retryCurrent=useRef(null);
+  const guardFace=kind==="face"&&theater&&!faceNotice;
   const voiceEnabled=sound&&!muted;
   const mute=()=>{voice.current.stop?.();setMuted(true);onVoiceChange?.(false);};
   const enable=onVoiceChange?()=>{onVoiceChange(true);setMuted(false);}:undefined;
@@ -56,7 +56,10 @@ export function PhotoConsultationPlayer({portrait,capturedPhoto,kind,report,cons
       settled=true;
       clearTimeout(guard);
       if(submitted)voice.current.stop?.();
-      if(voiceEnabled&&chosen!=="")setVoiceFailed(true);
+      if(voiceEnabled&&chosen!==""){
+        setVoiceFailed(true);
+        if(guardFace){setShown(null);setAudio(false);return;}
+      }
       setShown(index);setAudio(false);
       advance(theater?(kind==="face"?captionSchedule?.[index]:undefined)??(scene.paragraph?Math.min(45000,Math.max(7500,Array.from(scene.text).length*150)):captionSchedule?.[index]??photoStoryPause(scene,opening,false)):readingMs);
     };
@@ -69,20 +72,20 @@ export function PhotoConsultationPlayer({portrait,capturedPhoto,kind,report,cons
     };
     const attempt=()=>{
       clearTimeout(waiting);waiting=undefined;clearTimeout(guard);settled=false;voiceStarted=false;submitted=false;
-      setShown(index);setAudio(false);setVoiceFailed(false);
+      setShown(guardFace&&voiceEnabled&&chosen!==""?null:index);setAudio(false);setVoiceFailed(false);
       submitted=voiceEnabled&&Boolean(voice.current.speak?.(kind==="palm"?palmSpeech(scene.text):scene.text,scene.rate,finishSpeech,{
         ...(theater&&chosen!==undefined?{voiceURI:chosen}:{}),onStart:voiceBegan,onError:fallback
       }));
       if(!submitted)fallback();
       else if(!voiceStarted&&!settled)guard=setTimeout(fallback,3200);
     };
-    retryCurrent.current=attempt;attempt();
+    attempt();
     return()=>{
-      active=false;retryCurrent.current=null;clearTimeout(waiting);clearTimeout(guard);
+      active=false;clearTimeout(waiting);clearTimeout(guard);
       if(submitted)voice.current.stop?.();
     };
-  },[index,last,playing,scene,voiceEnabled,theater,playback,captionSchedule,chosen,kind,faceNotice]);
-  const go=next=>{if(next>=playback.scenes.length){setPlaying(false);voice.current.onReport?.();return;}setStarted(true);setShown(next);setIndex(next);setPlaying(true);};
+  },[index,last,playing,scene,voiceEnabled,theater,playback,captionSchedule,chosen,kind,faceNotice,guardFace]);
+  const go=next=>{if(next>=playback.scenes.length){setPlaying(false);voice.current.onReport?.();return;}setStarted(true);setShown(guardFace&&voiceEnabled&&chosen!==""?null:next);setIndex(next);setPlaying(true);};
   if(theater){
     const visibleIndex=started?(shown??-1):-1;
     const options=faceNotice?<p className="photo-face-verified-note" role="status">{faceNotice}</p>:!started&&<div className="photo-story-voice-options">
@@ -92,10 +95,10 @@ export function PhotoConsultationPlayer({portrait,capturedPhoto,kind,report,cons
       </select></label>
       <small>{!sound?"음향이 꺼져 있어 자막으로 진행합니다.":voices.length?"인사 영상과 별개입니다. PC 시험 음성을 직접 고를 수 있습니다.":"이 브라우저에서 사용할 수 있는 한국어 로컬 음성이 없어 자막으로 진행합니다."}</small>
     </div>;
-    const retryVoice=voiceEnabled&&voiceFailed?<div className="photo-story-voice-options"><small role="status">음성을 재생하지 못했어요. 자막으로 계속 진행됩니다.</small><button type="button" className="photo-story-text-button" onClick={()=>retryCurrent.current?.()}>음성 다시 재생</button></div>:null;
+    const voiceNotice=voiceEnabled&&voiceFailed?<div className="photo-story-voice-options"><small role="status">{guardFace?"상담이 현재 장면에서 멈췄습니다. 직원에게 알려 주세요.":"음성을 재생하지 못했어요."}</small></div>:null;
     return <PhotoConsultationTheater portrait={portrait} capturedPhoto={capturedPhoto} kind={kind} report={report} consultation={playback}
-    scene={visibleIndex>=0?playback.scenes[visibleIndex]:null} index={visibleIndex} playing={playing} audio={audio}
-    toggle={()=>go(index)} go={go} canStart={!started} voiceEnabled={voiceEnabled} onMute={mute} onEnable={enable} onReport={onReport} sample={sample} focusRef={focusRef} advisor={advisor} voiceOptions={retryVoice?<>{options}{retryVoice}</>:options}/>;
+    scene={visibleIndex>=0?playback.scenes[visibleIndex]:null} index={visibleIndex} holdForVoice={guardFace&&voiceEnabled&&visibleIndex<0&&started} playing={playing&&(!guardFace||visibleIndex>=0)} audio={audio}
+    toggle={()=>go(index)} go={go} canStart={!started} voiceEnabled={voiceEnabled} onMute={mute} onEnable={enable} onReport={onReport} sample={sample} focusRef={focusRef} advisor={advisor} voiceOptions={voiceNotice?<>{options}{voiceNotice}</>:options}/>;
   }
   return <section aria-label="명인 상담" className="photo-consultation-player">
     <header><div><small>FORTUNE 명인</small><h2>{consultation.title}</h2></div>
@@ -106,7 +109,6 @@ export function PhotoConsultationPlayer({portrait,capturedPhoto,kind,report,cons
       <p>{scene.text}</p>
     </div>
     <div className="photo-actions">
-      {voiceEnabled&&voiceFailed&&<button type="button" className="photo-story-text-button" onClick={()=>retryCurrent.current?.()}>음성 다시 재생</button>}
       {!started&&!playing?<button type="button" className="photo-primary" onClick={()=>go(index)}>상담 시작</button>:
         !last&&<ConsultationSkip onClick={()=>go(index+1)}/>}
     </div>

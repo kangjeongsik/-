@@ -14,7 +14,7 @@ const renderer=Reconciler({
  removeChildFromContainer:noop,insertBefore:noop,insertInContainerBefore:noop,clearContainer:noop,detachDeletedInstance:noop,
  prepareUpdate:()=>true,commitUpdate:noop,commitTextUpdate:noop,shouldSetTextContent:()=>false,finalizeInitialChildren:()=>false
 });
-const audio={};
+const audio={pause:noop,play:()=>Promise.resolve(),addEventListener:noop,removeEventListener:noop,removeAttribute:noop,load:noop};
 const compiled=await build({entryPoints:["src/annual-theater.jsx"],bundle:true,platform:"node",write:false,
  format:"cjs",external:["react"],loader:{".css":"empty"},plugins:[{name:"isolate-media",setup(b){
   b.onResolve({filter:/^\.\/(report-qr|annual-theater-media.jsx|use-annual-score.jsx)$/},({path})=>({path,namespace:"mock"}));
@@ -42,65 +42,98 @@ function cabinet(t){
    return find(root.current);
  };
  const result={type:"annual",annualYear:2027,readingDate:"2026-12-12",report:{mode:"ai",sections:["summary","spring","summer","autumn","winter","closing","wealth","career","love",...Array.from({length:12},(_,i)=>"month"+(i+1))].map(key=>({key,body:"Sample "+key+"."}))}};
- const spoken=[],finishes=[]; const narration={enabled:true,state:"loading",prepareScene:noop,stop:noop,playScene:(text,{onFinished})=>spoken.push({text,onFinished})};
- const render=state=>{narration.state=state;paint(React.createElement(AnnualTheater,{result,narration,soundOn:true,finish:()=>finishes.push(1)}));};
+ const spoken=[],finishes=[]; const narration={enabled:true,state:"loading",prepareScene:noop,stop:noop,playScene:(text,{onFinished,sceneId})=>spoken.push({text,onFinished,sceneId})};
+ const render=(state,sceneId=spoken.at(-1)?.sceneId)=>{narration.state=state;narration.sceneId=sceneId;paint(React.createElement(AnnualTheater,{result,narration,soundOn:true,finish:()=>finishes.push(1)}));};
  const click=p=>{p.onClick();renderer.flushPassiveEffects();};
  const skip=()=>click(byType("button",p=>p.className==="consultation-skip"));
- return {render,tick,byType,skip,click,finishes,spoken,cue:()=>byType("main")["data-annual-cue"]};
+ return {paint,render,tick,byType,skip,click,finishes,spoken,cue:()=>byType("main")["data-annual-cue"]};
 }
-test("annual late voice should not cut",t=>{
- const {render,tick,cue}=cabinet(t);render("loading");tick(9000);render("playing");tick(2000);assert.equal(cue(),"opening");
+test("annual hides content until its own audio plays, never advances before natural end",t=>{
+ const {render,tick,cue,byType,spoken}=cabinet(t);
+ const reading=()=>byType("div",p=>p.className==="time-reading");
+ render("loading");tick(60000);assert.equal(cue(),"opening");assert.equal(reading(),undefined);
+ render("playing","annual:stale");tick(300);assert.equal(reading(),undefined);
+ render("playing");tick(60000);assert.equal(cue(),"opening");assert.ok(reading());
+ spoken.at(-1).onFinished();render("ended");tick(900);assert.equal(cue(),"opening");
+ tick(200);assert.notEqual(cue(),"opening");assert.equal(reading(),undefined);
 });
-test("annual keeps final QR for a minute after speech; no selection advances to closing",t=>{
+test("annual keeps a failed cue and receipt with no automatic subtitles, retry, or abandonment",t=>{
+ const {render,tick,cue,byType,finishes}=cabinet(t);
+ render("loading");tick(1700);render("unavailable");tick(200000);
+ assert.equal(cue(),"opening");assert.deepEqual(finishes,[]);assert.equal(byType("div",p=>p.className==="time-reading"),undefined);
+ assert.equal(byType("button",p=>p.children==="음성 다시 재생"),undefined);
+ assert.equal(byType("button",p=>p.className==="consultation-skip"),undefined);
+});
+test("annual deliberate mute before failure still uses caption-led timing",t=>{
+ const {render,tick,cue,byType,click}=cabinet(t);render("loading");tick(13500);
+ assert.equal(cue(),"opening");
+ click(byType("button",p=>p.className==="consultation-narration-mute"));
+ const before=cue();tick(12500);assert.notEqual(cue(),before);
+});
+test("annual no-choice advances to closing; QR stays hidden until both voice and closing film finish",t=>{
  const {render,tick,cue,byType,skip,finishes,spoken}=cabinet(t);
  render("idle");
  for(let n=0;n<8&&!byType("div",p=>p.className==="time-doors");n++)skip();
  assert.ok(byType("div",p=>p.className==="time-doors"));
  tick(21900);assert.equal(cue(),undefined);tick(100);assert.equal(cue(),"closing");
- tick(300);render("playing");tick(2000);
- const film=byType("annual-media",p=>p.scene?.id==="closing");
- assert.ok(film);film.onClosingMediaSettled();renderer.flushPassiveEffects();
- tick(18000);assert.equal(byType("aside"),undefined);assert.deepEqual(finishes,[]);
- assert.equal(spoken.at(-1).text,"Sample closing.");spoken.at(-1).onFinished();renderer.flushPassiveEffects();render("ended");
- tick(10);assert.ok(byType("aside"));
+ tick(300);render("playing");
+ byType("annual-media",p=>p.scene?.id==="closing").onClosingMediaSettled();renderer.flushPassiveEffects();
+ tick(5000);assert.equal(byType("aside"),undefined);assert.deepEqual(finishes,[]);
+ assert.equal(spoken.at(-1).text,"Sample closing.");
+ spoken.at(-1).onFinished();render("ended");tick(1100);assert.ok(byType("aside"));
  tick(59800);assert.deepEqual(finishes,[]);tick(500);assert.deepEqual(finishes,[1]);
 });
-test("annual waiting or stalled voice is bounded and muted playback remains caption-led",t=>{
- const {render,tick,cue,byType,click}=cabinet(t);render("loading");tick(13500);
- assert.notEqual(cue(),"opening");
- click(byType("button",p=>p.className==="consultation-narration-mute"));
- const before=cue();tick(8500);assert.notEqual(cue(),before);
+test("annual failed epilogue preserves current scene and does not reveal QR",t=>{
+ const {render,tick,cue,byType,skip,finishes}=cabinet(t);
+ render("idle");
+ for(let n=0;n<8&&!byType("div",p=>p.className==="time-doors");n++)skip();
+ tick(22300);assert.equal(cue(),"closing");render("unavailable");tick(200000);
+ assert.equal(cue(),"closing");assert.equal(byType("aside"),undefined);assert.deepEqual(finishes,[]);
+ assert.equal(byType("button",p=>p.className==="consultation-skip"),undefined);
 });
 
 
-test("annual QR waits for the closing film or deliberate skip even when closing voice ends first",t=>{
- const {render,tick,byType,skip,spoken}=cabinet(t);
- render("idle");
- for(let n=0;n<8&&!byType("div",p=>p.className==="time-doors");n++)skip();
- tick(22000);tick(300);render("playing");
- spoken.at(-1).onFinished();render("ended");tick(100);
- assert.equal(byType("aside"),undefined);
- skip();tick(100);assert.ok(byType("aside"));
+const filmBundle=await build({entryPoints:["src/consultation-film.jsx"],bundle:true,platform:"node",write:false,
+ format:"cjs",external:["react","react-dom"],loader:{".css":"empty"},plugins:[{name:"isolate-photo-media",setup(b){
+  b.onResolve({filter:/^\.\/photo-(film|capture)(?:\.js)?$/},({path})=>({path,namespace:"mock-photo"}));
+  b.onLoad({filter:/.*/,namespace:"mock-photo"},()=>({contents:'export const photoFilm=()=>null,PhotoGeometry=()=>null,artwork=()=>null;'}));
+ }}]});
+const filmModule={exports:{}};
+new Function("module","require",filmBundle.outputFiles[0].text)(filmModule,createRequire(import.meta.url));
+const {ConsultationOpening,ConsultationFilm}=filmModule.exports;
+test("pre-report Saju stage reaches analysis with voice unavailable and without requesting narration",t=>{
+ const {paint,tick,byType}=cabinet(t);
+ const calls=[];
+ const narration={enabled:false,state:"unavailable",stop:noop,playScene:()=>calls.push("dynamic"),playTarotOpening:()=>calls.push("fixed")};
+ paint(React.createElement(ConsultationOpening,{kind:"saju",voice:true,narration,finish:()=>calls.push("finish")}));
+ assert.ok(byType("p",p=>p.children==="첫 상담 장면을 준비하고 있어요."));
+ tick(1400);
+ assert.deepEqual(calls,["finish"]);
 });
-
-test("failed closing voice requires a choice before displaying the QR; caption finish remains usable",t=>{
- const {render,tick,byType,skip,click}=cabinet(t);
- render("idle");
- for(let n=0;n<8&&!byType("div",p=>p.className==="time-doors");n++)skip();
- tick(22000);tick(300);render("unavailable");tick(100);
- assert.equal(byType("aside"),undefined);
- assert.ok(byType("div",p=>p.className==="time-closing-recovery"));
- click(byType("button",p=>p.children==="자막으로 마무리"));
- tick(17000);assert.ok(byType("aside"));
+test("Tarot fixed opening ignores stale playback and hands off only at natural sound end",t=>{
+ const {paint,tick,byType}=cabinet(t);
+ const calls=[];
+ const narration={enabled:true,state:"loading",sceneId:"old",stop:noop,playTarotOpening:options=>calls.push(options)};
+ const render=()=>paint(React.createElement(ConsultationOpening,{kind:"tarot",voice:true,narration,finish:()=>calls.push("finish")}));
+ render();tick(33000);
+ assert.equal(calls.length,1);assert.equal(calls[0].sceneId,"opening:tarot");
+ assert.equal(byType("p",p=>p.children==="모든 이야기를 기억하려 애쓰지 않으셔도 됩니다."),undefined);
+ narration.sceneId=calls[0].sceneId;narration.state="playing";render();
+ assert.ok(byType("p",p=>p.children==="모든 이야기를 기억하려 애쓰지 않으셔도 됩니다."));
+ calls[0].onFinished();tick(100);assert.equal(calls.at(-1),"finish");
 });
-test("long-stuck closing audio enters recovery then returns unattended without ever showing QR",t=>{
- const {render,tick,byType,skip,finishes}=cabinet(t);
- render("idle");
- for(let n=0;n<8&&!byType("div",p=>p.className==="time-doors");n++)skip();
- tick(22000);tick(300);render("playing");tick(119000);
- assert.equal(byType("aside"),undefined);
- assert.equal(byType("div",p=>p.className==="time-closing-recovery"),undefined);
- tick(1300);assert.ok(byType("div",p=>p.className==="time-closing-recovery"));
- assert.equal(byType("aside"),undefined);
- tick(60000);assert.deepEqual(finishes,[1]);assert.equal(byType("aside"),undefined);
+test("result-ready Saju hides reading on wrong audio id and stays in place on terminal failure",t=>{
+ const {paint,tick,byType}=cabinet(t);
+ const calls=[];
+ const narration={enabled:true,state:"loading",sceneId:"prior",stop:noop,prepareScene:noop,playScene:(text,options)=>calls.push({text,...options})};
+ const result={id:"synthetic-saju",type:"saju",partial:true,report:{mode:"ai",sections:[{key:"today",title:"오늘",body:"오늘의 첫 시험 문장입니다."},{key:"work",title:"일",body:"오늘의 두 번째 시험 문장입니다."}]}};
+ const render=()=>paint(React.createElement(ConsultationFilm,{result,settings:{},music:false,volume:0,soundOn:true,narration,finish:()=>calls.push("finish")}));
+ render();const video=byType("video");if(video)video.onEnded();tick(5000);
+ const reading=()=>byType("p",p=>p.className==="film-reading");
+ assert.ok(calls[0]?.sceneId?.startsWith("film:saju:"));assert.equal(reading(),undefined);
+ narration.state="playing";render();tick(2000);assert.equal(reading(),undefined);
+ narration.sceneId=calls[0].sceneId;render();tick(2000);assert.ok(reading());
+ narration.state="unavailable";render();tick(200000);
+ assert.equal(reading(),undefined);assert.equal(calls.length,1);
+ assert.equal(byType("button",p=>p.children==="음성 다시 재생"),undefined);
 });

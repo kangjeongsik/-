@@ -3,7 +3,7 @@ const numbers={3:"삼",2:"이",1:"일"};
 const cues=["prepare","3","2","1"];
 
 export function createFaceCaptureCue(getVolume,{recordings=true}={}){
-  let current=null,engine=null,context=null,source=null,gain=null,closed=false;
+  let current=null,engine=null,context=null,source=null,gain=null,closed=false,html=null,generation=0;
   const buffers=new Map();
   const fetches=new Set();
   function prime(){
@@ -26,6 +26,8 @@ export function createFaceCaptureCue(getVolume,{recordings=true}={}){
     }catch{}
   }
   function stop(){
+    generation++;
+    if(html){html.pause();html.removeAttribute("src");html=null;}
     if(source){try{source.stop();source.disconnect();gain?.disconnect();}catch{}source=null;gain=null;}
     if(current){current=null;try{engine?.cancel();}catch{}}
   }
@@ -41,6 +43,9 @@ export function createFaceCaptureCue(getVolume,{recordings=true}={}){
         source.connect(gain).connect(context.destination);source.start();return;
       }catch{stop();}
     }
+    const token=generation;
+    function fallback(){
+      if(token!==generation||closed)return;
     try{
       engine=window.speechSynthesis;
       const voice=engine?.getVoices().find(v=>v.localService&&/^ko(?:-|$)/i.test(v.lang));
@@ -50,6 +55,18 @@ export function createFaceCaptureCue(getVolume,{recordings=true}={}){
       utterance.onend=utterance.onerror=()=>{if(current===utterance)current=null;};
       current=utterance;engine.resume();engine.speak(utterance);
     }catch{current=null;}
+    }
+    if(recordings&&cues.includes(String(step))){
+      try{
+        const player=new Audio("/face-capture-audio/"+step+".wav");
+        player.volume=Math.min(1,Math.max(0,volume));html=player;
+        void player.play().catch(()=>{
+          if(token===generation&&html===player){player.pause();html=null;fallback();}
+        });
+        return;
+      }catch{}
+    }
+    fallback();
   }
   function dispose(){
     stop();closed=true;buffers.clear();

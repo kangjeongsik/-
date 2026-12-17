@@ -93,19 +93,32 @@ test("face holds the first scene even if the mobile voice arrives after two capt
  assert.equal(byType("theater").index,1);
 });
 
-test("live report without cloud voice credential cannot begin silent; device voice is explicit and synchronized",t=>{
+test("live report without branded voice holds cues and never offers manual retries",t=>{
  const {tick,byType,finishes}=cabinet(t,{request:null});
  const spoken=[];
- globalThis.SpeechSynthesisUtterance=class{constructor(text){this.text=text;}};
  window.speechSynthesis={getVoices:()=>[{lang:"ko-KR",name:"Korean local",localService:true}],resume:noop,cancel:noop,speak:s=>spoken.push(s)};
  tick(35000);
- assert.equal(byType("theater").index,-1);assert.equal(finishes.length,0);
- const alternate=React.Children.toArray(byType("theater").voiceOptions.props.children).find(e=>e.type==="button"&&e.props.children==="\uae30\uae30 \uae30\ubcf8 \uc74c\uc131\uc73c\ub85c \ub4e3\uae30")?.props;
- assert.ok(alternate);alternate.onClick();renderer.flushPassiveEffects();
+ const theater=byType("theater");
+ assert.equal(theater.index,-1);assert.equal(finishes.length,0);
+ assert.equal(React.Children.toArray(theater.voiceOptions.props.children).filter(e=>e.type==="button").length,0);
+ assert.deepEqual(spoken,[]);
+});
+
+test("face retries blocked playback once on the same loaded media without a retry button",async t=>{
+ const {tick,byType,host}=cabinet(t);
+ let attempts=0;
+ host.play=function(){
+   attempts++;
+   if(attempts===1)return Promise.reject(new DOMException("autoplay","NotAllowedError"));
+   this.paused=false;return new Promise(resolve=>{resolvePlayback=resolve;});
+ };
+ tick(100);await new Promise(r=>setImmediate(r));renderer.flushPassiveEffects();
+ const source=host.src;
+ assert.equal(attempts,1);assert.equal(byType("theater").index,-1);
+ tick(400);
+ assert.equal(attempts,2);assert.equal(host.src,source);
+ byType("audio").onLoadedMetadata();resolvePlayback();await new Promise(r=>setImmediate(r));renderer.flushPassiveEffects();
  assert.equal(byType("theater").index,-1);
- assert.equal(spoken[0].text,"first");
- spoken[0].onstart();renderer.flushPassiveEffects();assert.equal(byType("theater").index,0);
- spoken[0].onend();renderer.flushPassiveEffects();tick(250);assert.equal(spoken[1].text,"second");
- spoken[1].onstart();renderer.flushPassiveEffects();assert.equal(byType("theater").index,1);
- spoken[1].onend();renderer.flushPassiveEffects();assert.equal(finishes.length,1);
+ host.currentTime=.15;byType("audio").onTimeUpdate();renderer.flushPassiveEffects();
+ assert.equal(byType("theater").index,0);
 });

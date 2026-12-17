@@ -408,12 +408,15 @@ export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=f
     void take(true);
   }
   function countdown(){
-    if(count!==null||capturing||timer.current!==null)return;
-    let left=3;setCount(left);
-    timer.current=setInterval(()=>{
-      left--;setCount(left||null);
-      if(!left){clearInterval(timer.current);timer.current=null;void take();}
-    },1000);
+    if(count!==null||capturing||timer.current!==null||faceTimer.current)return;
+    primeFaceCue();
+    faceTimer.current=startFaceCaptureCountdown({
+      prepareMs:3200,
+      isStable:()=>Boolean(stream.current)&&!document.hidden,
+      onStep:step=>{setCount(step);faceCue.current?.play(step);},
+      onCancel:()=>{stopFaceCountdown();setCount(null);},
+      onCapture:()=>{stopFaceCountdown();setCount(null);void take();}
+    });
   }
   function retake(){
     setSelection({});

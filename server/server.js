@@ -1,3 +1,5 @@
+import {faceAdvisors} from "../src/face-advisors.js";
+import {createVoiceMetadataCheck,paidVoiceConfigured} from "./paid-voice-readiness.js";
 import {facePhotoGatePassed} from "../src/face-age-gate.js";
 import {createLiveTarot} from "./tarot-live.js";
 import {newTarotReceipt,projectTarotPublic,tarotLiveEdition,tarotLivePolicy,tarotReceiptLimits,tarotShareKeys,tarotStarter} from "./tarot-release.js";
@@ -46,7 +48,8 @@ app.use((q,s,next)=>((q.method==="POST"&&q.path==="/api/report"&&(q.get("x-fortu
 app.use((req,res,next)=>{res.setHeader("Access-Control-Allow-Origin","*");res.setHeader("Access-Control-Allow-Headers","Content-Type, X-Fortune-Face-Portrait");res.setHeader("Access-Control-Allow-Methods","GET,POST,OPTIONS");if(req.method==="OPTIONS")return res.sendStatus(204);next()});
 const ai=process.env.OPENAI_API_KEY?new OpenAI({apiKey:process.env.OPENAI_API_KEY}):null;
 const localReports=process.argv.includes("--local-reports");
-const publicPrelaunch=!localReports&&isPublicPrelaunch(process.env.RENDER_EXTERNAL_HOSTNAME);
+const customerValidation=!localReports&&isCustomerValidation(process.env.VITE_FORTUNE_SITE_MODE);
+const publicPrelaunch=!localReports&&isPublicPrelaunch(process.env.RENDER_EXTERNAL_HOSTNAME,process.env.VITE_FORTUNE_SITE_MODE);
 let configuredShareOrigin=localReports?null:shareOrigin(process.env.FORTUNE_SHARE_ORIGIN);
 let shareStatus;
 const localResultCache=createLocalResultCache(),renderFieldCache=createLocalResultCache();
@@ -282,23 +285,33 @@ const paidBomisori=createBomisoriVoice({scope:"production",transaction:pool?work
 const tarotRehearsalBomisori=createBomisoriVoice({scope:"rehearsal",transaction:pool?work=>budgetTransaction(work,"tarotRehearsalVoice"):null});
 const tarotPaidBomisori=createBomisoriVoice({scope:"production",env:{...process.env,FORTUNE_BOMISORI_PAID_VOICE:process.env.FORTUNE_TAROT_LIVE_VOICE==="0"?"0":"1"},transaction:pool?work=>budgetTransaction(work,"tarotVoice"):null});
 const tarotLiveEnabled=process.env.FORTUNE_TAROT_LIVE_V3!=="0";
+const commercialVoiceApproved=process.env.VITE_FORTUNE_SITE_MODE==="production"&&process.env.FORTUNE_PAID_RELEASE_APPROVED==="1";
+const saleVoiceConfigured=(product,settings)=>paidVoiceConfigured(product,{
+  commercialApproved:commercialVoiceApproved,brandedEnabled:paidBomisori.enabled,
+  tarotEnabled:tarotLiveEnabled&&tarotPaidBomisori.enabled,handbookEnabled:settings.consultantVoiceEnabled
+});
+const confirmVoiceProvider=createVoiceMetadataCheck({apiKey:process.env.ELEVENLABS_VOICE_READ_KEY||process.env.ELEVENLABS_API_KEY,voiceId:faceAdvisors.female.voiceId});
 app.get("/api/settings",asyncRoute(async(q,s)=>{
  const settings=await readSettings();
  const allOffers=catalogFor(settings,configuredStore,saleDay(),true,configuredDevice)
    .map(item=>isPhotoProduct(item.key)?{...item,sellable:false}:item);
- const menuOffers=publicPrelaunch?rehearsalOffers(allOffers,(await getData("rehearsalMenu"))??rehearsalKeys,annualSaleYear(saleDay(),"seasonal")):allOffers;
+ const menuOffers=publicPrelaunch?rehearsalOffers(allOffers,
+   customerValidation?rehearsalKeys:(await getData("rehearsalMenu"))??rehearsalKeys,
+   annualSaleYear(saleDay(),"seasonal")):allOffers;
  const offers=menuOffers.filter(item=>item.sellable);
  if(q.headers["x-fortune-kiosk"]==="1")lastDeviceContact=new Date().toISOString();
  const {stores,catalog,exchangeRate,technicalCosts,aiBudgetByProduct,...publicSettings}=settings;
  s.json({...publicSettings,faceFinaleMode:publicFaceFinaleMode(settings.faceFinaleMode),storeName:stores?.[configuredStore]?.name??settings.storeName,offers,menuOffers,
    kioskBuildVersion:version,shareOrigin:configuredShareOrigin,shareStatus,mockPayments,
-   paymentStatus:paymentReadiness(settings.paymentProvider??"mock",mockPayments),
+   saleVoiceReady:Object.fromEntries(allOffers.map(item=>[item.key,!localReports&&!publicPrelaunch&&saleVoiceConfigured(item.key,settings)])),
+   paymentStatus:customerValidation?"unavailable":paymentReadiness(settings.paymentProvider??"mock",mockPayments),
    resultVoiceAvailable:Boolean(!localReports&&resultVoice(settings)),
    bomisoriVoiceAvailable:!localReports&&!publicPrelaunch&&!mockPayments&&paidBomisori.enabled,
    tarotBomisoriVoiceAvailable:!localReports&&!publicPrelaunch&&!mockPayments&&tarotLiveEnabled&&tarotPaidBomisori.enabled});
 }));
 const rehearsalPinAttempts=new Map();
-const rehearsalSessionsActive=rehearsalSessions(), rehearsalResults=new Map(), annualVoiceDrafts=new Map();
+const operatorSessionMs=customerValidation?8*60*60*1000:rehearsalTrialMs;
+const rehearsalSessionsActive=rehearsalSessions(Date.now,{ttlMs:operatorSessionMs}), rehearsalResults=new Map(), annualVoiceDrafts=new Map();
 const sweepRehearsalResults=()=>{for(const [key,value] of rehearsalResults)if(Date.parse(value.expiresAt)<=Date.now())rehearsalResults.delete(key);};
 if(publicPrelaunch)setInterval(()=>{sweepRehearsalResults();renderFieldCache.sweep();},60000).unref();
 const rehearsalOrigin=q=>q.get("origin")==="https://"+process.env.RENDER_EXTERNAL_HOSTNAME&&
@@ -344,7 +357,7 @@ app.post("/api/admin/rehearsal-menu",asyncRoute(async(q,s)=>{
    if(q.body.live&&!rehearsalLiveReady())return s.status(503).json({code:"ai_budget_unconfigured"});
    if(Object.hasOwn(q.body,"deviceLabel")&&(!q.body.live||q.body.deviceLabel!=="pc1"))return s.sendStatus(400);
    if(q.body.live)rehearsalSessionsActive.start(q,s,{deviceLabel:q.body.deviceLabel});else rehearsalSessionsActive.stop(q,s);
-   return s.json({enabled:q.body.live,remainingMs:q.body.live?rehearsalTrialMs:0,ready:rehearsalLiveReady(),photoReady:q.body.live&&Boolean(photoVisionConfig()),bomisoriReady:q.body.live&&rehearsalBomisori.enabled});
+   return s.json({enabled:q.body.live,remainingMs:q.body.live?operatorSessionMs:0,ready:rehearsalLiveReady(),photoReady:q.body.live&&Boolean(photoVisionConfig()),bomisoriReady:q.body.live&&rehearsalBomisori.enabled});
  }
  if(Object.hasOwn(q.body,"selection")){
    if(!isRehearsalSelection(q.body.selection))return s.sendStatus(400);
@@ -464,7 +477,7 @@ function operationsStore(name,lock){
    queued=next.catch(()=>{});return next;
  }};
 }
-const opsAuth=operationsAuth(operators,{fixture:operationsFixture,secure:!operationsFixture,store:operationsStore("operationsAuth",270017)});
+const opsAuth=operationsAuth(operators,{fixture:operationsFixture,secure:!operationsFixture,ownerDevicePin:!operationsFixture,store:operationsStore("operationsAuth",270017)});
 const opsSettings=operationsStore("settings",270018);
 const resultStore=operationsStore("results",270023);
 app.post("/api/operations/retention",asyncRoute(async(q,s)=>{
@@ -526,7 +539,9 @@ app.use("/api/operations",asyncRoute(async(q,s,next)=>{
 app.post("/api/operations/login",asyncRoute(opsAuth.login));
 app.post("/api/operations/logout",asyncRoute(opsAuth.logout));
 app.post("/api/operations/password",asyncRoute(opsAuth.changePassword));
-app.get("/api/operations/access",(q,s)=>s.json({fixture:operationsFixture,version}));
+app.post("/api/operations/owner-enrollment",asyncRoute(opsAuth.enrollOwner));
+app.post("/api/operations/owner-pin",asyncRoute(opsAuth.finishOwnerEnrollment));
+app.get("/api/operations/access",(q,s)=>s.json({fixture:operationsFixture,ownerDevicePin:!operationsFixture,version}));
 async function operationsRole(q,s,allowPasswordChange=false){
  const role=await opsAuth.role(q);
  if(!role)s.sendStatus(401);
@@ -733,7 +748,7 @@ app.post("/api/payment/status",asyncRoute(async(q,s)=>{
  s.json({status});
 }));
 app.post("/api/payment/confirm",asyncRoute(async(q,s)=>{
- if(localReports||publicPrelaunch)return s.status(403).json({ok:false,message:"점검판에서는 결제를 승인하지 않습니다."});
+ if(localReports)return s.status(403).json({ok:false,message:"점검판에서는 결제를 승인하지 않습니다."});
  s.set("Cache-Control","no-store");
  const fields=paymentFields(q.body);
  if(!fields){
@@ -750,6 +765,7 @@ app.post("/api/payment/confirm",asyncRoute(async(q,s)=>{
      if(existing.refund||existing.cancellation)return {status:409,body:{ok:false,status:"CLOSED",message:"이미 취소 또는 환불된 접수입니다."}};
      return {status:200,body:{ok:true,status:"PAID",orderId,amount,provider:existing.provider,reused:true}};
    }
+   if(publicPrelaunch)return {status:403,body:{ok:false,status:"SALE_UNAVAILABLE",message:"점검판에서는 결제를 승인하지 않습니다."}};
    const day=saleDay();
    const offer=catalogFor(cfg,configuredStore,day,false,configuredDevice).find(item=>item.key===productKey);
    // Keep new camera sales blocked until the physical workflow and image cost ceiling are verified.
@@ -762,6 +778,8 @@ app.post("/api/payment/confirm",asyncRoute(async(q,s)=>{
      return {status:503,body:{ok:false,status:"NOT_CONFIGURED",message:"결제 단말기가 연결되어 있지 않습니다."}};
    if(provider==="mock"&&!["127.0.0.1","::1","::ffff:127.0.0.1"].includes(q.socket.remoteAddress))
      return {status:403,body:{ok:false,status:"TEST_NOT_ALLOWED",message:"모의 결제는 이 키오스크에서만 사용할 수 있습니다."}};
+   if(!mockPayments&&(!saleVoiceConfigured(productKey,cfg)||!await confirmVoiceProvider()))
+     return {status:503,body:{ok:false,status:"VOICE_NOT_READY",message:"상담 음성 준비 중입니다. 결제되지 않았습니다."}};
    const result=await confirmPayment({amount,orderId,provider});
    if(!result.ok)return {status:503,body:result};
    sales.push({orderId,amount,provider,product:productKey,productKey,reportProofHash:hash,createdAt:new Date().toISOString(),
@@ -910,16 +928,22 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     if(!rehearsalLiveReady())return s.status(503).json({code:"ai_budget_unconfigured"});
     if(mode!=="live")return s.status(400).json({code:"invalid_mode"});
     if(!rehearsalKeys.includes(kind))return s.status(400).json({code:"invalid_input"});
-    if(!(await getData("rehearsalMenu")??rehearsalKeys).includes(kind))
+    if(!customerValidation&&!(await getData("rehearsalMenu")??rehearsalKeys).includes(kind))
       return s.status(403).json({code:"rehearsal_product_disabled"});
     if(isPhotoProduct(kind)&&q.get("x-fortune-photo-consent")!=="manual")
       return s.status(403).json({code:"camera_analysis_unavailable"});
     id="rehearsal:"+proofHash(session)+":"+orderId;
     const day=saleDay();
-    trialSale={businessDate:day,annualYear:annualSaleYear(day,"seasonal")};
+    const annualOffer=customerValidation&&kind==="annual"
+      ?catalogFor(await readSettings(),configuredStore,day,true,configuredDevice).find(item=>item.key==="annual")
+      :null;
+    trialSale={businessDate:day,annualYear:annualSaleYear(day,annualOffer?.annualMode??"seasonal")};
     budget=work=>budgetTransaction(work,"rehearsal");
   }
-  const policyFor=(settings)=>rehearsal?rehearsalBudget(reportPolicy(settings,kind,id,false),kind,id,seoulDay()):reportPolicy(settings,kind,id,dev);
+  // A staff-authorized validation uses actual commercial generation policy but stays on a separate usage/receipt ledger.
+  const policyFor=(settings)=>rehearsal&&!customerValidation
+    ?rehearsalBudget(reportPolicy(settings,kind,id,false),kind,id,seoulDay())
+    :reportPolicy(settings,kind,id,rehearsal?false:dev);
   const saveReport=async(data)=>{
     if(!rehearsal)return persistReport(orderId,data);
     const expiresAt=new Date(Date.now()+rehearsalTrialMs).toISOString();
@@ -1071,7 +1095,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
   const hybrid=usePremiumHybrid({kind,mode,compact:prepared.compactPremium,saved,sale,rehearsal,isolated:dev&&Boolean(isolatedDir)});
   if(hybrid&&!review)prepared.readingReview={mode:"candidate-year",focus:"",plainLanguage:true};
   const reportSettings=await readSettings();
-  const configured=rehearsal?resolveReportModel(reportSettings,kind,{local:true,environment:process.env.OPENAI_MODEL}):reportModel(reportSettings,kind);
+  const configured=rehearsal&&!customerValidation?resolveReportModel(reportSettings,kind,{local:true,environment:process.env.OPENAI_MODEL}):reportModel(reportSettings,kind);
   const selected=liveTarot?tarotStarter:hybrid?premiumStarterModel:orderReportModel(kind==="premium"?premiumReportModel:configured,{paidModel:sale?.reportModelAtPayment,comparison});
   modelSelection={atPayment:sale?.reportModelAtPayment??null,atReading:configured,requested:selected};
   if(!(dev&&mode==="demo")&&!ai){
@@ -1194,27 +1218,8 @@ app.post("/api/rehearsal/face-voice",asyncRoute(async(q,s)=>{
  try{s.json(await rehearsalFaceVoice.get(id,result));}catch(err){console.warn("[FACE VOICE]",{scope:"rehearsal",code:err?.code??"provider"});sendFaceVoiceError(s,err);}
  finally{await budgetTransaction(ledger=>{if(ledger.faceVoice?.orders?.[proofHash(id)])noteTestVoice(ledger,id);},"rehearsal").catch(()=>{});}
 }));
-const eventPortraitDir=process.env.FORTUNE_EVENT_PORTRAITS_DIR?path.resolve(process.env.FORTUNE_EVENT_PORTRAITS_DIR):fileURLToPath(new URL("./face-event-portraits/",import.meta.url));
-const eventPortraitFile=/^[a-z0-9_-]+\.(?:jpg|png|webp)$/i;
-function eventPortraitCatalog(){
- try{
-  const entries=JSON.parse(fs.readFileSync(path.join(eventPortraitDir,"catalog.json"),"utf8"));
-  if(!Array.isArray(entries))return [];
-  return entries.slice(0,24).filter(row=>row?.approvedForEvent===true&&typeof row.name==="string"&&row.name.length<=48&&
-    typeof row.file==="string"&&eventPortraitFile.test(row.file)).map(({name,file})=>({name,file,approvedForEvent:true}));
- }catch{return [];}
-}
-function checkEventPortraitSession(q,s,next){
- s.set({"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Cross-Origin-Resource-Policy":"same-origin"});
- if(!publicPrelaunch||!rehearsalSessionsActive.get(q)||!["same-origin",undefined].includes(q.get("sec-fetch-site")))return s.sendStatus(403);
- next();
-}
-app.get("/api/rehearsal/face-event/catalog",checkEventPortraitSession,(_q,s)=>s.json(eventPortraitCatalog()));
-app.get("/api/rehearsal/face-event/photo/:file",checkEventPortraitSession,(q,s,next)=>{
- const {file}=q.params;
- if(!eventPortraitFile.test(file)||!eventPortraitCatalog().some(row=>row.file===file))return s.sendStatus(404);
- s.sendFile(file,{root:eventPortraitDir,dotfiles:"deny",cacheControl:false},error=>{if(error&&!s.headersSent)return error.status===404?s.sendStatus(404):next(error);});
-});
+// Retire the invite event without changing or deleting previous transaction data.
+app.use("/api/rehearsal/face-event",(_q,s)=>s.sendStatus(404));
 const paidFaceVoice=createFaceVoiceService({transaction:work=>budgetTransaction(work)});
 app.post("/api/face-voice",asyncRoute(async(q,s)=>{
  s.set({"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"});
@@ -1589,5 +1594,5 @@ async function start(){
 }
 start().catch(e=>{console.error("[DATABASE STARTUP ERROR]",e);process.exit(1)});
 import {products,catalogFor,kioskId,validCatalog,validContract,settlementSnapshot,annualSaleYear,isPhotoProduct} from "../src/product-catalog.js";
-import {isPublicPrelaunch,seoulDay} from "../src/kiosk-review.js";
+import {isCustomerValidation,isPublicPrelaunch,seoulDay} from "../src/kiosk-review.js";
 import {rehearsalKeys,isRehearsalSelection,rehearsalOffers} from "../src/rehearsal-menu.js";

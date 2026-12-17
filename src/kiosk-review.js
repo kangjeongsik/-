@@ -1,5 +1,8 @@
 import {annualSaleYear} from "./product-catalog.js";
-export const isPublicPrelaunch = (host) => host === "saju-tarot-kiosk.onrender.com";
+export const isCustomerValidation = mode => mode==="customer-validation";
+// Same Render service, explicitly selected staff validation mode, never a gateway to charging a card.
+export const isPublicPrelaunch = (host, mode) => mode==="production" ? false :
+  isCustomerValidation(mode) || mode==="rehearsal" || host==="saju-tarot-kiosk.onrender.com";
 export const loopbackHost = host => ["localhost","127.0.0.1","[::1]"].includes(host);
 export const isKioskReview = (host,path) => loopbackHost(host) && path === "/kiosk-review";
 export const seoulDay = (now=new Date()) => {

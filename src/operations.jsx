@@ -382,24 +382,33 @@ function Costs({data,run,refresh,busy}){
   </>;
 }
 
-function Accounts({data,busy,run,refresh}){
+function Accounts({data,busy,run,refresh,ownerDevicePin,onEnrolled}){
   const [entry,setEntry]=useState(null),[notice,setNotice]=useState(""),[temporary,setTemporary]=useState("");
-  const open=row=>{setEntry(row?{...row,existing:true,reset:false}:{id:"",role:"owner",storeId:"",disabled:false,reset:true});setTemporary("");setNotice("");};
+  const [enrolling,setEnrolling]=useState(null);
+  const pair=row=>{setEntry(null);setTemporary("");setNotice("");setEnrolling(row);};
+  const open=row=>{setEnrolling(null);setEntry(row?{...row,existing:true,reset:false}:{id:"",role:"owner",storeId:"",disabled:false,reset:true});setTemporary("");setNotice("");};
   const edit=(key,value)=>setEntry(current=>({...current,[key]:value}));
   return <Panel title="등록 계정" tools={<button type="button" onClick={()=>open(null)}>계정 등록</button>}>
     <Table label="등록 계정" rows={data.accounts} columns={[["아이디","id"],["권한","role",value=>roles[value]??value],["소속 매장","storeId"],
-      ["사용 상태","disabled",value=>value?"중지":"사용"],["최초 변경","mustChange",value=>value?"필요":"—"],
-      ["관리","manage",(_,row)=>row.id===data.id?"현재 계정":<button type="button" onClick={()=>open(row)}>수정</button>]]}/>
+      ["사용 상태","disabled",value=>value?"중지":"사용"],["등록 상태","mustChange",(value,row)=>ownerDevicePin&&row.role==="owner"?(row.deviceRegistered?"키오스크 등록됨":"설치 시 PIN 설정"):(value?"최초 비밀번호 변경 필요":"—")],
+      ["관리","manage",(_,row)=>row.id===data.id?"현재 계정":<><button type="button" onClick={()=>open(row)}>수정</button>{ownerDevicePin&&row.role==="owner"&&!row.disabled&&!row.deviceRegistered&&<button type="button" onClick={()=>pair(row)}>이 키오스크 등록</button>}</>]]}/>
     {entry&&<form className="ops-filters ops-edit" onSubmit={e=>{e.preventDefault();void run(async()=>{
       const result=await request("account",{account:entry});
-      setTemporary(result.temporaryPassword??"");setNotice("저장했습니다.");setEntry(null);await refresh();
+      setTemporary(result.temporaryPassword??"");setNotice(ownerDevicePin&&entry.role==="owner"&&entry.reset?"저장했습니다. 이 계정은 키오스크에서 새 PIN을 설정하기 전까지 로그인할 수 없습니다.":"저장했습니다.");setEntry(null);await refresh();
     });}}>
       <label>아이디<input required disabled={entry.existing} value={entry.id} onChange={e=>edit("id",e.target.value)}/></label>
       <label>역할<select value={entry.role} onChange={e=>edit("role",e.target.value)}>{Object.entries(roles).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
       {entry.role==="owner"&&<Select label="소속 매장" values={data.stores} value={entry.storeId??""} onChange={value=>edit("storeId",value)}/>}
       <label><input type="checkbox" checked={entry.disabled} onChange={e=>edit("disabled",e.target.checked)}/>사용 중지</label>
-      {entry.existing&&<label><input type="checkbox" checked={entry.reset} onChange={e=>edit("reset",e.target.checked)}/>임시 비밀번호 재발급</label>}
+      {entry.existing&&<label><input type="checkbox" checked={entry.reset} onChange={e=>edit("reset",e.target.checked)}/>{ownerDevicePin&&entry.role==="owner"?"PIN 초기화 및 키오스크 등록 해제":"임시 비밀번호 재발급"}</label>}
       <button disabled={busy}>계정 저장</button><button type="button" onClick={()=>setEntry(null)}>닫기</button>
+    </form>}
+    {enrolling&&<form className="ops-filters ops-edit" onSubmit={e=>{e.preventDefault();void run(async()=>{
+      await request("owner-enrollment",{id:enrolling.id});
+      onEnrolled(enrolling.id);
+    });}}>
+      <p><strong>{enrolling.id} · {enrolling.storeId}</strong><br/>매장 키오스크에서만 진행하세요. 등록을 시작하면 본사가 로그아웃됩니다. 점주는 5분 안에 초기번호 1234로 들어가 새 PIN을 직접 정합니다.</p>
+      <button disabled={busy}>등록 시작 및 본사 로그아웃</button><button type="button" disabled={busy} onClick={()=>pair(null)}>취소</button>
     </form>}
     {notice&&<p role="status">{notice}</p>}
     {temporary&&<div className="ops-banner"><strong>임시 비밀번호</strong> <code>{temporary}</code>
@@ -434,7 +443,8 @@ function RetentionSettings({run,busy}){
 export function Operations(){
   const [data,setData]=useState(null),[view,setView]=useState("home"),[access,setAccess]=useState(null);
   const [username,setUsername]=useState(""),[password,setPassword]=useState(""),[credential,setCredential]=useState("");
-  const [error,setError]=useState(""),[busy,setBusy]=useState(false);
+  const [error,setError]=useState(""),[busy,setBusy]=useState(false),[enrolled,setEnrolled]=useState(false);
+  const [setup,setSetup]=useState(false),[pin,setPin]=useState(""),[confirmPin,setConfirmPin]=useState("");
   const [changing,setChanging]=useState(false),[currentPassword,setCurrentPassword]=useState(""),[newPassword,setNewPassword]=useState("");
   const refresh=useCallback(async()=>setData(await request("overview")),[]);
   const run=useCallback(async action=>{
@@ -450,13 +460,27 @@ export function Operations(){
     return()=>controller.abort();
   },[refresh]);
   const login=payload=>void run(async()=>{
-    await request("login",payload);setPassword("");setCredential("");setView("home");setChanging(false);await refresh();
+    const result=await request("login",payload);setEnrolled(false);setPassword("");setCredential("");setView("home");setChanging(false);
+    if(result.pinSetupRequired){setSetup(true);return;}
+    await refresh();
   });
+  if(!data&&setup)return <main className="ops-login"><div className="ops-login-card">
+    <h1>새 점주 PIN 설정</h1><p>{username} · 다른 사람이 쉽게 추측하지 못할 숫자 PIN을 정해 주세요.</p>
+    <form onSubmit={event=>{event.preventDefault();void run(async()=>{
+      await request("owner-pin",{id:username,pin,confirmation:confirmPin});setPin("");setConfirmPin("");setSetup(false);await refresh();
+    });}}>
+      <label>새 PIN<input required type="password" autoComplete="new-password" inputMode="numeric" pattern="[0-9]{4,12}" maxLength={12} value={pin} onChange={e=>setPin(e.target.value)}/></label>
+      <label>새 PIN 확인<input required type="password" autoComplete="new-password" inputMode="numeric" pattern="[0-9]{4,12}" maxLength={12} value={confirmPin} onChange={e=>setConfirmPin(e.target.value)}/></label>
+      <button className="ops-primary" disabled={busy||pin!==confirmPin}>PIN 등록</button>
+    </form>
+    <button type="button" disabled={busy} onClick={()=>{setSetup(false);setPin("");setConfirmPin("");setError("");}}>로그인으로 돌아가기</button>
+    {error&&<p role="alert" className="ops-alert">{error}</p>}
+  </div></main>;
   if(!data)return <main className="ops-login">
-    <div className="ops-login-card"><span className="ops-brand">FORTUNE</span><h1>운영관리 로그인</h1>
+    <div className="ops-login-card"><span className="ops-brand">FORTUNE</span><h1>운영관리 로그인</h1>{enrolled&&<p role="status">점주 아이디와 초기번호 1234를 입력한 뒤, 새 PIN을 정해 주세요. 설치 등록은 5분 후 만료됩니다.</p>}
       <form onSubmit={event=>{event.preventDefault();login({username,password});}}>
         <label>아이디<input required autoComplete="username" value={username} onChange={e=>setUsername(e.target.value)}/></label>
-        <label>비밀번호<input required type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
+        <label>{access?.ownerDevicePin?"비밀번호 또는 점주 PIN":"비밀번호"}<input required type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
         <button disabled={busy} className="ops-primary">로그인</button>
       </form>
       {access?.fixture&&<details><summary>개발 전용 토큰 로그인</summary><form onSubmit={event=>{event.preventDefault();login({credential});}}>
@@ -486,7 +510,7 @@ export function Operations(){
       <div className="ops-role">{roles[data.role]}{data.storeId?" · "+data.storeId:""}</div>
       <nav aria-label="운영 메뉴">{menu.map(([key,label])=><button type="button" key={key} aria-current={key===selected?"page":undefined}
         onClick={()=>{setView(key);setError("");}}>{label}</button>)}</nav>
-      <button type="button" onClick={()=>{setError("");setChanging(true);}}>비밀번호 변경</button>
+      {!(access?.ownerDevicePin&&data.role==="owner")&&<button type="button" onClick={()=>{setError("");setChanging(true);}}>비밀번호 변경</button>}
       <button type="button" className="ops-logout" disabled={busy} onClick={()=>void run(async()=>{await request("logout");setData(null);setUsername("");})}>로그아웃</button>
     </aside>
     <main className="ops-main">
@@ -501,7 +525,7 @@ export function Operations(){
       {selected==="catalog"&&<Catalog data={data} run={run} refresh={refresh} busy={busy}/>}
       {selected==="leads"&&<Leads data={data} run={run} refresh={refresh} busy={busy}/>}
       {selected==="costs"&&<Costs data={data} run={run} refresh={refresh} busy={busy}/>}
-      {selected==="accounts"&&<Accounts data={data} run={run} refresh={refresh} busy={busy}/>}
+      {selected==="accounts"&&<Accounts data={data} run={run} refresh={refresh} busy={busy} ownerDevicePin={access?.ownerDevicePin} onEnrolled={id=>{setData(null);setUsername(id);setPassword("");setEnrolled(true);}}/>}
       {selected==="settings"&&<>{data.role==="hq"&&<RetentionSettings run={run} busy={busy}/>}<Panel title="서비스 환경"><dl className="ops-facts">
         <div><dt>화면 버전</dt><dd>V{packageInfo.version}</dd></div><div><dt>API 버전</dt><dd>V{data.version} {data.version!==packageInfo.version&&"· 버전 불일치"}</dd></div>
         <div><dt>인증</dt><dd>서버 세션{data.fixture?" · 개발 전용 토큰 사용 가능":""}</dd></div>

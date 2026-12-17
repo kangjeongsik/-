@@ -32,7 +32,7 @@ export async function checkKioskPayment(origin,order,{recovering,send=fetch}){
   if(response.ok&&status==="PAID"&&(recovering||data.ok===true))return {status,reused:recovering||data.reused===true};
   const closed=status==="CLOSED"&&(recovering?response.ok:response.status===409);
   const refused=!recovering&&response.status===({
-    NOT_CONFIGURED:503,SALE_UNAVAILABLE:403,PRICE_CHANGED:400,TEST_NOT_ALLOWED:403
+    NOT_CONFIGURED:503,VOICE_NOT_READY:503,SALE_UNAVAILABLE:403,PRICE_CHANGED:400,TEST_NOT_ALLOWED:403
   })[status];
   return {status:closed?"CLOSED":refused?"REFUSED":"UNCONFIRMED",message:refused||closed?data.message:undefined};
 }

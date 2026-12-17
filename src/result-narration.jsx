@@ -1,9 +1,10 @@
 import React,{useEffect,useRef,useState} from "react";
 import {createLocalNarration} from "./result-narration-local.js";
-import {TAROT_VOICE_WAIT_BUDGET_MS} from "./tarot-voice.js";
 
 export function useResultNarration({order,result,premium,sceneVoice=false,preferBrandVoice=false,enabled,volume,rate,onActive,beforePlay}){
   const [state,setState]=useState("idle");
+  const [sceneId,setSceneId]=useState(null);
+  const progressTimer=useRef(null);
   const [fallback,setFallback]=useState(false);
   const audio=useRef(null);
   const objectUrl=useRef(null);
@@ -30,7 +31,8 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   }
   const stop=()=>{
     token.current++;
-    sceneFinished.current=null;
+    clearTimeout(progressTimer.current);progressTimer.current=null;
+    setSceneId(null);sceneFinished.current=null;
     if(annualNode.current){
       const node=annualNode.current;annualNode.current=null;node.onended=null;
       try{node.stop();node.disconnect();}catch{}
@@ -93,13 +95,32 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     const player=audio.current??new Audio();
     audio.current=player;
     currentMode.current="remote";
+    let started=false,finished=false,usedRecovery=false;
+    const current=()=>id===token.current&&!finished;
+    const disarm=()=>{clearTimeout(progressTimer.current);progressTimer.current=null;};
+    const fail=()=>{if(current()){disarm();finished=true;player.pause();onActive(false);setState("unavailable");}};
+    async function recover(){
+      if(usedRecovery||!current())return false;
+      usedRecovery=true;disarm();onActive(false);setState("loading");
+      await new Promise(resolve=>setTimeout(resolve,360));
+      if(!current())return true;
+      arm();await player.play();return true;
+    }
+    function stall(){
+      if(!current())return;
+      player.pause();
+      void recover().then(ok=>{if(!ok)fail();},fail);
+    }
+    function arm(){if(current()&&progressTimer.current===null)progressTimer.current=setTimeout(stall,8500);}
+    player.onplaying=()=>{if(current()){started=true;disarm();onActive(true);setState("playing");}};
+    player.onwaiting=arm;player.onstalled=arm;player.onerror=fail;
+    player.onended=()=>{if(current()){if(!started){fail();return;}finished=true;disarm();onActive(false);setState("ended");finishScene(id);}};
     if(player.src!==url)player.src=url;
-    player.volume=volume;
-    player.playbackRate=playbackRate;
-    player.onplaying=()=>{if(id===token.current){onActive(true);setState("playing");}};
-    player.onended=()=>{if(id===token.current){onActive(false);setState("ended");finishScene(id);}};
-    await player.play();
+    player.volume=volume;player.playbackRate=playbackRate;arm();
+    try{await player.play();}
+    catch(error){try{if(await recover())return;}catch{}if(current()){finished=true;disarm();}throw error;}
   }
+
   async function playDecoded(blob,id){
     const ctx=annualContext.current;
     if(ctx?.state!=="running")return false;
@@ -114,11 +135,14 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
       node.disconnect();gain.disconnect();
       if(id===token.current){annualNode.current=null;onActive(false);setState("ended");finishScene(id);}
     };
-    node.start();onActive(true);setState("playing");return true;
+    try{node.start();}catch(error){
+      node.onended=null;node.disconnect();gain.disconnect();annualNode.current=null;currentMode.current=null;throw error;
+    }
+    onActive(true);setState("playing");return true;
   }
-  async function playTarotOpening(){
+  async function playTarotOpening({sceneId=null,onFinished}={}){
     if(!enabled)return;
-    stop();beforePlay();
+    stop();setSceneId(sceneId);sceneFinished.current=onFinished;beforePlay();
     const id=token.current,controller=new AbortController();
     request.current=controller;setState("loading");
     const source="/fortune-voice/bomisori/tarot-live-opening-v1.mp3";
@@ -127,7 +151,8 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
         const response=await fetch(source,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(4500)])});
         if(!response.ok)throw Error("opening_voice_unavailable");
         const blob=await response.blob();
-        if(id!==token.current||await playDecoded(blob,id))return;
+        if(id!==token.current)return;
+        try{if(await playDecoded(blob,id))return;}catch{}
       }
       await playRemote(source,id,.94);
     }catch{if(id===token.current){onActive(false);setState("unavailable");}}
@@ -168,7 +193,10 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   }
   function prepareScene(text){
     if(!enabled||!canUseBrand(text))return;
-    if(result?.type==="annual"||preferBrandVoice)return sceneHash(text).then(loadPreparedScene).then(()=>true,()=>false);
+    if(result?.type==="annual"||preferBrandVoice){
+      const generation=sceneGeneration.current;
+      return sceneHash(text).then(hash=>generation===sceneGeneration.current?loadPreparedScene(hash):null).then(Boolean,()=>false);
+    }
     if(warmVoice.current?.busy)return;
     const controller=new AbortController();
     warmVoice.current?.controller.abort();
@@ -186,7 +214,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
       if(keepVoice){setState("unavailable");return;}
       localSpeech(id,text);return;
     }
-    if(!readyOnly)setState("loading");
+    setState("loading");
     setFallback(false);
     const controller=new AbortController();
     request.current=controller;
@@ -196,15 +224,16 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
       let blob=sceneCache.current.get(scriptHash);
       if(!blob){
         if(readyOnly&&!keepVoice){setFallback(true);localSpeech(id,text);return;}
-        if(result?.type==="annual"||keepVoice){
-          let timeout;
-          try{blob=await Promise.race([loadPreparedScene(scriptHash),new Promise((_,reject)=>{
-            timeout=setTimeout(()=>reject(Error("prepared_voice_not_ready")),exactTarotVoice?TAROT_VOICE_WAIT_BUDGET_MS:7500);
-          })]);}finally{clearTimeout(timeout);}
-        }else blob=await fetchScene(scriptHash,controller.signal);
+        // Reuse a prepared clip, or wait for that same bounded in-flight synthesis.
+        // Do not issue another provider request on a slow response.
+        if(result?.type==="annual"||keepVoice)blob=await loadPreparedScene(scriptHash);
+        else blob=await fetchScene(scriptHash,controller.signal);
         if(id!==token.current)return;
       }
-      if((result?.type==="annual"||exactTarotVoice)&&await playDecoded(blob,id))return;
+      if(result?.type==="annual"||exactTarotVoice){
+        try{if(await playDecoded(blob,id))return;}catch{}
+        if(id!==token.current)return;
+      }
       sceneObjectUrl.current=URL.createObjectURL(blob);
       // v4 speed control is not available via the provider; match the audition on playback.
       try{await playRemote(sceneObjectUrl.current,id,.94);}catch(error){
@@ -262,17 +291,17 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     onActive(false);
     setState("paused");
   }
-  function playScene(text,{readyOnly=false,onFinished}={}){
+  function playScene(text,{readyOnly=false,onFinished,sceneId=null}={}){
     if(!enabled||!text)return;
     if(manualRemote.current===text&&sceneObjectUrl.current){
       const id=token.current;
-      sceneFinished.current=onFinished;
+      sceneFinished.current=onFinished;setSceneId(sceneId);
       void playRemote(sceneObjectUrl.current,id,.94).then(()=>{manualRemote.current=null;}).catch(()=>{if(id===token.current)setState("unavailable");});
       return;
     }
-    stop();sceneFinished.current=onFinished;beforePlay();void brandedSpeech(token.current,text,readyOnly);
+    stop();setSceneId(sceneId);sceneFinished.current=onFinished;beforePlay();void brandedSpeech(token.current,text,readyOnly);
   }
-  return {state,enabled,brandScene:useBomisori,play,pause,stop,playScene,playTarotOpening,prepareScene,prepareTarotScene,unlock,audioContext:()=>annualContext.current,fallback};
+  return {state,sceneId,enabled,brandScene:useBomisori,play,pause,stop,playScene,playTarotOpening,prepareScene,prepareTarotScene,unlock,audioContext:()=>annualContext.current,fallback};
 }
 
 export function ResultNarrationControls({narration}){
