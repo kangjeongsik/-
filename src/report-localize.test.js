@@ -58,3 +58,52 @@ test("echoed Korean or wrong-script translations fail visibly; partial and blank
     localize.dispose();
   }
 });
+
+function controlledTranslator(){
+ const ops=[],seen=[];let destroyed=0;
+ const Translator={availability:async()=>"available",create:async()=>({
+   translate(text){seen.push(text);return new Promise((resolve,reject)=>ops.push({resolve,reject}));},
+   destroy(){destroyed++;}
+ })};
+ const flush=()=>new Promise(resolve=>setImmediate(resolve));
+ return {Translator,ops,seen,flush,get destroyed(){return destroyed;}};
+}
+const pair={report:{sections:[{title:"첫째",body:"첫 본문"},{title:"둘째",body:"둘째 본문"}]}};
+test("ordered chapters are published before final translation, one translation per string, immutable progress snapshots",async()=>{
+ const mock=controlledTranslator(),progress=[];
+ const localize=await createReportLocalizer("en",mock.Translator);
+ const running=localize(pair,{onSection:part=>{progress.push({...part,originalTitle:part.section.title});part.section.title="caller cannot modify result";}});
+ await mock.flush();mock.ops[0].resolve("First");await mock.flush();mock.ops[1].resolve("The first reading.");
+ await mock.flush();assert.equal(progress.length,1);assert.equal(progress[0].originalTitle,"First");assert.equal(progress[0].total,2);
+ assert.deepEqual(mock.seen,["첫째","첫 본문","둘째"]);
+ mock.ops[2].resolve("Second");await mock.flush();mock.ops[3].resolve("The second reading.");
+ const result=await running;
+ assert.deepEqual(progress.map(it=>it.index),[0,1]);
+ assert.deepEqual(mock.seen,["첫째","첫 본문","둘째","둘째 본문"]);
+ assert.equal(result.localized.sections[0].title,"First");
+ assert.equal(result.localized.sections[1].title,"Second");
+ localize.dispose();localize.dispose();assert.equal(mock.destroyed,1);
+});
+test("later failure rejects final result with no fallback/progress for incomplete chapter",async()=>{
+ const mock=controlledTranslator(),progress=[];
+ const localize=await createReportLocalizer("en",mock.Translator);
+ const run=localize(pair,{onSection:part=>progress.push(part.index)});
+ const rejected=assert.rejects(run,/locale_translation_failed/);
+ await mock.flush();mock.ops[0].resolve("First");await mock.flush();mock.ops[1].resolve("The first reading.");
+ await mock.flush();mock.ops[2].resolve("둘째");
+ await rejected;assert.deepEqual(progress,[0]);assert.equal(mock.seen.length,3);
+ localize.dispose();
+});
+test("disposal and request cancellation cannot emit pending chapters as ready",async()=>{
+ for(const stop of ["dispose","abort"]){
+  const mock=controlledTranslator(),progress=[],ctl=new AbortController();
+  const localize=await createReportLocalizer("en",mock.Translator);
+  const run=localize(pair,{onSection:part=>progress.push(part),signal:ctl.signal});
+  const rejected=assert.rejects(run);
+  await mock.flush();mock.ops[0].resolve("First");await mock.flush();
+  if(stop==="dispose")localize.dispose();else ctl.abort();
+  mock.ops[1].resolve("The first reading.");await rejected;
+  assert.deepEqual(progress,[]);assert.equal(mock.seen.length,2);
+  localize.dispose();
+ }
+});

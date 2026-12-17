@@ -1,5 +1,5 @@
 
-import React,{useEffect,useRef,useState} from "react";
+import React,{useEffect,useMemo,useRef,useState} from "react";
 import {isForeignLocale,localizedSections,readSubtitleLines,selectLocalVoice} from "./foreign-report-local.js";
 import {createReportLocalizer} from "./report-localize.js";
 import "./foreign-report.css";
@@ -18,6 +18,9 @@ export default function ForeignReport({result,locale,onFinish,voiceEnabled=true,
   const translated=translation?.source===result&&translation?.locale===locale;
   const pending=translated&&translation.pending;
   const localizedResult=translated&&translation.result?translation.result:result;
+  const fullSections=useMemo(()=>localizedSections(localizedResult,locale),[localizedResult,locale]);
+  const finished=fullSections.length>0;
+  const early=!mobile&&translated&&!finished?translation.early:undefined;
   function clear(){
     if(!active.current)return;
     clearTimeout(active.current.timer);
@@ -28,13 +31,31 @@ export default function ForeignReport({result,locale,onFinish,voiceEnabled=true,
   useEffect(()=>()=>{mobileRequest.current=null;},[result,locale,expired]);
   useEffect(()=>{
     if(!result||!isForeignLocale(locale)||localizedSections(result,locale).length||!localize||expired||result.partial)return;
-    let active=true;
+    const controller=new AbortController();
+    const active=()=>!controller.signal.aborted;
     setTranslation({source:result,locale,pending:true});
-    Promise.resolve().then(()=>localize(result)).then(next=>{if(active)setTranslation({source:result,locale,result:next});}).catch(()=>{if(active)setTranslation({source:result,locale,failed:true});});
-    return ()=>{active=false;};
-  },[result,locale,localize,expired]);
+    const ready=[];
+    const onSection=mobile?undefined:({locale:partLocale,index,total,section})=>{
+      if(!active())return;
+      const partial=localizedSections({reportLocale:partLocale,localized:{sections:[section]}},locale);
+      if(!partial.length||index!==ready.length||total<=index)throw new Error("Invalid translated chapter");
+      ready.push(partial[0]);
+      setTranslation({source:result,locale,pending:true,early:{sections:[...ready],total}});
+    };
+    Promise.resolve().then(()=>{
+      controller.signal.throwIfAborted();
+      return localize(result,{signal:controller.signal,onSection});
+    }).then(next=>{
+      if(!active())return;
+      if(!localizedSections(next,locale).length)throw new Error("Missing complete translation");
+      setTranslation({source:result,locale,result:next});
+    }).catch(()=>{
+      if(active())setTranslation(previous=>({source:result,locale,early:previous?.source===result?previous.early:undefined,failed:true}));
+    });
+    return ()=>controller.abort();
+  },[result,locale,localize,expired,mobile]);
 
-  const words=copy[locale],sections=localizedSections(localizedResult,locale);
+  const words=copy[locale],sections=finished?fullSections:early?.sections??[];
   const current=Math.min(chapter,Math.max(0,sections.length-1));
   const scene=sections[current];
   useEffect(()=>{
@@ -112,21 +133,23 @@ export default function ForeignReport({result,locale,onFinish,voiceEnabled=true,
     {mobile?sections.map(({title,body},index)=><article key={index} className="mobile-reader-reading">
       <h2>{title}</h2><p>{body}</p>
     </article>):<article className="mobile-reader-reading">
-      <span>{current+1} / {sections.length}</span><h2>{sections[current].title}</h2>
+      <span>{current+1} / {early?.total??sections.length}</span><h2>{sections[current].title}</h2>
       <p>{sections[current].body}</p>
       {voiceEnabled&&<div className="foreign-voice">
         {state==="preparing"&&!caption&&<p role="status">{words.ready}</p>}
         {caption&&state!=="failed"&&<p className="foreign-caption" role="status">{caption}</p>}
         {state==="failed"&&<p role="status">{words.voice}</p>}
       </div>}
-      {current+1===sections.length&&/^[a-f0-9]{48}$/u.test(result?.viewToken??"")&&<section className="foreign-qr">
+      {finished&&current+1===sections.length&&/^[a-f0-9]{48}$/u.test(result?.viewToken??"")&&<section className="foreign-qr">
         <h3>{words.qr}</h3><p>{words.qrNote}</p>
         <ReportQrCode result={result} locale={locale} requireHttps openLabel={words.open}/>
       </section>}
+      {early&&pending&&current+1===sections.length&&<p role="status">{words.translating}</p>}
+      {early&&translation.failed&&<p role="alert">{words.unavailable}</p>}
       <nav>
         {current>0&&<button type="button" className="secondary" onClick={()=>go(current-1)}>{words.previous}</button>}
         {current+1<sections.length&&<button type="button" className="primary" onClick={()=>go(current+1)}>{words.next}</button>}
-        {current+1===sections.length&&onFinish&&<button type="button" className="primary" onClick={()=>{clear();onFinish();}}>{words.finish}</button>}
+        {finished&&current+1===sections.length&&onFinish&&<button type="button" className="primary" onClick={()=>{clear();onFinish();}}>{words.finish}</button>}
       </nav>
     </article>}
     <footer>{words.note}</footer>

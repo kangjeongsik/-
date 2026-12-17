@@ -84,25 +84,35 @@ export async function createReportLocalizer(locale,Translator=globalThis.Transla
   if(typeof translator?.translate!=="function"){translator?.destroy?.();throw failure("report_locale_unavailable");}
   let disposed=false;
   const dispose=()=>{if(disposed)return;disposed=true;translator.destroy?.();};
-  const translate=async(value)=>{
+  const verifyActive=runSignal=>{if(disposed)throw failure("report_locale_unavailable");runSignal?.throwIfAborted();};
+  const translate=async(value,runSignal)=>{
     const lines=[];
     for(const paragraph of value.split(/\n[\t ]*\n/u)){
       if(!paragraph.trim())continue;
       const parts=[];
       for(const part of chunks(paragraph)){
-        if(disposed)throw failure("report_locale_unavailable");
-        signal?.throwIfAborted();
-        if(part.trim())parts.push(checkTranslation(part,await translator.translate(part,signal?{signal}:{}),locale));
+        verifyActive(runSignal);
+        if(part.trim()){
+          const translated=await translator.translate(part,runSignal?{signal:runSignal}:{});
+          verifyActive(runSignal);
+          parts.push(checkTranslation(part,translated,locale));
+        }
       }
       lines.push(parts.join(" "));
     }
     return displayText(lines.join("\n\n"),"report_locale_translation_failed");
   };
-  const localize=async(result)=>{
+  const localize=async(result,{onSection,signal:requestSignal}={})=>{
+    const runSignal=signal&&requestSignal?AbortSignal.any([signal,requestSignal]):signal??requestSignal;
+    verifyActive(runSignal);
     const source=sourceSections(result),sections=[];
-    for(const section of source)sections.push({title:await translate(section.title),body:await translate(section.body)});
-    if(disposed)throw failure("report_locale_unavailable");
-    signal?.throwIfAborted();
+    for(const section of source){
+      const indexed={title:await translate(section.title,runSignal),body:await translate(section.body,runSignal)};
+      verifyActive(runSignal);
+      sections.push(indexed);
+      onSection?.({locale,index:sections.length-1,total:source.length,section:{...indexed}});
+    }
+    verifyActive(runSignal);
     return {...result,reportLocale:locale,localized:{sections}};
   };
   localize.dispose=dispose;
