@@ -51,7 +51,7 @@ import {isCustomerValidation,isKioskReview,isPublicPrelaunch,kioskAnnualYear,loo
 import {rehearsalOffers} from "./rehearsal-menu.js";
 import { useResultNarration } from "./result-narration";
 import {consultationScenes} from "./consultation-scenes.js";
-import {canStartPremiumOpening,consultationPreludeMs,openingVoiceScripts} from "./consultation-start.js";
+import {canReleasePremiumOpening,canStartPremiumOpening,consultationPreludeDuration,openingVoiceScripts} from "./consultation-start.js";
 import {tarotPriorityScripts} from "./tarot-voice.js";
 import { ReportModelSettings } from "./report-model-settings";
 import { ConsultantSettings } from "./consultant-settings";
@@ -276,12 +276,13 @@ function startBgm(){try{stopBgm();const C=window.AudioContext||window.webkitAudi
  const [rehearsalLive,setRehearsalLive]=useState({enabled:false,photoReady:false});
 const liveTarotVoice=p?.[0]==="tarot"&&Boolean(settings.tarotBomisoriVoiceAvailable);
 const sceneVoice=REHEARSAL?Boolean(paidOrder?.rehearsalLive&&rehearsalLive.bomisoriReady):Boolean((settings.bomisoriVoiceAvailable||liveTarotVoice)&&paidOrder?.proof);
-const preferBrandVoice=Boolean(paidOrder&&(REHEARSAL?paidOrder.rehearsalLive:paidOrder.proof||result?.report?.mode==="ai")&&["tarot","annual","premium","saju","couple"].includes(p?.[0]??result?.type));
+const preferBrandVoice=Boolean((p?.[0]!=="premium"||sceneVoice)&&paidOrder&&(REHEARSAL?paidOrder.rehearsalLive:paidOrder.proof||result?.report?.mode==="ai")&&["tarot","annual","premium","saju","couple"].includes(p?.[0]??result?.type));
 const [preludeUntil,setPreludeUntil]=useState(0);
 const [preludeDone,setPreludeDone]=useState(true);
-function startPrelude(useTimedPrelude){
-  setPreludeDone(!useTimedPrelude);
-  setPreludeUntil(useTimedPrelude?performance.now()+consultationPreludeMs:0);
+function startPrelude(kind,isLive){
+  const minimum=consultationPreludeDuration(kind,isLive);
+  setPreludeDone(!minimum);
+  setPreludeUntil(minimum?performance.now()+minimum:0);
 }
 useEffect(()=>{
   if(!preludeUntil||!(screen==="loading"||screen==="photoReveal"))return;
@@ -331,10 +332,10 @@ useEffect(()=>{
 },[screen,result,consultationVoice,sceneVoice,voiceVolume,mobileView]);
 const voiceGateOpen=mobileView||!consultationVoice||!sceneVoice||voiceVolume<=0||!openingVoiceScripts(result).length||voicePreparedFor===result?.id;
 useEffect(()=>{
-  if(screen!=="loading"||mobileView||intro||!result?.partial||!voiceGateOpen||!canStartPremiumOpening(result))return;
+  if(screen!=="loading"||mobileView||intro||!canReleasePremiumOpening(result,preludeDone,voiceGateOpen))return;
   bufferedPremium.current=result.id;
   setBufferedPremiumId(result.id);
-},[screen,mobileView,intro,result,voiceGateOpen]);
+},[screen,mobileView,intro,result,preludeDone,voiceGateOpen]);
 const premiumAlreadyPlaying=Boolean(result?.id&&result.id===bufferedPremiumId&&result.type==="premium");
 const reportReadyToPresent=Boolean(preludeDone&&result?.report&&!result.partial&&!result.failed&&
   (!["annual","premium"].includes(result.type)||(result.type==="annual"?annualJourneyReady(result):premiumJourneyReady(result)))&&
@@ -609,7 +610,7 @@ async function sendPhoto(input,localPortrait=null,captured=null,transformation=n
   }
   readingLock.current=running;
   setBusy(true);setPaymentError("");
-  startPrelude(!localPhoto&&!preview);
+  startPrelude(p[0],!localPhoto&&!preview);
   setScreen("photoReveal");
   if(!isFace&&consultationVoice)directSpeak(
     "손바닥 가운데와 손가락 아래의 주름을 살펴볼게요. 사진에서 선명하게 보이는 부분부터 이야기를 시작하겠습니다.",.95,.88,false);
@@ -705,7 +706,7 @@ async function sendReport(mode="live",selected=selectedCards,order=paidOrder){
   const alreadyPlaying=bufferedPremium.current===order.id;
   if(!alreadyPlaying){voicePreparation.current=null;setVoicePreparedFor(null);bufferedPremium.current=null;setBufferedPremiumId(null);}
   setResult(partialResult);
-  if(introducedOrder.current!==order.id){introducedOrder.current=order.id;setIntro(p[0]!=="annual");}
+  if(introducedOrder.current!==order.id){introducedOrder.current=order.id;setIntro(!["annual","premium"].includes(p[0]));}
   if(["premium","couple","annual"].includes(p[0]))stopBgm();
   else if(bgmOn&&settings.storyMusic!==false&&!audioEngine.current)startBgm();
   const useStory=!["premium","couple","annual"].includes(p[0])&&settings.storyEnabled!==false&&narratedOrder.current!==order.id;
@@ -713,7 +714,7 @@ async function sendReport(mode="live",selected=selectedCards,order=paidOrder){
   let storage;try{storage=window.localStorage;}catch{}
   setStoryIndex(useStory?nextStoryIndex(p[0],storage):null);
   const kind=p[0];
-  startPrelude(kind!=="premium"&&mode==="live"&&(!KIOSK_REVIEW&&!REHEARSAL||order.rehearsalLive));
+  startPrelude(kind,mode==="live"&&(livePremium||!KIOSK_REVIEW&&!REHEARSAL||order.rehearsalLive));
   setScreen("loading");
   const waitController=["annual","premium"].includes(kind)?new AbortController():null;
   const checkFirst=(screen==="reportError"||result?.failed)&&mode==="live"&&(Boolean(waitController)||kind==="tarot");

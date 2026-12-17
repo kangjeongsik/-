@@ -24,6 +24,9 @@ export function openingVoiceScripts(result){
 
 export const premiumOpeningCoverageMs=35000;
 export const consultationPreludeMs=28000;
+export const premiumPreludeMs=30000;
+export const consultationPreludeDuration=(kind,live)=>live?(kind==="premium"?premiumPreludeMs:consultationPreludeMs):0;
+export const canReleasePremiumOpening=(result,preludeDone,voiceReady)=>Boolean(preludeDone&&voiceReady&&canStartPremiumOpening(result));
 
 // Count only contiguous, validated narration before an interactive fork. Use
 // a deliberately quick speech rate, conservative cinematic footage, no choice time.

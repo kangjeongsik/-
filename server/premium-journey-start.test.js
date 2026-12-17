@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { premiumJourneyReady,premiumOpeningReady } from "../src/premium-chapter-state.js";
+import {consultationPreludeDuration,canReleasePremiumOpening} from "../src/consultation-start.js";
 import { compactGroups } from "./premium-compact.js";
 
 const sections=compactGroups.flatMap(({keys})=>keys.map(key=>({key,body:"A complete interpretation."})));
@@ -70,4 +71,12 @@ test("a delayed or out-of-order live stream distinguishes opening from completio
     // Deliberately leave the stream open after the saved terminal event.
     assert.equal(premiumJourneyReady(await result),true);
   }finally{globalThis.fetch=prior;}
+});
+
+test("live premium gets a full 30-second minimum, with no change to other products or previews",()=>{
+  assert.equal(consultationPreludeDuration("premium",true),30000);
+  assert.equal(consultationPreludeDuration("annual",true),28000);
+  assert.equal(consultationPreludeDuration("premium",false),0);
+  assert.equal(canReleasePremiumOpening(build(sections.slice(0,5),true),false,true),false);
+  assert.equal(canReleasePremiumOpening(build(sections.slice(0,5),true),true,false),false);
 });

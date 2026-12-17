@@ -209,7 +209,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   }
   async function brandedSpeech(id,text,readyOnly=false){
     const exactTarotVoice=result?.type==="tarot"&&result.report?.mode==="ai";
-    const keepVoice=exactTarotVoice||preferBrandVoice;
+    const keepVoice=exactTarotVoice||preferBrandVoice&&result?.type!=="premium";
     if(!canUseBrand(text)){
       if(keepVoice){setState("unavailable");return;}
       localSpeech(id,text);return;
@@ -226,7 +226,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
         if(readyOnly&&!keepVoice){setFallback(true);localSpeech(id,text);return;}
         // Reuse a prepared clip, or wait for that same bounded in-flight synthesis.
         // Do not issue another provider request on a slow response.
-        if(result?.type==="annual"||keepVoice)blob=await loadPreparedScene(scriptHash);
+        if(result?.type==="annual"||preferBrandVoice||keepVoice)blob=await loadPreparedScene(scriptHash);
         else blob=await fetchScene(scriptHash,controller.signal);
         if(id!==token.current)return;
       }
