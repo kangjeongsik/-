@@ -197,9 +197,10 @@ export function mirrorReading(source,audience,stage){
   const adult=audience==="adult",young=audience==="child"||audience==="teen";
   const story=(adult||audience==="teen")?faceModelStory(groups.filter(g=>!uncertain(g)),audience):null;
   const life=adult?faceLifeContext(stage):null;
-  const arc=life?.arc??(story&&story.id!=="align"?
+  const baseArc=story&&story.id!=="align"?
     {intro:story.focus+" "+story.open,headline:story.focus,close:story.end}:
-    young?discovery:companion);
+    young?discovery:companion;
+  const arc=life?{intro:baseArc.intro+" "+life.arc.intro,headline:life.arc.headline,close:life.arc.close}:baseArc;
   if(groups.some(g=>!Object.hasOwn(symbols,g.region)))return source;
   const scenes=[],cards=[],details=[];
   function say(anchor,label,text,focus=true){
@@ -217,7 +218,7 @@ export function mirrorReading(source,audience,stage){
   const chapters=groups.map(g=>chapter(g,adult,young));
   function assemble(compact){
     scenes.length=cards.length=details.length=0;
-    const start=compact?(life?.arc.headline??"얼굴로 앞날을 맞히기보다 옛 관상의 비유에서 오늘의 한마디를 찾아볼게요."):
+    const start=compact?(life?baseArc.intro.split(/(?<=[.!?])\s+/u)[0]+" "+life.arc.intro:"얼굴로 앞날을 맞히기보다 옛 관상의 비유에서 오늘의 한마디를 찾아볼게요."):
       arc.intro+" 얼굴로 앞날을 맞히기보다, 옛 관상에 얽힌 이야기에서 내게 맞는 답을 골라보는 시간이에요.";
     say(groups[0].region,"오늘 거울에서 찾을 한마디",start,false);
     for(const [i,g] of groups.entries()){

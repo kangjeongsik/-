@@ -185,11 +185,13 @@ test("adult stage changes spoken examples and public Q&A, never the science-free
    const exposed=JSON.stringify({report,publicFields});
    assert.doesNotMatch(exposed,/faceExampleStage|birthdate/u);
    assert.ok(!Object.hasOwn(report,"lifeStage"));
-   assert.notEqual(report.consultation.scenes[0].text,baseline.consultation.scenes[0].text);
+   const heard=r=>r.consultation.scenes.filter(s=>s.label==="오늘 거울에서 찾을 한마디").map(s=>s.text).join(" ");
+   assert.notEqual(heard(report),heard(baseline));
+   assert.ok(heard(report).startsWith(heard(baseline).split(/(?<=[.!?])\s+/u)[0]));
    assert.match(report.faceDigest.cards.find(c=>c.id==="face-answer-money").interpretation,
     [/처음 고정 지출/u,/지출이 몰린 달/u,/한 번 들어온 돈은 따로/u][i]);
  }
- assert.equal(new Set(reports.map(r=>r.consultation.scenes[0].text)).size,3);
+ assert.equal(new Set(reports.map(r=>r.consultation.scenes.filter(s=>s.label==="오늘 거울에서 찾을 한마디").map(s=>s.text).join(" "))).size,3);
  assert.deepEqual(await generate(fixture(),"adult","1990-01-01"),baseline);
  assert.deepEqual(await generate(fixture(),"teen","later"),await generate(fixture(),"teen"));
 });
