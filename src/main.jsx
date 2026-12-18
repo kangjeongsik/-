@@ -456,7 +456,7 @@ function openLobby(){
 }
 const [faceAdvisor,setFaceAdvisor]=useState("");
 function faceVoiceRequest(result){
-  if(result?.staffFaceAnalysisOnly)return null;
+  if(result?.staffFaceAnalysisOnly&&!result.staffFaceBomiVoice)return null;
   const shortTrial=REHEARSAL&&paidOrder?.rehearsalLive&&result?.report?.faceConsultationStatus==="shortened";
   if(result?.type!=="face"||(!shortTrial&&result.report?.faceConsultationStatus!=="ready")||!faceAdvisorId(result.report?.faceAdvisorId))return null;
   if(preview?.cloudField&&photoTestOrder.current?.id===result.id)

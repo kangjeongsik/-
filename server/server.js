@@ -23,6 +23,7 @@ import {publicMirrorFields} from "./face-mirror-reading.js";
 import {photoOutputLimit,photoImageBounds,photoReportVersion} from "../src/photo-culture.js";
 import {composePhotoConsultation} from "../src/photo-consultation.js";
 import {createPhotoReport,photoInput,photoImageMetrics} from "./photo-report.js";
+import {staffFaceBomiConfig} from "./staff-face-bomi.js";
 import {createFaceVoiceService,sendFaceVoiceError} from "./face-voice.js";
 import {createBomisoriVoice} from "./bomisori-voice.js";
 import {faceAdvisorId} from "../src/face-advisors.js";
@@ -161,8 +162,8 @@ function budgetTransaction(work,field=false){
    const client=await pool.connect();
    try{
      await client.query("BEGIN");
-     await client.query("SELECT pg_advisory_xact_lock($1)",[field==="tarotVoice"?270052:field==="tarotRehearsalVoice"?270053:field==="rehearsal"?270034:field==="staffFace"?270055:field?270027:270014]);
-     const name=field==="tarotVoice"?"tarotVoiceBudget":field==="tarotRehearsalVoice"?"tarotRehearsalVoiceBudget":field==="rehearsal"?"rehearsalAiBudget":field==="staffFace"?"staffFaceAiBudget":field?"renderFieldAiBudget":"aiBudget";
+     await client.query("SELECT pg_advisory_xact_lock($1)",[field==="tarotVoice"?270052:field==="tarotRehearsalVoice"?270053:field==="rehearsal"?270034:field==="staffFace"?270055:field==="staffFaceBomi"?270056:field?270027:270014]);
+     const name=field==="tarotVoice"?"tarotVoiceBudget":field==="tarotRehearsalVoice"?"tarotRehearsalVoiceBudget":field==="rehearsal"?"rehearsalAiBudget":field==="staffFace"?"staffFaceAiBudget":field==="staffFaceBomi"?"staffFaceBomiBudget":field?"renderFieldAiBudget":"aiBudget";
      const {rows}=await client.query("SELECT value FROM kiosk_data WHERE name=$1",[name]);
      const ledger=rows[0]?.value??{};
      const result=work(ledger);
@@ -323,6 +324,7 @@ const rehearsalOrigin=q=>q.get("origin")==="https://"+process.env.RENDER_EXTERNA
 const rehearsalLiveReady=()=>Boolean(ai&&pool);
 const foreignQa=foreignQaConfig(process.env);
 const staffFaceQa=staffFaceConfig(process.env);
+const staffFaceBomiQa=staffFaceBomiConfig(process.env);
 const staffFaceReady=async enabled=>Boolean(enabled&&(!customerValidation||(rehearsalLiveReady()&&
  staffFaceActive(staffFaceQa,photoVisionConfig())&&staffFaceHasCapacity(await getData("staffFaceAiBudget")??{},staffFaceQa))));
 const foreignQaBatched=process.env.FORTUNE_FOREIGN_QA_BATCH_NARRATION==="1";
@@ -1121,7 +1123,8 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     }
     if(kind!=="face")report.consultation??=composePhotoConsultation(kind,report.sections,orderId);
     const result={type:kind,id:orderId,title:products.find(item=>item.key===kind).name,
-      ...(staffFace?{staffFaceAnalysisOnly:true}:{}),viewToken:randomBytes(24).toString("hex"),createdAt:new Date().toISOString(),charts:[],report};
+      ...(staffFace?{staffFaceAnalysisOnly:true,staffFaceBomiVoice:Boolean(staffFaceBomiQa&&
+        Date.now()<staffFaceBomiQa.expires&&rehearsalScopedFaceBomi.enabled&&faceAdvisorId(report.faceAdvisorId??voiceAdvisor)==="female")}:{}),viewToken:randomBytes(24).toString("hex"),createdAt:new Date().toISOString(),charts:[],report};
     if(rehearsal&&kind==="face"&&report.faceConsultationStatus==="shortened"){
       const advisor=faceAdvisorId(voiceAdvisor);
       if(advisor)report.faceAdvisorId=advisor;
@@ -1267,6 +1270,8 @@ const rehearsalFaceVoice=createFaceVoiceService({
  env:{...process.env,FORTUNE_FACE_VOICE_ENABLED:process.env.FORTUNE_FACE_REHEARSAL_VOICE==="0"?"0":"1"},
  transaction:work=>budgetTransaction(work,"rehearsal"),allowShortened:true,uncappedRehearsal:true
 });
+const rehearsalScopedFaceBomi=staffFaceBomiQa?createFaceVoiceService({campaign:staffFaceBomiQa,
+ env:{...process.env,FORTUNE_FACE_VOICE_ENABLED:"1"},transaction:work=>budgetTransaction(work,"staffFaceBomi"),allowShortened:true}):null;
 app.post("/api/rehearsal/face-voice",asyncRoute(async(q,s)=>{
  s.set({"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"});
  if(!publicPrelaunch)return s.sendStatus(404);
@@ -1276,7 +1281,14 @@ app.post("/api/rehearsal/face-voice",asyncRoute(async(q,s)=>{
   return s.sendStatus(403);
  const id="rehearsal:"+proofHash(session)+":"+orderId;
  const result=rehearsalResults.get(id);
- if(result?.type!=="face"||result.staffFaceAnalysisOnly||!(Date.parse(result.expiresAt)>Date.now()))return s.sendStatus(404);
+ if(result?.type!=="face"||!(Date.parse(result.expiresAt)>Date.now()))return s.sendStatus(404);
+ if(result.staffFaceAnalysisOnly){
+  if(!result.staffFaceBomiVoice||!rehearsalScopedFaceBomi||Date.now()>=staffFaceBomiQa.expires||
+    Object.keys(q.body??{}).some(key=>key!=="orderId"))return s.sendStatus(404);
+  try{s.json(await rehearsalScopedFaceBomi.get(id,result));}
+  catch(err){console.warn("[FACE VOICE]",{scope:"staff-face-bomi",code:err?.code??"provider"});sendFaceVoiceError(s,err);}
+  return;
+ }
  try{s.json(await rehearsalFaceVoice.get(id,result));}catch(err){console.warn("[FACE VOICE]",{scope:"rehearsal",code:err?.code??"provider"});sendFaceVoiceError(s,err);}
  finally{await budgetTransaction(ledger=>{if(ledger.faceVoice?.orders?.[proofHash(id)])noteTestVoice(ledger,id);},"rehearsal").catch(()=>{});}
 }));

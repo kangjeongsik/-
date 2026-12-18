@@ -1,4 +1,5 @@
 import {createHash} from "node:crypto";
+import {reserveStaffFaceBomi} from "./staff-face-bomi.js";
 import {faceAdvisors,faceAdvisorId} from "../src/face-advisors.js";
 
 const dayInSeoul=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Seoul",year:"numeric",month:"2-digit",day:"2-digit"}).format();
@@ -105,11 +106,13 @@ async function readJsonBounded(response){
   try{return JSON.parse(Buffer.concat(parts).toString("utf8"));}catch{throw error("face_voice_bad_response",502);}
 }
 
-async function generateChunk(fetcher,key,advisor,chunk){
+async function generateChunk(fetcher,key,advisor,chunk,campaign){
+  const remaining=campaign?Math.min(campaign.requestMs,campaign.expires-Date.now()):53000;
+  if(remaining<1)throw error("face_voice_budget_limit",429);
   const reply=await fetcher("https://api.elevenlabs.io/v1/text-to-dialogue/with-timestamps?output_format=mp3_22050_32",{
     method:"POST",headers:{"xi-api-key":key,"content-type":"application/json","accept":"application/json"},
     body:JSON.stringify({model_id:"eleven_v4",language_code:"ko",inputs:chunk.map(text=>({text,voice_id:advisor.voiceId}))}),
-    signal:AbortSignal.timeout(53000)
+    signal:AbortSignal.timeout(remaining),...(campaign?{redirect:"error"}:{})
   });
   const data=await readJsonBounded(reply);
   const encoded=data.audio_base64;
@@ -124,11 +127,11 @@ async function generateChunk(fetcher,key,advisor,chunk){
     if(Array.isArray(data.voice_segments)&&data.voice_segments.some(x=>x?.voice_id!==advisor.voiceId))throw error("face_voice_wrong_profile",502);
     cues=alignedCues(data,chunk);
   }
-  if(!validCues(cues))throw error("face_voice_alignment_unavailable",502);
+  if(!validCues(cues)||campaign&&cues.some(cue=>cue.end>campaign.maxCueSeconds))throw error("face_voice_alignment_unavailable",502);
   return {audio:encoded,cues};
 }
 
-export function createFaceVoiceService({env=process.env,transaction,day=dayInSeoul,fetcher=globalThis.fetch,allowShortened=false,uncappedRehearsal=false}={}){
+export function createFaceVoiceService({env=process.env,transaction,day=dayInSeoul,fetcher=globalThis.fetch,allowShortened=false,uncappedRehearsal=false,campaign=null}={}){
   const key=env.ELEVENLABS_API_KEY?.trim();
   const dailyLimit=uncappedRehearsal?Infinity:Number(env.FORTUNE_FACE_VOICE_DAILY_LIMIT??"10");
   const enabled=Boolean(env.FORTUNE_FACE_VOICE_ENABLED==="1"&&key&&typeof transaction==="function"&&
@@ -142,15 +145,17 @@ export function createFaceVoiceService({env=process.env,transaction,day=dayInSeo
     if(pending.has(orderId))return pending.get(orderId);
     if(pending.size>=4)throw error("face_voice_busy",429);
     const {advisor,chunks,total}=prepare(result,allowShortened);
+    if(campaign&&(result.staffFaceAnalysisOnly!==true||advisor!==faceAdvisors.female||chunks.length!==1||total>campaign.characters||
+      chunks[0].some(text=>/(?:[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b)/iu.test(text))))throw error("face_voice_unusable_script",422);
     const job=(async()=>{
-      const reserve=await transaction(ledger=>reserveFaceVoice(ledger,{orderId,day:day(),limit:dailyLimit,total}));
+      const reserve=await transaction(ledger=>campaign?reserveStaffFaceBomi(ledger,{campaign,orderId,characters:total,units:chunks[0].reduce((bytes,text)=>bytes+Buffer.byteLength(text,"utf8"),0)}):reserveFaceVoice(ledger,{orderId,day:day(),limit:dailyLimit,total}));
       if(reserve!=="ok")throw error("face_voice_"+reserve,reserve==="already_requested"?409:429);
       // Wait for every submitted chunk before permitting an explicit retry.
-      const outcomes=await Promise.allSettled(chunks.map(chunk=>generateChunk(fetcher,key,advisor,chunk)));
+      const outcomes=await Promise.allSettled(chunks.map(chunk=>generateChunk(fetcher,key,advisor,chunk,campaign)));
       const failed=outcomes.find(outcome=>outcome.status==="rejected");
       if(failed){
         // Only a single bounded retry, and never regenerate clips that already succeeded.
-        if(outcomes.every(outcome=>outcome.status==="rejected"&&outcome.reason?.retryable===true)){
+        if(!campaign&&outcomes.every(outcome=>outcome.status==="rejected"&&outcome.reason?.retryable===true)){
           const hash=createHash("sha256").update(orderId).digest("hex");
           await transaction(ledger=>{
             const reservation=ledger.faceVoice?.orders?.[hash];
