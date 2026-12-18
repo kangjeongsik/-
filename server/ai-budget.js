@@ -107,14 +107,17 @@ function estimateImageRequest(body,{model,maxImageTokens}){
     estimate.outputBound*estimate.rates.output))};
 }
 
-export function guardedProvider(ai,transaction,policy){
+export function guardedProvider(ai,transaction,policy,admit){
   const create=async(body,options)=>{
     const {inputBound,outputBound,amount,rates}=policy.verifiedImage?
       estimateImageRequest(body,policy.verifiedImage):estimateTextRequest(body);
     if(!positive(policy.maxInput)||inputBound>policy.maxInput)throw budgetError("ai_input_limit");
     if(!positive(policy.maxOutput)||outputBound>policy.maxOutput)throw budgetError("ai_output_limit");
     const id=randomUUID();
-    await transaction(ledger=>reserveBudget(ledger,{...policy,id,amount}));
+    await transaction(ledger=>{
+      admit?.(ledger);
+      return reserveBudget(ledger,{...policy,id,amount});
+    });
     let response,metadata;
     try{
       const request=ai.responses.create({...body,service_tier:"default"},{...options,maxRetries:0});

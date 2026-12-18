@@ -194,7 +194,7 @@ const [transformRetry,setTransformRetry]=useState(0);
 const faceTransformOrder=p?.[0]==="face"&&!mobileView&&!preview&&(!PAYMENT_TEST_MODE||paidOrder?.rehearsalLive)&&["photo","photoReveal","result"].includes(screen)?paidOrder?.id:null;
 const transformPanel=faceTransformOrder?
   (transformAvailability?.order===faceTransformOrder&&transformAvailability.retry===transformRetry?transformAvailability.state:"checking"):null;
-const offerFaceTransform=transformPanel==="ready";
+const offerFaceTransform=transformPanel==="ready"&&!(REHEARSAL&&rehearsalLive.staffFaceScoped);
 useEffect(()=>{
   if(!faceTransformOrder)return;
   const abort=new AbortController();
@@ -456,6 +456,7 @@ function openLobby(){
 }
 const [faceAdvisor,setFaceAdvisor]=useState("");
 function faceVoiceRequest(result){
+  if(result?.staffFaceAnalysisOnly)return null;
   const shortTrial=REHEARSAL&&paidOrder?.rehearsalLive&&result?.report?.faceConsultationStatus==="shortened";
   if(result?.type!=="face"||(!shortTrial&&result.report?.faceConsultationStatus!=="ready")||!faceAdvisorId(result.report?.faceAdvisorId))return null;
   if(preview?.cloudField&&photoTestOrder.current?.id===result.id)
@@ -560,6 +561,11 @@ async function approvePayment(){
       throw Error("운영 검증은 관리자 인증 후에 시작할 수 있어요. 결제되지 않았습니다.");
     if(REHEARSAL&&!isPhotoProduct(p[0])&&!rehearsalLive.bomisoriReady&&!(foreign&&languageDevice.current?.fixed&&rehearsalLive.foreignQaReady))
       throw Error("보미 음성을 연결한 뒤 운영 검증을 시작해 주세요. 결제되지 않았습니다.");
+    if(REHEARSAL&&p[0]==="face"&&rehearsalLive.staffFaceScoped){
+      const status=await fetch("/api/rehearsal/session",{cache:"no-store"}).then(r=>r.ok?r.json():null);
+      if(status)setRehearsalLive(status);
+      if(status?.faceReady!==true)throw Error("관상 분석이 준비되지 않았습니다. 운영 담당자에게 알려 주세요. 결제되지 않았습니다.");
+    }
     if(PAYMENT_TEST_MODE){setPaidOrder({id:"TEST-K"+Date.now()+String(crypto.getRandomValues(new Uint32Array(1))[0]).padStart(10,"0"),rehearsalLive:REHEARSAL&&rehearsalLive.enabled});setScreen(isPhotoProduct(p[0])?"photoIntro":"approved");return;}
     const order=recoverable||createKioskOrder(p[0],Number(p[2]));
     if(order.kind!==p[0])throw new Error("먼저 이전 접수의 상담을 이어가 주세요.");
@@ -618,7 +624,7 @@ async function sendPhoto(input,localPortrait=null,captured=null,transformation=n
     return;
   }
   if(readingLock.current||PAYMENT_TEST_MODE&&!localPhoto&&!paidOrder?.rehearsalLive)return;
-  if(paidOrder?.rehearsalLive&&!rehearsalLive.photoReady){setPaymentError("이 서버의 실제 사진 분석 연결이 준비되지 않았습니다. 예시로 바꾸지 않았습니다.");return;}
+  if(paidOrder?.rehearsalLive&&!(p?.[0]==="face"?rehearsalLive.faceReady:rehearsalLive.photoReady)){setPaymentError("이 서버의 실제 사진 분석 연결이 준비되지 않았습니다. 예시로 바꾸지 않았습니다.");return;}
    const analysisIssue=localPhoto?photoReadinessIssue(preview.readiness):"";
   if(analysisIssue){setPaymentError(photoReadinessText[analysisIssue]);return;}
   if(input?.consent!==true||!input?.image)return;
@@ -1084,8 +1090,8 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
 {screen==="photoIntro"&&p&&(p[0]==="face"&&!preview&&!faceAdvisor?
   <Suspense fallback={productLoading}><FaceAdvisorIntro onBack={()=>finishSession(true)} onComplete={name=>{setFaceAdvisor(name);setScreen("photo");}}/></Suspense>:
   <PhotoInterlude key="intro" kind={p[0]} phase="intro" ready onComplete={()=>setScreen("photo")}/>)}
-{screen==="photo"&&paidOrder?.rehearsalLive&&p&&<div className="box center" role={rehearsalLive.photoReady?"note":"alert"}>{rehearsalLive.photoReady?"동의 후 촬영한 사진은 풀이를 위해 AI 제공사로 전송됩니다. 키오스크 리포트나 QR에는 원본 사진을 남기지 않습니다.":"이 서버의 사진 분석 설정이 확인되지 않아 테스트를 시작할 수 없습니다."}{!rehearsalLive.photoReady&&<div><button type="button" onClick={()=>{finishSession(true);setScreen("home");}}>콘텐츠 선택으로 돌아가기</button></div>}</div>}
-{screen==="photo"&&p&&(!paidOrder?.rehearsalLive||rehearsalLive.photoReady)&&<PhotoCapture key={paidOrder?.id} kind={p[0]} offerKioskPortrait={offerKioskPortrait} offerFaceTransform={offerFaceTransform} transformPanel={transformPanel} transformReason={transformAvailability?.reason} onTransformRetry={()=>setTransformRetry(n=>n+1)} captureVoiceVolume={consultationVoice?voiceVolume:0} diagnostic={Boolean(preview&&!preview.livePhoto)} equipmentPreview={Boolean(preview)}
+{screen==="photo"&&paidOrder?.rehearsalLive&&p&&<div className="box center" role={(p?.[0]==="face"?rehearsalLive.faceReady:rehearsalLive.photoReady)?"note":"alert"}>{(p?.[0]==="face"?rehearsalLive.faceReady:rehearsalLive.photoReady)?"동의 후 촬영한 사진은 풀이를 위해 AI 제공사로 전송됩니다. 키오스크 리포트나 QR에는 원본 사진을 남기지 않습니다.":"이 서버의 사진 분석 설정이 확인되지 않아 테스트를 시작할 수 없습니다."}{!(p?.[0]==="face"?rehearsalLive.faceReady:rehearsalLive.photoReady)&&<div><button type="button" onClick={()=>{finishSession(true);setScreen("home");}}>콘텐츠 선택으로 돌아가기</button></div>}</div>}
+{screen==="photo"&&p&&(!paidOrder?.rehearsalLive||(p?.[0]==="face"?rehearsalLive.faceReady:rehearsalLive.photoReady))&&<PhotoCapture key={paidOrder?.id} kind={p[0]} offerKioskPortrait={offerKioskPortrait} offerFaceTransform={offerFaceTransform} transformPanel={transformPanel} transformReason={transformAvailability?.reason} onTransformRetry={()=>setTransformRetry(n=>n+1)} captureVoiceVolume={consultationVoice?voiceVolume:0} diagnostic={Boolean(preview&&!preview.livePhoto)} equipmentPreview={Boolean(preview)}
   faceAgeApproved={faceAgeApproved.current} initialFaceStage={faceConsultationStage.current} liveTest={preview?.livePhoto} readiness={preview?.readiness} busy={busy} error={paymentError} fieldCheck={Boolean(preview?.fieldCheck)}
   onExample={(REHEARSAL||KIOSK_REVIEW)&&!paidOrder?.rehearsalLive&&!preview?()=>sendPhoto():undefined}
   initialFaceCapture={faceRetryFrame.current} onClearFaceCapture={()=>{faceRetryFrame.current=null;setPaymentError("");}}
