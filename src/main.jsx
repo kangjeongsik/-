@@ -752,7 +752,7 @@ async function sendReport(mode="live",selected=selectedCards,order=paidOrder){
     }
     stopBgm();
     setResult(data);
-    if(kind!=="annual")setScreen("result");
+
   }catch(error){
     if(readingLock.current!==running)return;
     console.info("[REPORT UI]",{kind,mode,code:error.message,requestMs:Math.round(performance.now()-reportTiming.current.requestedAt),
