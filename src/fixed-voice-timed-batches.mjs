@@ -25,10 +25,10 @@ async function verifyTimedBatch({group,sections,offset,context,profile,locale,si
  const trackCount=buffer.numberOfChannels??1;
  const tracks=Array.from({length:trackCount},(_,i)=>buffer.getChannelData(i));
  const samples=tracks[0],windows=[],cuts=[];let prior=0;
- const addSilenceCut=(left,right)=>{
+ const addSilenceCut=(left,right,optional=false)=>{
   const start=Math.ceil(left*buffer.sampleRate),end=Math.floor(right*buffer.sampleRate);
   if(start>=end)return;
-  for(const data of tracks)for(let i=start;i<end;i++)if(Math.abs(data[i])>=.004)throw Error("voice_batch_gap_has_audio");
+  for(const data of tracks)for(let i=start;i<end;i++)if(Math.abs(data[i])>=.004){if(optional)return;throw Error("voice_batch_gap_has_audio");}
   cuts.push({start,end});
  };
  for(let i=0;i<group.cues.length;i++){
@@ -37,16 +37,28 @@ async function verifyTimedBatch({group,sections,offset,context,profile,locale,si
   if(cue?.order!==order||cue.locale!==locale||cue.voice!==profile.name||typeof text!=="string"||cue.text!==text||
     ![start,end,alignedOnset].every(Number.isFinite)||start<prior||
     end-start<.15||alignedOnset<start||alignedOnset>=end-.03)throw Error("voice_batch_invalid");
-  // MP3 alignment may include encoder padding outside the decoded duration.
-  // Only accept the last boundary within 60 ms, and still require a spoken onset.
-  if(end>buffer.duration+(i===group.cues.length-1?.06:.015))throw Error("voice_batch_invalid_bounds");
+  // Live Eleven v4 declared final cue ends 66–79 ms past the decoded MP3.
+  // Clamp only a nearby final boundary, never voiced tail or an earlier cue.
+  const overshoot=end-buffer.duration;
+  if(overshoot>0){
+   const tailStart=Math.max(0,samples.length-Math.ceil(buffer.sampleRate*.07));
+   let tailAudible=false;
+   for(const channel of tracks)for(let t=tailStart;t<channel.length;t++)if(Math.abs(channel[t])>=.008){tailAudible=true;break;}
+   if(i!==group.cues.length-1||overshoot>.15||tailAudible||buffer.duration<alignedOnset+.11){
+    throw Object.assign(Error("voice_batch_invalid_bounds"),{deltaMs:Math.round(overshoot*1000)});
+   }
+  }
   if(start-prior>4)throw Error("voice_batch_invalid_gap");
   if(start-prior>1.25)addSilenceCut(prior+.22,start-.33);
-  const limit=Math.min(samples.length,Math.floor(Math.min(end,alignedOnset+.8)*buffer.sampleRate));
+  // A live segment can have real speech later than the former 800 ms ceiling.
+  // Find PCM onset within the authorized cue; never start a subtitle on silence.
+  const limit=Math.min(samples.length,Math.floor(Math.min(end,alignedOnset+3)*buffer.sampleRate));
   let index=Math.ceil(alignedOnset*buffer.sampleRate);
   for(;index<limit;index++)if(tracks.some(data=>Math.abs(data[index])>=.008))break;
   if(index>=limit)throw Error("silent_voice");
-  windows.push({text,order,onset:index/buffer.sampleRate,end:Math.min(end,buffer.duration)});
+  const onset=index/buffer.sampleRate;
+  if(onset-start>1.1)addSilenceCut(start+.18,onset-.35,true);
+  windows.push({text,order,onset,end:Math.min(end,buffer.duration)});
   prior=end;
  }
  if(buffer.duration-prior>4)throw Error("voice_batch_invalid_tail");

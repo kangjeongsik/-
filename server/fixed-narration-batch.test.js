@@ -105,7 +105,7 @@ test("client rejects uncovered, mislabeled or silent cue before any source is sc
    if(fault==="drop")b.cues.pop();
    if(fault==="text")b.cues[1].text="else";
    if(fault==="silent"){b.cues[1].start=1.2;b.cues[1].alignedOnset=1.91;b.cues[1].end=2.05;}
-   if(fault==="overflow")b.cues[1].end=2.3;
+   if(fault==="overflow")b.cues[1].end=2.4;
    return [b];
   };
   await assert.rejects(prepareFixedVoice({sections:rows,context,load,locale:"en"}),/voice_batch_invalid|silent_voice/);
@@ -176,4 +176,26 @@ test("browser compacts a verified silent interval but never cuts detected speech
   const [packet]=await work;assert.equal(packet.windows[0].onset,.22);assert.ok(packet.windows[1].onset<1.501&&packet.windows[1].onset>1.49);
   assert.equal(packet.buffer.getChannelData(0).filter(x=>x>.1).length,1380);assert.deepEqual(packet.windows.map(x=>x.text),rows.map(x=>x.text));
  }
+});
+
+test("measured final alignment overhang clamps only proven quiet tails",async()=>{
+ const rows=cues("en");
+ for(const [over,audible,pass] of [[.066,false,true],[.079,false,true],[.079,true,false],[.171,false,false]]){
+  const context=audioContext(),decode=context.decodeAudioData;
+  context.decodeAudioData=async()=>{const b=await decode();if(audible)b.getChannelData(0)[2180]=.12;return b;};
+  const load=()=>{};load.batches=async()=>{const b=asBundle(rows);b.cues[1].end=2.2+over;return [b];};
+  const job=prepareFixedVoice({sections:rows,context,load,locale:"en"});
+  if(pass){const [clip]=await job;assert.equal(clip.windows[1].end,2.2);assert.equal(clip.buffer.duration,2.2);}
+  else await assert.rejects(job,e=>e.message==="voice_batch_invalid_bounds"&&e.deltaMs===Math.round(over*1000));
+ }
+});
+test("speech more than 800 ms into a real cue is found and no quiet tail is voiced early",async()=>{
+ const rows=cues("en"),load=()=>{},samples=new Float32Array(4200);
+ samples.fill(.1,300,1100);samples.fill(.1,2840,3700);
+ const c={decodeAudioData:async()=>({duration:4.2,sampleRate:1000,numberOfChannels:1,getChannelData:()=>samples}),createBuffer:(n,l,r)=>{const x=new Float32Array(l);return {duration:l/r,getChannelData:()=>x};}};
+ load.batches=async()=>[{bytes:new ArrayBuffer(900),cues:rows.map((x,i)=>({...x,start:i?1.5:.2,end:i?4.279:1.5,alignedOnset:i?1.65:.25}))}];
+ const [clip]=await prepareFixedVoice({sections:rows,load,context:c,locale:"en"});
+ assert.equal(clip.windows[0].onset,.3);assert.ok(clip.windows[1].onset>1.99&&clip.windows[1].onset<2.04);
+ assert.equal(clip.buffer.getChannelData(0).filter(x=>x>.08).length,1660);
+ assert.equal(clip.windows[1].end,clip.buffer.duration);
 });
