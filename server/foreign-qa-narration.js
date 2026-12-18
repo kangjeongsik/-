@@ -14,6 +14,12 @@ function err(code){return Object.assign(Error(code),{code});}
 
 export const foreignQaScope="foreign-voice-launch-20261218";
 export const foreignQaPolicy=(policy,config)=>({...policy,scope:foreignQaScope,scopeLimit:config.totalMicro});
+export function foreignQaReadingPolicy(policy,config,kind){
+ if(!kinds.has(kind))throw budgetError("foreign_qa_product_forbidden");
+ const maximum=kind==="premium"?6000000:1500000;
+ const configured=Number.isSafeInteger(policy.orderLimit)&&policy.orderLimit>0?policy.orderLimit:maximum;
+ return foreignQaPolicy({...policy,orderLimit:Math.min(configured,maximum,config.totalMicro)},config);
+}
 export function admitForeignQa(ledger,{id,kind,locale,config,now=Date.now()}){
  if(!config||ledger.frozen||now>=config.endsAt||!kinds.has(kind)||!qaLocale(locale)||!/^rehearsal:[a-f0-9]{64}:TEST-K[0-9]{8,24}$/u.test(id))throw budgetError("foreign_qa_closed");
  ledger.foreignQaRuns??={};

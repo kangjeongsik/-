@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {reserveBudget,settleBudget} from "./ai-budget.js";
-import {admitForeignQa,foreignQaPolicy,foreignQaScope,foreignQaConfig,foreignQaLocalizer,qaRequest,reserveForeignQaAudio,syntheticForeignInput,translationPayload} from "./foreign-qa-narration.js";
+import {admitForeignQa,foreignQaReadingPolicy,foreignQaPolicy,foreignQaScope,foreignQaConfig,foreignQaLocalizer,qaRequest,reserveForeignQaAudio,syntheticForeignInput,translationPayload} from "./foreign-qa-narration.js";
 import {planFixedNarration,synthesizeFixedClip} from "./fixed-narration-provider.js";
 import {fetchFixedVoicePack} from "../src/foreign-qa-voice-client.js";
 import {fixedVoiceProfiles} from "../src/fixed-language-voice.mjs";
@@ -105,4 +105,15 @@ test("campaign closes on expiry and distinct receipts cannot exceed its run limi
  assert.throws(()=>admitForeignQa(ledger,{...run,locale:"ja"}),/run_mismatch/);
  assert.throws(()=>admitForeignQa(ledger,{...run,id:run.id+"1"}),/ai_budget_exceeded/);
  assert.throws(()=>admitForeignQa(ledger,{...run,now:config.endsAt}),/closed/);
+});
+
+test("staff trial has finite defaults with missing product budget and honors lower limits",()=>{
+ const config=foreignQaConfig(env), base={orderLimit:null,maxInput:64000,maxOutput:10500,attemptLimit:4};
+ const reading=foreignQaReadingPolicy(base,config,"saju");
+ assert.equal(reading.orderLimit,1500000);assert.equal(reading.scopeLimit,9500000);
+ assert.equal(foreignQaReadingPolicy(base,config,"premium").orderLimit,6000000);
+ assert.equal(foreignQaReadingPolicy({...base,orderLimit:700000},config,"tarot").orderLimit,700000);
+ assert.equal(foreignQaReadingPolicy(base,{...config,totalMicro:320000},"saju").orderLimit,320000);
+ assert.throws(()=>foreignQaReadingPolicy(base,config,"face"),/forbidden/);
+ assert.equal(base.orderLimit,null);
 });

@@ -1195,7 +1195,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     s.once("close",()=>clearInterval(streamHeartbeat));
   }
   const standardPolicy=()=>liveTarot?tarotReceiptLimits(policyFor(reportSettings),{paid:Boolean(sale)}):policyFor(reportSettings);
-  const provider=mode==="live"?guardedProvider(ai,budget,scopedLocale?foreignQaPolicy(standardPolicy(),foreignQa):standardPolicy()):null;
+  const provider=mode==="live"?guardedProvider(ai,budget,scopedLocale?foreignQaReadingPolicy(standardPolicy(),foreignQa,kind):standardPolicy()):null;
   async function hybridReport(){
     const checkpoint=resume?saved.draft:null;
     let journal=checkpoint?.journal??{};
