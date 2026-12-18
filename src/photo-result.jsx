@@ -1,3 +1,4 @@
+import {FaceTransformInline} from "./face-transform-inline.jsx";
 import {FaceTransformFinale,FaceTransformationStatus} from "./face-transform.jsx";
 import {KioskPortraitReceipt} from "./face-portrait-kiosk.jsx";
 import React,{useEffect,useMemo,useRef,useState} from "react";
@@ -19,7 +20,7 @@ import {alternateFacePlayback,facePlaybackForReport} from "./face-stage-reading.
 import {palmLineStory} from "./palm-line-story.js";
 import {photoTestPresentation} from "./fortune-photo-test-presentation.js";
 
-export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,previewUrl,mobile,allowLan,finish,localValidation,shareLocalValidation=false,speak,stop,sound,onVoiceChange,advisor,faceVoiceRequest,faceVoiceVolume,faceVoiceOutput,faceFinaleMode,photoStoryTest=false,faceTransformation,onFaceTransformShare,onFaceTransformDismiss,onFaceTransformSkip}){
+export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,previewUrl,mobile,allowLan,finish,localValidation,shareLocalValidation=false,speak,stop,sound,onVoiceChange,advisor,faceVoiceRequest,faceVoiceVolume,faceVoiceOutput,faceFinaleMode,photoStoryTest=false,faceTransformInlineMode=false,allowInlineFaceTransform=false,onInlineFaceTransform,onInlineFaceSkip,faceTransformation,onFaceTransformShare,onFaceTransformDismiss,onFaceTransformSkip}){
   const kind=result.type,d=photoDesign[kind];
   const sample=Boolean(previewUrl)||result.report.mode==="demo";
   const liveFace=kind==="face"&&localValidation&&!sample&&result.report.mode==="ai";
@@ -96,7 +97,8 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
     openReport(true);
   }
   function completeConsultation(){
-    if(kind==="face"&&!mobile&&!sample&&faceTransformation&&!finalePlayed.current){
+    if(faceTransformInlineMode&&allowInlineFaceTransform){openReport(true);return;}
+    if(!faceTransformInlineMode&&kind==="face"&&!mobile&&!sample&&faceTransformation&&!finalePlayed.current){
       finalePlayed.current=true;setShowFinale("transform");return;
     }
     if(shouldShowFaceFinale({mode:faceFinaleMode,kind,mobile,sample,complete:true,alreadyShown:finalePlayed.current})){
@@ -139,6 +141,10 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
         </div>}
         {liveFace&&saveError&&<p role="alert">{saveError}</p>}
       </div>
+      {faceTransformInlineMode&&!mobile&&!sample&&allowInlineFaceTransform&&!faceTransformation&&<FaceTransformInline onApply={onInlineFaceTransform} onSkip={onInlineFaceSkip}/>}
+      {faceTransformInlineMode&&!mobile&&faceTransformation?.status==="pending"&&<div role="status"><p>사진 변환 중이에요. 풀이를 계속 읽으셔도 됩니다.</p><button type="button" className="photo-secondary" onClick={onFaceTransformSkip}>사진 변환 취소</button></div>}
+      {faceTransformInlineMode&&!mobile&&faceTransformation?.status==="ready"&&faceTransformation.image&&<FaceTransformFinale transformation={faceTransformation} onContinue={finishTransform}/>}
+      {faceTransformInlineMode&&!mobile&&faceTransformation?.status==="unavailable"&&<div role="status"><p>사진이 변환되지 않았어요. 풀이는 아래에서 볼 수 있어요.</p><button type="button" className="photo-secondary" onClick={onFaceTransformSkip}>닫기</button></div>}
       {result.scenario&&<nav className="photo-scenario-select" aria-label="합성 사례">
         <p>{result.scenario} · {photoScenarioTitles[kind].map((title,i)=><React.Fragment key={title}>
           {i>0&&" · "}<a href={"?"+new URLSearchParams({...Object.fromEntries(new URLSearchParams(location.search)),case:String(i+1)})}
