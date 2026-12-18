@@ -1,11 +1,16 @@
 import {createHash} from "node:crypto";
 import {usec} from "./ai-budget.js";
+import {staffFaceContinuingConfig,staffFaceContinuingRequested,staffFaceLedgerObject} from "./staff-face-continuing.js";
 import {pilotRequested,singleFacePilotConfig} from "./staff-face-single-pilot.js";
 
 const maxCutoff=Date.parse("2026-12-18T12:30:00Z");
 export const staffFaceBomiBounds=Object.freeze({characters:1200,requestBytes:3600,orders:3,singleMaxMicros:360000,totalMaxMicros:1080000,
   rateMaxMicros:300,requestMs:28000,maxCueSeconds:180});
 export function staffFaceBomiConfig(env){
+ if(staffFaceContinuingRequested(env)){
+  const cfg=staffFaceContinuingConfig(env);
+  return cfg?{...cfg,expires:Infinity,limit:cfg.bomiLimit,rate:cfg.bomiRate,...staffFaceBomiBounds}:null;
+ }
  if(pilotRequested(env)){
   const pilot=singleFacePilotConfig(env);
   return pilot?{pilot:true,startsAt:pilot.startsAt,expires:pilot.endsAt,limit:pilot.bomiLimit,rate:pilot.rate,...staffFaceBomiBounds}:null;
@@ -23,11 +28,18 @@ export function reserveStaffFaceBomi(ledger,{campaign,orderId,characters,units,n
  if(!campaign||now<(campaign.startsAt??0)||now>=campaign.expires||!Number.isSafeInteger(characters)||characters<1||characters>max.characters||!Number.isSafeInteger(units)||units<characters||units>max.requestBytes)return "budget_limit";
  const amount=units*campaign.rate;
  const key=createHash("sha256").update(orderId).digest("hex");
+ if(campaign.continuing&&(!staffFaceLedgerObject(ledger)||ledger.frozen||
+   (Object.hasOwn(ledger,"reservations")&&(!staffFaceLedgerObject(ledger.reservations)||!Object.hasOwn(ledger,"used")))||
+   (Object.hasOwn(ledger,"used")&&!staffFaceLedgerObject(ledger.reservations))))return "budget_limit";
  const used=ledger.used??0;
  const reservations=ledger.reservations??{};
  if(Object.hasOwn(reservations,key))return "already_requested";
  if(amount>max.singleMaxMicros||!Number.isSafeInteger(used)||used<0)return "budget_limit";
- if(campaign.pilot){
+ if(campaign.continuing){
+  const debit=Object.entries(reservations).reduce((total,[key,row])=>/^[a-f0-9]{64}$/.test(key)&&
+    Number.isSafeInteger(row?.amount)&&row.amount>0&&row.amount<=max.singleMaxMicros?total+row.amount:NaN,0);
+  if(debit!==used||used+amount>campaign.limit)return "budget_limit";
+ }else if(campaign.pilot){
   if(Object.hasOwn(ledger,"singleFacePilotOrder")||amount>campaign.limit||used>max.totalMaxMicros||
     Object.keys(reservations).length>max.orders)return "budget_limit";
   ledger.singleFacePilotOrder=key;

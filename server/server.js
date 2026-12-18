@@ -127,7 +127,7 @@ const operationsFixture=Boolean(isolatedDir&&process.env.FORTUNE_OPERATIONS_FIXT
 const fieldCheck=operationsFixture&&process.env.FORTUNE_ENABLE_FIELD_CHECK==="1"&&!process.env.RENDER;
 if(isolatedDir)fs.mkdirSync(isolatedDir,{recursive:true});
 const filePath=name=>path.resolve(isolatedDir??"server",name+".json");
-const defaults={settings:defaultSettings,rehearsalMenu:null,sales:[],results:{},leads:{},deviceStatus:{},aiBudget:{},rehearsalAiBudget:{},staffFaceAiBudget:{},tarotRehearsalVoiceBudget:{},operationsAuth:{},photoAudits:{}};
+const defaults={settings:defaultSettings,rehearsalMenu:null,sales:[],results:{},leads:{},deviceStatus:{},aiBudget:{},rehearsalAiBudget:{},staffFaceAiBudget:{},staffFaceContinuingAiBudget:{},staffFaceContinuingBomiBudget:{},tarotRehearsalVoiceBudget:{},operationsAuth:{},photoAudits:{}};
 let operators={};
 try{operators=JSON.parse(process.env.FORTUNE_OPERATORS_JSON??"{}")??{};}
 catch{console.error("[OPERATIONS] invalid role configuration");}
@@ -163,8 +163,8 @@ function budgetTransaction(work,field=false){
    const client=await pool.connect();
    try{
      await client.query("BEGIN");
-     await client.query("SELECT pg_advisory_xact_lock($1)",[field==="tarotVoice"?270052:field==="tarotRehearsalVoice"?270053:field==="rehearsal"?270034:field==="staffFace"?270055:field==="staffFaceBomi"?270056:field==="staffFaceTransform"?270057:field?270027:270014]);
-     const name=field==="tarotVoice"?"tarotVoiceBudget":field==="tarotRehearsalVoice"?"tarotRehearsalVoiceBudget":field==="rehearsal"?"rehearsalAiBudget":field==="staffFace"?"staffFaceAiBudget":field==="staffFaceBomi"?"staffFaceBomiBudget":field==="staffFaceTransform"?"staffFaceTransformBudget":field?"renderFieldAiBudget":"aiBudget";
+     await client.query("SELECT pg_advisory_xact_lock($1)",[field==="tarotVoice"?270052:field==="tarotRehearsalVoice"?270053:field==="rehearsal"?270034:field==="staffFace"?270055:field==="staffFaceBomi"?270056:field==="staffFaceContinuing"?270058:field==="staffFaceContinuingBomi"?270059:field==="staffFaceTransform"?270057:field?270027:270014]);
+     const name=field==="tarotVoice"?"tarotVoiceBudget":field==="tarotRehearsalVoice"?"tarotRehearsalVoiceBudget":field==="rehearsal"?"rehearsalAiBudget":field==="staffFace"?"staffFaceAiBudget":field==="staffFaceBomi"?"staffFaceBomiBudget":field==="staffFaceContinuing"?"staffFaceContinuingAiBudget":field==="staffFaceContinuingBomi"?"staffFaceContinuingBomiBudget":field==="staffFaceTransform"?"staffFaceTransformBudget":field?"renderFieldAiBudget":"aiBudget";
      const {rows}=await client.query("SELECT value FROM kiosk_data WHERE name=$1",[name]);
      const ledger=rows[0]?.value??{};
      const result=work(ledger);
@@ -326,8 +326,10 @@ const rehearsalLiveReady=()=>Boolean(ai&&pool);
 const foreignQa=foreignQaConfig(process.env);
 const staffFaceQa=staffFaceConfig(process.env);
 const staffFaceBomiQa=staffFaceBomiConfig(process.env);
+const staffFaceVisionField=staffFaceQa?.continuing?"staffFaceContinuing":"staffFace";
+const staffFaceVisionLedger=staffFaceQa?.continuing?"staffFaceContinuingAiBudget":"staffFaceAiBudget";
 const staffFaceReady=async enabled=>Boolean(enabled&&(!customerValidation||(rehearsalLiveReady()&&
- staffFaceActive(staffFaceQa,photoVisionConfig())&&(!staffFaceQa.pilot||rehearsalScopedFaceBomi?.enabled)&&staffFaceHasCapacity(await getData("staffFaceAiBudget")??{},staffFaceQa))));
+ staffFaceActive(staffFaceQa,photoVisionConfig())&&(!(staffFaceQa.pilot||staffFaceQa.continuing)||rehearsalScopedFaceBomi?.enabled)&&staffFaceHasCapacity(await getData(staffFaceVisionLedger)??{},staffFaceQa))));
 const foreignQaBatched=process.env.FORTUNE_FOREIGN_QA_BATCH_NARRATION==="1";
 const foreignQaKey=(process.env.FORTUNE_FOREIGN_QA_ELEVEN_API_KEY||process.env.ELEVENLABS_API_KEY)?.trim();
 const foreignQaModel=process.env.FORTUNE_FOREIGN_QA_TRANSLATION_MODEL||"gpt-6.3-astra";
@@ -1083,8 +1085,8 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     if(kind==="face"&&!facePhotoGatePassed(input))
       return rejectPhoto(403,"face_age_gate_required");
     const config=photoVisionConfig();
-    if(staffFace&&(!staffFaceActive(staffFaceQa,config)||staffFaceQa.pilot&&!rehearsalScopedFaceBomi?.enabled))return rejectPhoto(503,"ai_budget_unconfigured");
-    if(staffFace&&staffFaceQa.pilot&&(input?.faceAudience!=="adult"||faceAdvisorId(input?.faceAdvisorId)!=="female"))
+    if(staffFace&&(!staffFaceActive(staffFaceQa,config)||(staffFaceQa.pilot||staffFaceQa.continuing)&&!rehearsalScopedFaceBomi?.enabled))return rejectPhoto(503,"ai_budget_unconfigured");
+    if(staffFace&&(staffFaceQa.pilot||staffFaceQa.continuing)&&(input?.faceAudience!=="adult"||faceAdvisorId(input?.faceAdvisorId)!=="female"))
       return rejectPhoto(400,"invalid_input","pilot_requires_adult_bomi");
     if(mode!=="live"||!config){
       noteAi(kind,mode,"camera_analysis_unavailable");
@@ -1096,7 +1098,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     if(!width||!height||Math.max(width,height)>maxDimension)throw Error("invalid_input");
     modelSelection={atPayment:null,atReading:vision,requested:vision};
     const policy=staffFace?staffFacePolicy(id,staffFaceQa,config):{...policyFor(await readSettings()),verifiedImage:{model:vision,maxImageTokens}};
-    const provider=guardedProvider(ai,staffFace?work=>budgetTransaction(work,"staffFace"):budget,policy,
+    const provider=guardedProvider(ai,staffFace?work=>budgetTransaction(work,staffFaceVisionField):budget,policy,
       staffFace?ledger=>admitStaffFace(ledger,{orderId:id,config:staffFaceQa,vision:config}):undefined);
     const photoAbort=new AbortController();
     const captureTag=kind==="face"&&(!staffFace||staffFaceQa?.pilot)?faceTransform.stamp(id,input.image,input.faceAudience,Boolean(staffFace)):null;
@@ -1128,7 +1130,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     }
     if(kind!=="face")report.consultation??=composePhotoConsultation(kind,report.sections,orderId);
     const result={type:kind,id:orderId,title:products.find(item=>item.key===kind).name,
-      ...(staffFace?{staffFaceAnalysisOnly:true,...(staffFaceQa.pilot?{staffFaceSinglePilot:true}:{}),staffFaceBomiVoice:Boolean(staffFaceBomiQa&&
+      ...(staffFace?{staffFaceAnalysisOnly:true,...(staffFaceQa.pilot?{staffFaceSinglePilot:true}:{}),...(staffFaceQa.continuing?{staffFaceContinuing:true}:{}),staffFaceBomiVoice:Boolean(staffFaceBomiQa&&
         Date.now()<staffFaceBomiQa.expires&&rehearsalScopedFaceBomi.enabled&&faceAdvisorId(report.faceAdvisorId??voiceAdvisor)==="female")}:{}),viewToken:randomBytes(24).toString("hex"),createdAt:new Date().toISOString(),charts:[],report};
     if(rehearsal&&kind==="face"&&report.faceConsultationStatus==="shortened"){
       const advisor=faceAdvisorId(voiceAdvisor);
@@ -1276,7 +1278,7 @@ const rehearsalFaceVoice=createFaceVoiceService({
  transaction:work=>budgetTransaction(work,"rehearsal"),allowShortened:true,uncappedRehearsal:true
 });
 const rehearsalScopedFaceBomi=staffFaceBomiQa?createFaceVoiceService({campaign:staffFaceBomiQa,
- env:{...process.env,FORTUNE_FACE_VOICE_ENABLED:"1"},transaction:work=>budgetTransaction(work,"staffFaceBomi"),allowShortened:true}):null;
+ env:{...process.env,FORTUNE_FACE_VOICE_ENABLED:"1"},transaction:work=>budgetTransaction(work,staffFaceBomiQa.continuing?"staffFaceContinuingBomi":"staffFaceBomi"),allowShortened:true}):null;
 app.post("/api/rehearsal/face-voice",asyncRoute(async(q,s)=>{
  s.set({"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"});
  if(!publicPrelaunch)return s.sendStatus(404);
