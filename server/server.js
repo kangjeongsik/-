@@ -40,7 +40,7 @@ import {optimizedPremiumPreview} from "./premium-cost-preview.js";
 import {narrationScript,resultVoice,synthesizeNarration} from "./result-narration.js";
 import {paidSajuReview,sajuWordingVersion} from "./reading-quality-review.js";
 import {shareOrigin, reportRetentionDays, resultExpiry, stampResult, cleanResults, withoutPhotoOriginal, createLocalResultCache} from "./report-sharing.js";
-import {admitForeignQa,foreignQaConfig,foreignQaPolicy,foreignQaReadingPolicy,foreignQaLocalizer,qaLocale,qaRequest,reserveForeignQaAudio,syntheticForeignInput} from "./foreign-qa-narration.js";
+import {admitForeignQa,assertForeignQaBaseline,foreignQaConfig,foreignQaPolicy,foreignQaReadingPolicy,foreignQaLocalizer,qaLocale,qaRequest,reserveForeignQaAudio,syntheticForeignInput} from "./foreign-qa-narration.js";
 import {createFixedVoicePackService,elevenFixedBatchProvider,elevenFixedProvider} from "./fixed-narration-service.js";
 const {version}=JSON.parse(fs.readFileSync(new URL("../package.json",import.meta.url),"utf8"));
 const app=express();
@@ -326,7 +326,7 @@ const foreignQaKey=(process.env.FORTUNE_FOREIGN_QA_ELEVEN_API_KEY||process.env.E
 const foreignQaModel=process.env.FORTUNE_FOREIGN_QA_TRANSLATION_MODEL||"gpt-6.3-astra";
 const foreignQaReady=()=>Boolean(customerValidation&&publicPrelaunch&&foreignQa&&Date.now()<foreignQa.endsAt&&foreignQaKey&&rehearsalLiveReady()&&Object.hasOwn(aiPrices,foreignQaModel));
 const foreignQaLocalize=foreignQaLocalizer({model:foreignQaModel,provider:key=>guardedProvider(ai,
- work=>budgetTransaction(work,"rehearsal"),foreignQaPolicy({orderId:"foreign-translation:"+proofHash(key),
+ work=>budgetTransaction(ledger=>{assertForeignQaBaseline(ledger,foreignQa);return work(ledger);},"rehearsal"),foreignQaPolicy({orderId:"foreign-translation:"+proofHash(key),
  maxInput:104000,maxOutput:7000,orderLimit:2800000,attemptLimit:1},foreignQa))});
 const foreignQaPack=createFixedVoicePackService({
  async authorizeResult({request,locale,orderId}){

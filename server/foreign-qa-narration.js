@@ -20,8 +20,12 @@ export function foreignQaReadingPolicy(policy,config,kind){
  const configured=Number.isSafeInteger(policy.orderLimit)&&policy.orderLimit>0?policy.orderLimit:maximum;
  return foreignQaPolicy({...policy,orderLimit:Math.min(configured,maximum,config.totalMicro)},config);
 }
+export function assertForeignQaBaseline(ledger,config){
+ if(config?.supplementBaseline&&(ledger.scopes?.[foreignQaScope]?.used??0)<config.supplementBaseline)throw budgetError("foreign_qa_baseline_mismatch");
+}
 export function admitForeignQa(ledger,{id,kind,locale,config,now=Date.now()}){
  if(!config||ledger.frozen||now>=config.endsAt||!kinds.has(kind)||!qaLocale(locale)||!/^rehearsal:[a-f0-9]{64}:TEST-K[0-9]{8,24}$/u.test(id))throw budgetError("foreign_qa_closed");
+ assertForeignQaBaseline(ledger,config);
  ledger.foreignQaRuns??={};
  const existing=ledger.foreignQaRuns[id];
  if(existing){if(existing.kind!==kind||existing.locale!==locale)throw budgetError("foreign_qa_run_mismatch");return;}
@@ -36,8 +40,16 @@ export function foreignQaConfig(env={}){
  const totalMicro=whole("FORTUNE_FOREIGN_QA_TOTAL_MICRO_USD",10000000);
  const maxRuns=whole("FORTUNE_FOREIGN_QA_MAX_RUNS",45);
  const endsAt=Date.parse(env.FORTUNE_FOREIGN_QA_ENDS_AT??"");
+ // An approved supplemental amount applies to the existing ledger, not a reset or a new free scope.
+ const supplement=env.FORTUNE_FOREIGN_QA_APPROVED_SUPPLEMENT;
+ const matched=typeof supplement==="string"&&/^([1-9][0-9]{0,7}):([1-9][0-9]{0,7})$/u.exec(supplement);
+ const supplementBaseline=matched?Number(matched[1]):0;
+ const supplementMicro=matched?Number(matched[2]):0;
+ if(supplement!==undefined&&(!matched||supplementBaseline>totalMicro||supplementMicro>10000000))return null;
  return env.FORTUNE_FOREIGN_QA_NARRATION==="1"&&env.FORTUNE_FOREIGN_QA_V4_VERIFIED==="1"&&
-    dailyMicro&&charMicro>=80&&requestMicro&&totalMicro&&maxRuns&&Number.isFinite(endsAt)?Object.freeze({dailyMicro,charMicro,requestMicro,totalMicro,maxRuns,endsAt}):null;
+    dailyMicro&&charMicro>=80&&requestMicro&&totalMicro&&maxRuns&&Number.isFinite(endsAt)?Object.freeze({dailyMicro:dailyMicro+supplementMicro,charMicro,requestMicro,
+      totalMicro:supplementMicro?supplementBaseline+supplementMicro:totalMicro,
+      supplementBaseline,maxRuns,endsAt}):null;
 }
 export function qaLocale(value){return isForeignLocale(value)?value:null;}
 export function syntheticForeignInput(kind,input){
@@ -53,6 +65,7 @@ export function qaRequest(body){
 export function reserveForeignQaAudio(ledger,{day,key,calls,characters,config,now=Date.now()}){
  if(!config||now>=config.endsAt||ledger.frozen||!/^\d{4}-\d{2}-\d{2}$/u.test(day)||!/^[a-f0-9]{64}$/u.test(key)||
  !Number.isSafeInteger(calls)||calls<1||calls>40||!Number.isSafeInteger(characters)||characters<1||characters>6500)return "denied";
+ try{assertForeignQaBaseline(ledger,config);}catch{return "denied";}
  const amount=characters*config.charMicro+calls*config.requestMicro;
  ledger.foreignNarration??={}; let scope=ledger.foreignNarration[day];
  // Guard record count and retain a compact recent mitigation history across restarts.

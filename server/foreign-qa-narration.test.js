@@ -117,3 +117,24 @@ test("staff trial has finite defaults with missing product budget and honors low
  assert.throws(()=>foreignQaReadingPolicy(base,config,"face"),/forbidden/);
  assert.equal(base.orderLimit,null);
 });
+
+test("approved supplement uses the same historical scope, fails closed on missing history, and never adds unused prior allocation",()=>{
+ const configured={...env,FORTUNE_FOREIGN_QA_APPROVED_SUPPLEMENT:"8758464:9500000"};
+ const config=foreignQaConfig(configured);
+ assert.equal(config.totalMicro,18258464);
+ assert.equal(config.supplementBaseline,8758464);
+ assert.equal(config.maxRuns,45);
+ for(const invalid of ["","8758464:10000001","9500001:1","0:9500000","1:0","123","1e5:9000000"]){
+  assert.equal(foreignQaConfig({...configured,FORTUNE_FOREIGN_QA_APPROVED_SUPPLEMENT:invalid}),null,invalid);
+ }
+ const run={id:"rehearsal:"+"e".repeat(64)+":"+id,kind:"tarot",locale:"en",config};
+ assert.throws(()=>admitForeignQa({},run),/foreign_qa_baseline_mismatch/);
+ const ledger={scopes:{[foreignQaScope]:{used:8758464}}};
+ admitForeignQa(ledger,run);
+ const reserve=(name,amount)=>reserveBudget(ledger,{...foreignQaPolicy({id:name,orderId:name,orderLimit:12000000,attemptLimit:1},config),amount});
+ reserve("supplement-fixture",9499999);
+ reserve("last-micro",1);
+ assert.throws(()=>reserve("out-of-scope",1),/ai_budget_exceeded/);
+ assert.equal(ledger.scopes[foreignQaScope].used,18258464);
+ assert.equal(Object.keys(ledger.foreignQaRuns).length,1);
+});
