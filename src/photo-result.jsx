@@ -20,7 +20,7 @@ import {alternateFacePlayback,facePlaybackForReport} from "./face-stage-reading.
 import {palmLineStory} from "./palm-line-story.js";
 import {photoTestPresentation} from "./fortune-photo-test-presentation.js";
 
-export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,previewUrl,mobile,allowLan,finish,localValidation,shareLocalValidation=false,speak,stop,sound,onVoiceChange,advisor,faceVoiceRequest,faceVoiceVolume,faceVoiceOutput,faceFinaleMode,photoStoryTest=false,faceTransformInlineMode=false,allowInlineFaceTransform=false,onInlineFaceTransform,onInlineFaceSkip,faceTransformation,onFaceTransformShare,onFaceTransformDismiss,onFaceTransformSkip}){
+export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,previewUrl,mobile,allowLan,finish,localValidation,shareLocalValidation=false,speak,stop,sound,onVoiceChange,advisor,faceVoiceRequest,faceVoiceVolume,faceVoiceOutput,faceFinaleMode,photoStoryTest=false,faceTransformInlineMode=false,allowInlineFaceTransform=false,staffInlineDuringVoice=false,onInlineFaceTransform,onInlineFaceSkip,faceTransformation,onFaceTransformShare,onFaceTransformDismiss,onFaceTransformSkip}){
   const kind=result.type,d=photoDesign[kind];
   const sample=Boolean(previewUrl)||result.report.mode==="demo";
   const liveFace=kind==="face"&&localValidation&&!sample&&result.report.mode==="ai";
@@ -29,8 +29,8 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
   const mounted=useRef(true);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   async function shareReport(){
-    if(preparingQr)return;
-    if(faceTransformation?.share&&faceTransformation.status==="ready"&&!posterKey){
+    if(preparingQr&&!staffInlineDuringVoice)return;
+    if(!staffInlineDuringVoice&&faceTransformation?.share&&faceTransformation.status==="ready"&&!posterKey){
       setPreparingQr(true);
       const key=await onFaceTransformShare?.(result.id);
       if(!mounted.current)return;
@@ -77,7 +77,7 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
     "이번에는 맞춤 해설 대본을 준비하지 못했습니다. 이 사진에서 실제로 확인한 부위와 관찰을 먼저 보여 드립니다."):"";
   const hasTheater=!mobile&&consultation?.version===3&&Array.isArray(consultation.scenes)&&consultation.scenes.length>0;
   const [showReport,setShowReport]=useState(false),[showFinale,setShowFinale]=useState(false);
-  const finalePlayed=useRef(false);
+  const finalePlayed=useRef(false),staffPlaybackDone=useRef(false);
   const stageHeading=useRef(null),reportHeading=useRef(null),transition=useRef(false);
   useEffect(()=>{
     if(!hasTheater||!transition.current)return;
@@ -88,6 +88,7 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
   },[hasTheater,showReport]);
   function openReport(open){setShowFinale(false);transition.current=true;setShowReport(open);}
   function directReport(){
+    if(staffInlineDuringVoice&&!staffPlaybackDone.current){onInlineFaceSkip?.();onFaceTransformSkip?.();openReport(true);return;}
     if(faceTransformation?.image||faceTransformation?.status==="pending"||faceTransformation?.status==="unavailable")completeConsultation();
     else openReport(true);
   }
@@ -116,10 +117,16 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
       onContinue={()=>{onFaceTransformSkip?.();openReport(true);}}/>;
   }
   if(showFinale)return <FaceFinale onContinue={()=>openReport(true)}/>;
-  if(hasTheater&&!showReport&&!sample&&kind==="face"&&result.report.mode==="ai")return <FaceAdvisorPlayer
+  if(hasTheater&&!showReport&&!sample&&kind==="face"&&result.report.mode==="ai")return <><FaceAdvisorPlayer
     report={result.report} consultation={consultation} request={faceVoiceRequest} voiceOutput={faceVoiceOutput} portrait={portrait}
     capturedPhoto={capturedPhoto} sound={sound} onVoiceChange={onVoiceChange} volume={faceVoiceVolume} advisor={advisor}
-    onReport={directReport} onComplete={completeConsultation} focusRef={stageHeading}/>;
+    onReport={directReport} onComplete={staffInlineDuringVoice?directReport:completeConsultation}
+    onPlaybackComplete={()=>{staffPlaybackDone.current=true;completeConsultation();}} focusRef={stageHeading}/>
+    {staffInlineDuringVoice&&(allowInlineFaceTransform||faceTransformation)&&<aside className="face-transform-voice-dock">
+      {allowInlineFaceTransform&&!faceTransformation&&<FaceTransformInline onApply={onInlineFaceTransform} onSkip={onInlineFaceSkip}/>}
+      {faceTransformation&&<p role="status">{faceTransformation.status==="unavailable"?"사진을 변환하지 못했어요. 풀이는 계속됩니다.":"풀이가 끝난 뒤 사진을 확인할 수 있어요."}</p>}
+    </aside>}
+  </>;
   if(hasTheater&&!showReport)return <PhotoConsultationPlayer kind={kind} report={result.report} consultation={consultation}
     speak={speak} stop={stop} sound={faceBrief?false:sound} onVoiceChange={faceBrief?undefined:onVoiceChange} faceNotice={faceNotice} autoStart={kind==="face"} theater portrait={mobile?null:portrait} capturedPhoto={mobile?null:capturedPhoto} advisor={advisor} onReport={directReport} onComplete={completeConsultation} sample={sample} focusRef={stageHeading}/>;
   const localUrl=localValidation&&/^[a-f0-9]{48}$/.test(result.viewToken??"")?
@@ -144,6 +151,11 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
       {faceTransformInlineMode&&!mobile&&!sample&&allowInlineFaceTransform&&!faceTransformation&&<FaceTransformInline onApply={onInlineFaceTransform} onSkip={onInlineFaceSkip}/>}
       {faceTransformInlineMode&&!mobile&&faceTransformation?.status==="pending"&&<div role="status"><p>사진 변환 중이에요. 풀이를 계속 읽으셔도 됩니다.</p><button type="button" className="photo-secondary" onClick={onFaceTransformSkip}>사진 변환 취소</button></div>}
       {faceTransformInlineMode&&!mobile&&faceTransformation?.status==="ready"&&faceTransformation.image&&<FaceTransformFinale transformation={faceTransformation} onContinue={finishTransform}/>}
+      {staffInlineDuringVoice&&faceTransformation?.status==="ready"&&faceTransformation.share&&<button type="button" className="photo-secondary" disabled={preparingQr} onClick={async()=>{
+        setPreparingQr(true);const key=await onFaceTransformShare?.(result.id);
+        if(!mounted.current||document.hidden)return;
+        setPosterKey(key??null);setPosterError(!key);setPreparingQr(false);setShare(true);
+      }}>변환 사진도 QR로 보기</button>}
       {faceTransformInlineMode&&!mobile&&faceTransformation?.status==="unavailable"&&<div role="status"><p>사진이 변환되지 않았어요. 풀이는 아래에서 볼 수 있어요.</p><button type="button" className="photo-secondary" onClick={onFaceTransformSkip}>닫기</button></div>}
       {result.scenario&&<nav className="photo-scenario-select" aria-label="합성 사례">
         <p>{result.scenario} · {photoScenarioTitles[kind].map((title,i)=><React.Fragment key={title}>
@@ -172,7 +184,7 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
       </details>
       <p className="photo-report-note">전통문화 기반 오락 콘텐츠입니다. 사진과 손금으로 실제 성격, 건강, 수명, 재산, 능력 또는 미래를 판단할 수 없습니다.</p>
       <div className="photo-actions photo-report-actions">
-        {!mobile&&(previewUrl||result.viewToken)&&<button type="button" className="photo-primary" disabled={preparingQr} onClick={()=>void shareReport()}>{preparingQr?"QR 준비 중…":"결과 QR 보기"}</button>}
+        {!mobile&&(previewUrl||result.viewToken)&&<button type="button" className="photo-primary" disabled={preparingQr&&!staffInlineDuringVoice} onClick={()=>void shareReport()}>{preparingQr&&!staffInlineDuringVoice?"QR 준비 중…":"결과 QR 보기"}</button>}
         {!liveFace&&<button type="button" className="photo-secondary" disabled={saving} onClick={save}>{saving?"저장 중…":"리포트 저장"}</button>}
         {!mobile&&!sample&&kind==="face"&&portrait?.aiPortrait&&<KioskPortraitReceipt portrait={portrait} sections={sections} report={result.report}/>}
         {finish&&<button type="button" className="photo-secondary" onClick={finish}>체험 마치기</button>}

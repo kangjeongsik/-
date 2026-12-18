@@ -4,6 +4,7 @@ import express from "express";
 import {createHash} from "node:crypto";
 import {once} from "node:events";
 import {seoulDay} from "../src/kiosk-review.js";
+import {staffFaceTransformConfig} from "./staff-face-transform-config.js";
 import {makeFaceTransform} from "./face-transform.js";
 import {captureBytes,editConfig,editModel,editPortrait,editPrompt} from "./face-transform-provider.js";
 
@@ -56,7 +57,8 @@ async function fixture(t,opts={}){
     ledger:async()=>state,edit:async args=>{calls++;return opts.run?opts.run(args):{image,estimate:100000};},...opts});
   const id=trial?"rehearsal:"+hash(session)+":TEST-"+orderId:orderId;
   for(const age of ["neutral","teen","child",undefined])assert.equal(api.stamp(id,photo,age),null);
-  api.remember(id,api.stamp(id,photo,"adult"),{type:"face",viewToken,report:{mode:"ai"},expiresAt:new Date(now+(trial?1800000:172800000)).toISOString()});
+  const admit=(key=id)=>api.remember(key,api.stamp(key,photo,"adult",opts.staffScoped===true),{type:"face",viewToken,report:{mode:"ai"},expiresAt:new Date(now+(trial?1800000:172800000)).toISOString()});
+  admit();
   const app=express();app.use("/api/face-transform",api.router);
   const server=app.listen(0,"127.0.0.1");t.after(()=>{server.closeAllConnections();server.close();});await once(server,"listening");
   const request=async(path="",data=body,headers={})=>{
@@ -67,7 +69,7 @@ async function fixture(t,opts={}){
     assert.ok(!res.headers.get("access-control-allow-origin"));
     return {status:res.status,...await res.json()};
   };
-  return {request,calls:()=>calls,advance:n=>now+=n,sales,state};
+  return {request,calls:()=>calls,advance:n=>now+=n,sales,state,admit};
 }
 test("disallow changed capture, wrong content, age unknown, absent consent, cross-origin, closed and mock receipts",async t=>{
   const {request,sales,calls}=await fixture(t);
@@ -164,4 +166,52 @@ test("authenticated image rehearsal ignores exhausted photo and shared daily cap
  assert.equal((await production.request("/status")).enabled,false);
  assert.ok((await production.request()).status>=400);
  assert.equal(production.calls(),0);
+});
+
+const staffHeaders={cookie:"active"};
+const staffData={...body,orderId:"TEST-"+orderId,reportProof:undefined,priorShareConsent:false};
+const staffSetup={staffScoped:true,trial:true,config};
+test("staff transform has separate opt-in, expiry and verified absolute USD limit",()=>{
+ const env={OPENAI_API_KEY:"synthetic",FORTUNE_FACE_EDIT_MODE:"staff-pilot",FORTUNE_STAFF_FACE_TRANSFORM:"1",
+   FORTUNE_FACE_EDIT_VERIFIED_MODEL:editModel,FORTUNE_FACE_EDIT_VERIFIED_MAX_USD:"0.65",
+   FORTUNE_STAFF_FACE_TRANSFORM_EXPIRES:"2026-12-19T14:59:59Z"};
+ assert.equal(staffFaceTransformConfig(env)?.ceiling,650000);
+ for(const changes of [{FORTUNE_STAFF_FACE_TRANSFORM:"0"},{FORTUNE_FACE_EDIT_MODE:"rehearsal"},
+  {FORTUNE_FACE_EDIT_VERIFIED_MAX_USD:"0.650001"},{FORTUNE_STAFF_FACE_TRANSFORM_EXPIRES:"2026-12-19T15:00:00Z"}]){
+   assert.equal(staffFaceTransformConfig({...env,...changes}),null);
+ }
+});
+test("scoped real staff cannot fall through to uncapped legacy image settings",async t=>{
+ const f=await fixture(t,staffSetup);
+ assert.equal((await f.request("/status",staffData,staffHeaders)).enabled,false);
+ assert.equal((await f.request("",staffData,staffHeaders)).status,403);
+ assert.equal(f.calls(),0);
+});
+test("edit requires same session, camera digest and explicit age/edit permissions; one durable pilot claim even if actual cost zero",async t=>{
+ const staffPilot={...config,expires:Date.now()+90000};
+ const f=await fixture(t,{...staffSetup,staffPilot,run:()=>({image,estimate:0})});
+ assert.equal((await f.request("/status",staffData,staffHeaders)).enabled,true);
+ assert.equal((await f.request("",staffData)).status,403);
+ assert.equal((await f.request("",{...staffData,photo:jpeg(500,500,2)},staffHeaders)).status,403);
+ assert.equal((await f.request("",{...staffData,editConsent:false},staffHeaders)).status,400);
+ const next="TEST-K1234567891";
+ f.admit("rehearsal:"+hash(session)+":"+next);
+ const both=await Promise.all([f.request("",staffData,staffHeaders),f.request("",{...staffData,orderId:next},staffHeaders)]);
+ assert.equal(both.filter(r=>r.status===200).length,1);
+ assert.equal(f.calls(),1);
+ assert.equal(f.state.staffFaceTransformPilotUsed,true);
+ assert.equal((await f.request("/status",staffData,staffHeaders)).enabled,false);
+ assert.equal((await f.request("/share",{orderId:staffData.orderId,shareConsent:true},staffHeaders)).status,404);
+ const restarted=await fixture(t,{...staffSetup,staffPilot,state:f.state});
+ assert.notEqual((await restarted.request("",staffData,staffHeaders)).status,200);
+ assert.equal(restarted.calls(),0);
+});
+test("prior sharing requires explicit opt-in and pilot expiry invalidates poster",async t=>{
+ const f=await fixture(t,{...staffSetup,staffPilot:{...config,expires:Date.now()+15000}});
+ assert.equal((await f.request("",{...staffData,priorShareConsent:true},staffHeaders)).image,image);
+ const {shareKey}=await f.request("/share",{orderId:staffData.orderId,shareConsent:true},staffHeaders);
+ assert.match(shareKey,/^[a-f0-9]{64}$/);
+ assert.equal((await f.request("/poster",{shareKey,viewToken})).image,image);
+ f.advance(16000);
+ assert.equal((await f.request("/poster",{shareKey,viewToken})).status,404);
 });

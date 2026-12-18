@@ -18,14 +18,14 @@ export function useFaceTransformJob(api,{deadlineMs=95000}={}){
    void post("/discard",job.credentials,undefined,true).catch(()=>{});
  }
  useEffect(()=>()=>dispose(false),[]);
- function start({orderId,reportProof,style,share,photo,adult,consent}){
+ function start({orderId,reportProof,style,share,photo,adult,consent,staff=false}){
    if(adult!==true||consent!==true||!isFaceTransformConcept(style)||!transformImage(photo)||active.current?.credentials.orderId===orderId)return;
    dispose(true);
    const job={credentials:{orderId,reportProof},style,share,controller:new AbortController()};
    active.current=job;
    setState({orderId,status:"pending",concept:style,share});
    const signal=AbortSignal.any([job.controller.signal,AbortSignal.timeout(deadlineMs)]);
-   void post("",{...job.credentials,style,photo,adultSelf:true,editConsent:true},signal).then(reply=>{
+   void post("",{...job.credentials,style,photo,adultSelf:true,editConsent:true,...(staff?{priorShareConsent:share===true}:{})},signal).then(reply=>{
      if(active.current!==job)return;
      if(signal.aborted)throw Error("face_transform_unavailable");
      const image=reply.style===style&&transformImage(reply.image);

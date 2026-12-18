@@ -6,3 +6,5 @@
 .face-transform-inline fieldset{margin:0 0 1rem;padding:.8rem;display:grid;gap:.6rem}
 .face-transform-inline label{display:flex;align-items:flex-start;gap:.5rem}
 @media(max-width:640px){.face-transform-inline-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.face-transform-voice-dock{position:fixed;right:.75rem;bottom:5rem;z-index:12;width:min(23rem,calc(100% - 1.5rem));max-height:58vh;overflow:auto;padding:.5rem;background:#17121f;color:#fff;border:1px solid #937d53;border-radius:.8rem}.face-transform-voice-dock .face-transform-inline{margin:0;padding:.6rem}.face-transform-voice-dock .face-transform-inline-grid{grid-template-columns:repeat(4,minmax(0,1fr))}

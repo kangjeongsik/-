@@ -195,15 +195,15 @@ const [transformRetry,setTransformRetry]=useState(0);
 const faceTransformOrder=p?.[0]==="face"&&!mobileView&&!preview&&(!PAYMENT_TEST_MODE||paidOrder?.rehearsalLive)&&["photo","photoReveal","result"].includes(screen)?paidOrder?.id:null;
 const transformPanel=faceTransformOrder?
   (transformAvailability?.order===faceTransformOrder&&transformAvailability.retry===transformRetry?transformAvailability.state:"checking"):null;
-const offerFaceTransform=transformPanel==="ready"&&!(REHEARSAL&&rehearsalLive.staffFaceScoped);
+const offerFaceTransform=transformPanel==="ready";
  const [faceChoiceMeta,setFaceChoiceMeta]=useState(null);
  const faceChoiceClaim=useRef(null);
  function clearFaceChoice(){faceChoiceClaim.current=null;setFaceChoiceMeta(null);setAnalysisPhoto(null);}
  useEffect(()=>{if(!faceChoiceMeta)return;const timer=setTimeout(clearFaceChoice,Math.max(0,faceChoiceMeta.until-Date.now()));return()=>clearTimeout(timer);},[faceChoiceMeta]);
  function beginInlineFace(choice){
-   if(!INLINE_FACE_ENDINGS||!offerFaceTransform||!faceChoiceMeta||faceChoiceMeta.until<=Date.now()||document.hidden||screen!=="result"||result?.type!=="face"||!analysisPhoto?.image||faceChoiceMeta.id!==result.id||paidOrder?.id!==result.id||!paidOrder?.proof||!faceAgeApproved.current||faceChoiceClaim.current!==result.id||choice?.adult!==true||choice?.consent!==true)return;
+   if(!INLINE_FACE_ENDINGS||!offerFaceTransform||!faceChoiceMeta||faceChoiceMeta.until<=Date.now()||document.hidden||screen!=="result"||result?.type!=="face"||!analysisPhoto?.image||faceChoiceMeta.id!==result.id||paidOrder?.id!==result.id||!(faceChoiceMeta.staff?paidOrder.rehearsalLive===true:Boolean(paidOrder.proof))||!faceAgeApproved.current||faceChoiceClaim.current!==result.id||choice?.adult!==true||choice?.consent!==true)return;
    faceChoiceClaim.current=null;
-   faceTransform.start({orderId:result.id,reportProof:paidOrder.proof,style:choice.concept,share:choice.share,adult:true,consent:true,photo:analysisPhoto.image});
+   faceTransform.start({orderId:result.id,reportProof:paidOrder.proof,style:choice.concept,share:choice.share,adult:true,consent:true,photo:analysisPhoto.image,staff:faceChoiceMeta.staff});
    clearFaceChoice();
  }
 useEffect(()=>{
@@ -658,7 +658,7 @@ async function sendPhoto(input,localPortrait=null,captured=null){
   setResult(null);
   setFacePortraitSession(null);
   const mediaEpoch=++analysisMediaEpoch.current;
-  const mayOfferInline=INLINE_FACE_ENDINGS&&isFace&&input.faceAudience==="adult"&&!localPhoto&&!preview&&!order.rehearsalLive&&Boolean(order.proof);
+  const mayOfferInline=INLINE_FACE_ENDINGS&&isFace&&input.faceAudience==="adult"&&!localPhoto&&!preview;
   const samePhoto=isFace?prepareFaceAnalysisPhoto(captured,input.image):{
     kind:"palm",image:input.image,...(captured?.image===input.image?{aspect:captured.aspect,region:captured.region}:{})
   };
@@ -735,8 +735,10 @@ async function sendPhoto(input,localPortrait=null,captured=null){
       if(generated)setFacePortraitSession(generated);
       else if(missed)setFacePortraitSession({aiPortraitUnavailable:true});
     }
-    if(mayOfferInline&&samePhoto?.image&&mediaEpoch===analysisMediaEpoch.current&&!document.hidden){
-      faceChoiceClaim.current=parsed.id;setFaceChoiceMeta({id:parsed.id,until:Date.now()+120000});
+    const staffEdit=order.rehearsalLive===true&&parsed.sessionStaffFaceTransform===true;
+    delete parsed.sessionStaffFaceTransform;
+    if(mayOfferInline&&(staffEdit||!order.rehearsalLive&&Boolean(order.proof))&&samePhoto?.image&&mediaEpoch===analysisMediaEpoch.current&&!document.hidden){
+      faceChoiceClaim.current=parsed.id;setFaceChoiceMeta({id:parsed.id,staff:staffEdit,until:Date.now()+120000});
     }
     stopVoice();
     setResult(parsed);
@@ -1152,7 +1154,7 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
     <button className="secondary" onClick={reset}>상담 종료</button>
   </section>
 </Stage>}
-{!intro&&screen==="result"&&result?.report&&isPhotoProduct(result.type)&&<PhotoResult key={result.id} faceTransformInlineMode={INLINE_FACE_ENDINGS&&result.type==="face"} allowInlineFaceTransform={INLINE_FACE_ENDINGS&&offerFaceTransform&&faceChoiceMeta?.id===result.id&&Boolean(analysisPhoto?.image)&&!consultationPhotoHidden} onInlineFaceTransform={beginInlineFace} onInlineFaceSkip={clearFaceChoice} faceTransformation={result.type==="face"&&!consultationPhotoHidden&&faceTransform.state?.orderId===result.id?faceTransform.state:null} onFaceTransformShare={faceTransform.shareFor} onFaceTransformDismiss={faceTransform.dismissImage} onFaceTransformSkip={faceTransform.clear} portrait={consultationPhotoHidden?null:facePortraitSession} capturedPhoto={consultationPhotoHidden?null:analysisPhoto} palmStoryDisplay={palmStoryDisplay} result={result} previewUrl={preview?.result?.previewUrl} mobile={mobileView} faceFinaleMode={settings.faceFinaleMode} photoStoryTest={Boolean(preview?.photoStoryTest)} advisor={faceAdvisorId(result.report.faceAdvisorId)?faceAdvisors[result.report.faceAdvisorId].name:preview?.advisorName||(result.type==="face"?faceAdvisor:undefined)||undefined} faceVoiceRequest={faceVoiceRequest(result)} faceVoiceVolume={voiceVolume} faceVoiceOutput={faceVoiceOutput.current} localValidation={Boolean(preview?.livePhoto)} shareLocalValidation={preview?.fieldCheck&&preview.readiness?.lanShareAvailable===true} allowLan={!preview?.cloudField&&(PAYMENT_TEST_MODE||Boolean(preview?.fieldCheck))} finish={mobileView?undefined:finishSession}
+{!intro&&screen==="result"&&result?.report&&isPhotoProduct(result.type)&&<PhotoResult key={result.id} faceTransformInlineMode={INLINE_FACE_ENDINGS&&result.type==="face"} allowInlineFaceTransform={INLINE_FACE_ENDINGS&&offerFaceTransform&&faceChoiceMeta?.id===result.id&&Boolean(analysisPhoto?.image)&&!consultationPhotoHidden} staffInlineDuringVoice={Boolean(faceChoiceMeta?.staff||faceTransform.state?.orderId===result.id&&paidOrder?.rehearsalLive)} onInlineFaceTransform={beginInlineFace} onInlineFaceSkip={clearFaceChoice} faceTransformation={result.type==="face"&&!consultationPhotoHidden&&faceTransform.state?.orderId===result.id?faceTransform.state:null} onFaceTransformShare={faceTransform.shareFor} onFaceTransformDismiss={faceTransform.dismissImage} onFaceTransformSkip={faceTransform.clear} portrait={consultationPhotoHidden?null:facePortraitSession} capturedPhoto={consultationPhotoHidden?null:analysisPhoto} palmStoryDisplay={palmStoryDisplay} result={result} previewUrl={preview?.result?.previewUrl} mobile={mobileView} faceFinaleMode={settings.faceFinaleMode} photoStoryTest={Boolean(preview?.photoStoryTest)} advisor={faceAdvisorId(result.report.faceAdvisorId)?faceAdvisors[result.report.faceAdvisorId].name:preview?.advisorName||(result.type==="face"?faceAdvisor:undefined)||undefined} faceVoiceRequest={faceVoiceRequest(result)} faceVoiceVolume={voiceVolume} faceVoiceOutput={faceVoiceOutput.current} localValidation={Boolean(preview?.livePhoto)} shareLocalValidation={preview?.fieldCheck&&preview.readiness?.lanShareAvailable===true} allowLan={!preview?.cloudField&&(PAYMENT_TEST_MODE||Boolean(preview?.fieldCheck))} finish={mobileView?undefined:finishSession}
   speak={(text,rate,done,options)=>speakPhotoNarration(text,rate,done,voiceVolume,options)} stop={stopVoice} sound={consultationVoice} onVoiceChange={consultationVoiceAvailable?setSessionVoice:undefined}/>}
 {!intro&&screen==="result"&&!mobileView&&result?.report&&result.type==="annual"&&<Suspense fallback={productLoading}><AnnualTheater key={result.id} result={result} allowLan={PAYMENT_TEST_MODE} finish={finishSession} soundOn={consultationVoice} onVoiceChange={consultationVoiceAvailable?setSessionVoice:undefined} music={bgmOn!==false&&settings.storyMusic!==false} volume={Math.min(1,musicVolume/.025*.78)} narration={narration} legacy={<ConsultationFilm result={result} settings={settings} allowLan={PAYMENT_TEST_MODE} finish={finishSession} retry={()=>sendReport("live")} music={false} volume={0} soundOn={consultationVoice} onVoiceChange={consultationVoiceAvailable?setSessionVoice:undefined} narration={narration}/>}/></Suspense>}
 {!intro&&!mobileView&&result?.report&&result.type!=="annual"&&!isPhotoProduct(result.type)&&((screen==="result"&&!result.partial&&(result.type!=="premium"||premiumJourneyReady(result)))||(screen==="loading"&&premiumAlreadyPlaying))&&<Suspense fallback={productLoading}><ConsultationFilm key={result.id} settings={settings} result={result.type==="tarot"&&result.report?.editorialVersion==="card-answers-v3-live"&&tarotQrChoice?.orderId===result.id?{...result,tarotSelectedShare:result.tarotShareKeys?.[tarotQrChoice.id]}:result} onTarotDoorChoice={id=>setTarotQrChoice(id?{orderId:result.id,id}:null)} allowLan={PAYMENT_TEST_MODE} finish={finishSession} retry={()=>sendReport("live")} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} soundOn={consultationVoice} onVoiceChange={consultationVoiceAvailable?setSessionVoice:undefined} narration={narration}/></Suspense>}

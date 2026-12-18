@@ -8,7 +8,7 @@ import {speakPhotoNarration} from "./photo-narration-voice.js";
 
 const playbackStartLimitMs=10000;
 
-export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portrait,capturedPhoto,sound,onVoiceChange,volume,advisor,onReport,onComplete=onReport,focusRef}){
+export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portrait,capturedPhoto,sound,onVoiceChange,volume,advisor,onReport,onComplete=onReport,onPlaybackComplete=onComplete,focusRef}){
   const [shown,setShown]=useState(0),[playing,setPlaying]=useState(false),[mode,setMode]=useState(request?"idle":"unavailable");
   const [reason,setReason]=useState(""),[slow,setSlow]=useState(false);
   const [captionOnly,setCaptionOnly]=useState(false),[voiceStarted,setVoiceStarted]=useState(false),[visible,setVisible]=useState(()=>!document.hidden);
@@ -19,7 +19,7 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
   const enabled=Boolean(sound&&!captionOnly);
   const holdForVoice=enabled&&!voiceStarted;
   const voiceRequestKey=request?request.endpoint+":"+request.orderId:"";
-  callbacks.current={prepare,onComplete,resume:()=>{
+  callbacks.current={prepare,onComplete:onPlaybackComplete,resume:()=>{
     if(!wantsVoice.current||mode==="blocked"||mode==="unavailable")return;
     if(deviceVoice.current)playLocal();else if(loaded.current.length)playCurrent({resume:true});else if(mode==="idle")void prepare();
   }};
@@ -227,7 +227,7 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
     setPlaying(false);
     const next=loaded.current[clipIndex.current+1]?.points[0];
     if(next){move(next.index);playCurrent();}
-    else onComplete?.();
+    else onPlaybackComplete?.();
   }
   const note=enabled&&mode==="unavailable"?"상담이 현재 장면에서 멈췄습니다. 직원에게 알려 주세요.":
     enabled&&mode==="device"?"기기 기본 한국어 음성으로 읽고 있어요. 상담가 음성과는 다릅니다.":

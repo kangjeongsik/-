@@ -14,7 +14,9 @@ const denied=(s,status=403)=>s.status(status).json({code:"face_edit_unavailable"
 // Single instance only. App memory is intentionally volatile: restart revokes all posters.
 // The persistent ledger receives ONLY aggregate spend and an opaque attempt id; never images or URLs.
 export function makeFaceTransform({trial,active,session,origin,menu,settings,sales,policy,transaction,ledger,
-  now=Date.now,config=editConfig(process.env,trial),edit=editPortrait,timeout=90000}){
+  now=Date.now,staffScoped=false,staffPilot=null,config=staffScoped?staffPilot:editConfig(process.env,trial),edit=editPortrait,timeout=90000}){
+  const pilotScope="face-edit:staff-pilot-20261218";
+  const enabled=()=>Boolean(config&&active()&&(!staffScoped||trial&&staffPilot&&now()<staffPilot.expires));
   const router=express.Router({strict:true});
   const secret=randomBytes(32),items=new Map(),links=new Map();
   const mac=(id,photo)=>createHmac("sha256",secret).update(id).update(":").update(photo).digest("hex");
@@ -33,8 +35,8 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
     if(item?.until<=now()){forget(id);return;}
     return item;
   }
-  function stamp(id,photo,audience){
-    if(audience!=="adult"||!config||!active()||typeof photo!=="string")return null;
+  function stamp(id,photo,audience,staff=false){
+    if(audience!=="adult"||staff!==staffScoped||!enabled()||typeof photo!=="string")return null;
     return mac(id,photo);
   }
   function remember(id,digest,result){
@@ -48,10 +50,11 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
   async function availability(q){
     if(trial&&!session(q))return {enabled:false,reason:"session"};
     const unavailable=reason=>trial?{enabled:false,reason}:{enabled:false};
-    if(!config||!active())return unavailable("setup");
+    if(!enabled())return unavailable("setup");
     if(trial&&!await menu())return unavailable("menu");
     const cfg=await settings(),state=await ledger();
     const day=seoulDay(new Date(now()));
+    if(staffScoped&&state.staffFaceTransformPilotUsed===true)return unavailable("limit");
     if(state.frozen||state.faceEditFrozen)return unavailable("paused");
     if(!trial&&(state.scopes?.["face-edit:"+day]?.used??0)+config.ceiling>config.daily)return unavailable("limit");
     if(!trial&&(cfg.salesEnabled!==true||policy(cfg,"face","check",false).orderLimit<config.ceiling))return unavailable("setup");
@@ -62,7 +65,7 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
       row.reportProofHash===proof&&!row.refund&&!row.cancellation&&row.amount>0);
   }
   async function claim(q){
-    if(!config||!active())return;
+    if(!enabled())return;
     const {orderId,reportProof}=q.body??{};
     if(typeof orderId!=="string")return;
     if(trial){
@@ -77,15 +80,17 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
     const cfg=await settings(),day=seoulDay(new Date(now()));
     if(!trial&&cfg.salesEnabled!==true)throw Error("sales_disabled");
     const base=policy(cfg,"face",item.id,false);
-    const limits=trial?{...rehearsalBudget(base,"face",item.id,day),scope:null,scopeLimit:null}:base;
+    const limits=staffScoped?{orderId:item.id,scope:pilotScope,orderLimit:config.ceiling,scopeLimit:config.ceiling,attemptLimit:1}:trial?{...rehearsalBudget(base,"face",item.id,day),scope:null,scopeLimit:null}:base;
     const id="face-edit:"+hash(item.id),scope="face-edit:"+day;
     return transaction(state=>{
+      if(!enabled()||staffScoped&&state.staffFaceTransformPilotUsed===true)throw Error("pilot_closed");
       if(state.faceEditFrozen)throw Error("frozen");
       const used=state.scopes?.[scope]?.used??0;
       if(!trial&&used+config.ceiling>config.daily)throw Error("daily_limit");
       // Administrators can run more photo ending tests, but a single order
       // still has the same reserve and attempt limits. Other AI keeps its daily cap.
       reserveBudget(state,{...limits,id,amount:config.ceiling});
+      if(staffScoped)state.staffFaceTransformPilotUsed=true;
       state.scopes[scope]={used:used+config.ceiling}; // retain a cumulative reservation audit, even if there is no trial cap
       return id;
     });
@@ -108,7 +113,8 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
   });
   post("/",async(q,s)=>{
     const body=q.body??{},style=body.style;
-    if(!fields(body,["photo","style","adultSelf","editConsent"])||body.adultSelf!==true||body.editConsent!==true||
+    if(!fields(body,["photo","style","adultSelf","editConsent","priorShareConsent"])||
+      (staffScoped?typeof body.priorShareConsent!=="boolean":body.priorShareConsent!==undefined)||body.adultSelf!==true||body.editConsent!==true||
       !editPrompt(style))return denied(s,400);
     const photo=body.photo;delete body.photo;
     const bytes=captureBytes(photo);
@@ -119,6 +125,7 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
     if(s.destroyed||[...items.values()].filter(x=>x.controller).length>=3||
       [...items.values()].filter(x=>x.image).length>=36)return denied(s,429);
     item.style=style;
+    item.priorShare=staffScoped&&body.priorShareConsent===true;
     const controller=item.controller=new AbortController();
     const abort=()=>{if(!s.writableEnded&&!item.key)forget(item.id);};
     s.once("close",abort);
@@ -127,6 +134,7 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
     try{
       attempt=await reserve(item);
       signal.throwIfAborted();
+      if(!enabled())throw Error("pilot_closed");
       output=await edit({bytes,style,config,signal});
       signal.throwIfAborted();
     }catch{
@@ -149,12 +157,12 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
   post("/share",async(q,s)=>{
     if(!fields(q.body,["shareConsent"])||q.body.shareConsent!==true)return denied(s);
     const item=await claim(q);
-    if(!item?.image)return denied(s,404);
+    if(!item?.image||staffScoped&&!item.priorShare)return denied(s,404);
     if(!item.key){
       item.key=randomBytes(32).toString("hex");links.set(item.key,item.id);
       if(!trial)item.proof=hash(q.body.reportProof);
       delete item.digest;
-      expire(item,Math.min(now()+1440*min,item.end));
+      expire(item,Math.min(now()+1440*min,item.end,staffScoped?staffPilot.expires:Infinity));
     }
     s.json({shareKey:item.key,expiresAt:new Date(item.until).toISOString()});
   });
@@ -162,7 +170,7 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
     const {shareKey,viewToken}=q.body??{};
     if(!hex(shareKey)||!hex(viewToken,48)||Object.keys(q.body).length!==2)return denied(s,404);
     const item=current(links.get(shareKey));
-    if(!item||item.key!==shareKey||item.view!==hash(viewToken)||
+    if(staffScoped&&!enabled()||!item||item.key!==shareKey||item.view!==hash(viewToken)||
       !trial&&!await paid(item.id,item.proof)||current(item.id)!==item)return denied(s,404);
     s.json({style:item.style,image:item.image,expiresAt:new Date(item.until).toISOString()});
   });
