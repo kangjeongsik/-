@@ -1,5 +1,5 @@
 import {benchmarkKey,benchmarkEnds,benchmarkPolicy} from "../src/operator-benchmark-policy.js";
-import {faceAdvisors} from "../src/face-advisors.js";
+import {customerFaceAdvisor,faceAdvisors} from "../src/face-advisors.js";
 import {createVoiceMetadataCheck,paidVoiceConfigured} from "./paid-voice-readiness.js";
 import {facePhotoGatePassed} from "../src/face-age-gate.js";
 import {createLiveTarot} from "./tarot-live.js";

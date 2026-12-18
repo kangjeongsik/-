@@ -11,3 +11,10 @@ test("owner selection offers only the advisor the production face endpoint accep
 test("ordinary advisor choices remain unchanged",()=>{
  assert.deepEqual(customerFaceAdvisorOptions(advisors,false).map(a=>a.id),["male","female"]);
 });
+
+import {readFileSync} from "node:fs";
+test("production report route imports the shared advisor constant before comparing it",()=>{
+ const source=readFileSync(new URL("../server/server.js",import.meta.url),"utf8");
+ assert.match(source,/import \{[^}]*\bcustomerFaceAdvisor\b[^}]*\} from "\.\.\/src\/face-advisors\.js"/);
+ assert.match(source,/faceAdvisorId\(input\?\.faceAdvisorId\)!==customerFaceAdvisor/);
+});
