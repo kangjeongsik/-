@@ -1111,7 +1111,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     const faceCampaign=ownerFaceBudget(staffFaceQa,ownerFace);
     const faceVoice=faceBomiService(ownerFace);
     if(staffFace&&(!staffFaceActive(faceCampaign,config)||(faceCampaign.pilot||faceCampaign.continuing)&&!faceVoice?.enabled))return rejectPhoto(503,"ai_budget_unconfigured");
-    if(staffFace&&(staffFaceQa.pilot||staffFaceQa.continuing)&&(input?.faceAudience!=="adult"||faceAdvisorId(input?.faceAdvisorId)!=="female"))
+    if(staffFace&&(staffFaceQa.pilot||staffFaceQa.continuing)&&(input?.faceAudience!=="adult"||faceAdvisorId(input?.faceAdvisorId)!==customerFaceAdvisor))
       return rejectPhoto(400,"invalid_input","pilot_requires_adult_bomi");
     if(mode!=="live"||!config){
       noteAi(kind,mode,"camera_analysis_unavailable");

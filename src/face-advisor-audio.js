@@ -2,7 +2,7 @@ import {faceAdvisors} from "./face-advisors.js";
 
 export function decodeFaceVoice(payload,sceneCount,expectedAdvisor){
   if(payload?.advisor!==expectedAdvisor||!Object.hasOwn(faceAdvisors,expectedAdvisor)||!Array.isArray(payload.clips)||
-    payload.clips.length<1||payload.clips.length>2)throw Error("wrong_advisor");
+    payload.clips.length<1||payload.clips.length>3)throw Error("wrong_advisor");
   let number=0;
   const result=payload.clips.map(clip=>{
     if(typeof clip?.audio!=="string"||clip.audio.length>5600000||!Array.isArray(clip.cues)||!clip.cues.length)

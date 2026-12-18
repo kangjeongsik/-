@@ -1,5 +1,5 @@
 import {createHash} from "node:crypto";
-import {reserveStaffFaceBomi} from "./staff-face-bomi.js";
+import {reserveStaffFaceBomi,reserveOwnerFaceBomiChunks} from "./staff-face-bomi.js";
 import {faceAdvisors,faceAdvisorId} from "../src/face-advisors.js";
 
 const dayInSeoul=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Seoul",year:"numeric",month:"2-digit",day:"2-digit"}).format();
@@ -11,7 +11,7 @@ const audioLimit=4*1024*1024;
 const maxProviderBody=6*1024*1024;
 const captionContent=text=>text.normalize("NFC").replace(/[^\p{L}\p{N}]/gu,"");
 
-function prepare(result,allowShortened){
+function prepare(result,allowShortened,limit=chunkLimit,maxChunks=2){
   const id=faceAdvisorId(result?.report?.faceAdvisorId);
   const scenes=result?.report?.consultation?.scenes;
   const status=result?.report?.faceConsultationStatus;
@@ -26,11 +26,11 @@ function prepare(result,allowShortened){
       /(?:https?:\/\/|data:|\[[^\]]*\]|<[^>]*>|[\p{Cc}\p{Cf}]|\b01[016789][- ]?\d{3,4}[- ]?\d{4}\b)/iu.test(text))
       throw error("face_voice_unusable_script",422);
     const length=count(text);
-    if(size+length>chunkLimit&&active.length){chunks.push(active);active=[];size=0;}
+    if(size+length>limit&&active.length){chunks.push(active);active=[];size=0;}
     active.push(text);size+=length;total+=length;
   }
   if(active.length)chunks.push(active);
-  if(total>sessionLimit||chunks.length>2)throw error("face_voice_text_limit",422);
+  if(total>sessionLimit||chunks.length>maxChunks)throw error("face_voice_text_limit",422);
   return {advisor:faceAdvisors[id],chunks,total};
 }
 
@@ -136,6 +136,7 @@ export function createFaceVoiceService({env=process.env,transaction,day=dayInSeo
   const dailyLimit=uncappedRehearsal?Infinity:Number(env.FORTUNE_FACE_VOICE_DAILY_LIMIT??"10");
   const enabled=Boolean(env.FORTUNE_FACE_VOICE_ENABLED==="1"&&key&&typeof transaction==="function"&&
     (uncappedRehearsal||Number.isInteger(dailyLimit)&&dailyLimit>0&&dailyLimit<=300));
+  const fullOwner=Boolean(campaign?.continuing&&uncappedRehearsal);
   const entries=new Map(),pending=new Map();
   async function get(orderId,result){
     if(!enabled)throw error("face_voice_disabled",503);
@@ -144,15 +145,17 @@ export function createFaceVoiceService({env=process.env,transaction,day=dayInSeo
     if(entries.has(orderId))return entries.get(orderId).value;
     if(pending.has(orderId))return pending.get(orderId);
     if(pending.size>=4)throw error("face_voice_busy",429);
-    const {advisor,chunks,total}=prepare(result,allowShortened);
+    const {advisor,chunks,total}=prepare(result,allowShortened,fullOwner?1000:chunkLimit,fullOwner?3:2);
     if(campaign&&(result.staffFaceAnalysisOnly!==true||Boolean(result.staffFaceSinglePilot)!==Boolean(campaign.pilot)||
-      Boolean(result.staffFaceContinuing)!==Boolean(campaign.continuing)||advisor!==faceAdvisors.female||chunks.length!==1||total>campaign.characters||
-      chunks[0].some(text=>/(?:[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b)/iu.test(text))))throw error("face_voice_unusable_script",422);
+      Boolean(result.staffFaceContinuing)!==Boolean(campaign.continuing)||advisor!==faceAdvisors.female||(!fullOwner&&(chunks.length!==1||total>campaign.characters))||
+      chunks.flat().some(text=>/(?:[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b)/iu.test(text))))throw error("face_voice_unusable_script",422);
     const job=(async()=>{
-      const reserve=await transaction(ledger=>campaign?reserveStaffFaceBomi(ledger,{campaign,orderId,characters:total,units:chunks[0].reduce((bytes,text)=>bytes+Buffer.byteLength(text,"utf8"),0)}):reserveFaceVoice(ledger,{orderId,day:day(),limit:dailyLimit,total}));
+      const reserve=await transaction(ledger=>fullOwner?reserveOwnerFaceBomiChunks(ledger,{campaign,orderId,chunks}):
+        campaign?reserveStaffFaceBomi(ledger,{campaign,orderId,characters:total,units:chunks[0].reduce((bytes,text)=>bytes+Buffer.byteLength(text,"utf8"),0)}):
+        reserveFaceVoice(ledger,{orderId,day:day(),limit:dailyLimit,total}));
       if(reserve!=="ok")throw error("face_voice_"+reserve,reserve==="already_requested"?409:429);
       // Wait for every submitted chunk before permitting an explicit retry.
-      const outcomes=await Promise.allSettled(chunks.map(chunk=>generateChunk(fetcher,key,advisor,chunk,campaign)));
+      const outcomes=await Promise.allSettled(chunks.map(chunk=>generateChunk(fetcher,key,advisor,chunk,fullOwner?{...campaign,requestMs:53000}:campaign)));
       const failed=outcomes.find(outcome=>outcome.status==="rejected");
       if(failed){
         // Only a single bounded retry, and never regenerate clips that already succeeded.

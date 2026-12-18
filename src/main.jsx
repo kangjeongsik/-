@@ -1111,7 +1111,7 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
     onBack={()=>{reset();setLobbyUnlocked(true);setScreen("home");}}/>
 </Stage>}
 {screen==="photoIntro"&&p&&(p[0]==="face"&&!preview&&!faceAdvisor?
-  <Suspense fallback={productLoading}><FaceAdvisorIntro onBack={()=>finishSession(true)} onComplete={name=>{setFaceAdvisor(name);setScreen("photo");}}/></Suspense>:
+  <Suspense fallback={productLoading}><FaceAdvisorIntro ownerPreview={rehearsalLive.customerFacePreview===true} onBack={()=>finishSession(true)} onComplete={name=>{setFaceAdvisor(name);setScreen("photo");}}/></Suspense>:
   <PhotoInterlude key="intro" kind={p[0]} phase="intro" ready onComplete={()=>setScreen("photo")}/>)}
 {screen==="photo"&&paidOrder?.rehearsalLive&&p&&<div className="box center" role={(p?.[0]==="face"?rehearsalLive.faceReady:rehearsalLive.photoReady)?"note":"alert"}>{(p?.[0]==="face"?rehearsalLive.faceReady:rehearsalLive.photoReady)?"동의 후 촬영한 사진은 풀이를 위해 AI 제공사로 전송됩니다. 키오스크 리포트나 QR에는 원본 사진을 남기지 않습니다.":"이 서버의 사진 분석 설정이 확인되지 않아 테스트를 시작할 수 없습니다."}{!(p?.[0]==="face"?rehearsalLive.faceReady:rehearsalLive.photoReady)&&<div><button type="button" onClick={()=>{finishSession(true);setScreen("home");}}>콘텐츠 선택으로 돌아가기</button></div>}</div>}
 {screen==="photo"&&p&&(!paidOrder?.rehearsalLive||(p?.[0]==="face"?rehearsalLive.faceReady:rehearsalLive.photoReady))&&<PhotoCapture key={paidOrder?.id} kind={p[0]} offerKioskPortrait={offerKioskPortrait} offerFaceTransform={false} transformPanel={null} transformReason={transformAvailability?.reason} onTransformRetry={()=>setTransformRetry(n=>n+1)} captureVoiceVolume={consultationVoice?voiceVolume:0} diagnostic={Boolean(preview&&!preview.livePhoto)} equipmentPreview={Boolean(preview)}

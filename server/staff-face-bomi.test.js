@@ -47,3 +47,22 @@ test("scoped endpoint adapter emits only timestamped Bomi once, blocks malformed
  assert.equal(calls.length,2);
  assert.equal(ledger.used,2*300*report.report.consultation.scenes.reduce((sum,row)=>sum+Buffer.byteLength(row.text,"utf8"),0));
 });
+
+test("owner voices a full production script in order with one atomic reservation and no recharges",async()=>{
+ const campaign={...staffFaceBomiBounds,continuing:true,expires:Date.now()+60000,limit:Number.MAX_SAFE_INTEGER,rate:300};
+ const ledger={}, calls=[];
+ const voice=createFaceVoiceService({env:{FORTUNE_FACE_VOICE_ENABLED:"1",ELEVENLABS_API_KEY:"mock"},campaign,uncappedRehearsal:true,transaction:async work=>work(ledger),fetcher:async(_url,options)=>{
+  const inputs=JSON.parse(options.body).inputs;calls.push(inputs);
+  return new Response(JSON.stringify({audio_base64:Buffer.from([73,68,51,4,0,0,0,0,0,0,255,251,0,0]).toString("base64"),voice_segments:inputs.map((item,i)=>({voice_id:item.voice_id,dialogue_input_index:i,start_time_seconds:i*2,end_time_seconds:i*2+1.5}))}));
+ }});
+ const row=(i)=>({text:i+"."+"Word ".repeat(24)+"End."});
+ const report={type:"face",staffFaceAnalysisOnly:true,staffFaceContinuing:true,report:{mode:"ai",faceAdvisorId:"female",faceConsultationStatus:"ready",consultation:{scenes:Array.from({length:18},(_,i)=>row(i))}}};
+ const result=await voice.get("full",report);
+ assert.equal(result.clips.length,3);
+ assert.deepEqual(calls.flat().map(a=>a.text),report.report.consultation.scenes.map(a=>a.text));
+ assert.deepEqual(decodeFaceVoice(result,18,"female").flatMap(clip=>clip.points.map(p=>p.index)),[...Array(18).keys()]);
+ assert.strictEqual(await voice.get("full",report),result);
+ assert.equal(calls.length,3);
+ assert.equal(Object.keys(ledger.reservations).length,3);
+ assert.equal(ledger.used,300*calls.flat().reduce((n,a)=>n+Buffer.byteLength(a.text),0));
+});

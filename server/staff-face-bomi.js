@@ -49,3 +49,17 @@ export function reserveStaffFaceBomi(ledger,{campaign,orderId,characters,units,n
  reservations[key]={amount,characters,units};
  return "ok";
 }
+
+// Reserve all bounded chunks together, without partially reserving a failed order.
+export function reserveOwnerFaceBomiChunks(ledger,{campaign,orderId,chunks,now=Date.now()}){
+ if(!campaign?.continuing||!staffFaceLedgerObject(ledger)||!Array.isArray(chunks)||!chunks.length||chunks.length>3)return "budget_limit";
+ const next={...ledger,...(staffFaceLedgerObject(ledger.reservations)?{reservations:{...ledger.reservations}}:{})};
+ for(const [i,lines] of chunks.entries()){
+  if(!Array.isArray(lines)||!lines.length||!lines.every(line=>typeof line==="string"))return "budget_limit";
+  const size=lines.reduce((n,line)=>n+Array.from(line).length,0);
+  const units=lines.reduce((n,line)=>n+Buffer.byteLength(line,"utf8"),0);
+  const result=reserveStaffFaceBomi(next,{campaign,orderId:i?orderId+":chunk:"+i:orderId,characters:size,units,now});
+  if(result!=="ok")return result;
+ }
+ ledger.reservations=next.reservations;ledger.used=next.used;return "ok";
+}
