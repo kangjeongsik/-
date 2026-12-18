@@ -341,7 +341,7 @@ const foreignQaPack=createFixedVoicePackService({
  },
  reservePack:({hash,calls,characters})=>budgetTransaction(ledger=>reserveForeignQaAudio(ledger,{key:hash,calls,characters,day:seoulDay(),config:foreignQa}),"rehearsal"),
  provider:elevenFixedProvider(foreignQaKey),
- batchProvider:foreignQaBatched?elevenFixedBatchProvider(foreignQaKey):undefined
+ batchProvider:foreignQaBatched?elevenFixedBatchProvider(foreignQaKey,usage=>console.info("[FOREIGN QA TTS METER]",{version,...usage})):undefined
 });
 app.post("/api/rehearsal/foreign-narration",asyncRoute(async(q,s)=>{
  s.set({"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"});

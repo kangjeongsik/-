@@ -152,3 +152,28 @@ test("browser receives one audio payload per chunk; does not fetch each chapter 
    locale:"en",localized:{sections},batches:[{cues:[...group.cues].reverse(),base64:group.audio.toString("base64")}]})}),/unavailable/);
  }finally{globalThis.location=saved;}
 });
+
+test("premium dialogue packs use smaller requests without dropping any cue",()=>{
+ const rows=cues("en",Array.from({length:40},()=>("Be patient and gently review. ".repeat(5)).trim()));
+ const groups=groupFixedCues(rows,{maxChars:1200,maxCues:6});
+ assert.deepEqual(groups.flat(),rows);assert.equal(groups.length,7);
+ assert(groups.every(g=>g.length<=6&&g.reduce((n,x)=>n+x.text.length,0)<=1200));
+});
+test("provider meter reports numbers only and never exposes transcript or request identifier",async()=>{
+ const rows=cues("en"),events=[];
+ await synthesizeFixedBatch({cues:rows,key:"test",onProvider:row=>events.push(row),fetcher:async()=>Response.json(fixture(rows),{headers:{"character-cost":"83","request-id":"opaque-fixture-id"}})});
+ assert.equal(events.length,1);assert.equal(events[0].characterCost,83);assert.equal(events[0].requestIdPresent,true);assert.equal(events[0].http,200);
+ assert.ok(!JSON.stringify(events).includes("opaque-fixture-id")&&!JSON.stringify(events).includes(rows[0].text));
+});
+test("browser compacts a verified silent interval but never cuts detected speech",async()=>{
+ const rows=cues("en"),profile=fixedVoiceProfiles.en;const expected=[.22,2.65];
+ for(const intrusion of [false,true]){
+  const source=new Float32Array(3900);source.fill(.2,220,840);source.fill(.2,2650,3410);if(intrusion)source[1600]=.08;
+  const c={decodeAudioData:async()=>({duration:3.9,sampleRate:1000,numberOfChannels:1,getChannelData:()=>source}),createBuffer:(n,l,r)=>{const values=new Float32Array(l);return {duration:l/r,getChannelData:()=>values};}};
+  const load=()=>{};load.batches=async()=>[{bytes:new ArrayBuffer(800),cues:rows.map((x,i)=>({...x,start:i?2.6:.1,end:i?3.5:.9,alignedOnset:expected[i]-.02}))}];
+  const work=prepareFixedVoice({sections:rows,load,context:c,locale:"en"});
+  if(intrusion){await assert.rejects(work,/gap_has_audio/);continue;}
+  const [packet]=await work;assert.equal(packet.windows[0].onset,.22);assert.ok(packet.windows[1].onset<1.501&&packet.windows[1].onset>1.49);
+  assert.equal(packet.buffer.getChannelData(0).filter(x=>x>.1).length,1380);assert.deepEqual(packet.windows.map(x=>x.text),rows.map(x=>x.text));
+ }
+});

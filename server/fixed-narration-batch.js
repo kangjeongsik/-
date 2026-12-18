@@ -7,7 +7,7 @@ const maxClip=240,maxAudio=3*1024*1024;
 const normalized=x=>x.normalize("NFC").replace(/\s+/gu," ").trim();
 const validNumber=(x,max)=>typeof x==="number"&&Number.isFinite(x)&&x>=0&&x<=max;
 
-export function groupFixedCues(cues){
+export function groupFixedCues(cues,{maxChars=fixedBatchChars,maxCues=10}={}){
  if(!Array.isArray(cues)||!cues.length||cues.length>40)throw Error("voice_batch_invalid");
  const locale=cues[0]?.locale;
  const p=Object.hasOwn(fixedVoiceProfiles,locale)?fixedVoiceProfiles[locale]:null;
@@ -19,7 +19,7 @@ export function groupFixedCues(cues){
   if(cue.order!==i||cue.locale!==locale||cue.voice!==p.name||!fixedCueSafe(cue.text)||cue.text.length>maxClip)throw Error("voice_batch_invalid");
   // Count UTF-16 units conservatively, not just code points.
   const size=cue.text.length;
-  if(current.length&&(chars+size>fixedBatchChars||current.length>=10)){groups.push(current);current=[];chars=0;}
+  if(current.length&&(chars+size>maxChars||current.length>=maxCues)){groups.push(current);current=[];chars=0;}
   current.push(cue);chars+=size;total+=size;
  }
  if(current.length)groups.push(current);
@@ -61,19 +61,23 @@ export function verifyFixedBatch(data,cues){
  if(audio.length<512||audio.length>maxAudio||!(audio.subarray(0,3).toString()==="ID3"||audio[0]===255&&(audio[1]&224)===224))throw Error("voice_batch_audio");
  return {audio,cues:windows};
 }
-export async function synthesizeFixedBatch({cues,key,signal,fetcher=globalThis.fetch}){
+export async function synthesizeFixedBatch({cues,key,signal,fetcher=globalThis.fetch,onProvider}){
  if(!key||!Array.isArray(cues)||!cues.length)throw Error("voice_batch_invalid");
  const zeroBased=cues.map((c,i)=>({...c,order:i}));
  if(groupFixedCues(zeroBased).length!==1||!Number.isSafeInteger(cues[0].order)||cues[0].order<0||
   cues.some((c,i)=>c.order!==cues[0].order+i||c.order>=40))throw Error("voice_batch_invalid");
  const profile=fixedVoiceProfiles[cues[0].locale];
  const timer=AbortSignal.timeout(45000);
+ const began=Date.now();
  const r=await fetcher("https://api.elevenlabs.io/v1/text-to-dialogue/with-timestamps?output_format=mp3_44100_128",{
   method:"POST",redirect:"error",signal:signal?AbortSignal.any([signal,timer]):timer,
   headers:{"xi-api-key":key,"content-type":"application/json",accept:"application/json"},
   body:JSON.stringify({model_id:"eleven_v4",language_code:profile.languageCode,
    inputs:cues.map(({text})=>({text,voice_id:profile.id}))})
  });
+ const rawCost=r.headers.get("character-cost");
+ const cost=/^\d{1,7}$/u.test(rawCost??"")?Number(rawCost):null;
+ if(onProvider)try{onProvider({locale:cues[0].locale,cues:cues.length,http:r.status,elapsedMs:Date.now()-began,characterCost:cost,requestIdPresent:Boolean(r.headers.get("request-id"))});}catch{}
  if(!r.ok||!r.body||Number(r.headers.get("content-length"))>4500000)throw Error("voice_batch_provider_unavailable");
  let size=0;const chunks=[];
  for await(const bytes of r.body){

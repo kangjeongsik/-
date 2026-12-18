@@ -4,11 +4,14 @@ import {createFixedVoicePlayback,prepareFixedVoice} from "./fixed-language-voice
 export default function ForeignFixedNarration({numberedLines,locale,voicePack,words,onComplete,onStart}){
  const [state,setState]=useState("idle");
  const [caption,setCaption]=useState(null);
+ const [fault,setFault]=useState(null);
+ function failed(code){setFault(code);setState("failed");}
+ const failureCode=e=>typeof e?.message==="string"&&/^(?:voice_batch_[a-z_]{1,32}|silent_voice|invalid_voice_duration|invalid_voice_plan|voice_asset_mismatch)$/u.test(e.message)?e.message:"voice_playback_unavailable";
  const owner=useRef(null);
  const start=async()=>{
   if(owner.current||!numberedLines?.length)return;
   let context;
-  try{context=new AudioContext();}catch{setState("failed");return;}
+  try{context=new AudioContext();}catch{failed("voice_context_unavailable");return;}
   const session={context,abort:new AbortController(),play:null};
   owner.current=session;
   setState("preparing");
@@ -25,12 +28,12 @@ export default function ForeignFixedNarration({numberedLines,locale,voicePack,wo
      if(next&&!session.started){session.started=true;setState("playing");onStart?.();}
     },
     onDone:()=>{if(owner.current!==session)return;release(session);setState("done");onComplete?.();},
-    onFault:()=>{if(owner.current!==session)return;release(session);setState("failed");}
+    onFault:()=>{if(owner.current!==session)return;release(session);failed("voice_output_stopped");}
    });
    session.play.start();
-  }catch{
+  }catch(e){
    if(owner.current!==session)return;
-   release(session);setCaption(null);setState("failed");
+   release(session);setCaption(null);failed(failureCode(e));
   }
  };
  function release(session){
@@ -38,11 +41,11 @@ export default function ForeignFixedNarration({numberedLines,locale,voicePack,wo
   session.abort.abort();session.play?.stop();void session.context.close().catch(()=>{});
  }
  useEffect(()=>{
-  const stop=()=>{if(document.hidden&&owner.current){release(owner.current);setCaption(null);setState("failed");}};
+  const stop=()=>{if(document.hidden&&owner.current){release(owner.current);setCaption(null);failed("voice_view_hidden");}};
   document.addEventListener("visibilitychange",stop);
   return ()=>{document.removeEventListener("visibilitychange",stop);if(owner.current)release(owner.current);};
  },[locale,numberedLines,voicePack]);
- return <div className="foreign-voice" data-fixed-foreign-voice={state}>
+ return <div className="foreign-voice" data-fixed-foreign-voice={state} data-voice-fault={fault??undefined}>
   {state==="idle"&&<button type="button" className="primary" onClick={start}>{words.start}</button>}
   {state==="preparing"&&<p role="status">{words.ready}</p>}
   {caption&&state==="playing"&&<p className="foreign-caption" data-cue={caption.order} aria-live="off">{caption.text}</p>}

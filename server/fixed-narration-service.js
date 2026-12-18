@@ -13,7 +13,7 @@ export function createFixedVoicePackService({authorizeResult,reservePack,provide
       authorized.result.partial||authorized.result.reportLocale!==locale)throw Error("voice_pack_not_authorized");
   const plan=planFixedNarration({result:authorized.result,locale,privateTerms:authorized.privateTerms});
   if(plan.length>40)throw Error("voice_pack_too_long");
-  const groups=batchProvider?groupFixedCues(plan):null;
+  const groups=batchProvider?groupFixedCues(plan,authorized.result.type==="premium"?{maxChars:1200,maxCues:6}:undefined):null;
   const key=hash(JSON.stringify([orderId,locale,plan]));
   for(const [k,v] of results)if(v.expiresAt<=now())results.delete(k);
   if(results.has(key))return results.get(key).clips;
@@ -51,5 +51,5 @@ export function createFixedVoicePackService({authorizeResult,reservePack,provide
  }
  return {get};
 }
-export const elevenFixedBatchProvider=key=>(cues,signal)=>synthesizeFixedBatch({cues,key,signal});
+export const elevenFixedBatchProvider=(key,onProvider)=>(cues,signal)=>synthesizeFixedBatch({cues,key,signal,onProvider});
 export const elevenFixedProvider=key=>(cue,signal)=>synthesizeFixedClip({cue,key,signal});
