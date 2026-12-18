@@ -57,7 +57,7 @@ async function fixture(t,opts={}){
     ledger:async()=>state,edit:async args=>{calls++;return opts.run?opts.run(args):{image,estimate:100000};},...opts});
   const id=trial?"rehearsal:"+hash(session)+":TEST-"+orderId:orderId;
   for(const age of ["neutral","teen","child",undefined])assert.equal(api.stamp(id,photo,age),null);
-  const admit=(key=id)=>api.remember(key,api.stamp(key,photo,"adult",opts.staffScoped===true),{type:"face",viewToken,staffFaceContinuing:opts.staffMarker,report:{mode:"ai"},expiresAt:new Date(now+(trial?1800000:172800000)).toISOString()});
+  const admit=(key=id)=>api.remember(key,api.stamp(key,photo,"adult",opts.staffScoped===true),{type:"face",viewToken,staffFaceContinuing:opts.staffMarker,report:{mode:"ai"},expiresAt:new Date(now+(trial?1800000:172800000)).toISOString()},{ownerFace:opts.ownerMarker===true});
   admit();
   const app=express();app.use("/api/face-transform",api.router);
   const server=app.listen(0,"127.0.0.1");t.after(()=>{server.closeAllConnections();server.close();});await once(server,"listening");
@@ -260,4 +260,23 @@ test("unknown charge stays reserved; same receipt never silently retries, includ
  assert.ok((await restarted.request("",staffData,staffHeaders)).status>=400);
  assert.equal(restarted.calls(),0);
  assert.equal(Object.values(f.state.entries)[0].status,"uncertain");
+});
+
+test("owner portrait continues past the old cap while ordinary staff status and consent remain restricted",async t=>{
+ const prior=await fixture(t,{...staffSetup,staffPilot:{...standingPilot,aggregate:400000},staffMarker:true});
+ assert.equal((await prior.request("",staffData,staffHeaders)).status,200);
+ const owner=await fixture(t,{...staffSetup,staffPilot:{...standingPilot,aggregate:400000},staffMarker:true,ownerMarker:true,state:prior.state,
+   unlimitedOwner:q=>q.get("x-test-owner")==="yes",run:()=>({image,estimate:300000})});
+ const headers={...staffHeaders,"x-test-owner":"yes"};
+ const id="TEST-K1234567899";owner.admit("rehearsal:"+hash(session)+":"+id);
+ assert.equal((await owner.request("/status",staffData,staffHeaders)).reason,"limit");
+ assert.equal((await owner.request("/status",staffData,headers)).enabled,true);
+ assert.equal((await owner.request("",{...staffData,orderId:id,editConsent:false},headers)).status,400);
+ assert.equal((await owner.request("",{...staffData,orderId:id},headers)).status,200);
+ assert.equal(owner.state.scopes["face-edit:staff-continuing:v1"].used,400000);
+ const againId="TEST-K1234567898";owner.admit("rehearsal:"+hash(session)+":"+againId);
+ assert.equal((await owner.request("",{...staffData,orderId:againId},headers)).status,200);
+ assert.equal(owner.state.scopes["face-edit:staff-continuing:v1"].used,700000);
+ assert.equal((await owner.request("",{...staffData,orderId:againId},headers)).image,image);
+ assert.equal(owner.calls(),2);
 });

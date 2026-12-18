@@ -8,7 +8,7 @@ import express from "express";
 import {makeFaceTransform} from "./face-transform.js";
 import {staffFaceContinuingConfig} from "./staff-face-continuing.js";
 import {staffFaceTransformConfig} from "./staff-face-transform-config.js";
-import {acceptsCustomerFaceKey,customerFaceOnly} from "./customer-face-preview.js";
+import {acceptsCustomerFaceKey,customerFaceOnly,ownerFaceBudget} from "./customer-face-preview.js";
 import fs from "fs";import path from "path";import OpenAI from "openai";
 import pg from "pg";
 import {createHash, randomBytes} from "node:crypto";
@@ -334,8 +334,9 @@ const staffFaceQa=staffFaceConfig(process.env);
 const staffFaceBomiQa=staffFaceBomiConfig(process.env);
 const staffFaceVisionField=staffFaceQa?.continuing?"staffFaceContinuing":"staffFace";
 const staffFaceVisionLedger=staffFaceQa?.continuing?"staffFaceContinuingAiBudget":"staffFaceAiBudget";
-const staffFaceReady=async enabled=>Boolean(enabled&&(!customerValidation||(rehearsalLiveReady()&&
- staffFaceActive(staffFaceQa,photoVisionConfig())&&(!(staffFaceQa.pilot||staffFaceQa.continuing)||rehearsalScopedFaceBomi?.enabled)&&staffFaceHasCapacity(await getData(staffFaceVisionLedger)??{},staffFaceQa))));
+const faceBomiService=owner=>owner?ownerCustomerFaceBomi:rehearsalScopedFaceBomi;
+const staffFaceReady=async (enabled,owner=false)=>Boolean(enabled&&(!customerValidation||(rehearsalLiveReady()&&
+ staffFaceActive(staffFaceQa,photoVisionConfig())&&(!(staffFaceQa.pilot||staffFaceQa.continuing)||faceBomiService(owner)?.enabled)&&staffFaceHasCapacity(await getData(staffFaceVisionLedger)??{},ownerFaceBudget(staffFaceQa,owner)))));
 const foreignQaBatched=process.env.FORTUNE_FOREIGN_QA_BATCH_NARRATION==="1";
 const foreignQaKey=(process.env.FORTUNE_FOREIGN_QA_ELEVEN_API_KEY||process.env.ELEVENLABS_API_KEY)?.trim();
 const foreignQaModel=process.env.FORTUNE_FOREIGN_QA_TRANSLATION_MODEL||"gpt-6.3-astra";
@@ -399,7 +400,7 @@ app.get("/api/rehearsal/session",asyncRoute(async(q,s)=>{
  const customerFacePreview=Boolean(customerFaceSession(q));
  const remainingMs=(customerFacePreview?customerFaceSessions:rehearsalSessionsActive).remainingMs(q);
  const enabled=remainingMs>0;
- s.json({enabled,remainingMs,ready:rehearsalLiveReady(),photoReady:enabled&&Boolean(photoVisionConfig()),faceReady:customerValidation?await staffFaceReady(enabled):enabled&&Boolean(photoVisionConfig()),staffFaceScoped:customerValidation,customerFacePreview,bomisoriReady:enabled&&(customerFacePreview?Boolean(rehearsalScopedFaceBomi?.enabled):rehearsalBomisori.enabled),foreignQaReady:!customerFacePreview&&enabled&&foreignQaReady()});
+ s.json({enabled,remainingMs,ready:rehearsalLiveReady(),photoReady:enabled&&Boolean(photoVisionConfig()),faceReady:customerValidation?await staffFaceReady(enabled,customerFacePreview):enabled&&Boolean(photoVisionConfig()),staffFaceScoped:customerValidation,customerFacePreview,bomisoriReady:enabled&&(customerFacePreview?Boolean(faceBomiService(true)?.enabled):rehearsalBomisori.enabled),foreignQaReady:!customerFacePreview&&enabled&&foreignQaReady()});
 }));
 
 app.post("/api/admin/rehearsal-menu",asyncRoute(async(q,s)=>{
@@ -871,6 +872,7 @@ const faceTransform=makeFaceTransform({
  active:()=>Boolean(!localReports&&!mockPayments&&pool&&ai&&photoVisionConfig()&&process.env.RENDER_EXTERNAL_HOSTNAME&&(!customerValidation||continuingImage||staffFaceQa?.pilot===true&&Date.now()<staffFaceQa.endsAt)),
  origin:rehearsalOrigin,
  session:faceTrialSession,
+ unlimitedOwner:q=>Boolean(customerFaceSession(q)),
  menu:async()=>((await getData("rehearsalMenu"))??rehearsalKeys).includes("face"),
  settings:readSettings,sales:readSales,policy:reportPolicy,
  ledger:async()=>await getData(continuingImage?"staffFaceContinuingTransformBudget":customerValidation?"staffFaceTransformBudget":publicPrelaunch?"rehearsalAiBudget":"aiBudget")??{},
@@ -994,6 +996,8 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
   if(benchmark&&(!customerValidation||!rehearsal||q.get("x-fortune-operator-benchmark")!==benchmarkKey||Date.now()>=benchmarkEnds))
     return s.status(403).json({code:"benchmark_closed"});
   const staffFace=rehearsal&&customerValidation&&kind==="face";
+  const ownerFaceSession=rehearsal?customerFaceSession(q):null;
+  const ownerFace=Boolean(ownerFaceSession&&staffFace);
   if(staffFace&&benchmark)return s.status(403).json({code:"benchmark_closed"});
   let id=orderId, trialSale, budget=budgetTransaction, testRow, testDone=false;
  async function finishTest(report){
@@ -1002,7 +1006,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
    testDone=true;
  }
   if(rehearsal){
-    const customerSession=customerFaceSession(q);
+    const customerSession=ownerFaceSession;
     if(!customerFaceOnly(customerSession,kind)||customerSession&&(benchmark||requestedQa!==undefined))return s.status(403).json({code:"approval_required"});
     const session=customerSession||rehearsalSessionsActive.get(q);
     if(!session||!rehearsalOrigin(q))return s.status(403).json({code:"rehearsal_login_required"});
@@ -1082,7 +1086,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
       return s.status(410).json({code:"result_expired"});
   }
   if(rehearsal){
-    const candidateDevice=customerFaceSession(q)?customerFaceSessions.device(q):null;
+    const candidateDevice=ownerFace?customerFaceSessions.device(q):null;
     const device=candidateDevice?{key:proofHash(candidateDevice.key),label:candidateDevice.label}:testDevice(q);
     if(!device)return s.status(403).json({code:"rehearsal_login_required"});
     const cfg=await readSettings();
@@ -1104,7 +1108,9 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     if(kind==="face"&&!facePhotoGatePassed(input))
       return rejectPhoto(403,"face_age_gate_required");
     const config=photoVisionConfig();
-    if(staffFace&&(!staffFaceActive(staffFaceQa,config)||(staffFaceQa.pilot||staffFaceQa.continuing)&&!rehearsalScopedFaceBomi?.enabled))return rejectPhoto(503,"ai_budget_unconfigured");
+    const faceCampaign=ownerFaceBudget(staffFaceQa,ownerFace);
+    const faceVoice=faceBomiService(ownerFace);
+    if(staffFace&&(!staffFaceActive(faceCampaign,config)||(faceCampaign.pilot||faceCampaign.continuing)&&!faceVoice?.enabled))return rejectPhoto(503,"ai_budget_unconfigured");
     if(staffFace&&(staffFaceQa.pilot||staffFaceQa.continuing)&&(input?.faceAudience!=="adult"||faceAdvisorId(input?.faceAdvisorId)!=="female"))
       return rejectPhoto(400,"invalid_input","pilot_requires_adult_bomi");
     if(mode!=="live"||!config){
@@ -1116,9 +1122,9 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     const maxDimension=photoImageBounds[kind];
     if(!width||!height||Math.max(width,height)>maxDimension)throw Error("invalid_input");
     modelSelection={atPayment:null,atReading:vision,requested:vision};
-    const policy=staffFace?staffFacePolicy(id,staffFaceQa,config):{...policyFor(await readSettings()),verifiedImage:{model:vision,maxImageTokens}};
+    const policy=staffFace?staffFacePolicy(id,faceCampaign,config):{...policyFor(await readSettings()),verifiedImage:{model:vision,maxImageTokens}};
     const provider=guardedProvider(ai,staffFace?work=>budgetTransaction(work,staffFaceVisionField):budget,policy,
-      staffFace?ledger=>admitStaffFace(ledger,{orderId:id,config:staffFaceQa,vision:config}):undefined);
+      staffFace?ledger=>admitStaffFace(ledger,{orderId:id,config:faceCampaign,vision:config}):undefined);
     const photoAbort=new AbortController();
     const captureTag=kind==="face"&&(!staffFace||staffFaceQa?.pilot===true||continuingImage)?faceTransform.stamp(id,input.image,input.faceAudience,Boolean(staffFace)):null;
     const premiumPalmWriter=kind==="palm"&&(dev?fieldCheck&&process.env.FORTUNE_PALM_WRITER!=="0":process.env.FORTUNE_PALM_WRITER==="1");
@@ -1150,13 +1156,13 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     if(kind!=="face")report.consultation??=composePhotoConsultation(kind,report.sections,orderId);
     const result={type:kind,id:orderId,title:products.find(item=>item.key===kind).name,
       ...(staffFace?{staffFaceAnalysisOnly:true,...(staffFaceQa.pilot?{staffFaceSinglePilot:true}:{}),...(staffFaceQa.continuing?{staffFaceContinuing:true}:{}),staffFaceBomiVoice:Boolean(staffFaceBomiQa&&
-        Date.now()<staffFaceBomiQa.expires&&rehearsalScopedFaceBomi.enabled&&faceAdvisorId(report.faceAdvisorId??voiceAdvisor)==="female")}:{}),viewToken:randomBytes(24).toString("hex"),createdAt:new Date().toISOString(),charts:[],report};
+        Date.now()<staffFaceBomiQa.expires&&faceVoice?.enabled&&faceAdvisorId(report.faceAdvisorId??voiceAdvisor)==="female")}:{}),viewToken:randomBytes(24).toString("hex"),createdAt:new Date().toISOString(),charts:[],report};
     if(rehearsal&&kind==="face"&&report.faceConsultationStatus==="shortened"){
       const advisor=faceAdvisorId(voiceAdvisor);
       if(advisor)report.faceAdvisorId=advisor;
     }
     await saveReport(result);
-    if(captureTag&&(!continuingImage||result.staffFaceContinuing===true))faceTransform.remember(id,captureTag,result);
+    if(captureTag&&(!continuingImage||result.staffFaceContinuing===true))faceTransform.remember(id,captureTag,result,{ownerFace});
     await finishTest(report);
     noteAi(kind,mode,null,report.usage);
     if(dev)await auditPhoto(orderId,kind,report.usage,null);
@@ -1298,6 +1304,8 @@ const rehearsalFaceVoice=createFaceVoiceService({
 });
 const rehearsalScopedFaceBomi=staffFaceBomiQa?createFaceVoiceService({campaign:staffFaceBomiQa,
  env:{...process.env,FORTUNE_FACE_VOICE_ENABLED:"1"},transaction:work=>budgetTransaction(work,staffFaceBomiQa.continuing?"staffFaceContinuingBomi":"staffFaceBomi"),allowShortened:true}):null;
+const ownerCustomerFaceBomi=staffFaceBomiQa?.continuing?createFaceVoiceService({campaign:ownerFaceBudget(staffFaceBomiQa,true),
+ env:{...process.env,FORTUNE_FACE_VOICE_ENABLED:"1"},transaction:work=>budgetTransaction(work,"staffFaceContinuingBomi"),allowShortened:true,uncappedRehearsal:true}):null;
 app.post("/api/rehearsal/face-voice",asyncRoute(async(q,s)=>{
  s.set({"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"});
  if(!publicPrelaunch)return s.sendStatus(404);
@@ -1309,9 +1317,10 @@ app.post("/api/rehearsal/face-voice",asyncRoute(async(q,s)=>{
  const result=rehearsalResults.get(id);
  if(result?.type!=="face"||!(Date.parse(result.expiresAt)>Date.now()))return s.sendStatus(404);
  if(result.staffFaceAnalysisOnly){
-  if(!result.staffFaceBomiVoice||!rehearsalScopedFaceBomi||Date.now()>=staffFaceBomiQa.expires||
+  const service=faceBomiService(Boolean(customerFaceSession(q)));
+  if(!result.staffFaceBomiVoice||!service||Date.now()>=staffFaceBomiQa.expires||
     Object.keys(q.body??{}).some(key=>key!=="orderId"))return s.sendStatus(404);
-  try{s.json(await rehearsalScopedFaceBomi.get(id,result));}
+  try{s.json(await service.get(id,result));}
   catch(err){console.warn("[FACE VOICE]",{scope:"staff-face-bomi",code:err?.code??"provider"});sendFaceVoiceError(s,err);}
   return;
  }

@@ -14,7 +14,7 @@ const denied=(s,status=403)=>s.status(status).json({code:"face_edit_unavailable"
 // Single instance only. App memory is intentionally volatile: restart revokes all posters.
 // The persistent ledger receives ONLY aggregate spend and an opaque attempt id; never images or URLs.
 export function makeFaceTransform({trial,active,session,origin,menu,settings,sales,policy,transaction,ledger,
-  now=Date.now,staffScoped=false,staffPilot=null,config=staffScoped?staffPilot:editConfig(process.env,trial),edit=editPortrait,timeout=90000}){
+  now=Date.now,staffScoped=false,staffPilot=null,unlimitedOwner=()=>false,config=staffScoped?staffPilot:editConfig(process.env,trial),edit=editPortrait,timeout=90000}){
   const pilotScope="face-edit:staff-pilot-20261218";
   const continuing=staffScoped&&staffPilot?.continuing===true;
   const standingScope="face-edit:staff-continuing:v1";
@@ -41,12 +41,12 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
     if(audience!=="adult"||staff!==staffScoped||!enabled()||typeof photo!=="string")return null;
     return mac(id,photo);
   }
-  function remember(id,digest,result){
+  function remember(id,digest,result,{ownerFace=false}={}){
     if(!digest||continuing&&result?.staffFaceContinuing!==true||result?.type!=="face"||result.report?.mode!=="ai"||!hex(result.viewToken,48)||
        items.size>=150||items.has(id))return;
     const end=Date.parse(result.expiresAt);
     if(!(end>now()))return;
-    const item={id,digest,view:hash(result.viewToken),end};
+    const item={id,digest,view:hash(result.viewToken),end,ownerFace:continuing&&ownerFace===true};
     items.set(id,item);expire(item,Math.min(now()+30*min,end));
   }
   async function availability(q){
@@ -56,7 +56,7 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
     if(trial&&!await menu())return unavailable("menu");
     const cfg=await settings(),state=await ledger();
     const day=seoulDay(new Date(now()));
-    if(continuing?(state.scopes?.[standingScope]?.used??0)+config.ceiling>staffPilot.aggregate:staffScoped&&state.staffFaceTransformPilotUsed===true)return unavailable("limit");
+    if(continuing?!unlimitedOwner(q)&&(state.scopes?.[standingScope]?.used??0)+config.ceiling>staffPilot.aggregate:staffScoped&&state.staffFaceTransformPilotUsed===true)return unavailable("limit");
     if(state.frozen||state.faceEditFrozen)return unavailable("paused");
     if(!trial&&(state.scopes?.["face-edit:"+day]?.used??0)+config.ceiling>config.daily)return unavailable("limit");
     if(!trial&&(cfg.salesEnabled!==true||policy(cfg,"face","check",false).orderLimit<config.ceiling))return unavailable("setup");
@@ -85,7 +85,7 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
     const receipt=continuing?item.id.split(":").at(-1):null;
     if(continuing&&!rehearsalOrder.test(receipt))throw Error("invalid_receipt");
     const orderAudit=continuing?"staff-edit:"+hash(receipt):item.id;
-    const limits=continuing?{orderId:orderAudit,scope:standingScope,orderLimit:config.ceiling,scopeLimit:staffPilot.aggregate,attemptLimit:1}:staffScoped?{orderId:item.id,scope:pilotScope,orderLimit:config.ceiling,scopeLimit:config.ceiling,attemptLimit:1}:trial?{...rehearsalBudget(base,"face",item.id,day),scope:null,scopeLimit:null}:base;
+    const limits=continuing?{orderId:orderAudit,scope:standingScope,orderLimit:config.ceiling,scopeLimit:item.ownerFace?Number.MAX_SAFE_INTEGER:staffPilot.aggregate,attemptLimit:1}:staffScoped?{orderId:item.id,scope:pilotScope,orderLimit:config.ceiling,scopeLimit:config.ceiling,attemptLimit:1}:trial?{...rehearsalBudget(base,"face",item.id,day),scope:null,scopeLimit:null}:base;
     const id="face-edit:"+hash(orderAudit),scope="face-edit:"+day;
     return transaction(state=>{
       if(!enabled()||staffScoped&&!continuing&&state.staffFaceTransformPilotUsed===true)throw Error("pilot_closed");

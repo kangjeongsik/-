@@ -5,3 +5,5 @@ export function acceptsCustomerFaceKey(key,digest){
   return timingSafeEqual(createHash("sha256").update(key,"ascii").digest(),Buffer.from(digest,"hex"));
 }
 export const customerFaceOnly=(session,kind)=>!session||kind==="face";
+// Keep integer accounting and individual charge estimates, without a business cap for the verified owner.
+export const ownerFaceBudget=(campaign,owner)=>owner===true&&campaign?.continuing===true?{...campaign,limit:Number.MAX_SAFE_INTEGER}:campaign;
