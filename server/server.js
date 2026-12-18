@@ -8,6 +8,7 @@ import express from "express";
 import {makeFaceTransform} from "./face-transform.js";
 import {staffFaceContinuingConfig} from "./staff-face-continuing.js";
 import {staffFaceTransformConfig} from "./staff-face-transform-config.js";
+import {acceptsCustomerFaceKey,customerFaceOnly} from "./customer-face-preview.js";
 import fs from "fs";import path from "path";import OpenAI from "openai";
 import pg from "pg";
 import {createHash, randomBytes} from "node:crypto";
@@ -51,7 +52,7 @@ const app=express();
 // Private QR posters must never inherit wildcard CORS or public report caching.
 app.use("/api/face-transform",(q,s,next)=>faceTransform.router(q,s,next));
 const standardJson=express.json(),facePortraitJson=express.json({limit:"640kb"});
-app.use((q,s,next)=>((q.method==="POST"&&q.path==="/api/report"&&(q.get("x-fortune-face-portrait")==="1"||q.get("x-fortune-photo-consent")==="manual"&&publicPrelaunch&&rehearsalSessionsActive.get(q)&&rehearsalOrigin(q)))?facePortraitJson:standardJson)(q,s,next));
+app.use((q,s,next)=>((q.method==="POST"&&q.path==="/api/report"&&(q.get("x-fortune-face-portrait")==="1"||q.get("x-fortune-photo-consent")==="manual"&&publicPrelaunch&&faceTrialSession(q)&&rehearsalOrigin(q)))?facePortraitJson:standardJson)(q,s,next));
 app.use((req,res,next)=>{res.setHeader("Access-Control-Allow-Origin","*");res.setHeader("Access-Control-Allow-Headers","Content-Type, X-Fortune-Face-Portrait");res.setHeader("Access-Control-Allow-Methods","GET,POST,OPTIONS");if(req.method==="OPTIONS")return res.sendStatus(204);next()});
 const ai=process.env.OPENAI_API_KEY?new OpenAI({apiKey:process.env.OPENAI_API_KEY}):null;
 const localReports=process.argv.includes("--local-reports");
@@ -319,6 +320,10 @@ app.get("/api/settings",asyncRoute(async(q,s)=>{
 const rehearsalPinAttempts=new Map();
 const operatorSessionMs=customerValidation?8*60*60*1000:rehearsalTrialMs;
 const rehearsalSessionsActive=rehearsalSessions(Date.now,{ttlMs:operatorSessionMs}), rehearsalResults=new Map(), annualVoiceDrafts=new Map();
+const customerFaceDigest=process.env.FORTUNE_CUSTOMER_FACE_PREVIEW_KEY_SHA256;
+const customerFaceSessions=rehearsalSessions(Date.now,{ttlMs:operatorSessionMs,customerFace:true});
+const customerFaceSession=q=>customerValidation&&staffFaceQa?.continuing===true&&customerFaceSessions.get(q);
+const faceTrialSession=q=>customerFaceSession(q)||rehearsalSessionsActive.get(q);
 const sweepRehearsalResults=()=>{for(const [key,value] of rehearsalResults)if(Date.parse(value.expiresAt)<=Date.now())rehearsalResults.delete(key);};
 if(publicPrelaunch)setInterval(()=>{sweepRehearsalResults();renderFieldCache.sweep();},60000).unref();
 const rehearsalOrigin=q=>q.get("origin")==="https://"+process.env.RENDER_EXTERNAL_HOSTNAME&&
@@ -380,12 +385,21 @@ app.get("/api/rehearsal/transactions",asyncRoute(async(q,s)=>{
  const device=testDevice(q);if(!device)return s.sendStatus(401);
  s.json({transactions:await rehearsalTransactionView({browserKey:device.key})});
 }));
+app.post("/api/customer-preview/face",asyncRoute(async(q,s)=>{
+ s.set({"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex, nofollow"});
+ if(!customerValidation||staffFaceQa?.continuing!==true||!rehearsalOrigin(q)||!q.is("application/json")||
+    Object.keys(q.body??{}).length!==1||!acceptsCustomerFaceKey(q.body?.key,customerFaceDigest))return s.sendStatus(404);
+ if(!rehearsalLiveReady())return s.sendStatus(503);
+ if(!customerFaceSession(q))customerFaceSessions.start(q,s);
+ return s.sendStatus(204);
+}));
 app.get("/api/rehearsal/session",asyncRoute(async(q,s)=>{
  if(!publicPrelaunch)return s.sendStatus(404);
  s.set({"Cache-Control":"no-store","Referrer-Policy":"no-referrer"});
- const remainingMs=rehearsalSessionsActive.remainingMs(q);
+ const customerFacePreview=Boolean(customerFaceSession(q));
+ const remainingMs=(customerFacePreview?customerFaceSessions:rehearsalSessionsActive).remainingMs(q);
  const enabled=remainingMs>0;
- s.json({enabled,remainingMs,ready:rehearsalLiveReady(),photoReady:enabled&&Boolean(photoVisionConfig()),faceReady:customerValidation?await staffFaceReady(enabled):enabled&&Boolean(photoVisionConfig()),staffFaceScoped:customerValidation,bomisoriReady:enabled&&rehearsalBomisori.enabled,foreignQaReady:enabled&&foreignQaReady()});
+ s.json({enabled,remainingMs,ready:rehearsalLiveReady(),photoReady:enabled&&Boolean(photoVisionConfig()),faceReady:customerValidation?await staffFaceReady(enabled):enabled&&Boolean(photoVisionConfig()),staffFaceScoped:customerValidation,customerFacePreview,bomisoriReady:enabled&&(customerFacePreview?Boolean(rehearsalScopedFaceBomi?.enabled):rehearsalBomisori.enabled),foreignQaReady:!customerFacePreview&&enabled&&foreignQaReady()});
 }));
 
 app.post("/api/admin/rehearsal-menu",asyncRoute(async(q,s)=>{
@@ -856,7 +870,7 @@ const faceTransform=makeFaceTransform({
  staffPilot:customerValidation&&(continuingImage||staffFaceQa?.pilot===true)?staffFaceTransformConfig(process.env,continuingImage?staffFaceContinuingConfig(process.env):null):null,
  active:()=>Boolean(!localReports&&!mockPayments&&pool&&ai&&photoVisionConfig()&&process.env.RENDER_EXTERNAL_HOSTNAME&&(!customerValidation||continuingImage||staffFaceQa?.pilot===true&&Date.now()<staffFaceQa.endsAt)),
  origin:rehearsalOrigin,
- session:q=>rehearsalSessionsActive.get(q),
+ session:faceTrialSession,
  menu:async()=>((await getData("rehearsalMenu"))??rehearsalKeys).includes("face"),
  settings:readSettings,sales:readSales,policy:reportPolicy,
  ledger:async()=>await getData(continuingImage?"staffFaceContinuingTransformBudget":customerValidation?"staffFaceTransformBudget":publicPrelaunch?"rehearsalAiBudget":"aiBudget")??{},
@@ -988,7 +1002,9 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
    testDone=true;
  }
   if(rehearsal){
-    const session=rehearsalSessionsActive.get(q);
+    const customerSession=customerFaceSession(q);
+    if(!customerFaceOnly(customerSession,kind)||customerSession&&(benchmark||requestedQa!==undefined))return s.status(403).json({code:"approval_required"});
+    const session=customerSession||rehearsalSessionsActive.get(q);
     if(!session||!rehearsalOrigin(q))return s.status(403).json({code:"rehearsal_login_required"});
     if(!rehearsalLiveReady())return s.status(503).json({code:"ai_budget_unconfigured"});
     if(mode!=="live")return s.status(400).json({code:"invalid_mode"});
@@ -1066,7 +1082,8 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
       return s.status(410).json({code:"result_expired"});
   }
   if(rehearsal){
-    const device=testDevice(q);
+    const candidateDevice=customerFaceSession(q)?customerFaceSessions.device(q):null;
+    const device=candidateDevice?{key:proofHash(candidateDevice.key),label:candidateDevice.label}:testDevice(q);
     if(!device)return s.status(403).json({code:"rehearsal_login_required"});
     const cfg=await readSettings();
     const price=catalogFor(cfg,configuredStore,trialSale.businessDate,true,configuredDevice).find(item=>item.key===kind)?.price;
@@ -1284,7 +1301,7 @@ const rehearsalScopedFaceBomi=staffFaceBomiQa?createFaceVoiceService({campaign:s
 app.post("/api/rehearsal/face-voice",asyncRoute(async(q,s)=>{
  s.set({"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"});
  if(!publicPrelaunch)return s.sendStatus(404);
- const session=rehearsalSessionsActive.get(q);
+ const session=faceTrialSession(q);
  const {orderId}=q.body??{};
  if(!session||!rehearsalOrigin(q)||typeof orderId!=="string"||!rehearsalOrder.test(orderId))
   return s.sendStatus(403);

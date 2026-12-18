@@ -1,13 +1,16 @@
 import {randomBytes} from "node:crypto";
-const cookie="__Host-fortune-rehearsal", deviceCookie="__Host-fortune-test-device";
+const staffNamespace={cookie:"__Host-fortune-rehearsal",deviceCookie:"__Host-fortune-test-device"};
 export const rehearsalTrialMs=30*60*1000;
 const options={secure:true,httpOnly:true,sameSite:"strict",path:"/"};
 export const rehearsalOrder=/^TEST-K[0-9]{8,24}$/u;
-export function rehearsalSessions(now=Date.now,{ttlMs=rehearsalTrialMs}={}){
+export function rehearsalSessions(now=Date.now,{ttlMs=rehearsalTrialMs,customerFace=false}={}){
+ const {cookie,deviceCookie}=customerFace?{cookie:"__Host-fortune-customer-face",deviceCookie:"__Host-fortune-customer-face-device"}:staffNamespace;
+ const lookup=(q,name)=>(q.get("cookie")??"").split(";").map(part=>part.trimStart()).find(part=>part.startsWith(name+"="))?.slice(name.length+1);
  const sessions=new Map();
  function sweep(){for(const [key,row] of sessions)if(row.until<=now())sessions.delete(key);}
- const deviceToken=q=>(q.get("cookie")??"").match(/(?:^|;\s*)__Host-fortune-test-device=([a-f0-9]{48})(?:;|$)/u)?.[1];
- const token=q=>(q.get("cookie")??"").match(/(?:^|;\s*)__Host-fortune-rehearsal=([a-f0-9]{48})(?:;|$)/u)?.[1];
+ const validated=(q,name)=>{const value=lookup(q,name);return typeof value==="string"&&/^[a-f0-9]{48}$/u.test(value)?value:undefined;};
+ const deviceToken=q=>validated(q,deviceCookie);
+ const token=q=>validated(q,cookie);
  return {
    get(q){sweep();const id=token(q);return sessions.has(id)?id:null;},
    remainingMs(q){sweep();return Math.max(0,(sessions.get(token(q))?.until??0)-now());},

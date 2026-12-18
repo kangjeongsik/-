@@ -452,12 +452,22 @@ function speak(text,rate=.88,pitch=.88){return directSpeak(text,rate,pitch,false
 
  useEffect(()=>{if(!REHEARSAL||mobileView)return;
   const c=new AbortController();
-  fetch("/api/rehearsal/session",{cache:"no-store",signal:c.signal}).then(r=>r.ok?r.json():null)
-    .then(data=>{if(data&&!c.signal.aborted)setRehearsalLive(data);}).catch(()=>{});
+  (async()=>{
+    const key=window.location.hash.match(/^#face-preview=([a-f0-9]{64})$/u)?.[1];
+    if(key){
+      const cleaned=window.location.pathname+window.location.search;
+      const granted=await fetch("/api/customer-preview/face",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key}),cache:"no-store",signal:c.signal});
+      if(granted.ok)window.history.replaceState(window.history.state,"",cleaned);
+    }
+    const r=await fetch("/api/rehearsal/session",{cache:"no-store",signal:c.signal});
+    if(r.ok&&!c.signal.aborted)setRehearsalLive(await r.json());
+  })().catch(()=>{});
   return()=>c.abort();
  },[mobileView]);
 const localReviewSettings=KIOSK_REVIEW?{...settings,menuOffers:[],offers:rehearsalOffers(catalogProducts,undefined,kioskAnnualYear(undefined,true))}:settings;
-const {cards:shownOffers,available}=kioskCatalog(localReviewSettings,REHEARSAL||KIOSK_REVIEW);
+const catalog=kioskCatalog(localReviewSettings,REHEARSAL||KIOSK_REVIEW);
+const shownOffers=rehearsalLive.customerFacePreview?catalog.cards.filter(([key])=>key==="face"):catalog.cards;
+const available=rehearsalLive.customerFacePreview?new Set([...catalog.available].filter(key=>key==="face")):catalog.available;
 function price(product){return Number(recoverable?.kind===product[0]?recoverable.amount:(product[2])).toLocaleString("ko-KR")}
 function openLobby(){
   if(consultationVoiceAvailable&&!foreign)void narration.unlock();
@@ -480,6 +490,7 @@ function faceVoiceRequest(result){
   return null;
 }
 function chooseProduct(x,effects){
+  if(rehearsalLive.customerFacePreview&&x[0]!=="face")return;
   if(foreign&&(!intlProducts.includes(x?.[0])||languageReady!=="ready"||!(languageDevice.current?.localize||languageDevice.current?.fixed)||(recoverable&&(!recoveryUnlocked||recoverable.kind!==x[0]))))return;
   setFaceAdvisor("");
   if(menuTransition.current!==null)return;
