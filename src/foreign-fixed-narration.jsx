@@ -1,0 +1,51 @@
+import React,{useEffect,useRef,useState} from "react";
+import {createFixedVoicePlayback,prepareFixedVoice} from "./fixed-language-voice.mjs";
+
+export default function ForeignFixedNarration({numberedLines,locale,voicePack,words,onComplete,onStart}){
+ const [state,setState]=useState("idle");
+ const [caption,setCaption]=useState(null);
+ const owner=useRef(null);
+ const start=async()=>{
+  if(owner.current||!numberedLines?.length)return;
+  let context;
+  try{context=new AudioContext();}catch{setState("failed");return;}
+  const session={context,abort:new AbortController(),play:null};
+  owner.current=session;
+  setState("preparing");
+  try{
+   // Resume in the click handler before awaiting the network.
+   await context.resume();
+   const clips=await prepareFixedVoice({sections:numberedLines,load:voicePack,locale,context,signal:session.abort.signal});
+   if(owner.current!==session)return;
+   session.play=createFixedVoicePlayback({
+    context,clips,
+    onCaption:next=>{
+     if(owner.current!==session)return;
+     setCaption(next);
+     if(next&&!session.started){session.started=true;setState("playing");onStart?.();}
+    },
+    onDone:()=>{if(owner.current!==session)return;release(session);setState("done");onComplete?.();},
+    onFault:()=>{if(owner.current!==session)return;release(session);setState("failed");}
+   });
+   session.play.start();
+  }catch{
+   if(owner.current!==session)return;
+   release(session);setCaption(null);setState("failed");
+  }
+ };
+ function release(session){
+  if(owner.current===session)owner.current=null;
+  session.abort.abort();session.play?.stop();void session.context.close().catch(()=>{});
+ }
+ useEffect(()=>{
+  const stop=()=>{if(document.hidden&&owner.current){release(owner.current);setCaption(null);setState("failed");}};
+  document.addEventListener("visibilitychange",stop);
+  return ()=>{document.removeEventListener("visibilitychange",stop);if(owner.current)release(owner.current);};
+ },[locale,numberedLines,voicePack]);
+ return <div className="foreign-voice" data-fixed-foreign-voice={state}>
+  {state==="idle"&&<button type="button" className="primary" onClick={start}>{words.start}</button>}
+  {state==="preparing"&&<p role="status">{words.ready}</p>}
+  {caption&&state==="playing"&&<p className="foreign-caption" data-cue={caption.order} aria-live="off">{caption.text}</p>}
+  {state==="failed"&&<p role="alert">{words.unavailable}</p>}
+ </div>;
+}

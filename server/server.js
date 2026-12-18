@@ -40,6 +40,8 @@ import {optimizedPremiumPreview} from "./premium-cost-preview.js";
 import {narrationScript,resultVoice,synthesizeNarration} from "./result-narration.js";
 import {paidSajuReview,sajuWordingVersion} from "./reading-quality-review.js";
 import {shareOrigin, reportRetentionDays, resultExpiry, stampResult, cleanResults, withoutPhotoOriginal, createLocalResultCache} from "./report-sharing.js";
+import {admitForeignQa,foreignQaConfig,foreignQaPolicy,foreignQaLocalizer,qaLocale,qaRequest,reserveForeignQaAudio,syntheticForeignInput} from "./foreign-qa-narration.js";
+import {createFixedVoicePackService,elevenFixedBatchProvider,elevenFixedProvider} from "./fixed-narration-service.js";
 const {version}=JSON.parse(fs.readFileSync(new URL("../package.json",import.meta.url),"utf8"));
 const app=express();
 // Private QR posters must never inherit wildcard CORS or public report caching.
@@ -318,6 +320,45 @@ if(publicPrelaunch)setInterval(()=>{sweepRehearsalResults();renderFieldCache.swe
 const rehearsalOrigin=q=>q.get("origin")==="https://"+process.env.RENDER_EXTERNAL_HOSTNAME&&
  ["same-origin",undefined].includes(q.get("sec-fetch-site"));
 const rehearsalLiveReady=()=>Boolean(ai&&pool);
+const foreignQa=foreignQaConfig(process.env);
+const foreignQaBatched=process.env.FORTUNE_FOREIGN_QA_BATCH_NARRATION==="1";
+const foreignQaKey=(process.env.FORTUNE_FOREIGN_QA_ELEVEN_API_KEY||process.env.ELEVENLABS_API_KEY)?.trim();
+const foreignQaModel=process.env.FORTUNE_FOREIGN_QA_TRANSLATION_MODEL||"gpt-6.3-astra";
+const foreignQaReady=()=>Boolean(customerValidation&&publicPrelaunch&&foreignQa&&Date.now()<foreignQa.endsAt&&foreignQaKey&&rehearsalLiveReady()&&Object.hasOwn(aiPrices,foreignQaModel));
+const foreignQaLocalize=foreignQaLocalizer({model:foreignQaModel,provider:key=>guardedProvider(ai,
+ work=>budgetTransaction(work,"rehearsal"),foreignQaPolicy({orderId:"foreign-translation:"+proofHash(key),
+ maxInput:104000,maxOutput:7000,orderLimit:2800000,attemptLimit:1},foreignQa))});
+const foreignQaPack=createFixedVoicePackService({
+ async authorizeResult({request,locale,orderId}){
+  const session=foreignQaReady()&&rehearsalOrigin(request)&&rehearsalSessionsActive.get(request);
+  if(!session)return null;
+  const key="rehearsal:"+proofHash(session)+":"+orderId;
+  const result=rehearsalResults.get(key), expiresAt=Date.parse(result?.expiresAt??"");
+  if(!result||!Number.isFinite(expiresAt)||expiresAt<=Date.now()||result.foreignQaLocale!==locale)return null;
+  const localized=await foreignQaLocalize({result,locale,key,expiresAt});
+  request.foreignQaLocalized=localized.localized;
+  return {result:localized,ownerLocale:locale,expiresAt,privateTerms:[]};
+ },
+ reservePack:({hash,calls,characters})=>budgetTransaction(ledger=>reserveForeignQaAudio(ledger,{key:hash,calls,characters,day:seoulDay(),config:foreignQa}),"rehearsal"),
+ provider:elevenFixedProvider(foreignQaKey),
+ batchProvider:foreignQaBatched?elevenFixedBatchProvider(foreignQaKey):undefined
+});
+app.post("/api/rehearsal/foreign-narration",asyncRoute(async(q,s)=>{
+ s.set({"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"});
+ s.removeHeader("Access-Control-Allow-Origin");
+ if(!foreignQaReady())return s.sendStatus(404);
+ if(!rehearsalOrigin(q)||!rehearsalSessionsActive.get(q))return s.sendStatus(403);
+ const receipt=qaRequest(q.body);
+ if(!receipt)return s.sendStatus(400);
+ try{
+  const voice=await foreignQaPack.get({request:q,...receipt});
+  const prepared=voice.map(({audio,...cue})=>({...cue,base64:audio.toString("base64")}));
+  if(!s.destroyed)s.json({locale:receipt.locale,localized:q.foreignQaLocalized,
+   ...(foreignQaBatched?{batches:prepared}:{clips:prepared})});
+ }catch(e){
+  if(!s.destroyed)s.status(e.message==="voice_pack_not_authorized"?404:503).json({code:"foreign_qa_audio_unavailable"});
+ }
+}));
 const testDevice=q=>{const d=rehearsalSessionsActive.device(q);return d?{key:proofHash(d.key),label:d.label}:null;};
 async function rehearsalTransactionView(filter={}){
  const [ledger,voice]=await Promise.all([getData("rehearsalAiBudget"),getData("tarotRehearsalVoiceBudget")]);
@@ -334,7 +375,7 @@ app.get("/api/rehearsal/session",(q,s)=>{
  s.set({"Cache-Control":"no-store","Referrer-Policy":"no-referrer"});
  const remainingMs=rehearsalSessionsActive.remainingMs(q);
  const enabled=remainingMs>0;
- s.json({enabled,remainingMs,ready:rehearsalLiveReady(),photoReady:enabled&&Boolean(photoVisionConfig()),bomisoriReady:enabled&&rehearsalBomisori.enabled});
+ s.json({enabled,remainingMs,ready:rehearsalLiveReady(),photoReady:enabled&&Boolean(photoVisionConfig()),bomisoriReady:enabled&&rehearsalBomisori.enabled,foreignQaReady:enabled&&foreignQaReady()});
 });
 
 app.post("/api/admin/rehearsal-menu",asyncRoute(async(q,s)=>{
@@ -358,7 +399,7 @@ app.post("/api/admin/rehearsal-menu",asyncRoute(async(q,s)=>{
    if(q.body.live&&!rehearsalLiveReady())return s.status(503).json({code:"ai_budget_unconfigured"});
    if(Object.hasOwn(q.body,"deviceLabel")&&(!q.body.live||q.body.deviceLabel!=="pc1"))return s.sendStatus(400);
    if(q.body.live)rehearsalSessionsActive.start(q,s,{deviceLabel:q.body.deviceLabel});else rehearsalSessionsActive.stop(q,s);
-   return s.json({enabled:q.body.live,remainingMs:q.body.live?operatorSessionMs:0,ready:rehearsalLiveReady(),photoReady:q.body.live&&Boolean(photoVisionConfig()),bomisoriReady:q.body.live&&rehearsalBomisori.enabled});
+   return s.json({enabled:q.body.live,remainingMs:q.body.live?operatorSessionMs:0,ready:rehearsalLiveReady(),photoReady:q.body.live&&Boolean(photoVisionConfig()),bomisoriReady:q.body.live&&rehearsalBomisori.enabled,foreignQaReady:q.body.live&&foreignQaReady()});
  }
  if(Object.hasOwn(q.body,"selection")){
    if(!isRehearsalSelection(q.body.selection))return s.sendStatus(400);
@@ -911,6 +952,10 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
  s.setHeader("Cache-Control","no-store");
  const {orderId,reportProof,kind,mode="live",reportDate,reportReferenceTime,progressive}=q.body||{};
  let input=q.body?.input;
+ const requestedQa=q.body?.foreignQaLocale;
+ const scopedLocale=qaLocale(requestedQa);
+ if(requestedQa!==undefined&&(!scopedLocale||!foreignQaReady()||!rehearsalOrder.test(orderId??"")||isPhotoProduct(kind)||!rehearsalSessionsActive.get(q)||!rehearsalOrigin(q)))return s.sendStatus(403);
+ if(scopedLocale&&input!==undefined)input=syntheticForeignInput(kind,input);
  if(isPhotoProduct(kind)&&q.body)delete q.body.input;
  const dev=localReports&&["::1","127.0.0.1","::ffff:127.0.0.1"].includes(q.socket.remoteAddress)&&/^TEST-K[0-9]{8,24}$/.test(orderId||"");
  const rejectPhoto=(status,code,reason=code)=>{
@@ -993,7 +1038,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     saved=rehearsal?rehearsalResults.get(id):(await read())[orderId];
     if(rehearsal&&saved?.draftVersion&&Date.parse(saved.expiresAt)<=Date.now())saved=undefined;
     if(saved&&resultExpiry(saved,reportRetentionDays(await readSettings()))<=Date.now())return s.status(410).json({code:"result_expired"});
-    if(rehearsal&&saved&&(saved.type??saved.draftKind)!==kind)return s.status(409).json({code:"report_input_changed"});
+    if(rehearsal&&saved&&((saved.type??saved.draftKind)!==kind||(saved.foreignQaLocale??null)!==scopedLocale))return s.status(409).json({code:"report_input_changed"});
     if(saved?.report?.mode==="ai"&&saved.type===kind){
       if(kind==="couple"&&!saved.detailToken){
         saved={...saved,detailToken:randomBytes(24).toString("hex")};
@@ -1010,7 +1055,10 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     if(!device)return s.status(403).json({code:"rehearsal_login_required"});
     const cfg=await readSettings();
     const price=catalogFor(cfg,configuredStore,trialSale.businessDate,true,configuredDevice).find(item=>item.key===kind)?.price;
-    testRow=await budget(ledger=>beginTestTransaction(ledger,{key:id,receipt:orderId,productKey:kind,device,price,exchangeRate:cfg.exchangeRate}));
+    testRow=await budget(ledger=>{
+     if(scopedLocale)admitForeignQa(ledger,{id,kind,locale:scopedLocale,config:foreignQa});
+     return beginTestTransaction(ledger,{key:id,receipt:orderId,productKey:kind,device,price,exchangeRate:cfg.exchangeRate});
+    });
   }
   if(isPhotoProduct(kind)){
     if(dev&&mode==="demo"){
@@ -1122,7 +1170,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     (key,value)=>key==="unknownLuck"?undefined:value)):null;
   if(draftKey&&saved?.draftVersion&&(!resume||saved.draftKey!==draftKey))return s.status(400).json({code:"report_input_changed"});
   const onCheckpoint=draftKey?async(draft,sections,readyAreas,partialReport)=>{
-    await saveReport({draftVersion:hybrid?20:prepared.compactPremium?19:18,draftKind:kind,draftKey,readingDate:prepared.today,referenceTime:prepared.evidence.timing?.referenceTime,
+    await saveReport({draftVersion:hybrid?20:prepared.compactPremium?19:18,draftKind:kind,draftKey,...(scopedLocale?{foreignQaLocale:scopedLocale}:{}),readingDate:prepared.today,referenceTime:prepared.evidence.timing?.referenceTime,
       ...(hybrid?{premiumPolicy:premiumHybridPolicy}:{}),
       createdAt:context.createdAt,draft,...(review?{sajuWording:sajuWordingVersion}:{}),...(stream||hybrid?{viewToken}: {})});
     if(!stream||s.destroyed||!sections.length)return;
@@ -1146,7 +1194,8 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     streamHeartbeat.unref();
     s.once("close",()=>clearInterval(streamHeartbeat));
   }
-  const provider=mode==="live"?guardedProvider(ai,budget,liveTarot?tarotReceiptLimits(policyFor(reportSettings),{paid:Boolean(sale)}):policyFor(reportSettings)):null;
+  const standardPolicy=()=>liveTarot?tarotReceiptLimits(policyFor(reportSettings),{paid:Boolean(sale)}):policyFor(reportSettings);
+  const provider=mode==="live"?guardedProvider(ai,budget,scopedLocale?foreignQaPolicy(standardPolicy(),foreignQa):standardPolicy()):null;
   async function hybridReport(){
     const checkpoint=resume?saved.draft:null;
     let journal=checkpoint?.journal??{};
@@ -1175,7 +1224,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     await createLiveTarot(provider,prepared,{withProviderSlot,reportFailure}):await createReport(
     provider,selected,prepared,
     {onCheckpoint,checkpoint:resume?saved.draft:undefined,premiumTimingSplit:kind==="premium"&&(rehearsal||process.env.FORTUNE_PREMIUM_TIMING_SPLIT==="1")});
-  const result={...context,report,createdAt:new Date().toISOString()};
+  const result={...context,report,...(scopedLocale?{foreignQaLocale:scopedLocale}:{}),createdAt:new Date().toISOString()};
   result.viewToken=viewToken;
   if(liveTarot)result.tarotShareKeys=tarotShareKeys(report);
   if(kind==="couple"){

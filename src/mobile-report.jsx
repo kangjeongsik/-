@@ -14,6 +14,9 @@ import {mobileReportChapters} from "./mobile-report-chapters.js";
 import {mobileReportStory} from "./mobile-report-story.js";
 import {compactPremium,compactTimeline} from "./premium-compact";
 import "./mobile-report.css";
+import ForeignReport from "./foreign-report.jsx";
+import {privateReadingLocale} from "./foreign-report-local.js";
+import {publicLocaleEnabled} from "./locale-entry.js";
 
 const titles={saju:"오늘의 사주",tarot:"타로 카드",couple:"커플 애정궁합",premium:"프리미엄 종합사주",
   annual:"올해의 운세",face:"운명의 거울",palm:"손금의 비밀"};
@@ -46,6 +49,8 @@ export default function MobileReport({result,error,clearResult,preview=false,bac
     document.addEventListener("visibilitychange",check);
     return()=>{clearTimeout(timer);document.removeEventListener("visibilitychange",check);};
   },[expiry,clearResult]);
+  const locale=publicLocaleEnabled(import.meta.env.VITE_FORTUNE_MULTILINGUAL_RELEASE)?privateReadingLocale(globalThis.location,result):null;
+  if(locale)return <ForeignReport locale={locale} result={result} error={error} expired={expired||expiry<=Date.now()} mobile/>;
   if(!result||expired||expiry<=Date.now())return <main className="mobile-reader mobile-reader-empty">
     <small>FORTUNE</small><h1>{expired||expiry<=Date.now()?"열람 기간이 끝났습니다":error||"상담 결과를 불러오고 있습니다"}</h1>
   </main>;

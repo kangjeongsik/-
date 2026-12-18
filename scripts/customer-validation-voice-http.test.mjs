@@ -8,7 +8,7 @@ import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
 
-test("same-host customer validation blocks fresh card approvals and anonymous generation even with mock toggle on",{timeout:12000},async()=>{
+test("same-host customer validation blocks fresh card approvals and anonymous generation even with mock toggle on",{timeout:30000},async()=>{
  const slot=createServer();const port=await new Promise(r=>slot.listen(0,"127.0.0.1",()=>r(slot.address().port)));
  await new Promise(r=>slot.close(r));
  const dir=await mkdtemp(join(tmpdir(),"fortune-validation-"));
@@ -26,7 +26,7 @@ test("same-host customer validation blocks fresh card approvals and anonymous ge
  const post=(path,data)=>fetch(base+path,{method:"POST",headers:{"content-type":"application/json","origin":"https://operator.example.test"},body:JSON.stringify(data)});
  try{
   let ready=false;
-  for(let i=0;i<120;i++){
+  for(let i=0;i<260;i++){
     try{if((await fetch(base+"/api/health",{signal:AbortSignal.timeout(110)})).ok){ready=true;break;}}catch{}
     if(p.exitCode!==null)break;
     await delay(40);
@@ -52,6 +52,12 @@ test("same-host customer validation blocks fresh card approvals and anonymous ge
   assert.equal(payment.status,403);
   assert.equal((await payment.json()).status,"SALE_UNAVAILABLE");
   assert.equal((await(await post("/api/payment/status",body)).json()).status,"UNCONFIRMED");
+  const hidden=await post("/api/rehearsal/foreign-narration",{orderId:"TEST-K202612170000001",locale:"en"});
+  assert.equal(hidden.status,404,"voice route is default-off");
+  assert.equal(hidden.headers.get("access-control-allow-origin"),null);
+  const badSelection=await post("/api/report",{orderId:"TEST-K202612170000001",kind:"saju",mode:"live",foreignQaLocale:"en",input:{}});
+  assert.equal(badSelection.status,403,"signed-in scoped test prevents arbitrary foreign reports");
+  assert.equal((await(await fetch(base+"/api/rehearsal/session")).json()).foreignQaReady,false);
   const report=await post("/api/report",{orderId:"TEST-K202612170000001",kind:"saju",mode:"live",input:{}});
   assert.equal(report.status,403);
   assert.equal((await report.json()).code,"rehearsal_login_required");
