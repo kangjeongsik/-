@@ -145,7 +145,7 @@ export function createFaceVoiceService({env=process.env,transaction,day=dayInSeo
     if(pending.has(orderId))return pending.get(orderId);
     if(pending.size>=4)throw error("face_voice_busy",429);
     const {advisor,chunks,total}=prepare(result,allowShortened);
-    if(campaign&&(result.staffFaceAnalysisOnly!==true||advisor!==faceAdvisors.female||chunks.length!==1||total>campaign.characters||
+    if(campaign&&(result.staffFaceAnalysisOnly!==true||Boolean(result.staffFaceSinglePilot)!==Boolean(campaign.pilot)||advisor!==faceAdvisors.female||chunks.length!==1||total>campaign.characters||
       chunks[0].some(text=>/(?:[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b)/iu.test(text))))throw error("face_voice_unusable_script",422);
     const job=(async()=>{
       const reserve=await transaction(ledger=>campaign?reserveStaffFaceBomi(ledger,{campaign,orderId,characters:total,units:chunks[0].reduce((bytes,text)=>bytes+Buffer.byteLength(text,"utf8"),0)}):reserveFaceVoice(ledger,{orderId,day:day(),limit:dailyLimit,total}));

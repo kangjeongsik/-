@@ -326,7 +326,7 @@ const foreignQa=foreignQaConfig(process.env);
 const staffFaceQa=staffFaceConfig(process.env);
 const staffFaceBomiQa=staffFaceBomiConfig(process.env);
 const staffFaceReady=async enabled=>Boolean(enabled&&(!customerValidation||(rehearsalLiveReady()&&
- staffFaceActive(staffFaceQa,photoVisionConfig())&&staffFaceHasCapacity(await getData("staffFaceAiBudget")??{},staffFaceQa))));
+ staffFaceActive(staffFaceQa,photoVisionConfig())&&(!staffFaceQa.pilot||rehearsalScopedFaceBomi?.enabled)&&staffFaceHasCapacity(await getData("staffFaceAiBudget")??{},staffFaceQa))));
 const foreignQaBatched=process.env.FORTUNE_FOREIGN_QA_BATCH_NARRATION==="1";
 const foreignQaKey=(process.env.FORTUNE_FOREIGN_QA_ELEVEN_API_KEY||process.env.ELEVENLABS_API_KEY)?.trim();
 const foreignQaModel=process.env.FORTUNE_FOREIGN_QA_TRANSLATION_MODEL||"gpt-6.3-astra";
@@ -1080,7 +1080,9 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     if(kind==="face"&&!facePhotoGatePassed(input))
       return rejectPhoto(403,"face_age_gate_required");
     const config=photoVisionConfig();
-    if(staffFace&&!staffFaceActive(staffFaceQa,config))return rejectPhoto(503,"ai_budget_unconfigured");
+    if(staffFace&&(!staffFaceActive(staffFaceQa,config)||staffFaceQa.pilot&&!rehearsalScopedFaceBomi?.enabled))return rejectPhoto(503,"ai_budget_unconfigured");
+    if(staffFace&&staffFaceQa.pilot&&(input?.faceAudience!=="adult"||faceAdvisorId(input?.faceAdvisorId)!=="female"))
+      return rejectPhoto(400,"invalid_input","pilot_requires_adult_bomi");
     if(mode!=="live"||!config){
       noteAi(kind,mode,"camera_analysis_unavailable");
       return rejectPhoto(503,"camera_analysis_unavailable","vision_configuration_invalid");
@@ -1123,7 +1125,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     }
     if(kind!=="face")report.consultation??=composePhotoConsultation(kind,report.sections,orderId);
     const result={type:kind,id:orderId,title:products.find(item=>item.key===kind).name,
-      ...(staffFace?{staffFaceAnalysisOnly:true,staffFaceBomiVoice:Boolean(staffFaceBomiQa&&
+      ...(staffFace?{staffFaceAnalysisOnly:true,...(staffFaceQa.pilot?{staffFaceSinglePilot:true}:{}),staffFaceBomiVoice:Boolean(staffFaceBomiQa&&
         Date.now()<staffFaceBomiQa.expires&&rehearsalScopedFaceBomi.enabled&&faceAdvisorId(report.faceAdvisorId??voiceAdvisor)==="female")}:{}),viewToken:randomBytes(24).toString("hex"),createdAt:new Date().toISOString(),charts:[],report};
     if(rehearsal&&kind==="face"&&report.faceConsultationStatus==="shortened"){
       const advisor=faceAdvisorId(voiceAdvisor);
