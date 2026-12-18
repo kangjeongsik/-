@@ -70,3 +70,11 @@ test("same-host customer validation blocks fresh card approvals and anonymous ge
    await rm(dir,{recursive:true,force:true});
  }
 });
+
+test("employee-only report branch imports its bounded reading policy",async()=>{
+ const source=await readFile(new URL("../server/server.js",import.meta.url),"utf8");
+ const declaration=source.match(/import\s*\{([^}]+)\}\s*from "\.\/foreign-qa-narration\.js";/u);
+ assert.ok(declaration?.[1].split(",").map(x=>x.trim()).includes("foreignQaReadingPolicy"));
+ assert.match(source,/scopedLocale\?foreignQaReadingPolicy\(standardPolicy\(\),foreignQa,kind\):standardPolicy\(\)/u);
+ assert.equal(typeof (await import("../server/foreign-qa-narration.js")).foreignQaReadingPolicy,"function");
+});

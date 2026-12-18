@@ -40,7 +40,7 @@ import {optimizedPremiumPreview} from "./premium-cost-preview.js";
 import {narrationScript,resultVoice,synthesizeNarration} from "./result-narration.js";
 import {paidSajuReview,sajuWordingVersion} from "./reading-quality-review.js";
 import {shareOrigin, reportRetentionDays, resultExpiry, stampResult, cleanResults, withoutPhotoOriginal, createLocalResultCache} from "./report-sharing.js";
-import {admitForeignQa,foreignQaConfig,foreignQaPolicy,foreignQaLocalizer,qaLocale,qaRequest,reserveForeignQaAudio,syntheticForeignInput} from "./foreign-qa-narration.js";
+import {admitForeignQa,foreignQaConfig,foreignQaPolicy,foreignQaReadingPolicy,foreignQaLocalizer,qaLocale,qaRequest,reserveForeignQaAudio,syntheticForeignInput} from "./foreign-qa-narration.js";
 import {createFixedVoicePackService,elevenFixedBatchProvider,elevenFixedProvider} from "./fixed-narration-service.js";
 const {version}=JSON.parse(fs.readFileSync(new URL("../package.json",import.meta.url),"utf8"));
 const app=express();
