@@ -57,7 +57,7 @@ async function fixture(t,opts={}){
     ledger:async()=>state,edit:async args=>{calls++;return opts.run?opts.run(args):{image,estimate:100000};},...opts});
   const id=trial?"rehearsal:"+hash(session)+":TEST-"+orderId:orderId;
   for(const age of ["neutral","teen","child",undefined])assert.equal(api.stamp(id,photo,age),null);
-  const admit=(key=id)=>api.remember(key,api.stamp(key,photo,"adult",opts.staffScoped===true),{type:"face",viewToken,report:{mode:"ai"},expiresAt:new Date(now+(trial?1800000:172800000)).toISOString()});
+  const admit=(key=id)=>api.remember(key,api.stamp(key,photo,"adult",opts.staffScoped===true),{type:"face",viewToken,staffFaceContinuing:opts.staffMarker,report:{mode:"ai"},expiresAt:new Date(now+(trial?1800000:172800000)).toISOString()});
   admit();
   const app=express();app.use("/api/face-transform",api.router);
   const server=app.listen(0,"127.0.0.1");t.after(()=>{server.closeAllConnections();server.close();});await once(server,"listening");
@@ -214,4 +214,50 @@ test("prior sharing requires explicit opt-in and pilot expiry invalidates poster
  assert.equal((await f.request("/poster",{shareKey,viewToken})).image,image);
  f.advance(16000);
  assert.equal((await f.request("/poster",{shareKey,viewToken})).status,404);
+});
+
+const standingPilot={...config,continuing:true,aggregate:900000};
+test("standing image parser is fail closed with separate approval and verified spend",()=>{
+ const env={OPENAI_API_KEY:"synthetic",FORTUNE_FACE_EDIT_MODE:"staff-continuing",FORTUNE_STAFF_FACE_CONTINUING_IMAGE_APPROVED:"1",
+   FORTUNE_FACE_EDIT_VERIFIED_MODEL:editModel,FORTUNE_FACE_EDIT_VERIFIED_MAX_USD:"0.65"};
+ const approved={continuing:true,imageLimit:4000000};
+ assert.deepEqual(staffFaceTransformConfig(env,approved),{...config,ceiling:650000,daily:null,continuing:true,aggregate:4000000});
+ assert.equal(staffFaceTransformConfig(env),null);
+ assert.equal(staffFaceTransformConfig({...env,FORTUNE_STAFF_FACE_CONTINUING_IMAGE_APPROVED:"0"},approved),null);
+ assert.equal(staffFaceTransformConfig({...env,FORTUNE_FACE_EDIT_VERIFIED_MAX_USD:"0.650001"},approved),null);
+ for(const imageLimit of [0,640000,4000001,NaN])assert.equal(staffFaceTransformConfig(env,{...approved,imageLimit}),null);
+});
+test("standing transform rejects missing real final report marker even with proper staff session",async t=>{
+ const f=await fixture(t,{...staffSetup,staffPilot:standingPilot});
+ assert.equal((await f.request("",staffData,staffHeaders)).status,403);
+ assert.equal(f.calls(),0);
+});
+test("standing transform accepts distinct orders, survives day change/restart and stops at aggregate cap",async t=>{
+ const options={...staffSetup,staffPilot:standingPilot,staffMarker:true,run:()=>({image,estimate:300000})};
+ const f=await fixture(t,options);
+ const attempt=(server,orderId)=>server.request("",{...staffData,orderId},staffHeaders);
+ assert.equal((await attempt(f,staffData.orderId)).image,image);
+ assert.equal(f.state.staffFaceTransformPilotUsed,undefined);
+ const restarted=await fixture(t,{...options,state:f.state});
+ assert.notEqual((await attempt(restarted,staffData.orderId)).status,200);
+ assert.equal(restarted.calls(),0);
+ const admit=(instance,number)=>{const id="TEST-K123456789"+number;instance.admit("rehearsal:"+hash(session)+":"+id);return id;};
+ restarted.advance(2*86400000);
+ assert.equal((await attempt(restarted,admit(restarted,1))).image,image);
+ assert.equal((await restarted.request("/status",staffData,staffHeaders)).enabled,false);
+ assert.notEqual((await attempt(restarted,admit(restarted,2))).status,200);
+ assert.equal(restarted.calls(),1);
+ assert.equal(f.state.scopes["face-edit:staff-continuing:v1"].used,600000);
+ assert.ok(Object.values(f.state.entries).every(entry=>/^staff-edit:[a-f0-9]{64}$/.test(entry.orderId)));
+});
+test("unknown charge stays reserved; same receipt never silently retries, including after restart",async t=>{
+ const options={...staffSetup,staffMarker:true,staffPilot:{...standingPilot,aggregate:650000}};
+ const f=await fixture(t,{...options,run:()=>{throw Error("transport uncertain");}});
+ assert.equal((await f.request("",staffData,staffHeaders)).status,503);
+ assert.equal(f.calls(),1);
+ assert.equal(f.state.scopes["face-edit:staff-continuing:v1"].used,400000);
+ const restarted=await fixture(t,{...options,state:f.state});
+ assert.ok((await restarted.request("",staffData,staffHeaders)).status>=400);
+ assert.equal(restarted.calls(),0);
+ assert.equal(Object.values(f.state.entries)[0].status,"uncertain");
 });

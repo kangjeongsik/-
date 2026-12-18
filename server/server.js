@@ -6,6 +6,7 @@ import {createLiveTarot} from "./tarot-live.js";
 import {newTarotReceipt,projectTarotPublic,tarotLiveEdition,tarotLivePolicy,tarotReceiptLimits,tarotShareKeys,tarotStarter} from "./tarot-release.js";
 import express from "express";
 import {makeFaceTransform} from "./face-transform.js";
+import {staffFaceContinuingConfig} from "./staff-face-continuing.js";
 import {staffFaceTransformConfig} from "./staff-face-transform-config.js";
 import fs from "fs";import path from "path";import OpenAI from "openai";
 import pg from "pg";
@@ -163,8 +164,8 @@ function budgetTransaction(work,field=false){
    const client=await pool.connect();
    try{
      await client.query("BEGIN");
-     await client.query("SELECT pg_advisory_xact_lock($1)",[field==="tarotVoice"?270052:field==="tarotRehearsalVoice"?270053:field==="rehearsal"?270034:field==="staffFace"?270055:field==="staffFaceBomi"?270056:field==="staffFaceContinuing"?270058:field==="staffFaceContinuingBomi"?270059:field==="staffFaceTransform"?270057:field?270027:270014]);
-     const name=field==="tarotVoice"?"tarotVoiceBudget":field==="tarotRehearsalVoice"?"tarotRehearsalVoiceBudget":field==="rehearsal"?"rehearsalAiBudget":field==="staffFace"?"staffFaceAiBudget":field==="staffFaceBomi"?"staffFaceBomiBudget":field==="staffFaceContinuing"?"staffFaceContinuingAiBudget":field==="staffFaceContinuingBomi"?"staffFaceContinuingBomiBudget":field==="staffFaceTransform"?"staffFaceTransformBudget":field?"renderFieldAiBudget":"aiBudget";
+     await client.query("SELECT pg_advisory_xact_lock($1)",[field==="tarotVoice"?270052:field==="tarotRehearsalVoice"?270053:field==="rehearsal"?270034:field==="staffFace"?270055:field==="staffFaceBomi"?270056:field==="staffFaceContinuing"?270058:field==="staffFaceContinuingBomi"?270059:field==="staffFaceTransform"?270057:field==="staffFaceContinuingTransform"?270060:field?270027:270014]);
+     const name=field==="tarotVoice"?"tarotVoiceBudget":field==="tarotRehearsalVoice"?"tarotRehearsalVoiceBudget":field==="rehearsal"?"rehearsalAiBudget":field==="staffFace"?"staffFaceAiBudget":field==="staffFaceBomi"?"staffFaceBomiBudget":field==="staffFaceContinuing"?"staffFaceContinuingAiBudget":field==="staffFaceContinuingBomi"?"staffFaceContinuingBomiBudget":field==="staffFaceTransform"?"staffFaceTransformBudget":field==="staffFaceContinuingTransform"?"staffFaceContinuingTransformBudget":field?"renderFieldAiBudget":"aiBudget";
      const {rows}=await client.query("SELECT value FROM kiosk_data WHERE name=$1",[name]);
      const ledger=rows[0]?.value??{};
      const result=work(ledger);
@@ -848,17 +849,18 @@ app.post("/api/payment/confirm",asyncRoute(async(q,s)=>{
  s.status(response.status).json(response.body);
 }));
 const mockPayments=!publicPrelaunch&&process.env.FORTUNE_ENABLE_MOCK_PAYMENTS==="1";
+const continuingImage=customerValidation&&staffFaceQa?.continuing===true;
 const faceTransform=makeFaceTransform({
  trial:publicPrelaunch,
  staffScoped:customerValidation,
- staffPilot:customerValidation&&staffFaceQa?.pilot?staffFaceTransformConfig():null,
- active:()=>Boolean(!localReports&&!mockPayments&&pool&&ai&&photoVisionConfig()&&process.env.RENDER_EXTERNAL_HOSTNAME&&(!customerValidation||Date.now()<staffFaceQa?.pilot?.endsAt)),
+ staffPilot:customerValidation&&(continuingImage||staffFaceQa?.pilot===true)?staffFaceTransformConfig(process.env,continuingImage?staffFaceContinuingConfig(process.env):null):null,
+ active:()=>Boolean(!localReports&&!mockPayments&&pool&&ai&&photoVisionConfig()&&process.env.RENDER_EXTERNAL_HOSTNAME&&(!customerValidation||continuingImage||staffFaceQa?.pilot===true&&Date.now()<staffFaceQa.endsAt)),
  origin:rehearsalOrigin,
  session:q=>rehearsalSessionsActive.get(q),
  menu:async()=>((await getData("rehearsalMenu"))??rehearsalKeys).includes("face"),
  settings:readSettings,sales:readSales,policy:reportPolicy,
- ledger:async()=>await getData(customerValidation?"staffFaceTransformBudget":publicPrelaunch?"rehearsalAiBudget":"aiBudget")??{},
- transaction:work=>budgetTransaction(work,customerValidation?"staffFaceTransform":publicPrelaunch?"rehearsal":false)
+ ledger:async()=>await getData(continuingImage?"staffFaceContinuingTransformBudget":customerValidation?"staffFaceTransformBudget":publicPrelaunch?"rehearsalAiBudget":"aiBudget")??{},
+ transaction:work=>budgetTransaction(work,continuingImage?"staffFaceContinuingTransform":customerValidation?"staffFaceTransform":publicPrelaunch?"rehearsal":false)
 });
 let saleWrites=Promise.resolve();
 function withSalesLock(work){
@@ -1101,7 +1103,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     const provider=guardedProvider(ai,staffFace?work=>budgetTransaction(work,staffFaceVisionField):budget,policy,
       staffFace?ledger=>admitStaffFace(ledger,{orderId:id,config:staffFaceQa,vision:config}):undefined);
     const photoAbort=new AbortController();
-    const captureTag=kind==="face"&&(!staffFace||staffFaceQa?.pilot)?faceTransform.stamp(id,input.image,input.faceAudience,Boolean(staffFace)):null;
+    const captureTag=kind==="face"&&(!staffFace||staffFaceQa?.pilot===true||continuingImage)?faceTransform.stamp(id,input.image,input.faceAudience,Boolean(staffFace)):null;
     const premiumPalmWriter=kind==="palm"&&(dev?fieldCheck&&process.env.FORTUNE_PALM_WRITER!=="0":process.env.FORTUNE_PALM_WRITER==="1");
     const photoWriterDeadline=Date.now()+74000;
     s.once("close",()=>{if(!s.writableFinished)photoAbort.abort();});
@@ -1137,14 +1139,14 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
       if(advisor)report.faceAdvisorId=advisor;
     }
     await saveReport(result);
-    if(captureTag)faceTransform.remember(id,captureTag,result);
+    if(captureTag&&(!continuingImage||result.staffFaceContinuing===true))faceTransform.remember(id,captureTag,result);
     await finishTest(report);
     noteAi(kind,mode,null,report.usage);
     if(dev)await auditPhoto(orderId,kind,report.usage,null);
     if(!dev&&!rehearsal)await recordReportAudit(orderId,null,report.usage,modelSelection);
     const generatedPortrait=await portraitWithoutHoldingReport(portraitJob);
     // This response-only field is not part of stored, shared, or printable-PDF report data.
-    return s.json(staffFace&&captureTag?{...result,sessionStaffFaceTransform:true}:sessionPalmTraces?{...result,sessionPalmTraces}:generatedPortrait?{...result,sessionFacePortrait:generatedPortrait}:portraitAccess?{...result,sessionFacePortraitStatus:"unavailable"}:result);
+    return s.json(staffFace&&captureTag&&(!continuingImage||result.staffFaceContinuing===true)?{...result,sessionStaffFaceTransform:true}:sessionPalmTraces?{...result,sessionPalmTraces}:generatedPortrait?{...result,sessionFacePortrait:generatedPortrait}:portraitAccess?{...result,sessionFacePortraitStatus:"unavailable"}:result);
   }
   let prepared;
   const policy=dev?validationComparison():null;

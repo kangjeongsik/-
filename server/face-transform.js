@@ -16,7 +16,9 @@ const denied=(s,status=403)=>s.status(status).json({code:"face_edit_unavailable"
 export function makeFaceTransform({trial,active,session,origin,menu,settings,sales,policy,transaction,ledger,
   now=Date.now,staffScoped=false,staffPilot=null,config=staffScoped?staffPilot:editConfig(process.env,trial),edit=editPortrait,timeout=90000}){
   const pilotScope="face-edit:staff-pilot-20261218";
-  const enabled=()=>Boolean(config&&active()&&(!staffScoped||trial&&staffPilot&&now()<staffPilot.expires));
+  const continuing=staffScoped&&staffPilot?.continuing===true;
+  const standingScope="face-edit:staff-continuing:v1";
+  const enabled=()=>Boolean(config&&active()&&(!staffScoped||trial&&staffPilot&&(continuing||now()<staffPilot.expires)));
   const router=express.Router({strict:true});
   const secret=randomBytes(32),items=new Map(),links=new Map();
   const mac=(id,photo)=>createHmac("sha256",secret).update(id).update(":").update(photo).digest("hex");
@@ -40,7 +42,7 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
     return mac(id,photo);
   }
   function remember(id,digest,result){
-    if(!digest||result?.type!=="face"||result.report?.mode!=="ai"||!hex(result.viewToken,48)||
+    if(!digest||continuing&&result?.staffFaceContinuing!==true||result?.type!=="face"||result.report?.mode!=="ai"||!hex(result.viewToken,48)||
        items.size>=150||items.has(id))return;
     const end=Date.parse(result.expiresAt);
     if(!(end>now()))return;
@@ -54,7 +56,7 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
     if(trial&&!await menu())return unavailable("menu");
     const cfg=await settings(),state=await ledger();
     const day=seoulDay(new Date(now()));
-    if(staffScoped&&state.staffFaceTransformPilotUsed===true)return unavailable("limit");
+    if(continuing?(state.scopes?.[standingScope]?.used??0)+config.ceiling>staffPilot.aggregate:staffScoped&&state.staffFaceTransformPilotUsed===true)return unavailable("limit");
     if(state.frozen||state.faceEditFrozen)return unavailable("paused");
     if(!trial&&(state.scopes?.["face-edit:"+day]?.used??0)+config.ceiling>config.daily)return unavailable("limit");
     if(!trial&&(cfg.salesEnabled!==true||policy(cfg,"face","check",false).orderLimit<config.ceiling))return unavailable("setup");
@@ -80,18 +82,21 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
     const cfg=await settings(),day=seoulDay(new Date(now()));
     if(!trial&&cfg.salesEnabled!==true)throw Error("sales_disabled");
     const base=policy(cfg,"face",item.id,false);
-    const limits=staffScoped?{orderId:item.id,scope:pilotScope,orderLimit:config.ceiling,scopeLimit:config.ceiling,attemptLimit:1}:trial?{...rehearsalBudget(base,"face",item.id,day),scope:null,scopeLimit:null}:base;
-    const id="face-edit:"+hash(item.id),scope="face-edit:"+day;
+    const receipt=continuing?item.id.split(":").at(-1):null;
+    if(continuing&&!rehearsalOrder.test(receipt))throw Error("invalid_receipt");
+    const orderAudit=continuing?"staff-edit:"+hash(receipt):item.id;
+    const limits=continuing?{orderId:orderAudit,scope:standingScope,orderLimit:config.ceiling,scopeLimit:staffPilot.aggregate,attemptLimit:1}:staffScoped?{orderId:item.id,scope:pilotScope,orderLimit:config.ceiling,scopeLimit:config.ceiling,attemptLimit:1}:trial?{...rehearsalBudget(base,"face",item.id,day),scope:null,scopeLimit:null}:base;
+    const id="face-edit:"+hash(orderAudit),scope="face-edit:"+day;
     return transaction(state=>{
-      if(!enabled()||staffScoped&&state.staffFaceTransformPilotUsed===true)throw Error("pilot_closed");
+      if(!enabled()||staffScoped&&!continuing&&state.staffFaceTransformPilotUsed===true)throw Error("pilot_closed");
       if(state.faceEditFrozen)throw Error("frozen");
       const used=state.scopes?.[scope]?.used??0;
       if(!trial&&used+config.ceiling>config.daily)throw Error("daily_limit");
       // Administrators can run more photo ending tests, but a single order
       // still has the same reserve and attempt limits. Other AI keeps its daily cap.
       reserveBudget(state,{...limits,id,amount:config.ceiling});
-      if(staffScoped)state.staffFaceTransformPilotUsed=true;
-      state.scopes[scope]={used:used+config.ceiling}; // retain a cumulative reservation audit, even if there is no trial cap
+      if(staffScoped&&!continuing)state.staffFaceTransformPilotUsed=true;
+      if(!continuing)state.scopes[scope]={used:used+config.ceiling}; // retain a cumulative reservation audit, even if there is no trial cap
       return id;
     });
   }
@@ -162,7 +167,7 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
       item.key=randomBytes(32).toString("hex");links.set(item.key,item.id);
       if(!trial)item.proof=hash(q.body.reportProof);
       delete item.digest;
-      expire(item,Math.min(now()+1440*min,item.end,staffScoped?staffPilot.expires:Infinity));
+      expire(item,Math.min(now()+1440*min,item.end,staffScoped&&!continuing?staffPilot.expires:Infinity));
     }
     s.json({shareKey:item.key,expiresAt:new Date(item.until).toISOString()});
   });
