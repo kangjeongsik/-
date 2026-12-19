@@ -90,12 +90,12 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   }
   const useBomisori=sceneVoice&&["tarot","annual","premium","saju","couple"].includes(result?.type)&&
     result.report?.mode==="ai"&&(!result.partial||["annual","premium"].includes(result.type))&&order?.id===result.id;
-  async function playRemote(url,id,playbackRate){
+  async function playRemote(url,id,playbackRate,{watchProgress=false}={}){
     if(id!==token.current)return;
     const player=audio.current??new Audio();
     audio.current=player;
     currentMode.current="remote";
-    let started=false,finished=false,usedRecovery=false;
+    let started=false,finished=false,usedRecovery=false,lastPosition=-1;
     const current=()=>id===token.current&&!finished;
     const disarm=()=>{clearTimeout(progressTimer.current);progressTimer.current=null;};
     const fail=()=>{if(current()){disarm();finished=true;player.pause();onActive(false);setState("unavailable");}};
@@ -112,7 +112,11 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
       void recover().then(ok=>{if(!ok)fail();},fail);
     }
     function arm(){if(current()&&progressTimer.current===null)progressTimer.current=setTimeout(stall,8500);}
-    player.onplaying=()=>{if(current()){started=true;disarm();onActive(true);setState("playing");}};
+    player.onplaying=()=>{if(current()){started=true;disarm();onActive(true);setState("playing");if(watchProgress){lastPosition=player.currentTime;arm();}}};
+    player.ontimeupdate=watchProgress?()=>{
+      if(!current()||!started||player.paused||player.currentTime<=lastPosition)return;
+      lastPosition=player.currentTime;disarm();arm();
+    }:null;
     player.onwaiting=arm;player.onstalled=arm;player.onerror=fail;
     player.onended=()=>{if(current()){if(!started){fail();return;}finished=true;disarm();onActive(false);setState("ended");finishScene(id);}};
     if(player.src!==url)player.src=url;
@@ -165,8 +169,11 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     const response=await fetch(result?.type==="tarot"&&result.report?.editorialVersion==="card-answers-v3-live"?"/api/tarot/bomisori-voice":"/api/bomisori-voice",{method:"POST",credentials:"same-origin",
       headers:{"Content-Type":"application/json"},body:JSON.stringify({orderId:order.id,
         ...(order.rehearsalLive?{}:{reportProof:order.proof}),scriptHash:hash}),
-      signal:AbortSignal.any([signal,AbortSignal.timeout(result?.type==="annual"?30000:14000)])});
-    if(!response.ok||!response.headers.get("content-type")?.startsWith("audio/mpeg"))throw Error("bomisori_unavailable");
+      signal:AbortSignal.any([signal,AbortSignal.timeout(["annual","premium"].includes(result?.type)?34000:14000)])});
+    if(!response.ok||!response.headers.get("content-type")?.startsWith("audio/mpeg")){
+      const code=!response.ok&&(response.headers.get("content-type")??"").startsWith("application/json")?(await response.json().catch(()=>null))?.code:null;
+      throw Error(typeof code==="string"&&/^bomisori_[a-z0-9_]{1,50}$/u.test(code)?code:"bomisori_unavailable");
+    }
     const blob=await response.blob();
     if(blob.size<512||blob.size>768*1024)throw Error("bomisori_unavailable");
     if(!signal.aborted){
@@ -209,7 +216,8 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   }
   async function brandedSpeech(id,text,readyOnly=false){
     const exactTarotVoice=result?.type==="tarot"&&result.report?.mode==="ai";
-    const keepVoice=exactTarotVoice||preferBrandVoice&&result?.type!=="premium";
+    const premiumBrand=preferBrandVoice&&result?.type==="premium";
+    const keepVoice=exactTarotVoice||preferBrandVoice;
     if(!canUseBrand(text)){
       if(keepVoice){setState("unavailable");return;}
       localSpeech(id,text);return;
@@ -236,12 +244,13 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
       }
       sceneObjectUrl.current=URL.createObjectURL(blob);
       // v4 speed control is not available via the provider; match the audition on playback.
-      try{await playRemote(sceneObjectUrl.current,id,.94);}catch(error){
+      try{await playRemote(sceneObjectUrl.current,id,.94,{watchProgress:premiumBrand});}catch(error){
         if(id===token.current&&error?.name==="NotAllowedError"){manualRemote.current=text;setState("unavailable");return;}
         throw error;
       }
-    }catch{
+    }catch(error){
       if(id===token.current){
+        if(premiumBrand)console.warn("[FORTUNE VOICE]",{product:"premium",code:/^bomisori_[a-z0-9_]{1,50}$/u.test(error?.message??"")?error.message:error?.name==="TimeoutError"?"timeout":"playback_unavailable"});
         if(keepVoice){onActive(false);setState("unavailable");}
         else{setFallback(true);localSpeech(id,text);}
       }

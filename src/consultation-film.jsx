@@ -390,7 +390,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
       if(ahead.fork||ahead.finale||ahead.tarotDoors)break;
       if(ahead.clip||ahead.branchDirection)continue;
       const text=result.type==="tarot"?tarotNarrationText(ahead):sceneNarrationText(ahead);
-      if(text){void callbacks.current.prepareScene?.(text);if(++count===2)break;}
+      if(text){void callbacks.current.prepareScene?.(text);if(++count===(premium?1:2))break;}
     }
   },[current,scene?.key,playing,voice,narration.enabled,result.partial,selectionScope]);
   const spokeQrFor=useRef(null);
