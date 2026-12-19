@@ -1,3 +1,4 @@
+import {internalEcbCostWon} from "./ecb-reference.mjs";
 import {currencyCost,estimateBomiVoice,recordProviderVoice} from "./hq-cost-fx.mjs";
 import {createHash} from "node:crypto";
 import {products} from "../src/product-catalog.js";
@@ -6,7 +7,7 @@ const hash=value=>createHash("sha256").update(value).digest("hex");
 const safeAmount=n=>Number.isSafeInteger(n)&&n>=0&&n<=Number.MAX_SAFE_INTEGER;
 const productsSet=new Set(products.map(p=>p.key));
 const receiptId=/^TEST-K[0-9]{8,24}$/;
-export function beginTestTransaction(ledger,{key,receipt,productKey,device,price,exchangeRate,fxSnapshot,now=Date.now()}){
+export function beginTestTransaction(ledger,{key,receipt,productKey,device,price,exchangeRate,fxSnapshot,ecbEstimateFx,now=Date.now()}){
   if(!receiptId.test(receipt)||!productsSet.has(productKey)||!safeAmount(price)||!device?.key||
     !/^[a-z0-9_-]{1,40}$/u.test(device.label))throw Error("invalid_test_transaction");
   const rows=ledger.testTransactions??={};
@@ -17,7 +18,7 @@ export function beginTestTransaction(ledger,{key,receipt,productKey,device,price
     if(row.status!=="complete"){row.status="pending";row.touchedAt=now;}
   }else{
     row={receipt,productKey,deviceId:device.label,browserKey:device.key,createdAt:new Date(now).toISOString(),
-      touchedAt:now,listPriceKrw:price,exchangeRate:typeof exchangeRate==="number"&&exchangeRate>0&&exchangeRate<=10000?exchangeRate:null,status:"pending",budgetKey:key,...(fxSnapshot?.rate>0?{fxSnapshot}: {})};
+      touchedAt:now,listPriceKrw:price,exchangeRate:typeof exchangeRate==="number"&&exchangeRate>0&&exchangeRate<=10000?exchangeRate:null,status:"pending",budgetKey:key,...(fxSnapshot?.rate>0?{fxSnapshot}: {}),...(ecbEstimateFx?.source==="ecb-eur-cross"?{ecbEstimateFx}:{})};
     rows[id]=row;
   }
   return id;
@@ -67,11 +68,14 @@ export function testTransactions(ledger={}, {browserKey,deviceId,auxVoiceLedger=
     const confirmedChars=voice?.characters??0;
     const reservedChars=(ledger.bomisoriVoice?.orders?.[voiceKey]?.characters??0)+(auxVoiceLedger.bomisoriVoice?.orders?.[voiceKey]?.characters??0);
     const voiceMissing=unpricedVoice&&(!confirmedChars||reservedChars>confirmedChars||ledger.faceVoice?.orders?.[voiceKey]||voice?.knownKrw==null);
+    const referenceAnalysis=priced?internalEcbCostWon(report+cost.extra,row.ecbEstimateFx):null;
+    const referenceVoice=internalEcbCostWon(voice?.microUsd,row.ecbEstimateFx);
     return {id:row.receipt,createdAt:row.createdAt,productKey:row.productKey,deviceId:row.deviceId,
       listPriceKrw:row.listPriceKrw,chargedKrw:0,status:pending?"pending":row.status==="complete"?"complete":"failed",
       estimatedCostMicroUsd:priced?report+cost.extra:null,estimatedCostKrw:priced?currencyCost(report+cost.extra,snap):null,unconfirmedCostMicroUsd:cost.unconfirmed,
       estimatedVoiceCostKrw:voice?.knownKrw??null,unconfirmedCostKrw:cost.unconfirmed>0?currencyCost(cost.unconfirmed,snap):null,fxRateDate:row.fxSnapshot?.date??null,
       hasUnconfirmedCost:pending||cost.pending||Boolean(voiceMissing)||priced&&currencyCost(1_000_000,snap)===null,
+      ...(row.ecbEstimateFx?{ecbReference:{analysisKrw:referenceAnalysis?.estimatedKrw??null,voiceKrw:referenceVoice?.estimatedKrw??null,publicationDate:row.ecbEstimateFx.publicationDate}}:{}),
       ...(voiceMissing?{voiceCostUnpriced:true}:{})};
   });
 }

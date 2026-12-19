@@ -343,10 +343,13 @@ export function Costs({data,run,refresh,busy}){
   const costs=Object.entries(data.productCosts??{}).map(([key,value])=>({key,...value}));
   const total=key=>costs.reduce((sum,row)=>sum+(row[key]??0),0);
   const fmt=(value,known)=>known?won(value):"확인 대기";
-  const fx=data.costFx??{};
+  const fx=data.costFx??{},ecb=data.ecbReference??{};
   const fxNote=fx.rate==null?"원화 환율 확인 대기":fx.source==="manual"?"수동 환율 적용":(fx.date||"")+" 한국은행 고시 기준";
   return <>
     <p role="status">{fxNote}{fx.autoEnabled&&" · 한국시간 매일 "+fx.schedule+" 확인"}{fx.state==="retained_after_error"&&" · 갱신 실패, 최근 확인 환율 유지"}</p>
+    {ecb.enabled&&<p role="status"><a href={ecb.sourceLink} target="_blank" rel="noreferrer">ECB 참고환율</a> · 유로 기준 교차계산 · 현재 한국환율 아님
+      <small> 고시일 {ecb.publicationDate??"확인 대기"} · 다음 확인 {ecb.nextCheckAt?new Date(ecb.nextCheckAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"}):"20:00 (한국시간)"}
+      {ecb.state==="source_unavailable"&&" · 최신 갱신 실패"}{!ecb.activeForNewEstimates&&" · 신규 참고 추정 적용 대기 또는 공식·수동 환율 우선"}</small></p>}
     <Panel title="원화 환산 기준"><form className="ops-filters" onSubmit={e=>{e.preventDefault();void run(async()=>{
       await request("catalog",{changes:{catalog:{},exchangeRate:rate===""?null:Number(rate)}});await refresh();setNotice("환율을 저장했습니다.");
     });}}><label>USD당 KRW<input type="number" min=".000001" step="any" value={rate} onChange={e=>setRate(e.target.value)}/></label>
@@ -355,6 +358,11 @@ export function Costs({data,run,refresh,busy}){
       ["음성 원가 추정",fmt(total("voiceKrw"),total("pricedVoiceEntries"))],
       ["공급사 확인 청구액",fmt(total("billedKrw"),total("billedKrwOrders"))],
       ["분석 비용 미확인 시도",number(total("unknownAiAttempts"))]]}/>
+    {Boolean(ecb.enabled||total("ecbAnalysisOrders")||total("ecbVoiceOrders"))&&<Panel title="ECB 참고 추정 (정산 제외)">
+      <p>신규 분석·음성 내부 참고치만 표시합니다. 거래별 저장된 고시일 기준이며 이미 정산한 금액, 공급사 청구액과 별개입니다.</p>
+      <Metrics items={[["분석 참고 추정",fmt(total("ecbAnalysisKrw"),total("ecbAnalysisOrders"))],
+        ["음성 참고 추정",fmt(total("ecbVoiceKrw"),total("ecbVoiceOrders"))]]}/>
+    </Panel>}
     <Panel title="상품별 원가 (원화)">
       <p>거래 당시 환율 기준입니다. 원화 환산 근거가 없는 기록은 확인 대기로 표시합니다. 음성 추정은 확인된 생성만 포함하며 실제 청구액과 다를 수 있습니다.</p>
       <Table label="상품별 AI 원가" rows={costs} columns={[["상품","key",productLabel],

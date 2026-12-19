@@ -1,3 +1,4 @@
+import {createEcbFxStore,checkDailyEcb,nextEcbCheck,newEcbReferenceEstimate,source as ecbAbout} from "./ecb-reference.mjs";
 import {createFxStore,fxSelection,fxSource,refreshDailyFx,recordProviderVoice,slotFor} from "./hq-cost-fx.mjs";
 import {benchmarkKey,benchmarkEnds,benchmarkPolicy} from "../src/operator-benchmark-policy.js";
 import {customerFaceAdvisor,faceAdvisors} from "../src/face-advisors.js";
@@ -130,7 +131,7 @@ const operationsFixture=Boolean(isolatedDir&&process.env.FORTUNE_OPERATIONS_FIXT
 const fieldCheck=operationsFixture&&process.env.FORTUNE_ENABLE_FIELD_CHECK==="1"&&!process.env.RENDER;
 if(isolatedDir)fs.mkdirSync(isolatedDir,{recursive:true});
 const filePath=name=>path.resolve(isolatedDir??"server",name+".json");
-const defaults={settings:defaultSettings,rehearsalMenu:null,sales:[],results:{},leads:{},deviceStatus:{},aiBudget:{},rehearsalAiBudget:{},staffFaceAiBudget:{},staffFaceContinuingAiBudget:{},staffFaceContinuingBomiBudget:{},staffFaceTransformBudget:{},staffFaceContinuingTransformBudget:{},tarotRehearsalVoiceBudget:{},operationsAuth:{},photoAudits:{},costFxEcos:{}};
+const defaults={settings:defaultSettings,rehearsalMenu:null,sales:[],results:{},leads:{},deviceStatus:{},aiBudget:{},rehearsalAiBudget:{},staffFaceAiBudget:{},staffFaceContinuingAiBudget:{},staffFaceContinuingBomiBudget:{},staffFaceTransformBudget:{},staffFaceContinuingTransformBudget:{},tarotRehearsalVoiceBudget:{},operationsAuth:{},photoAudits:{},costFxEcos:{},costFxEcbReference:{}};
 let operators={};
 try{operators=JSON.parse(process.env.FORTUNE_OPERATORS_JSON??"{}")??{};}
 catch{console.error("[OPERATIONS] invalid role configuration");}
@@ -560,6 +561,23 @@ async function orderCostFx(settings){
  const cache=fxEnabled?await fxStore.read().catch(()=>null):null;
  return fxSelection(cache,settings,{enabled:fxEnabled});
 }
+const ecbEnabled=Boolean(pool&&!localReports&&process.env.FORTUNE_ECB_REFERENCE_FX==="1");
+const ecbEnv=ecbEnabled?{FORTUNE_ECB_REFERENCE_FX:"1"}:{};
+const ecbState=operationsStore("costFxEcbReference",270062);
+const ecbStore=createEcbFxStore({read:ecbState.read,change:work=>ecbState.change(work,true)});
+async function prospectiveEcbQuote(policy){
+ if(!ecbEnabled||policy?.rate>0)return null;
+ const cache=await ecbStore.read().catch(()=>null);
+ return newEcbReferenceEstimate({env:ecbEnv,lastGood:cache?.lastGood});
+}
+async function hqEcbReference(settings){
+ if(!ecbEnabled)return {enabled:false};
+ const [cache,official]=await Promise.all([ecbStore.read().catch(()=>null),orderCostFx(settings)]);
+ return {enabled:true,schedule:ecbAbout.scheduleKst,nextCheckAt:nextEcbCheck(),
+   publicationDate:cache?.lastGood?.publicationDate??null,previousCheckAt:cache?.attempt?.checkedAt??null,
+   state:cache?.attempt?.status??"pending",activeForNewEstimates:!official.rate&&Boolean(newEcbReferenceEstimate({env:ecbEnv,lastGood:cache?.lastGood})),
+   sourceLink:ecbAbout.about};
+}
 const resultStore=operationsStore("results",270023);
 app.post("/api/operations/retention",asyncRoute(async(q,s)=>{
  const actor=await operationsRole(q,s);
@@ -683,7 +701,7 @@ app.post("/api/operations/overview",asyncRoute(async(q,s)=>{
  const transactions=sales?ownerOverview(sales).transactions:undefined;
  const accounts=settings?await opsAuth.list():undefined;
  const testHistory=operator.role==="hq"?await rehearsalTransactionView():undefined;
- s.json({...meta,leads,stores,storeSales,devices,transactions,testTransactions:testHistory,accounts,exchangeRate:settings?.exchangeRate,costFx:settings?{...(await orderCostFx(settings)),autoEnabled:fxEnabled,schedule:fxSource.scheduleKst}:undefined,validationSamples,modelComparisons,productCosts:sales?productCostOverview(sales,await getData("aiBudget")):undefined,
+ s.json({...meta,leads,stores,storeSales,devices,transactions,testTransactions:testHistory,accounts,exchangeRate:settings?.exchangeRate,costFx:settings?{...(await orderCostFx(settings)),autoEnabled:fxEnabled,schedule:fxSource.scheduleKst}:undefined,ecbReference:settings?await hqEcbReference(settings):undefined,validationSamples,modelComparisons,productCosts:sales?productCostOverview(sales,await getData("aiBudget")):undefined,
    photoSamples:sales&&operationsFixture?(await photoAudits.read()).samples??[]:undefined,
    ai:settings?aiStatus(settings):undefined});
 }));
@@ -862,6 +880,7 @@ app.post("/api/payment/confirm",asyncRoute(async(q,s)=>{
    if(!mockPayments&&(!saleVoiceConfigured(productKey,cfg)||!await confirmVoiceProvider()))
      return {status:503,body:{ok:false,status:"VOICE_NOT_READY",message:"상담 음성 준비 중입니다. 결제되지 않았습니다."}};
    const fxSnapshot=await orderCostFx(cfg);
+   const ecbEstimateFx=await prospectiveEcbQuote(fxSnapshot);
    const result=await confirmPayment({amount,orderId,provider});
    if(!result.ok)return {status:503,body:result};
    sales.push({orderId,amount,provider,product:productKey,productKey,reportProofHash:hash,createdAt:new Date().toISOString(),
@@ -871,7 +890,7 @@ app.post("/api/payment/confirm",asyncRoute(async(q,s)=>{
      ...(productKey==="premium"?{premiumPolicyAtPayment:premiumHybridPolicy}:{}),
      annualYear:productKey==="annual"?annualSaleYear(day,offer.annualMode):undefined,
      settlement:{...settlementSnapshot(amount,cfg.stores?.[configuredStore]?.contract,fxSnapshot.rate),...(fxSnapshot.rate?{fxSnapshot}:{})},
-     refund:null,cancellation:null});
+     ...(ecbEstimateFx?{ecbEstimateFx}:{}),refund:null,cancellation:null});
    await write(sales);
    return {status:200,body:result};
  });
@@ -1106,9 +1125,10 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     const cfg=await readSettings();
     const price=catalogFor(cfg,configuredStore,trialSale.businessDate,true,configuredDevice).find(item=>item.key===kind)?.price;
     const fxSnapshot=await orderCostFx(cfg);
+    const ecbEstimateFx=await prospectiveEcbQuote(fxSnapshot);
     testRow=await budget(ledger=>{
      if(scopedLocale)admitForeignQa(ledger,{id,kind,locale:scopedLocale,config:foreignQa});
-     return beginTestTransaction(ledger,{key:id,receipt:orderId,productKey:kind,device,price,exchangeRate:fxSnapshot.rate,fxSnapshot});
+     return beginTestTransaction(ledger,{key:id,receipt:orderId,productKey:kind,device,price,exchangeRate:fxSnapshot.rate,fxSnapshot,ecbEstimateFx});
     });
   }
   if(isPhotoProduct(kind)){
@@ -1724,6 +1744,18 @@ async function start(){
     .finally(()=>{checkingFx=false;});
   };
   checkFx();setInterval(checkFx,60000).unref();
+ }
+ if(ecbEnabled){
+  let handled=null,active=false;
+  const tick=()=>{
+   const now=new Date(),day=slotFor(now);
+   if(!day||day===handled||active)return;
+   active=true;
+   void checkDailyEcb({env:ecbEnv,store:ecbStore,now})
+      .then(()=>{handled=day;}).catch(()=>console.error("[ECB FX] refresh unavailable"))
+      .finally(()=>{active=false;});
+  };
+  tick();setInterval(tick,60_000).unref();
  }
  await startLocalSharing();
  app.listen(PORT,localReports||mockPayments?"127.0.0.1":"0.0.0.0",()=>console.log(`V${version} server running on port ${PORT}; storage=${usePg?"postgres":"local"}; AI=${ai?"configured":"missing"}`));

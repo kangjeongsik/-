@@ -35,6 +35,8 @@ export function TestTransactionHistory({transactions,showTitle=true,children}){
               {row.fxRateDate&&<small>{row.fxRateDate} 기준</small>}</dd></div>
             <div><dt>음성 원가 추정</dt><dd>{validAmount(row.estimatedVoiceCostKrw)?won(row.estimatedVoiceCostKrw):"확인 대기"}
               {row.voiceCostUnpriced&&<small>일부 음성 비용 확인 대기</small>}</dd></div>
+            {row.ecbReference&&<div><dt>ECB 참고 추정 (정산 제외)</dt><dd>분석 {validAmount(row.ecbReference.analysisKrw)?won(row.ecbReference.analysisKrw):"확인 대기"} · 음성 {validAmount(row.ecbReference.voiceKrw)?won(row.ecbReference.voiceKrw):"확인 대기"}
+              <small>고시일 {row.ecbReference.publicationDate} · 현재 한국환율 아님</small></dd></div>}
             {row.hasUnconfirmedCost===true&&<div><dt>미확정 비용</dt>
               <dd>확인 대기{validAmount(row.unconfirmedCostKrw)&&row.unconfirmedCostKrw>0&&
               <small>예약 {won(row.unconfirmedCostKrw)} · 확정 청구 아님</small>}</dd></div>}

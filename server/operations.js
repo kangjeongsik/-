@@ -1,3 +1,4 @@
+import {internalEcbCostWon} from "./ecb-reference.mjs";
 import {currencyCost,estimateBomiVoice} from "./hq-cost-fx.mjs";
 ﻿import {createHash,timingSafeEqual} from "node:crypto";
 import {kioskId,validDay} from "../src/product-catalog.js";
@@ -185,7 +186,7 @@ export function productCostOverview(rows,ledger){
     const key=kioskId(row.productKey)||"legacy";
     const item=result[key]??={revenue:0,refunds:0,orders:0,knownAiKrw:0,imageAiKrw:0,voiceKrw:0,
       pricedTextAttempts:0,pricedImageAttempts:0,pricedVoiceEntries:0,
-      billedUsd:0,billedOrders:0,billedKrw:0,billedKrwOrders:0,pricedKrwOrders:0,uncertainKrw:0,uncertainKrwOrders:0,estimatedVoiceCredits:0,unknownAiAttempts:0,unknownVoiceAttempts:0,failedAttempts:0,attempts:0,input:0,output:0,cached:0,
+      billedUsd:0,billedOrders:0,billedKrw:0,billedKrwOrders:0,pricedKrwOrders:0,ecbAnalysisKrw:0,ecbAnalysisOrders:0,ecbVoiceKrw:0,ecbVoiceOrders:0,uncertainKrw:0,uncertainKrwOrders:0,estimatedVoiceCredits:0,unknownAiAttempts:0,unknownVoiceAttempts:0,failedAttempts:0,attempts:0,input:0,output:0,cached:0,
       supplyKrw:0,supplyOrders:0,feesKrw:0,feeOrders:0,storeShareKrw:0,storeShareOrders:0,
       contributionKrw:0,contributionOrders:0,contributionRevenue:0,successfulOrders:0,ordersWithAttempts:0,
       elapsedMs:0,timedOrders:0,pricedOrders:0,usageBasedUsd:0,failedUsageUsd:0,uncertainMicros:0,retries:0,validationErrors:0,
@@ -246,7 +247,12 @@ export function productCostOverview(rows,ledger){
       for(const metric of ["input","output","cached"])item[metric]+=attempt.usage?.[metric]??0;
     }
     if(Number.isFinite(row.voiceAudit?.estimatedKrw)){item.voiceKrw+=row.voiceAudit.estimatedKrw;item.pricedVoiceEntries++;}
+    const ecbUsages=attempts.filter(a=>Number.isFinite(a.usage?.estimatedUsd)&&a.usage.estimatedUsd>=0);
+    const ecbAnalysis=row.settlement?.exchangeRate==null&&ecbUsages.length?internalEcbCostWon(Math.round(ecbUsages.reduce((sum,a)=>sum+a.usage.estimatedUsd,0)*1e6),row.ecbEstimateFx):null;
+    if(ecbAnalysis){item.ecbAnalysisKrw+=ecbAnalysis.estimatedKrw;item.ecbAnalysisOrders++;}
     const bomi=estimateBomiVoice(row.bomiVoiceScenes,row.settlement?.exchangeRate);
+    const ecbVoice=row.settlement?.exchangeRate==null?internalEcbCostWon(bomi?.microUsd,row.ecbEstimateFx):null;
+    if(ecbVoice){item.ecbVoiceKrw+=ecbVoice.estimatedKrw;item.ecbVoiceOrders++;}
     if(bomi?.knownKrw!=null){item.voiceKrw+=bomi.knownKrw;item.pricedVoiceEntries++;}
     const aiKnown=attempts.length>0&&attempts.every(attempt=>Number.isFinite(attempt.aiKrw));
     const voiceKnown=(!row.narrationRequestedAt||Number.isFinite(row.voiceAudit?.estimatedKrw))&&!row.bomiVoiceScenes?.length;

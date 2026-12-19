@@ -16,6 +16,7 @@ import {beginTestTransaction,finishTestTransaction,noteTestProviderVoice,testTra
 const hash=s=>createHash("sha256").update(s).digest("hex");
 const fixtureVoice={scene:hash("known"),characters:500,provider:"ElevenLabs",model:"eleven_v4"};
 const rate={source:"bok-ecos",date:"2026-12-18",rate:1300};
+const ecb={source:"ecb-eur-cross",purpose:"prospective_internal_estimate_only",publicationDate:"2026-12-18",checkedAt:"2026-12-19T11:00:00.000Z",refKrwPerUsd:1345.04858};
 const result={type:"saju",report:{mode:"ai",sections:[],overview:{hook:"Test narration only."}}};
 const testOrder={key:"rehearsal:fixture:TEST-K000000000001",receipt:"TEST-K000000000001",productKey:"premium",device:{key:"private-browser",label:"pc1-test"},price:5000,now:Date.now()};
 test("durable daily claim and latest official quote survive scheduler restart; manual override retained",async()=>{
@@ -70,9 +71,13 @@ test("real HQ HTTP overview and actual React components show KRW splits, protect
    {...h,orderId:"K000000000002",settlement:{type:"direct",exchangeRate:1600},reportAttempts:[{aiKrw:480,usage:{estimatedUsd:.3}}],
     providerInvoice:{amountUsd:.5,fxSnapshot:{rate:1300}}}];
  recordProviderVoice(sales[0],fixtureVoice);
+ const estimateOnly={...h,orderId:"K000000000003",settlement:{type:"direct",exchangeRate:null},ecbEstimateFx:ecb,reportAttempts:[{aiKrw:null,usage:{estimatedUsd:.2}}],providerInvoice:{amountUsd:1}};
+ recordProviderVoice(estimateOnly,fixtureVoice);sales.push(estimateOnly);
  const rehearsal={},id=beginTestTransaction(rehearsal,{...testOrder,exchangeRate:1300,fxSnapshot:rate});
  finishTestTransaction(rehearsal,id,{complete:true,estimatedUsd:.25});noteTestProviderVoice(rehearsal,testOrder.key,fixtureVoice);
  const second=beginTestTransaction(rehearsal,{...testOrder,key:testOrder.key+"-other",receipt:"TEST-K000000000002",exchangeRate:null});finishTestTransaction(rehearsal,second,{complete:true,estimatedUsd:.2});
+ const third=beginTestTransaction(rehearsal,{...testOrder,key:testOrder.key+"-ecb",receipt:"TEST-K000000000003",exchangeRate:null,ecbEstimateFx:ecb});
+ finishTestTransaction(rehearsal,third,{complete:true,estimatedUsd:.2});noteTestProviderVoice(rehearsal,testOrder.key+"-ecb",fixtureVoice);
  const settings=JSON.stringify({exchangeRate:1500});
  await Promise.all([writeFile(join(dir,"sales.json"),JSON.stringify(sales)),writeFile(join(dir,"rehearsalAiBudget.json"),JSON.stringify(rehearsal)),writeFile(join(dir,"settings.json"),settings),writeFile(join(dir,"costFxEcos.json"),JSON.stringify({lastGood:rate}))]);
  const env={...process.env,PORT:String(port),FORTUNE_OPERATORS_JSON:JSON.stringify(operators),FORTUNE_OPERATIONS_FIXTURE:"1",FORTUNE_LOCAL_DATA_DIR:dir,
@@ -88,17 +93,23 @@ test("real HQ HTTP overview and actual React components show KRW splits, protect
   const data=await response.json();assert.equal(data.costFx.state,"manual");assert.equal(data.costFx.autoEnabled,false);
   assert.equal(data.productCosts.premium.knownAiKrw,805);assert.equal(data.productCosts.premium.voiceKrw,52);
   assert.equal(data.productCosts.premium.billedKrw,650);assert.equal(data.productCosts.premium.billedKrwOrders,1);
-  assert.equal(data.testTransactions.length,2);assert.equal(data.testTransactions.find(r=>r.id===testOrder.receipt).estimatedVoiceCostKrw,52);
-  const owner=await (await post(operators.other.token)).json();assert.equal(owner.costFx,undefined);assert.equal(owner.productCosts,undefined);
+  assert.deepEqual(data.ecbReference,{enabled:false});
+  assert.equal(data.productCosts.premium.ecbAnalysisKrw,269);assert.equal(data.productCosts.premium.ecbVoiceKrw,54);
+  const example=data.testTransactions.find(r=>r.id==="TEST-K000000000003");
+  assert.equal(example.estimatedCostKrw,null);assert.equal(example.estimatedVoiceCostKrw,null);
+  assert.deepEqual(example.ecbReference,{analysisKrw:269,voiceKrw:54,publicationDate:"2026-12-18"});
+  assert.equal(data.testTransactions.length,3);assert.equal(data.testTransactions.find(r=>r.id===testOrder.receipt).estimatedVoiceCostKrw,52);
+  const owner=await (await post(operators.other.token)).json();assert.equal(owner.ecbReference,undefined);assert.equal(owner.costFx,undefined);assert.equal(owner.productCosts,undefined);
   assert.equal(await readFile(join(dir,"settings.json"),"utf8"),settings);
   assert.equal((await fetch(base+"/api/settings")).status,200);
   const viewFile=join(dir,"render-view.mjs");
   await bundle({stdin:{contents:'export {Costs} from "./src/operations.jsx"; export {TestTransactionHistory} from "./src/test-transaction-history.jsx";',resolveDir:process.cwd()},bundle:true,platform:"node",format:"esm",packages:"external",outfile:viewFile,loader:{".css":"empty"},define:{"import.meta.env.DEV":"false"}});
   const {Costs,TestTransactionHistory}=await import(pathToFileURL(viewFile).href);
-  const ops=renderToStaticMarkup(React.createElement(Costs,{data,busy:false}));
+  const liveLabel={enabled:true,sourceLink:"https://www.ecb.europa.eu/",schedule:"20:00",publicationDate:"2026-12-18",nextCheckAt:"2026-12-19T11:00:00.000Z",activeForNewEstimates:true};
+  const ops=renderToStaticMarkup(React.createElement(Costs,{data:{...data,ecbReference:liveLabel},busy:false}));
   const history=renderToStaticMarkup(React.createElement(TestTransactionHistory,{transactions:data.testTransactions}));
-  for(const s of ["805원","52원","650원","수동 환율 적용"])assert(ops.includes(s),s);
-  for(const s of ["325원","52원","2026-12-18","확인 대기"])assert(history.includes(s),s);
+  for(const s of ["805원","52원","650원","수동 환율 적용","269원","54원","현재 한국환율 아님","오후 8:00"])assert(ops.includes(s),s);
+  for(const s of ["325원","52원","2026-12-18","확인 대기","269원","54원","정산 제외"])assert(history.includes(s),s);
   assert.equal(/\$0\./u.test(ops+history),false);
  }finally{if(app.exitCode===null){const end=new Promise(r=>app.once("exit",r));app.kill();await Promise.race([end,delay(1500)]);}}
 });
