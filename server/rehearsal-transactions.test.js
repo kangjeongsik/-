@@ -13,7 +13,7 @@ test("a test AI transaction is exactly zero collected, retains the catalog price
  noteTestVoice(ledger,base.key);
  assert.deepEqual(testTransactions(ledger),[{id:base.receipt,createdAt:new Date(base.now).toISOString(),productKey:"face",deviceId:"pc1-test",
   listPriceKrw:7000,chargedKrw:0,status:"complete",estimatedCostMicroUsd:218000,estimatedCostKrw:305,
-  unconfirmedCostMicroUsd:400000,hasUnconfirmedCost:true,voiceCostUnpriced:true}]);
+  unconfirmedCostMicroUsd:400000,estimatedVoiceCostKrw:null,unconfirmedCostKrw:560,fxRateDate:null,hasUnconfirmedCost:true,voiceCostUnpriced:true}]);
  assert.equal(finishTestTransaction(ledger,id,{complete:false}),false);
  assert.equal(Object.keys(ledger.testTransactions).length,1);
  assert(!JSON.stringify(testTransactions(ledger)).includes("rehearsal:internal"));

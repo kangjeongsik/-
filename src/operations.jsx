@@ -337,28 +337,34 @@ function Leads({data,run,refresh,busy}){
     </form>}
   </Panel>;
 }
-function Costs({data,run,refresh,busy}){
+export function Costs({data,run,refresh,busy}){
   const [rate,setRate]=useState(data.exchangeRate??""),[notice,setNotice]=useState("");
   const [product,setProduct]=useState(""),[policy,setPolicy]=useState({}),[budgetNotice,setBudgetNotice]=useState("");
   const costs=Object.entries(data.productCosts??{}).map(([key,value])=>({key,...value}));
   const total=key=>costs.reduce((sum,row)=>sum+(row[key]??0),0);
-  const krw=value=>Number.isFinite(value)&&Number.isFinite(data.exchangeRate)&&data.exchangeRate>0?won(Math.round(value*data.exchangeRate)):"—";
+  const fmt=(value,known)=>known?won(value):"확인 대기";
+  const fx=data.costFx??{};
+  const fxNote=fx.rate==null?"원화 환율 확인 대기":fx.source==="manual"?"수동 환율 적용":(fx.date||"")+" 한국은행 고시 기준";
   return <>
+    <p role="status">{fxNote}{fx.autoEnabled&&" · 한국시간 매일 "+fx.schedule+" 확인"}{fx.state==="retained_after_error"&&" · 갱신 실패, 최근 확인 환율 유지"}</p>
     <Panel title="원화 환산 기준"><form className="ops-filters" onSubmit={e=>{e.preventDefault();void run(async()=>{
       await request("catalog",{changes:{catalog:{},exchangeRate:rate===""?null:Number(rate)}});await refresh();setNotice("환율을 저장했습니다.");
     });}}><label>USD당 KRW<input type="number" min=".000001" step="any" value={rate} onChange={e=>setRate(e.target.value)}/></label>
       <button disabled={busy}>환율 저장</button>{notice&&<span role="status">{notice}</span>}</form></Panel>
-    <Metrics items={[["사용량 추정 비용",total("pricedOrders")?usd(total("usageBasedUsd")):"—"],
-      ["공급자 청구 대조",total("billedOrders")?usd(total("billedUsd")):"—"],
-      ["대조 완료 주문",number(total("billedOrders"))],["원가 미확인 시도",number(total("unknownAiAttempts"))]]}/>
-    <Panel title="상품별 사용량과 청구액">
-      <Table label="상품별 AI 원가" rows={costs} columns={[["상품","key",productLabel],["추정 (USD)","usageBasedUsd",(v,row)=>row.pricedOrders?usd(v):"—"],
-        ["추정 (KRW)","estimatedKrw",(_,row)=>row.pricedOrders?krw(row.usageBasedUsd):"—"],
-        ["건당 추정 (USD)","averageUsd",(_,row)=>row.pricedOrders?usd(row.usageBasedUsd/row.pricedOrders):"—"],
-        ["건당 추정 (KRW)","averageKrw",(_,row)=>row.pricedOrders?krw(row.usageBasedUsd/row.pricedOrders):"—"],
-        ["공급자 청구 (USD)","billedUsd",(v,row)=>row.billedOrders?usd(v):"—"],
-        ["공급자 청구 (KRW)","billedKrw",(_,row)=>row.billedOrders?krw(row.billedUsd):"—"],["입력 토큰","input",number],["출력 토큰","output",number],
-        ["캐시 토큰","cached",number],["시도","attempts",number],["실패","failedAttempts",number],["미정산 예약 (USD)","uncertainMicros",v=>usd(v/1e6)]]}/>
+    <Metrics items={[["분석 원가 추정",fmt(total("knownAiKrw"),total("pricedKrwOrders"))],
+      ["음성 원가 추정",fmt(total("voiceKrw"),total("pricedVoiceEntries"))],
+      ["공급사 확인 청구액",fmt(total("billedKrw"),total("billedKrwOrders"))],
+      ["분석 비용 미확인 시도",number(total("unknownAiAttempts"))]]}/>
+    <Panel title="상품별 원가 (원화)">
+      <p>거래 당시 환율 기준입니다. 원화 환산 근거가 없는 기록은 확인 대기로 표시합니다. 음성 추정은 확인된 생성만 포함하며 실제 청구액과 다를 수 있습니다.</p>
+      <Table label="상품별 AI 원가" rows={costs} columns={[["상품","key",productLabel],
+        ["분석 추정","knownAiKrw",(v,row)=>fmt(v,row.pricedKrwOrders)],
+        ["분석 건당 추정","pricedKrwOrders",(v,row)=>fmt(v?Math.round(row.knownAiKrw/v):null,v)],
+        ["음성 추정","voiceKrw",(v,row)=>fmt(v,row.pricedVoiceEntries)],
+        ["공급사 확인 청구","billedKrw",(v,row)=>fmt(v,row.billedKrwOrders)],
+        ["미확정 예약","uncertainKrw",(v,row)=>fmt(v,row.uncertainKrwOrders)],
+        ["입력 토큰","input",number],["출력 토큰","output",number],["캐시 토큰","cached",number],
+        ["실패","failedAttempts",number],["분석 미확인","unknownAiAttempts",number]]}/>
     </Panel>
     <Panel title="상품별 AI 예산">
       <form className="ops-filters" onSubmit={e=>{e.preventDefault();void run(async()=>{

@@ -1,3 +1,4 @@
+import {currencyCost,estimateBomiVoice} from "./hq-cost-fx.mjs";
 ﻿import {createHash,timingSafeEqual} from "node:crypto";
 import {kioskId,validDay} from "../src/product-catalog.js";
 
@@ -184,7 +185,7 @@ export function productCostOverview(rows,ledger){
     const key=kioskId(row.productKey)||"legacy";
     const item=result[key]??={revenue:0,refunds:0,orders:0,knownAiKrw:0,imageAiKrw:0,voiceKrw:0,
       pricedTextAttempts:0,pricedImageAttempts:0,pricedVoiceEntries:0,
-      billedUsd:0,billedOrders:0,estimatedVoiceCredits:0,unknownAiAttempts:0,unknownVoiceAttempts:0,failedAttempts:0,attempts:0,input:0,output:0,cached:0,
+      billedUsd:0,billedOrders:0,billedKrw:0,billedKrwOrders:0,pricedKrwOrders:0,uncertainKrw:0,uncertainKrwOrders:0,estimatedVoiceCredits:0,unknownAiAttempts:0,unknownVoiceAttempts:0,failedAttempts:0,attempts:0,input:0,output:0,cached:0,
       supplyKrw:0,supplyOrders:0,feesKrw:0,feeOrders:0,storeShareKrw:0,storeShareOrders:0,
       contributionKrw:0,contributionOrders:0,contributionRevenue:0,successfulOrders:0,ordersWithAttempts:0,
       elapsedMs:0,timedOrders:0,pricedOrders:0,usageBasedUsd:0,failedUsageUsd:0,uncertainMicros:0,retries:0,validationErrors:0,
@@ -200,6 +201,9 @@ export function productCostOverview(rows,ledger){
       item.billedUsd+=row.providerInvoice.amountUsd;
       item.billedOrders++;
     }
+    const inv=Number.isSafeInteger(row.providerInvoice?.amountKrw)&&row.providerInvoice.amountKrw>=0?row.providerInvoice.amountKrw:
+      Number.isFinite(row.providerInvoice?.amountUsd)?currencyCost(Math.round(row.providerInvoice.amountUsd*1e6),row.providerInvoice.fxSnapshot?.rate):null;
+    if(inv!==null){item.billedKrw+=inv;item.billedKrwOrders++;}
     item.estimatedVoiceCredits+=row.voiceAudit?.estimated?.estimatedCredits??0;
     const attempts=row.reportAttempts??[];
     if(attempts.length)item.ordersWithAttempts++;
@@ -208,6 +212,10 @@ export function productCostOverview(rows,ledger){
       item.successfulOrders++;
       if(Number.isFinite(success.usage.elapsedMs)){item.elapsedMs+=success.usage.elapsedMs;item.timedOrders++;}
     }
+    if(attempts.some(attempt=>Number.isFinite(attempt.aiKrw)))item.pricedKrwOrders++;
+    const uncertain=uncertainByOrder.get(row.orderId)??0;
+    const uncertainKrw=uncertain>0?currencyCost(uncertain,row.settlement?.exchangeRate):null;
+    if(uncertainKrw!==null){item.uncertainKrw+=uncertainKrw;item.uncertainKrwOrders++;}
     if(attempts.some(attempt=>Number.isFinite(attempt.usage?.estimatedUsd)))item.pricedOrders++;
     item.uncertainMicros+=uncertainByOrder.get(row.orderId)??0;
     for(const attempt of attempts){
@@ -238,8 +246,11 @@ export function productCostOverview(rows,ledger){
       for(const metric of ["input","output","cached"])item[metric]+=attempt.usage?.[metric]??0;
     }
     if(Number.isFinite(row.voiceAudit?.estimatedKrw)){item.voiceKrw+=row.voiceAudit.estimatedKrw;item.pricedVoiceEntries++;}
+    const bomi=estimateBomiVoice(row.bomiVoiceScenes,row.settlement?.exchangeRate);
+    if(bomi?.knownKrw!=null){item.voiceKrw+=bomi.knownKrw;item.pricedVoiceEntries++;}
     const aiKnown=attempts.length>0&&attempts.every(attempt=>Number.isFinite(attempt.aiKrw));
-    const voiceKnown=!row.narrationRequestedAt||Number.isFinite(row.voiceAudit?.estimatedKrw);
+    const voiceKnown=(!row.narrationRequestedAt||Number.isFinite(row.voiceAudit?.estimatedKrw))&&!row.bomiVoiceScenes?.length;
+    // Quote only positively itemized costs; do not imply contribution was reconciled from partial voice estimates.
     const share=type==="direct"?0:type==="revenueShare"?storeShare:null;
     if(aiKnown&&voiceKnown&&Number.isFinite(fee)&&Number.isFinite(share)&&!refundTotal(row)&&!row.cancellation){
       const aiKrw=attempts.reduce((sum,attempt)=>sum+attempt.aiKrw,0);

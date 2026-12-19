@@ -1,3 +1,4 @@
+import {currencyCost,estimateBomiVoice,recordProviderVoice} from "./hq-cost-fx.mjs";
 import {createHash} from "node:crypto";
 import {products} from "../src/product-catalog.js";
 
@@ -5,7 +6,7 @@ const hash=value=>createHash("sha256").update(value).digest("hex");
 const safeAmount=n=>Number.isSafeInteger(n)&&n>=0&&n<=Number.MAX_SAFE_INTEGER;
 const productsSet=new Set(products.map(p=>p.key));
 const receiptId=/^TEST-K[0-9]{8,24}$/;
-export function beginTestTransaction(ledger,{key,receipt,productKey,device,price,exchangeRate,now=Date.now()}){
+export function beginTestTransaction(ledger,{key,receipt,productKey,device,price,exchangeRate,fxSnapshot,now=Date.now()}){
   if(!receiptId.test(receipt)||!productsSet.has(productKey)||!safeAmount(price)||!device?.key||
     !/^[a-z0-9_-]{1,40}$/u.test(device.label))throw Error("invalid_test_transaction");
   const rows=ledger.testTransactions??={};
@@ -16,7 +17,7 @@ export function beginTestTransaction(ledger,{key,receipt,productKey,device,price
     if(row.status!=="complete"){row.status="pending";row.touchedAt=now;}
   }else{
     row={receipt,productKey,deviceId:device.label,browserKey:device.key,createdAt:new Date(now).toISOString(),
-      touchedAt:now,listPriceKrw:price,exchangeRate:typeof exchangeRate==="number"&&exchangeRate>0&&exchangeRate<=10000?exchangeRate:null,status:"pending",budgetKey:key};
+      touchedAt:now,listPriceKrw:price,exchangeRate:typeof exchangeRate==="number"&&exchangeRate>0&&exchangeRate<=10000?exchangeRate:null,status:"pending",budgetKey:key,...(fxSnapshot?.rate>0?{fxSnapshot}: {})};
     rows[id]=row;
   }
   return id;
@@ -33,6 +34,9 @@ export function finishTestTransaction(ledger,id,{complete,estimatedUsd,now=Date.
 export function noteTestVoice(ledger,key){
   const id=hash(key),row=Object.hasOwn(ledger.testTransactions??{},id)?ledger.testTransactions[id]:null;
   if(row)row.unpricedVoice=true;
+}
+export function noteTestProviderVoice(ledger,key,voice){
+  return recordProviderVoice(ledger.testTransactions?.[hash(key)],voice);
 }
 export function testTransactions(ledger={}, {browserKey,deviceId,auxVoiceLedger={},now=Date.now()}={}){
   const rows=Object.values(ledger.testTransactions??{}).filter(row=>
@@ -58,10 +62,16 @@ export function testTransactions(ledger={}, {browserKey,deviceId,auxVoiceLedger=
     const pending=row.status==="pending"&&now-row.touchedAt<10*60000;
     const unpricedVoice=Boolean(row.unpricedVoice||ledger.faceVoice?.orders?.[voiceKey]||
       ledger.bomisoriVoice?.orders?.[voiceKey]?.characters||auxVoiceLedger.bomisoriVoice?.orders?.[voiceKey]?.characters);
+    const snap=row.fxSnapshot?.rate??row.exchangeRate;
+    const voice=estimateBomiVoice(row.bomiVoiceScenes,snap);
+    const confirmedChars=voice?.characters??0;
+    const reservedChars=(ledger.bomisoriVoice?.orders?.[voiceKey]?.characters??0)+(auxVoiceLedger.bomisoriVoice?.orders?.[voiceKey]?.characters??0);
+    const voiceMissing=unpricedVoice&&(!confirmedChars||reservedChars>confirmedChars||ledger.faceVoice?.orders?.[voiceKey]||voice?.knownKrw==null);
     return {id:row.receipt,createdAt:row.createdAt,productKey:row.productKey,deviceId:row.deviceId,
       listPriceKrw:row.listPriceKrw,chargedKrw:0,status:pending?"pending":row.status==="complete"?"complete":"failed",
-      estimatedCostMicroUsd:priced?report+cost.extra:null,estimatedCostKrw:priced&&row.exchangeRate?Math.round((report+cost.extra)*row.exchangeRate/1e6):null,unconfirmedCostMicroUsd:cost.unconfirmed,
-      hasUnconfirmedCost:pending||cost.pending||unpricedVoice,
-      ...(unpricedVoice?{voiceCostUnpriced:true}:{})};
+      estimatedCostMicroUsd:priced?report+cost.extra:null,estimatedCostKrw:priced?currencyCost(report+cost.extra,snap):null,unconfirmedCostMicroUsd:cost.unconfirmed,
+      estimatedVoiceCostKrw:voice?.knownKrw??null,unconfirmedCostKrw:cost.unconfirmed>0?currencyCost(cost.unconfirmed,snap):null,fxRateDate:row.fxSnapshot?.date??null,
+      hasUnconfirmedCost:pending||cost.pending||Boolean(voiceMissing)||priced&&currencyCost(1_000_000,snap)===null,
+      ...(voiceMissing?{voiceCostUnpriced:true}:{})};
   });
 }

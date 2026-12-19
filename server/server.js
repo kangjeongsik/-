@@ -1,3 +1,4 @@
+import {createFxStore,fxSelection,fxSource,refreshDailyFx,recordProviderVoice,slotFor} from "./hq-cost-fx.mjs";
 import {benchmarkKey,benchmarkEnds,benchmarkPolicy} from "../src/operator-benchmark-policy.js";
 import {customerFaceAdvisor,faceAdvisors} from "../src/face-advisors.js";
 import {createVoiceMetadataCheck,paidVoiceConfigured} from "./paid-voice-readiness.js";
@@ -32,7 +33,7 @@ import {createBomisoriVoice} from "./bomisori-voice.js";
 import {faceAdvisorId} from "../src/face-advisors.js";
 import {admitStaffFace,staffFaceActive,staffFaceConfig,staffFaceHasCapacity,staffFacePolicy} from "./staff-face-qa.js";
 import {rehearsalSessions,rehearsalOrder,rehearsalTrialMs,rehearsalBudget} from "./rehearsal-live.js";
-import {beginTestTransaction,finishTestTransaction,testTransactions,noteTestVoice} from "./rehearsal-transactions.js";
+import {beginTestTransaction,finishTestTransaction,testTransactions,noteTestVoice,noteTestProviderVoice} from "./rehearsal-transactions.js";
 import {attachRenderField} from "./render-field.js";
 import {palmWriterModel,writePalmConsultation} from "./palm-writer.js";
 import {portraitConfig,portraitSaleReservation,makeLocalPortraitReservations,startKioskPortrait,portraitWithoutHoldingReport,PORTRAIT_ATTEMPT,portraitOutputEstimateUsd} from "./face-portrait-live.js";
@@ -129,7 +130,7 @@ const operationsFixture=Boolean(isolatedDir&&process.env.FORTUNE_OPERATIONS_FIXT
 const fieldCheck=operationsFixture&&process.env.FORTUNE_ENABLE_FIELD_CHECK==="1"&&!process.env.RENDER;
 if(isolatedDir)fs.mkdirSync(isolatedDir,{recursive:true});
 const filePath=name=>path.resolve(isolatedDir??"server",name+".json");
-const defaults={settings:defaultSettings,rehearsalMenu:null,sales:[],results:{},leads:{},deviceStatus:{},aiBudget:{},rehearsalAiBudget:{},staffFaceAiBudget:{},staffFaceContinuingAiBudget:{},staffFaceContinuingBomiBudget:{},staffFaceTransformBudget:{},staffFaceContinuingTransformBudget:{},tarotRehearsalVoiceBudget:{},operationsAuth:{},photoAudits:{}};
+const defaults={settings:defaultSettings,rehearsalMenu:null,sales:[],results:{},leads:{},deviceStatus:{},aiBudget:{},rehearsalAiBudget:{},staffFaceAiBudget:{},staffFaceContinuingAiBudget:{},staffFaceContinuingBomiBudget:{},staffFaceTransformBudget:{},staffFaceContinuingTransformBudget:{},tarotRehearsalVoiceBudget:{},operationsAuth:{},photoAudits:{},costFxEcos:{}};
 let operators={};
 try{operators=JSON.parse(process.env.FORTUNE_OPERATORS_JSON??"{}")??{};}
 catch{console.error("[OPERATIONS] invalid role configuration");}
@@ -287,11 +288,16 @@ app.post("/api/admin/equipment",asyncRoute(async(q,s)=>{
  });
  s.set("Cache-Control","no-store").json({ok:true,checkedAt});
 }));
+function auditRehearsalBomi(key,voice){return budgetTransaction(ledger=>noteTestProviderVoice(ledger,key,voice),"rehearsal");}
+function auditPaidBomi(key,voice){return withSalesLock(async(sales,write)=>{
+ const row=sales.find(row=>"paid:"+row.orderId===key);
+ if(recordProviderVoice(row,voice))await write(sales);
+});}
 // A branded session never replaces a failed voice with another speaker.
-const rehearsalBomisori=createBomisoriVoice({scope:"rehearsal",transaction:pool?work=>budgetTransaction(work,"rehearsal"):null});
-const paidBomisori=createBomisoriVoice({scope:"production",transaction:pool?work=>budgetTransaction(work):null});
-const tarotRehearsalBomisori=createBomisoriVoice({scope:"rehearsal",transaction:pool?work=>budgetTransaction(work,"tarotRehearsalVoice"):null});
-const tarotPaidBomisori=createBomisoriVoice({scope:"production",env:{...process.env,FORTUNE_BOMISORI_PAID_VOICE:process.env.FORTUNE_TAROT_LIVE_VOICE==="0"?"0":"1"},transaction:pool?work=>budgetTransaction(work,"tarotVoice"):null});
+const rehearsalBomisori=createBomisoriVoice({scope:"rehearsal",transaction:pool?work=>budgetTransaction(work,"rehearsal"):null,onProviderAudio:auditRehearsalBomi});
+const paidBomisori=createBomisoriVoice({scope:"production",transaction:pool?work=>budgetTransaction(work):null,onProviderAudio:auditPaidBomi});
+const tarotRehearsalBomisori=createBomisoriVoice({scope:"rehearsal",transaction:pool?work=>budgetTransaction(work,"tarotRehearsalVoice"):null,onProviderAudio:auditRehearsalBomi});
+const tarotPaidBomisori=createBomisoriVoice({scope:"production",env:{...process.env,FORTUNE_BOMISORI_PAID_VOICE:process.env.FORTUNE_TAROT_LIVE_VOICE==="0"?"0":"1"},transaction:pool?work=>budgetTransaction(work,"tarotVoice"):null,onProviderAudio:auditPaidBomi});
 const tarotLiveEnabled=process.env.FORTUNE_TAROT_LIVE_V3!=="0";
 const commercialVoiceApproved=process.env.VITE_FORTUNE_SITE_MODE==="production"&&process.env.FORTUNE_PAID_RELEASE_APPROVED==="1";
 const saleVoiceConfigured=(product,settings)=>paidVoiceConfigured(product,{
@@ -547,6 +553,13 @@ function operationsStore(name,lock){
 const ownerDevicePin=!operationsFixture&&process.env.FORTUNE_OWNER_DEVICE_PIN==="1";
 const opsAuth=operationsAuth(operators,{fixture:operationsFixture,secure:!operationsFixture,ownerDevicePin,store:operationsStore("operationsAuth",270017)});
 const opsSettings=operationsStore("settings",270018);
+const fxEnabled=Boolean(pool&&!localReports&&process.env.FORTUNE_ECOS_FX==="1"&&process.env.FORTUNE_ECOS_API_KEY?.trim());
+const fxStorage=operationsStore("costFxEcos",270061);
+const fxStore=createFxStore({read:()=>getData("costFxEcos"),change:work=>fxStorage.change(work,true)});
+async function orderCostFx(settings){
+ const cache=fxEnabled?await fxStore.read().catch(()=>null):null;
+ return fxSelection(cache,settings,{enabled:fxEnabled});
+}
 const resultStore=operationsStore("results",270023);
 app.post("/api/operations/retention",asyncRoute(async(q,s)=>{
  const actor=await operationsRole(q,s);
@@ -670,7 +683,7 @@ app.post("/api/operations/overview",asyncRoute(async(q,s)=>{
  const transactions=sales?ownerOverview(sales).transactions:undefined;
  const accounts=settings?await opsAuth.list():undefined;
  const testHistory=operator.role==="hq"?await rehearsalTransactionView():undefined;
- s.json({...meta,leads,stores,storeSales,devices,transactions,testTransactions:testHistory,accounts,exchangeRate:settings?.exchangeRate,validationSamples,modelComparisons,productCosts:sales?productCostOverview(sales,await getData("aiBudget")):undefined,
+ s.json({...meta,leads,stores,storeSales,devices,transactions,testTransactions:testHistory,accounts,exchangeRate:settings?.exchangeRate,costFx:settings?{...(await orderCostFx(settings)),autoEnabled:fxEnabled,schedule:fxSource.scheduleKst}:undefined,validationSamples,modelComparisons,productCosts:sales?productCostOverview(sales,await getData("aiBudget")):undefined,
    photoSamples:sales&&operationsFixture?(await photoAudits.read()).samples??[]:undefined,
    ai:settings?aiStatus(settings):undefined});
 }));
@@ -848,6 +861,7 @@ app.post("/api/payment/confirm",asyncRoute(async(q,s)=>{
      return {status:403,body:{ok:false,status:"TEST_NOT_ALLOWED",message:"모의 결제는 이 키오스크에서만 사용할 수 있습니다."}};
    if(!mockPayments&&(!saleVoiceConfigured(productKey,cfg)||!await confirmVoiceProvider()))
      return {status:503,body:{ok:false,status:"VOICE_NOT_READY",message:"상담 음성 준비 중입니다. 결제되지 않았습니다."}};
+   const fxSnapshot=await orderCostFx(cfg);
    const result=await confirmPayment({amount,orderId,provider});
    if(!result.ok)return {status:503,body:result};
    sales.push({orderId,amount,provider,product:productKey,productKey,reportProofHash:hash,createdAt:new Date().toISOString(),
@@ -856,7 +870,7 @@ app.post("/api/payment/confirm",asyncRoute(async(q,s)=>{
      ...(productKey==="tarot"&&tarotLiveEnabled?{tarotPolicyAtPayment:tarotLivePolicy}:{}),
      ...(productKey==="premium"?{premiumPolicyAtPayment:premiumHybridPolicy}:{}),
      annualYear:productKey==="annual"?annualSaleYear(day,offer.annualMode):undefined,
-     settlement:settlementSnapshot(amount,cfg.stores?.[configuredStore]?.contract,cfg.exchangeRate??null),
+     settlement:{...settlementSnapshot(amount,cfg.stores?.[configuredStore]?.contract,fxSnapshot.rate),...(fxSnapshot.rate?{fxSnapshot}:{})},
      refund:null,cancellation:null});
    await write(sales);
    return {status:200,body:result};
@@ -1091,9 +1105,10 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     if(!device)return s.status(403).json({code:"rehearsal_login_required"});
     const cfg=await readSettings();
     const price=catalogFor(cfg,configuredStore,trialSale.businessDate,true,configuredDevice).find(item=>item.key===kind)?.price;
+    const fxSnapshot=await orderCostFx(cfg);
     testRow=await budget(ledger=>{
      if(scopedLocale)admitForeignQa(ledger,{id,kind,locale:scopedLocale,config:foreignQa});
-     return beginTestTransaction(ledger,{key:id,receipt:orderId,productKey:kind,device,price,exchangeRate:cfg.exchangeRate});
+     return beginTestTransaction(ledger,{key:id,receipt:orderId,productKey:kind,device,price,exchangeRate:fxSnapshot.rate,fxSnapshot});
     });
   }
   if(isPhotoProduct(kind)){
@@ -1698,6 +1713,18 @@ async function start(){
    void sweep();
    setInterval(sweep,15*60*1000).unref();
  }else setInterval(()=>localResultCache.sweep(),15*60*1000).unref();
+ if(fxEnabled){
+  let handledFxDay=null,checkingFx=false;
+  const checkFx=()=>{
+   const now=new Date(),day=slotFor(now);
+   if(!day||day===handledFxDay||checkingFx)return;
+   checkingFx=true;
+   void refreshDailyFx({store:fxStore,apiKey:process.env.FORTUNE_ECOS_API_KEY.trim(),now})
+    .then(()=>{handledFxDay=day;}).catch(()=>console.error("[FX] refresh unavailable"))
+    .finally(()=>{checkingFx=false;});
+  };
+  checkFx();setInterval(checkFx,60000).unref();
+ }
  await startLocalSharing();
  app.listen(PORT,localReports||mockPayments?"127.0.0.1":"0.0.0.0",()=>console.log(`V${version} server running on port ${PORT}; storage=${usePg?"postgres":"local"}; AI=${ai?"configured":"missing"}`));
 }

@@ -8,7 +8,6 @@ const dateFormat=new Intl.DateTimeFormat("ko-KR",{
 });
 const validAmount=value=>Number.isSafeInteger(value)&&value>=0;
 const won=value=>validAmount(value)?value.toLocaleString("ko-KR")+"원":"미확인";
-const usd=value=>validAmount(value)?"$"+(value/1_000_000).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:6}):"미확인";
 
 export function TestTransactionHistory({transactions,showTitle=true,children}){
   const titleId=useId();
@@ -32,12 +31,13 @@ export function TestTransactionHistory({transactions,showTitle=true,children}){
           <dl className="test-history-amounts">
             <div><dt>표시 판매가</dt><dd>{won(row.listPriceKrw)}</dd></div>
             <div><dt>실제 결제</dt><dd>{won(row.chargedKrw)}</dd></div>
-            <div><dt>추정 AI 원가</dt><dd>{usd(row.estimatedCostMicroUsd)}
-              {validAmount(row.estimatedCostKrw)&&<small>거래 당시 환율 기준 {won(row.estimatedCostKrw)}</small>}
-              {row.voiceCostUnpriced===true&&<small>음성 원가는 미산정</small>}</dd></div>
-            {row.hasUnconfirmedCost===true&&<div><dt>사용액 미확인</dt>
-              <dd>확인 대기{validAmount(row.unconfirmedCostMicroUsd)&&row.unconfirmedCostMicroUsd>0&&
-              <small>예약 {usd(row.unconfirmedCostMicroUsd)} · 확정 원가 아님</small>}</dd></div>}
+            <div><dt>분석 원가 추정</dt><dd>{validAmount(row.estimatedCostKrw)?won(row.estimatedCostKrw):"확인 대기"}
+              {row.fxRateDate&&<small>{row.fxRateDate} 기준</small>}</dd></div>
+            <div><dt>음성 원가 추정</dt><dd>{validAmount(row.estimatedVoiceCostKrw)?won(row.estimatedVoiceCostKrw):"확인 대기"}
+              {row.voiceCostUnpriced&&<small>일부 음성 비용 확인 대기</small>}</dd></div>
+            {row.hasUnconfirmedCost===true&&<div><dt>미확정 비용</dt>
+              <dd>확인 대기{validAmount(row.unconfirmedCostKrw)&&row.unconfirmedCostKrw>0&&
+              <small>예약 {won(row.unconfirmedCostKrw)} · 확정 청구 아님</small>}</dd></div>}
           </dl>
           <p className="test-history-id">거래 ID: <code>{row.id}</code></p>
         </li>;

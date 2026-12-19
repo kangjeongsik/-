@@ -106,7 +106,7 @@ export async function synthesizeBomisori({key,text,fetcher=globalThis.fetch}){
     bytes[0]===255&&(bytes[1]&224)===224))throw err("bomisori_invalid_audio",502);
   return bytes;
 }
-export function createBomisoriVoice({scope,env=process.env,transaction,synthesize=synthesizeBomisori,fallbackVoice}){
+export function createBomisoriVoice({scope,env=process.env,transaction,synthesize=synthesizeBomisori,fallbackVoice,onProviderAudio}){
   if(scope!=="rehearsal"&&scope!=="production")throw Error("unknown-voice-scope");
   const key=env.ELEVENLABS_API_KEY?.trim();
   const enabled=Boolean((key||typeof fallbackVoice==="function")&&typeof transaction==="function"&&
@@ -126,12 +126,15 @@ export function createBomisoriVoice({scope,env=process.env,transaction,synthesiz
     const job=(async()=>{
       const outcome=await transaction(ledger=>reserveBomisori(ledger,{scope,orderId,hash,characters:count(text),premiumQrNudge:result.type==="premium"&&text===PREMIUM_QR_SPOKEN}));
       if(outcome!=="ok")throw err("bomisori_"+outcome,outcome==="already_requested"?409:429);
-      let bytes;
-      if(key){try{bytes=await synthesize({key,text});}catch(error){if(result?.type==="tarot"||!fallbackVoice)throw error;}}
+      let bytes,providerAudio=false;
+      if(key){try{bytes=await synthesize({key,text});providerAudio=Boolean(bytes);}catch(error){if(result?.type==="tarot"||!fallbackVoice)throw error;}}
       if(!bytes&&fallbackVoice)bytes=await fallbackVoice(text);
       if(!bytes||bytes.length<512||bytes.length>maxAudio)throw err("bomisori_invalid_audio",502);
       while(cache.size>=entriesLimit)cache.delete(cache.keys().next().value);
       cache.set(entryId,{bytes,expiresAt:Math.min(expiresAt,Date.now()+15*60000)});
+      if(providerAudio&&typeof onProviderAudio==="function")void Promise.resolve()
+        .then(()=>onProviderAudio(orderId,{scene:hash,characters:count(text),provider:"ElevenLabs",model}))
+        .catch(()=>console.error("[VOICE COST] audit unavailable"));
       return bytes;
     })();
     pending.set(entryId,job);
