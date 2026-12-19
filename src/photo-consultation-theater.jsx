@@ -8,9 +8,10 @@ import {CapturedFaceFrame} from "./captured-face-frame.jsx";
 import {PhotoConsultationFigure} from "./photo-consultation-figure";
 import {photoStageChapters,photoStageCue} from "./photo-stage-cues";
 import "./photo-consultation-theater.css";
+import {FaceWaitingFilm} from "./face-wait-film.jsx";
 
 export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,consultation,scene,index,playing,audio,
-  toggle,go,onReport,onComplete=onReport,sample,focusRef,advisor,voiceOptions,voiceEnabled,onMute,onEnable,canStart=true,holdForVoice=false}){
+  toggle,go,onReport,onComplete=onReport,sample,focusRef,advisor,voiceOptions,voiceEnabled,onMute,onEnable,canStart=true,holdForVoice=false,voiceUnavailable=false}){
   const titleId=useId(),{regions,details}=scene?photoStageCue(kind,scene):{regions:[],details:[]};
   const [usePortrait,setUsePortrait]=useState(false);
   const useLivePhoto=kind==="face"&&!sample;
@@ -64,13 +65,13 @@ export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,con
               }}>{label}</button>)}
           </nav>
         </details>}
-        {!holdForVoice&&<button type="button" className="photo-story-text-button" onClick={onReport}>리포트 보기 <span aria-hidden="true">↗</span></button>}
+        {(!holdForVoice||voiceUnavailable)&&<button type="button" className="photo-story-text-button" onClick={onReport}>리포트 보기 <span aria-hidden="true">↗</span></button>}
         {onMute&&<NarrationMute voice={voiceEnabled} onMute={onMute} onEnable={onEnable}/>}
       </div>
     </header>
     <div className="photo-story-grid">
       <figure className="photo-story-board" aria-label={holdForVoice?"상담 준비 화면":useLivePhoto?"분석에 사용한 촬영 사진과 초상":useLivePalm?"분석에 사용한 손바닥 촬영 사진":kind==="face"?"관상 부위 안내":"가상 손바닥"}>
-        {holdForVoice?<div className="photo-story-photo-cleared" aria-hidden="true">FORTUNE</div>:useLivePhoto?<>
+        {holdForVoice?(kind==="face"?<FaceWaitingFilm phase="voice"/>:<div className="photo-story-photo-cleared" aria-hidden="true">FORTUNE</div>):useLivePhoto?<>
           {portraitReady&&capturedPhoto&&<div className="photo-story-media-switch" role="group" aria-label="상담 이미지 선택">
             <button type="button" aria-pressed={!showPortrait} onClick={()=>setUsePortrait(false)}>촬영 사진</button>
             <button type="button" aria-pressed={showPortrait} onClick={()=>setUsePortrait(true)}>AI 기념 초상</button>

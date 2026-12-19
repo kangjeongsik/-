@@ -120,7 +120,7 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
   if(hasTheater&&!showReport&&!sample&&kind==="face"&&result.report.mode==="ai")return <><FaceAdvisorPlayer
     report={result.report} consultation={consultation} request={faceVoiceRequest} voiceOutput={faceVoiceOutput} portrait={portrait}
     capturedPhoto={capturedPhoto} sound={sound} onVoiceChange={onVoiceChange} volume={faceVoiceVolume} advisor={advisor}
-    onReport={directReport} onComplete={staffInlineDuringVoice?directReport:completeConsultation}
+    onReport={directReport} onVoiceUnavailableReport={()=>openReport(true)} onComplete={staffInlineDuringVoice?directReport:completeConsultation}
     onPlaybackComplete={()=>{staffPlaybackDone.current=true;completeConsultation();}} focusRef={stageHeading}/>
     {staffInlineDuringVoice&&(allowInlineFaceTransform||faceTransformation)&&<aside className="face-transform-voice-dock">
       {allowInlineFaceTransform&&!faceTransformation&&<FaceTransformInline onApply={onInlineFaceTransform} onSkip={onInlineFaceSkip}/>}

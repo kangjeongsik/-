@@ -47,7 +47,7 @@ export function PhotoEntry({kind,enter,back,entryLabel,alternateEntry}){
 
 function FaceReveal({ready,onComplete,onCancel,photo}){
   useEffect(()=>{if(ready)onComplete();},[ready,onComplete]);
-  return <PhotoStage kind="face" phase="reveal" showFilm={false} quietFaceWait><div className="photo-wait-film" data-kind="face" aria-hidden="true"><AnalysisWaitLoop kind="face"/></div><FaceAnalysisWait photo={photo} ready={ready} onCancel={ready?undefined:onCancel}/></PhotoStage>;
+  return <PhotoStage kind="face" phase="reveal" showFilm={false} quietFaceWait><FaceAnalysisWait photo={photo} ready={ready} onCancel={ready?undefined:onCancel}/></PhotoStage>;
 }
 
 export function PhotoInterlude(props){

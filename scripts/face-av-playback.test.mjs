@@ -122,3 +122,29 @@ test("face retries blocked playback once on the same loaded media without a retr
  host.currentTime=.15;byType("audio").onTimeUpdate();renderer.flushPassiveEffects();
  assert.equal(byType("theater").index,0);
 });
+
+
+test("one stalled element reloads the same Bomi audio without another synthesis request",async t=>{
+ const {tick,byType,host,finishes}=cabinet(t);
+ let tries=0, requests=0;
+ t.mock.method(globalThis,"fetch",async()=>{requests++;return {ok:true,json:async()=>({advisor:"female",clips:[{audio:"AA==",cues:[{start:0,end:2},{start:2,end:4}]}]})};});
+ host.play=function(){this.paused=false;++tries;return tries===1?new Promise(()=>{}):Promise.resolve();};
+ tick(100);await new Promise(r=>setImmediate(r));renderer.flushPassiveEffects();
+ assert.equal(tries,1);
+ tick(11000);await new Promise(r=>setImmediate(r));renderer.flushPassiveEffects();
+ assert.equal(tries,2);assert.equal(requests,1);
+ assert.equal(byType("theater").index,-1);
+ byType("audio").onLoadedMetadata();host.currentTime=.2;byType("audio").onTimeUpdate();renderer.flushPassiveEffects();
+ assert.equal(byType("theater").index,0);
+ host.currentTime=2.3;byType("audio").onTimeUpdate();renderer.flushPassiveEffects();assert.equal(byType("theater").index,1);
+ host.ended=true;host.paused=true;byType("audio").onEnded();renderer.flushPassiveEffects();assert.equal(finishes.length,1);
+});
+
+test("voice API failure keeps subtitle held and offers the existing report exit",async t=>{
+ const {tick,byType,finishes}=cabinet(t);
+ t.mock.method(globalThis,"fetch",async()=>({ok:false,status:502,json:async()=>({code:"face_voice_alignment_unavailable"})}));
+ tick(100);await new Promise(r=>setImmediate(r));renderer.flushPassiveEffects();
+ const theater=byType("theater");
+ assert.equal(theater.holdForVoice,true);assert.equal(theater.index,-1);
+ assert.equal(theater.voiceUnavailable,true);assert.equal(finishes.length,0);
+});

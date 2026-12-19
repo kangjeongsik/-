@@ -8,12 +8,12 @@ import {speakPhotoNarration} from "./photo-narration-voice.js";
 
 const playbackStartLimitMs=10000;
 
-export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portrait,capturedPhoto,sound,onVoiceChange,volume,advisor,onReport,onComplete=onReport,onPlaybackComplete=onComplete,focusRef}){
+export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portrait,capturedPhoto,sound,onVoiceChange,volume,advisor,onReport,onVoiceUnavailableReport=onReport,onComplete=onReport,onPlaybackComplete=onComplete,focusRef}){
   const [shown,setShown]=useState(0),[playing,setPlaying]=useState(false),[mode,setMode]=useState(request?"idle":"unavailable");
   const [reason,setReason]=useState(""),[slow,setSlow]=useState(false);
   const [captionOnly,setCaptionOnly]=useState(false),[voiceStarted,setVoiceStarted]=useState(false),[visible,setVisible]=useState(()=>!document.hidden);
   const media=useRef(null),sharedHost=useRef(null),eventHandlers=useRef({}),loaded=useRef([]),pending=useRef(null),clipIndex=useRef(-1),seekTarget=useRef(null);
-  const recoveryUsed=useRef(new Set()),cueStart=useRef(null),deviceVoice=useRef(false),localTimer=useRef(null);
+  const recoveryUsed=useRef(new Set()),recovering=useRef(false),cueStart=useRef(null),deviceVoice=useRef(false),localTimer=useRef(null);
   const active=useRef(0),run=useRef(0),startup=useRef(null),wantsVoice=useRef(sound),callbacks=useRef({});
   const {scenes}=consultation,profile=faceAdvisors[report.faceAdvisorId];
   const enabled=Boolean(sound&&!captionOnly);
@@ -69,25 +69,41 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
     }
     return null;
   }
-  function playCurrent({resume=false}={}){
+  function recoverCurrent(){
+    if(recovering.current||document.hidden||!wantsVoice.current)return;
+    const found=locate(active.current),el=media.current;
+    const key="media:"+active.current;
+    if(!found||!el||recoveryUsed.current.has(key)){voiceUnavailable();return;}
+    recoveryUsed.current.add(key);recovering.current=true;
+    const position=clipIndex.current===found.file?el.currentTime:NaN;
+    const restartAt=Number.isFinite(position)&&position>=found.point.start&&position<found.point.end
+      ?Math.max(found.point.start,position-.12):found.point.start;
+    stopAudio();setMode("loading");setVoiceStarted(false);
+    const token=run.current;clipIndex.current=-1;
+    setTimeout(()=>{
+      recovering.current=false;
+      if(token===run.current&&wantsVoice.current&&!document.hidden)playCurrent({restartAt});
+    },360);
+  }
+  function playCurrent({resume=false,restartAt}={}){
     const el=media.current,found=locate(active.current);
     if(!el||!found||document.hidden||!wantsVoice.current)return;
     if(deviceVoice.current){stopAudio();deviceVoice.current=false;}
     const token=++run.current;
     if(!resume||clipIndex.current!==found.file){
-      cueStart.current=found.point.start;setVoiceStarted(false);
+      const start=restartAt??found.point.start;cueStart.current=start;setVoiceStarted(false);
       if(clipIndex.current!==found.file){
-        clipIndex.current=found.file;seekTarget.current={file:found.file,time:found.point.start};
+        clipIndex.current=found.file;seekTarget.current={file:found.file,time:start};
         el.src=found.clip.url;el.load();
-      }else if(el.readyState===0)seekTarget.current={file:found.file,time:found.point.start};
-      try{el.currentTime=found.point.start;}catch{}
+      }else if(el.readyState===0)seekTarget.current={file:found.file,time:start};
+      try{el.currentTime=start;}catch{}
     }
     el.defaultPlaybackRate=profile?.rate??.92;el.playbackRate=profile?.rate??.92;
     clearTimeout(startup.current);
     // play() can leave paused=false without resolving when the decoder/network
     // is stuck. Fall back even before the running-media watchdog can start.
     startup.current=setTimeout(()=>{
-      if(token===run.current&&wantsVoice.current&&!document.hidden)voiceUnavailable();
+      if(token===run.current&&wantsVoice.current&&!document.hidden)recoverCurrent();
     },playbackStartLimitMs);
     void el.play().then(()=>{
       if(token!==run.current)return;
@@ -101,7 +117,8 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
         setMode("loading");setPlaying(false);
         setTimeout(()=>{if(token===run.current&&wantsVoice.current&&!document.hidden)playCurrent({resume:true});},360);
       }
-      else voiceUnavailable();
+      else if(error?.name==="NotAllowedError")voiceUnavailable();
+      else recoverCurrent();
     });
   }
   async function prepare(){
@@ -205,7 +222,7 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
     const timer=setInterval(()=>{
       if(!el||document.hidden)return;
       if(el.currentTime!==prior){prior=el.currentTime;lastProgress=performance.now();}
-      else if(performance.now()-lastProgress>=12000)voiceUnavailable();
+      else if(performance.now()-lastProgress>=12000)recoverCurrent();
     },1000);
     return()=>clearInterval(timer);
   },[playing]);
@@ -229,13 +246,14 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
     if(next){move(next.index);playCurrent();}
     else onPlaybackComplete?.();
   }
-  const note=enabled&&mode==="unavailable"?"상담이 현재 장면에서 멈췄습니다. 직원에게 알려 주세요.":
+  const note=enabled&&mode==="unavailable"?"음성을 시작하지 못했어요. 분석 결과는 리포트에서 바로 확인할 수 있어요.":
     enabled&&mode==="device"?"기기 기본 한국어 음성으로 읽고 있어요. 상담가 음성과는 다릅니다.":
     enabled&&mode==="loading"?(slow?"상담가 음성 준비가 길어지고 있어요. 음성이 준비되면 자동으로 시작합니다.":"상담가 음성을 준비 중이에요. 음성 생성에는 풀이 대본만 ElevenLabs로 전송됩니다."):
     enabled&&mode==="blocked"?"상담 음성을 다시 연결하고 있어요.":
     holdForVoice?"상담 음성을 준비하고 있어요. 음성이 시작되면 첫 장면과 자막이 함께 나와요.":"";
   eventHandlers.current={timeupdate:updateCue,ended:finish,pause:()=>{if(media.current?.paused)setPlaying(false);},
-    error:()=>{if(loaded.current[clipIndex.current]&&wantsVoice.current)voiceUnavailable();},loadedmetadata:()=>{
+    canplay:()=>eventHandlers.current.loadedmetadata?.(),
+    error:()=>{if(loaded.current[clipIndex.current]&&wantsVoice.current)recoverCurrent();},loadedmetadata:()=>{
         const target=seekTarget.current;
         if(target&&target.file===clipIndex.current&&media.current){
           seekTarget.current=null;try{media.current.currentTime=target.time;}catch{}
@@ -243,11 +261,11 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
       }};
   return <>
     {voiceOutput?<span hidden ref={sharedHost}/>:<audio ref={media} preload="auto" hidden onTimeUpdate={updateCue} onEnded={finish}
-      onPause={eventHandlers.current.pause} onError={eventHandlers.current.error} onLoadedMetadata={eventHandlers.current.loadedmetadata}/>}
+      onPause={eventHandlers.current.pause} onCanPlay={eventHandlers.current.canplay} onError={eventHandlers.current.error} onLoadedMetadata={eventHandlers.current.loadedmetadata}/>}
     <PhotoConsultationTheater kind="face" report={report} consultation={consultation} portrait={portrait} capturedPhoto={capturedPhoto}
       scene={holdForVoice?undefined:scenes[shown]} index={holdForVoice?-1:shown}
-      holdForVoice={holdForVoice} playing={!holdForVoice&&shown>=0&&visible} audio={!holdForVoice&&playing}
-      canStart={false} toggle={()=>go(0)} go={go} onReport={onReport} onComplete={onComplete} advisor={advisor} focusRef={focusRef}
+      holdForVoice={holdForVoice} voiceUnavailable={mode==="unavailable"} playing={!holdForVoice&&shown>=0&&visible} audio={!holdForVoice&&playing}
+      canStart={false} toggle={()=>go(0)} go={go} onReport={mode==="unavailable"?onVoiceUnavailableReport:onReport} onComplete={onComplete} advisor={advisor} focusRef={focusRef}
       voiceEnabled={enabled} onMute={onVoiceChange?selectCaption:undefined} onEnable={onVoiceChange?selectVoice:undefined}
       voiceOptions={note||report.faceConsultationStatus==="shortened"?<div className="photo-story-voice-options">
         {report.faceConsultationStatus==="shortened"&&<small>확인된 부분만 짧게 읽어 드립니다.</small>}

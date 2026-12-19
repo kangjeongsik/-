@@ -1,0 +1,17 @@
+.face-wait-film{position:relative;isolation:isolate;display:grid;min-width:0;width:100%;overflow:hidden;min-height:clamp(232px,44dvh,480px);align-content:end;aspect-ratio:16/10;margin:0;border:1px solid #e9b96e68;border-radius:18px;background:#1b1420 radial-gradient(ellipse at 58% 31%,#583245 0,#211c36 44%,#100d1e 82%);color:#fff3d9;text-align:left;box-sizing:border-box}
+.face-wait-film-video{position:absolute;z-index:-2;inset:0;object-fit:cover;width:100%;height:100%;opacity:0;transition:opacity .45s}
+.face-wait-film-video[data-playing]{opacity:.48}
+.face-wait-film-diagram{position:absolute;z-index:-1;top:-8%;left:50%;width:100%;height:94%;transform:translateX(-50%);fill:none;stroke:#eac183;stroke-width:1;opacity:.84;pointer-events:none}
+.face-wait-film-diagram>circle,.face-wait-film-diagram>path:not(.face-wait-film-line){opacity:.25}
+.face-wait-film-line{opacity:.45;stroke-width:1.5;transition:opacity .5s}
+.face-wait-film-line[data-current]{opacity:1;stroke:#ffe0a1;stroke-width:3;stroke-dasharray:1;filter:drop-shadow(0 0 6px #efaf57);animation:face-wait-ink 1.65s ease both}
+@keyframes face-wait-ink{from{stroke-dashoffset:1;opacity:.25}to{stroke-dashoffset:0;opacity:1}}
+.face-wait-film-text{width:100%;box-sizing:border-box;padding:clamp(.75rem,3vw,1.65rem);padding-top:2.15rem;background:linear-gradient(transparent,#110d20f7 33%);text-shadow:0 1px 3px #120818;animation:face-wait-fade .65s ease both;word-break:keep-all}
+.face-wait-film-text small{display:block;color:#f1bd7d;font-size:clamp(11px,2.3vw,16px);letter-spacing:.11em}
+.face-wait-film-text strong{display:block;margin:.27rem 0;font-size:clamp(19px,4vw,37px);line-height:1.15}
+.face-wait-film-text p{margin:0;max-width:65ch;font-size:clamp(13px,2.7vw,18px);line-height:1.5}
+.face-wait-film-progress{display:flex;gap:4px;background:#110d20;padding:0 clamp(.75rem,3vw,1.65rem) .65rem}
+.face-wait-film-progress i{flex:1;height:2px;background:#9c80575e}.face-wait-film-progress i[data-current]{background:#f5c68a}
+@keyframes face-wait-fade{from{opacity:.45;transform:translateY(5px)}to{opacity:1;transform:none}}
+@media(max-width:600px){.face-wait-film{min-height:215px;aspect-ratio:1.14}.face-wait-film-diagram{height:88%;top:-8%}}
+@media(prefers-reduced-motion:reduce){.face-wait-film *{animation:none!important;transition:none!important}}
