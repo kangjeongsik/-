@@ -67,3 +67,6 @@
   .ops-panel{padding:12px}
   .ops-filters>*{max-width:100%}
 }
+
+.ops-install{margin:0 0 14px}.ops-install p{font-size:14px;line-height:1.55;margin:.55em 0 0}.ops-mobile-actions{display:flex;gap:8px;flex-wrap:wrap}.ops-store-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:10px}.ops-shell .ops-store-card{display:grid;gap:5px;text-align:left;padding:14px;min-width:0}.ops-store-card :is(strong,span,small){overflow-wrap:anywhere}.ops-store-net{font-size:23px;color:var(--ops-blue);font-weight:750}
+@media(max-width:680px){.ops-mobile-actions>button,.ops-install>button{min-height:44px}.ops-panel-head{flex-wrap:wrap}.ops-store-cards{grid-template-columns:1fr}}

@@ -1,4 +1,5 @@
-﻿import React,{useCallback,useEffect,useState} from "react";
+import {mobileStoreSales} from "./operations-mobile.mjs";
+﻿import React,{useCallback,useEffect,useMemo,useState} from "react";
 import packageInfo from "../package.json";
 import {equipmentStates} from "./equipment-status.js";
 import {lobbyProductNames} from "./kiosk-catalog.js";
@@ -93,13 +94,14 @@ function rangeFor(preset,today,custom){
   date.setUTCDate(date.getUTCDate()-(date.getUTCDay()+6)%7);
   return {start:date.toISOString().slice(0,10),end:today};
 }
-function Dashboard({data}){
+function Dashboard({data,navigate}){
   const [preset,setPreset]=useState("month"),[custom,setCustom]=useState({start:data.today,end:data.today});
   const period=rangeFor(preset,data.today,custom);
   const rows=(data.transactions??[]).filter(row=>!row.mock&&inPeriod(row,period));
   const isHq=data.role==="hq";
   const daily=group(rows.map(row=>({...row,day:day(row.date)})),"day").sort((a,b)=>a.label.localeCompare(b.label));
   const max=Math.max(1,...daily.map(item=>Math.abs(item.total)));
+  const storeRows=useMemo(()=>mobileStoreSales(data.storeSales,rows),[data.storeSales,rows]);
   return <>
     <div className="ops-filters">
       <label>조회 기간<select aria-label="조회 기간" value={preset} onChange={e=>setPreset(e.target.value)}>
@@ -111,6 +113,13 @@ function Dashboard({data}){
     <Metrics items={[["총매출",won(gross(rows))],["순매출",won(rows.reduce((sum,row)=>sum+net(row),0))],["판매 건수",number(rows.length)],
       ["정산 예정",won(settlementAmount(rows,"pending"))],["정산 확정",won(settlementAmount(rows,"confirmed"))],["지급 완료",won(settlementAmount(rows,"paid"))]]}/>
     {isHq&&<Metrics items={[["매장 수",number(data.stores.length)],["기기 수",number(data.devices.length)],["최근 장애 기록 기기",number(data.devices.filter(faultState).length)]]}/>}
+    {isHq&&<Panel title="점포별 매출" tools={<div className="ops-mobile-actions"><button type="button" onClick={()=>navigate("devices")}>키오스크 관리</button><button type="button" onClick={()=>navigate("catalog")}>상품 설정</button></div>}>
+      <div className="ops-store-cards">{storeRows.map(store=><button type="button" key={store.id} className="ops-store-card"
+        onClick={()=>navigate("sales",store.id,period)} aria-label={store.name+" 매출 상세"}>
+        <strong>{store.name}</strong><span className="ops-store-net">{won(store.net)}</span><span>순매출 · {number(store.count)}건</span>
+        <small>총매출 {won(store.gross)} · 상세 보기 →</small></button>)}</div>
+      {!storeRows.length&&<p className="ops-empty">등록된 점포가 없습니다.</p>}
+    </Panel>}
     <div className="ops-columns">
       <Panel title="일별 순매출">
         {daily.length?<ul className="ops-chart">{daily.map(item=><li key={item.key}><span>{item.label}</span>
@@ -128,9 +137,9 @@ function Select({label,values,value,onChange,disabled}){
   </select></label>;
 }
 const unique=(rows,key)=>[...new Set(rows.map(row=>row[key]).filter(Boolean))].sort();
-function Records({data,settlement,request,run,busy,refresh}){
+function Records({data,settlement,request,run,busy,refresh,initialFilters}){
   const hq=data.role==="hq";
-  const [filters,setFilters]=useState(blankFilters),[ledger,setLedger]=useState(null);
+  const [filters,setFilters]=useState(()=>({...blankFilters,...initialFilters})),[ledger,setLedger]=useState(null);
   const [reference,setReference]=useState(""),[amount,setAmount]=useState("");
   const [refund,setRefund]=useState(""),[period,setPeriod]=useState({start:data.today,end:data.today,due:""});
   const all=data.transactions??[];
@@ -440,7 +449,42 @@ function RetentionSettings({run,busy}){
   </Panel>;
 }
 
+function useOperationsInstall(){
+  const [prompt,setPrompt]=useState(null);
+  const [showHelp,setShowHelp]=useState(false);
+  const [installed,setInstalled]=useState(()=>window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true);
+  useEffect(()=>{
+    const link=document.querySelector('link[rel="manifest"]');
+    const previous=link?.getAttribute("href");
+    if(link)link.href="/operations.webmanifest";
+    const ready=event=>{event.preventDefault();setPrompt(event);};
+    const done=()=>{setInstalled(true);setPrompt(null);setShowHelp(false);};
+    window.addEventListener("beforeinstallprompt",ready);
+    window.addEventListener("appinstalled",done);
+    return ()=>{
+      if(link&&previous)link.setAttribute("href",previous);
+      window.removeEventListener("beforeinstallprompt",ready);
+      window.removeEventListener("appinstalled",done);
+    };
+  },[]);
+  const install=async()=>{
+    if(!prompt){setShowHelp(current=>!current);return;}
+    try{await prompt.prompt();if((await prompt.userChoice).outcome==="accepted")setInstalled(true);}
+    catch{setShowHelp(true);}
+    finally{setPrompt(null);}
+  };
+  return {installed,showHelp,install};
+}
+function OperationsInstall({model}){
+  if(model.installed)return null;
+  return <div className="ops-install"><button type="button" onClick={()=>void model.install()}>홈 화면에 설치</button>
+    {model.showHelp&&<p role="status">갤럭시 Chrome 오른쪽 위 ⋮에서 ‘홈 화면에 추가’ 또는 ‘앱 설치’를 선택하세요. 카카오톡·ChatGPT 안에서 열었다면 먼저 Chrome에서 열어 주세요.</p>}</div>;
+}
+
 export function Operations(){
+  const installModel=useOperationsInstall();
+  const [salesFilters,setSalesFilters]=useState(null);
+  const navigate=(key,store,period)=>{setSalesFilters(key==="sales"&&store?{store,...period}:null);setView(key);setError("");};
   const [data,setData]=useState(null),[view,setView]=useState("home"),[access,setAccess]=useState(null);
   const [username,setUsername]=useState(""),[password,setPassword]=useState(""),[credential,setCredential]=useState("");
   const [error,setError]=useState(""),[busy,setBusy]=useState(false),[enrolled,setEnrolled]=useState(false);
@@ -483,7 +527,7 @@ export function Operations(){
         <label>{access?.ownerDevicePin?"비밀번호 또는 점주 PIN":"비밀번호"}<input required type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
         <button disabled={busy} className="ops-primary">로그인</button>
       </form>
-      {access?.fixture&&<details><summary>개발 전용 토큰 로그인</summary><form onSubmit={event=>{event.preventDefault();login({credential});}}>
+      <OperationsInstall model={installModel}/>{access?.fixture&&<details><summary>개발 전용 토큰 로그인</summary><form onSubmit={event=>{event.preventDefault();login({credential});}}>
         <label>테스트 토큰<input required type="password" autoComplete="off" value={credential} onChange={e=>setCredential(e.target.value)}/></label>
         <button disabled={busy}>테스트 접속</button></form></details>}
       {error&&<p role="alert" className="ops-alert">{error}</p>}
@@ -509,7 +553,7 @@ export function Operations(){
       <div className="ops-brand">FORTUNE <small>운영관리</small></div>
       <div className="ops-role">{roles[data.role]}{data.storeId?" · "+data.storeId:""}</div>
       <nav aria-label="운영 메뉴">{menu.map(([key,label])=><button type="button" key={key} aria-current={key===selected?"page":undefined}
-        onClick={()=>{setView(key);setError("");}}>{label}</button>)}</nav>
+        onClick={()=>navigate(key)}>{label}</button>)}</nav>
       {!(access?.ownerDevicePin&&data.role==="owner")&&<button type="button" onClick={()=>{setError("");setChanging(true);}}>비밀번호 변경</button>}
       <button type="button" className="ops-logout" disabled={busy} onClick={()=>void run(async()=>{await request("logout");setData(null);setUsername("");})}>로그아웃</button>
     </aside>
@@ -518,10 +562,10 @@ export function Operations(){
         <button type="button" disabled={busy} onClick={()=>void run(refresh)}>새로고침</button></div>
       {data.fixture&&<p className="ops-banner" role="status">로컬 합성 데이터로 운영 기능을 확인하고 있습니다.</p>}
       {error&&<p role="alert" className="ops-alert">{error}</p>}
-      {selected==="home"&&<Dashboard data={data}/>}
+      {selected==="home"&&<><OperationsInstall model={installModel}/><Dashboard data={data} navigate={navigate}/></>}
       {selected==="test"&&<TestTransactionHistory transactions={data.testTransactions??[]} showTitle={false}/>}
       {["stores","devices"].includes(selected)&&<Directory key={selected} data={data} devices={selected==="devices"} run={run} refresh={refresh} busy={busy}/>}
-      {["sales","settlement"].includes(selected)&&<Records key={selected} data={data} settlement={selected==="settlement"} request={request} run={run} busy={busy} refresh={refresh}/>}
+      {["sales","settlement"].includes(selected)&&<Records key={selected} data={data} settlement={selected==="settlement"} initialFilters={selected==="sales"?salesFilters:null} request={request} run={run} busy={busy} refresh={refresh}/>}
       {selected==="catalog"&&<Catalog data={data} run={run} refresh={refresh} busy={busy}/>}
       {selected==="leads"&&<Leads data={data} run={run} refresh={refresh} busy={busy}/>}
       {selected==="costs"&&<Costs data={data} run={run} refresh={refresh} busy={busy}/>}
