@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from "react";
+import {armAnnualDecodedWatch} from "./annual-decoded-watch.mjs";
 import {createLocalNarration} from "./result-narration-local.js";
 
 export function useResultNarration({order,result,premium,sceneVoice=false,preferBrandVoice=false,enabled,volume,rate,onActive,beforePlay}){
@@ -15,7 +16,11 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   const local=useRef(null);
   const currentMode=useRef(null),manualRemote=useRef(null);
   const token=useRef(0);
-  const annualContext=useRef(null),annualNode=useRef(null),sceneFinished=useRef(null);
+  const annualContext=useRef(null),annualNode=useRef(null),annualCleanup=useRef(null),sceneFinished=useRef(null);
+ const failedAnnualClip=useRef(null),retryOwner=useRef(null);
+ retryOwner.current={enabled,orderId:order?.id,proof:order?.proof,resultId:result?.id,kind:result?.type};
+ const matchesAnnualRetryOwner=entry=>{const v=retryOwner.current;return Boolean(entry&&v.enabled&&v.kind==="annual"&&entry.orderId&&entry.proof&&v.orderId===entry.orderId&&v.resultId===entry.orderId&&v.proof===entry.proof);};
+ const canRetryAnnualClip=cue=>{const e=failedAnnualClip.current;return Boolean(e&&e.cue===cue&&e.token===token.current&&matchesAnnualRetryOwner(e)&&!document.hidden);};
   function unlock(){
     try{
       const Context=window.AudioContext??window.webkitAudioContext;
@@ -31,13 +36,11 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   }
   const stop=()=>{
     token.current++;
+  failedAnnualClip.current=null;
     clearTimeout(progressTimer.current);progressTimer.current=null;
     setSceneId(null);sceneFinished.current=null;
-    if(annualNode.current){
-      const node=annualNode.current;annualNode.current=null;node.onended=null;
-      try{node.stop();node.disconnect();}catch{}
-    }
-    request.current?.abort();
+    annualCleanup.current?.(true);
+  request.current?.abort();
     request.current=null;
     local.current?.stop();
     local.current=null;
@@ -125,24 +128,43 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     catch(error){try{if(await recover())return;}catch{}if(current()){finished=true;disarm();}throw error;}
   }
 
-  async function playDecoded(blob,id){
+  async function playDecoded(blob,id,{cue=null,allowRetry=true}={}){
     const ctx=annualContext.current;
     if(ctx?.state!=="running")return false;
     const decoded=await ctx.decodeAudioData(await blob.arrayBuffer());
     if(id!==token.current)return true;
     if(ctx.state!=="running")return false;
     const node=ctx.createBufferSource(),gain=ctx.createGain();
-    node.buffer=decoded;node.playbackRate.value=.94;gain.gain.value=volume;
-    node.connect(gain);gain.connect(ctx.destination);
-    annualNode.current=node;currentMode.current="annual";
-    node.onended=()=>{
-      node.disconnect();gain.disconnect();
-      if(id===token.current){annualNode.current=null;onActive(false);setState("ended");finishScene(id);}
-    };
-    try{node.start();}catch(error){
-      node.onended=null;node.disconnect();gain.disconnect();annualNode.current=null;currentMode.current=null;throw error;
-    }
-    onActive(true);setState("playing");return true;
+    const speed=.94;
+  node.buffer=decoded;node.playbackRate.value=speed;gain.gain.value=volume;
+  node.connect(gain);gain.connect(ctx.destination);
+  annualNode.current=node;currentMode.current="annual";
+  let disposed=false, disarm=()=>{};
+  const owns=()=>annualNode.current===node&&id===token.current;
+  const dispose=(stopNode=false)=>{
+   if(disposed)return;
+   disposed=true;disarm();node.onended=null;
+   if(stopNode)try{node.stop();}catch{}
+   try{node.disconnect();}catch{}
+   try{gain.disconnect();}catch{}
+   if(annualNode.current===node){annualCleanup.current=null;annualNode.current=null;currentMode.current=null;}
+  };
+  annualCleanup.current=dispose;
+  node.onended=()=>{
+   const same=owns();
+   dispose();
+   if(same){onActive(false);setState("ended");finishScene(id);}
+  };
+  try{node.start();}catch(error){dispose(true);throw error;}
+  if(result?.type==="annual")disarm=armAnnualDecodedWatch({
+   seconds:decoded.duration,rate:speed,owns:()=>owns()&&!document.hidden,
+   onStall:()=>{
+    const candidate={blob,cue,token:id,orderId:order?.id,proof:order?.proof};
+    if(allowRetry&&typeof cue==="string"&&cue.startsWith("annual:")&&matchesAnnualRetryOwner(candidate))failedAnnualClip.current=candidate;
+    dispose(true);sceneFinished.current=null;onActive(false);setState("unavailable");
+   }
+  });
+  onActive(true);setState("playing");return true;
   }
   async function playTarotOpening({sceneId=null,onFinished}={}){
     if(!enabled)return;
@@ -214,7 +236,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
       if(warmVoice.current?.controller===controller)warmVoice.current.busy=false;
     });
   }
-  async function brandedSpeech(id,text,readyOnly=false){
+  async function brandedSpeech(id,text,readyOnly=false,cue=null){
     const exactTarotVoice=result?.type==="tarot"&&result.report?.mode==="ai";
     const premiumBrand=preferBrandVoice&&result?.type==="premium";
     const keepVoice=exactTarotVoice||preferBrandVoice;
@@ -239,7 +261,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
         if(id!==token.current)return;
       }
       if(result?.type==="annual"||exactTarotVoice){
-        try{if(await playDecoded(blob,id))return;}catch{}
+        try{if(await playDecoded(blob,id,{cue}))return;}catch{}
         if(id!==token.current)return;
       }
       sceneObjectUrl.current=URL.createObjectURL(blob);
@@ -308,9 +330,24 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
       void playRemote(sceneObjectUrl.current,id,.94).then(()=>{manualRemote.current=null;}).catch(()=>{if(id===token.current)setState("unavailable");});
       return;
     }
-    stop();setSceneId(sceneId);sceneFinished.current=onFinished;beforePlay();void brandedSpeech(token.current,text,readyOnly);
+    stop();setSceneId(sceneId);sceneFinished.current=onFinished;beforePlay();void brandedSpeech(token.current,text,readyOnly,sceneId);
   }
-  return {state,sceneId,enabled,brandScene:useBomisori,play,pause,stop,playScene,playTarotOpening,prepareScene,prepareTarotScene,unlock,audioContext:()=>annualContext.current,fallback};
+ function retryAnnualClip(cue,onFinished){
+  if(!canRetryAnnualClip(cue))return false;
+  const entry=failedAnnualClip.current;
+  stop();
+  const id=token.current;
+  setSceneId(cue);setState("loading");setFallback(false);
+  sceneFinished.current=onFinished;
+  beforePlay();
+  const fail=()=>{if(id===token.current&&matchesAnnualRetryOwner(entry)){sceneFinished.current=null;onActive(false);setState("unavailable");}};
+  void unlock().then(async ready=>{
+   if(id!==token.current||!matchesAnnualRetryOwner(entry)||document.hidden)return;
+   if(!ready||!await playDecoded(entry.blob,id,{cue,allowRetry:false}))fail();
+  },fail).catch(fail);
+  return true;
+ }
+  return {state,sceneId,enabled,brandScene:useBomisori,play,pause,stop,playScene,playTarotOpening,prepareScene,prepareTarotScene,canRetryAnnualClip,retryAnnualClip,unlock,audioContext:()=>annualContext.current,fallback};
 }
 
 export function ResultNarrationControls({narration}){

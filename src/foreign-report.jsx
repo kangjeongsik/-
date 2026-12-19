@@ -15,7 +15,9 @@ const copy={
 export default function ForeignReport({result,locale,onFinish,voiceEnabled=true,mobile=false,error,expired=false,localize,voicePack}){
   const [chapter,setChapter]=useState(0),[caption,setCaption]=useState(""),[state,setState]=useState("idle");
   const active=useRef(null); const [fixedComplete,setFixedComplete]=useState(false);
+  const [fixedFault,setFixedFault]=useState(null);
   const fixed=typeof voicePack==="function"&&!mobile;
+  const fixedVoiceFailed=Boolean(fixed&&!fixedComplete&&result?.id&&fixedFault?.id===result.id&&fixedFault.locale===locale&&fixedFault.voicePack===voicePack);
   const [translation,setTranslation]=useState(null);
   const mobileRequest=useRef(null);
   const translated=translation?.source===result&&translation?.locale===locale;
@@ -137,9 +139,9 @@ export default function ForeignReport({result,locale,onFinish,voiceEnabled=true,
     {mobile?sections.map(({title,body},index)=><article key={index} className="mobile-reader-reading">
       <h2>{title}</h2><p>{body}</p>
     </article>):fixed?<article className="mobile-reader-reading">
-      {voiceEnabled?<ForeignFixedNarration key={result.id+locale} locale={locale} numberedLines={numberedLines} voicePack={voicePack} words={words} onComplete={()=>setFixedComplete(true)}/>:<p role="status">{words.unavailable}</p>}
+      {voiceEnabled?<ForeignFixedNarration key={result.id+locale} locale={locale} numberedLines={numberedLines} voicePack={voicePack} words={words} onComplete={()=>setFixedComplete(true)} onFailure={()=>setFixedFault({id:result.id,locale,voicePack})}/>:<p role="status">{words.unavailable}</p>}
       {fixedComplete&&finished&&/^[a-f0-9]{48}$/u.test(result?.viewToken??"")&&<section className="foreign-qr"><h3>{words.qr}</h3><p>{words.qrNote}</p><ReportQrCode result={result} locale={locale} requireHttps openLabel={words.open}/></section>}
-      {onFinish&&<button type="button" className="secondary" onClick={onFinish}>{words.finish}</button>}
+      {onFinish&&<button type="button" className="secondary" onClick={()=>fixedVoiceFailed?onFinish(true):onFinish()}>{words.finish}</button>}
     </article>:<article className="mobile-reader-reading">
       <span>{current+1} / {early?.total??sections.length}</span><h2>{sections[current].title}</h2>
       <p>{sections[current].body}</p>
@@ -157,7 +159,7 @@ export default function ForeignReport({result,locale,onFinish,voiceEnabled=true,
       <nav>
         {current>0&&<button type="button" className="secondary" onClick={()=>go(current-1)}>{words.previous}</button>}
         {current+1<sections.length&&<button type="button" className="primary" onClick={()=>go(current+1)}>{words.next}</button>}
-        {finished&&current+1===sections.length&&onFinish&&<button type="button" className="primary" onClick={()=>{clear();onFinish();}}>{words.finish}</button>}
+        {finished&&current+1===sections.length&&onFinish&&<button type="button" className="primary" onClick={()=>{clear();if(state==="failed")onFinish(true);else onFinish();}}>{words.finish}</button>}
       </nav>
     </article>}
     <footer>{words.note}</footer>

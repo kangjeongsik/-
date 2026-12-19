@@ -1,3 +1,4 @@
+import {premiumBranchHandoff, premiumBranchVoiceLoading, PREMIUM_BRANCH_STATUS_DELAY_MS} from "./premium-branch-handoff.js";
 import {filmVoiceDeadline,filmVoiceGate,filmVoiceStartDeadlineMs} from "./film-voice-lifecycle.js";
 import {AnalysisWaitLoop} from "./analysis-wait-loop.jsx";
 import React,{useEffect,useMemo,useRef,useState} from "react";
@@ -268,10 +269,22 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const canNarrate=useRef(playing);
   canNarrate.current=playing;
   const waiting=result.partial&&!next&&!scene?.finale&&(!scene?.fork||routeSelectionPending||result.failed);
+  const chapterStill=premiumBranchHandoff({premium,firstDoor,prior:scenes[current-1],scene});
+  const upcomingStill=premiumBranchHandoff({premium,firstDoor,prior:scene,scene:next});
+  const preparedStill=useRef(null);
+  useEffect(()=>{
+    if(!upcomingStill||preparedStill.current?.src===upcomingStill)return;
+    const image=new Image();
+    image.src=upcomingStill;
+    // Keep the identical chapter artwork warm across the last film and its narration.
+    preparedStill.current={src:upcomingStill,image};
+    void image.decode?.().catch(()=>{});
+  },[upcomingStill]);
   const [arrived,setArrived]=useState(null);
   const [finishedVoiceCue,setFinishedVoiceCue]=useState(null);
   const [voiceStartExpiredCue,setVoiceStartExpiredCue]=useState(null);
-  const voiceRun=useRef(0);
+  const [coupleVoiceRetry,setCoupleVoiceRetry]=useState(0);
+ const voiceRun=useRef(0);
   const voiceCue=scene?.key?"film:"+result.type+":"+scene.key+(tarotDoorReady?":"+tarotEnding.id:""):null;
   const expectsVoice=Boolean(voice&&script&&!scene?.clip&&!scene?.fork&&!scene?.finale&&(!tarotDoors||tarotDoorReady));
   const {speaking,failed:voiceFailed,finished:voiceFinished,reveal:revealReading}=filmVoiceGate({
@@ -290,6 +303,15 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
     },filmVoiceStartDeadlineMs);
     return ()=>clearTimeout(timer);
   },[premium,playing,expectsVoice,voiceCue,speaking,voiceFinished,voiceFailed]);
+  const branchVoiceLoading=premiumBranchVoiceLoading({chapterStill,expectsVoice,voiceCue,
+    sceneId:narration.sceneId,state:narration.state,failed:voiceFailed,revealed:revealReading});
+  const [branchStatusCue,setBranchStatusCue]=useState(null);
+  useEffect(()=>{
+    if(!branchVoiceLoading){setBranchStatusCue(null);return;}
+    const timer=setTimeout(()=>setBranchStatusCue(voiceCue),PREMIUM_BRANCH_STATUS_DELAY_MS);
+    return ()=>clearTimeout(timer);
+  },[branchVoiceLoading,voiceCue]);
+  const showBranchStatus=branchVoiceLoading&&branchStatusCue===voiceCue;
   const unresolvedFork=firstDoor?-1:scenes.findIndex(item=>item.fork);
   const upcoming=(unresolvedFork>=current?scenes.slice(current+1,unresolvedFork):scenes.slice(current+1)).find(item=>item.clip);
   const upcomingClip=upcoming&&(upcoming.source??videoSource(upcoming.clip));
@@ -393,7 +415,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
       voiceRun.current++;
       callbacks.current.stop();
     };
-  },[voiceCue,script,expectsVoice,playing,narration.enabled]);
+  },[voiceCue,script,expectsVoice,playing,narration.enabled,coupleVoiceRetry]);
   useEffect(()=>{
     if(!playing||!voice||!narration.enabled||!scene||scene.fork||scene.tarotDoors||scene.finale)return;
     // Warm narration even while a connecting clip is playing. Do not synthesize
@@ -475,6 +497,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
     setFirstDoor(id);
   }
   const mute=()=>{callbacks.current.stop();setVoiceOverride(false);onVoiceChange?.(false);};
+  const canRetryCoupleVoice=result.type==="couple"&&voiceFailed&&narration.enabled;
   const narrationControl=voiceFailed?null:<NarrationMute voice={voice} onMute={mute} onEnable={onVoiceChange?()=>{onVoiceChange(true);setVoiceOverride(true);}:undefined}/>;
   const transitionControls=<div className="consultation-transition-controls">{narrationControl}{next&&!(premium&&result.partial)&&<ConsultationSkip onClick={()=>move(next)}/>}</div>;
   if(scene?.branchDirection){
@@ -510,9 +533,10 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
           <figcaption>{result.type==="palm"?"손 위치 확인 · 손금은 텍스트로 안내":"촬영에서 확인한 얼굴 윤곽과 주요 위치"}</figcaption>
         </figure>}
         {scene.card&&<div className="film-card"><small>당신이 선택한 카드</small><TarotFace card={scene.card} className={scene.card.reversed?"film-reversed":undefined}/><small>{scene.card.reversed?"역방향":"정방향"}</small></div>}
-        <div className="film-copy">
+        <div className="film-copy" data-branch-handoff={Boolean(chapterStill)||undefined}>
           <h1>{tarotV3&&scene.finale?(share?"나의 타로 상담서":"타로 상담이 끝났습니다"):scene.title}</h1>
           {scene.category&&<p className="film-category">{scene.category}</p>}
+          {chapterStill&&expectsVoice&&<div className="premium-branch-voice-prep" role="status">{showBranchStatus?"상담 음성을 준비하고 있어요.":null}</div>}
           {revealReading&&scene.bridge&&<p className="premium-scene-link">{scene.bridge}</p>}
           {scene.year&&<p className="adventure-year">{scene.year}년</p>}
           {scene.boundary&&<p className="premium-time-boundary">새로운 대운 시작 · {scene.boundary}</p>}
@@ -566,9 +590,10 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
       {waiting&&<div className="film-status" role="status">{result.failed?<><span>{result.failureMessage||"다음 장면을 완성하지 못했습니다."}</span><button type="button" onClick={retry}>이어서 생성</button>{share&&<button type="button" onClick={()=>setQr(true)}>QR로 이어보기</button>}</>:
         <span>{delayed?(share?"작성에 시간이 걸리고 있습니다. QR을 저장하면 휴대폰에서 완료 상태를 확인할 수 있습니다.":"작성에 시간이 걸리고 있습니다."):routeSelectionPending?"선택하신 길의 이야기를 작성하고 있습니다.":"다음 장면을 작성하고 있습니다."}</span>}</div>}
       {narration.brandScene&&voice&&narration.state==="playing"&&<small className="film-voice-source" aria-label="풀이 낭독 음성">봄이소리 낭독 중</small>}
-      {expectsVoice&&!revealReading&&<div className="film-status" role="status">
-        {voiceFailed?"상담 음성을 불러오지 못했어요. 접수와 이 장면은 그대로 유지됩니다. 직원에게 알려 주세요.":"상담 음성을 준비하고 있어요."}
+      {expectsVoice&&!revealReading&&(!chapterStill||voiceFailed)&&<div className="film-status" role="status">
+        {voiceFailed?(canRetryCoupleVoice?"상담 음성이 멈췄어요. 이 장면 음성을 다시 연결하거나 접수를 보존하고 종료할 수 있어요. 다시 결제하지 마세요.":result.type==="couple"?"상담 음성을 다시 연결할 수 없어요. 종료해도 접수는 보존됩니다. 이어서 보려면 운영자에게 문의해 주세요. 다시 결제하지 마세요.":"상담 음성을 불러오지 못했어요. 접수와 이 장면은 그대로 유지됩니다. 직원에게 알려 주세요."):"상담 음성을 준비하고 있어요."}
         {premium&&voiceFailed&&<button type="button" onClick={()=>finish(true)}>접수 보존하고 상담 종료</button>}
+        {result.type==="couple"&&voiceFailed&&<div className="couple-voice-recovery">{canRetryCoupleVoice&&<button type="button" onClick={()=>{void narration.unlock?.();setCoupleVoiceRetry(count=>count+1);}}>같은 장면 음성 다시 듣기</button>}<button type="button" onClick={()=>finish(true)}>접수를 보관하고 시작 화면으로</button></div>}
       </div>}
       {!voiceFailed&&next&&!(premium&&result.partial)&&!routeSelectionPending&&(!scene?.fork||firstDoor)&&(!tarotDoors||tarotEnding)&&<nav className="consultation-bottom-action" aria-label="장면 이동">
         <ConsultationSkip onClick={()=>tarotOpening?revealTarotDoor(tarotEnding.id):move(next)}/>

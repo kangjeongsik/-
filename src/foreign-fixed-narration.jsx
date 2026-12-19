@@ -1,12 +1,12 @@
 import React,{useEffect,useRef,useState} from "react";
 import {createFixedVoicePlayback,prepareFixedVoice} from "./fixed-language-voice.mjs";
 
-export default function ForeignFixedNarration({numberedLines,locale,voicePack,words,onComplete,onStart}){
+export default function ForeignFixedNarration({numberedLines,locale,voicePack,words,onComplete,onStart,onFailure}){
  const [state,setState]=useState("idle");
  const [caption,setCaption]=useState(null);
  const [fault,setFault]=useState(null);
  const [delta,setDelta]=useState(null);
- function failed(code,e){setFault(code);setDelta(Number.isSafeInteger(e?.deltaMs)&&Math.abs(e.deltaMs)<180000?e.deltaMs:null);setState("failed");}
+ function failed(code,e){setFault(code);setDelta(Number.isSafeInteger(e?.deltaMs)&&Math.abs(e.deltaMs)<180000?e.deltaMs:null);setState("failed");onFailure?.();}
  const failureCode=e=>typeof e?.message==="string"&&/^(?:voice_batch_[a-z_]{1,32}|silent_voice|invalid_voice_duration|invalid_voice_plan|voice_asset_mismatch)$/u.test(e.message)?e.message:"voice_playback_unavailable";
  const owner=useRef(null);
  const start=async()=>{

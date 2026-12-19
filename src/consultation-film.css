@@ -1,4 +1,4 @@
-﻿.fortune-kiosk:has(>.consultation-film){padding:0}
+.fortune-kiosk:has(>.consultation-film){padding:0}
 .consultation-film{position:relative;isolation:isolate;box-sizing:border-box;width:100%;height:100dvh;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr) auto;color:#fff2dc;background:#22151b;font-family:system-ui,"Malgun Gothic",sans-serif}
 .film-world,.film-world>*{position:absolute;inset:0;width:100%;height:100%}
 .film-world{z-index:-1;overflow:hidden;pointer-events:none}
@@ -199,3 +199,7 @@
 @media(max-height:760px),(max-width:620px){.continuity-film[data-premium] .film-copy .film-past-dates dd{font-size:clamp(1.24rem,3.75cqh,1.95rem)}.continuity-film[data-premium] .film-scene[data-timed] .premium-period{margin-bottom:.48em;padding:.42em .7em}.continuity-film[data-premium] .film-scene[data-timed] .journey-clock strong{font-size:clamp(2.5rem,11cqh,5rem)}}
 
 .continuity-film[data-premium] .premium-qr-countdown{margin:.45rem auto 0;font-size:clamp(.95rem,2.8cqh,1.25rem);line-height:1.35;color:#fff0d1;text-align:center}.premium-qr-countdown strong{font-variant-numeric:tabular-nums;color:#ffe0a5}
+
+/* Branch handoff status does not push the title, controls, or reading stage. */
+.continuity-film .film-copy[data-branch-handoff]{position:relative}
+.premium-branch-voice-prep{position:absolute;inset-inline:0;top:100%;padding-block-start:.65em;pointer-events:none;color:#f6dec0;font-size:clamp(.9rem,2.5cqh,1.15rem);line-height:1.45}
