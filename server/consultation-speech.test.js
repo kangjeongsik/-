@@ -52,5 +52,5 @@ test("plain time scenes pause after unpunctuated headlines and read past dates a
   const annual={...result,report:{...result.report,timingNotes:{...result.report.timingNotes,y1:{headline:bare,body}}}};
   assert.ok(sceneNarrationText(timingScenes(annual,"turning").find(s=>s.key==="corridor-y1")).startsWith(bare+". "));
   const episode={type:"premium",report:{plainLanguage:true,sections:[{key:"past",headline:"예전 일을 돌아보세요.",body:"2002-04-26부터 달라진 일상을 떠올려 보세요."}]}};
-  assert.match(sceneNarrationText(consultationScenes(episode).find(s=>s.key==="past-0")),/^2002년 4월 26일부터/u);
+  assert.ok(sceneNarrationText(consultationScenes(episode).find(s=>s.key==="past-0")).startsWith(episode.report.sections[0].headline+" 2002년 4월 26일부터"));
 });

@@ -139,9 +139,26 @@ function threeParagraphPlayback(body,used,{brief=false,film=false,fallback}={}){
     return visible;
   });
 }
+const sentenceEnding=/[.!?…。！？](?:[”’"']+)?$/u;
+function headingFirst(scene){
+  if(!scene?.spokenPremiumHeadline||scene.clip||scene.fork||scene.finale||!scene.heading||
+      scene.heading===scene.title)return [];
+  // Give a bare headline a separate natural pause before a bridge or reading.
+  const head=narrationUnits(scene.heading);
+  return head.map(line=>sentenceEnding.test(line)?line:line+".");
+}
 export function sceneNarrationText(scene){
+  const head=headingFirst(scene);
+  const body=[scene?.bridge,scene?.text].filter(Boolean).flatMap(narrationUnits);
   const seen=new Set();
-  return [scene?.bridge,scene?.text].filter(Boolean).flatMap(narrationUnits).filter(line=>{
+  const first=head.map(line=>{
+    const key=normalized(line);
+    // If the headline is already inside a complete spoken sentence, move the
+    // whole sentence forward instead of repeating fragments or cutting context.
+    return body.find(unit=>normalized(unit)===key)
+      ??(key.length>=12?body.find(unit=>normalized(unit).includes(key)):null)??line;
+  });
+  return [...first,...body].filter(line=>{
     const key=normalized(line);
     if(!key||seen.has(key))return false;
     seen.add(key);return true;
@@ -334,6 +351,7 @@ export function consultationScenes(result,firstDoor){
               :excerpts(section.body,premium?1:2,type==="saju"?94:premium?(section.key==="love"?275:id==="present"?85:125):170,shown,completeQuotes))
       .map((text,j)=>({...base,art:experienceArt(type,id,section.key)??base.art,key:`${section.key}-${j}`,category:premium?adaptedCategories[section.key]??category[section.key]:undefined,
         heading:!(premium&&id==="closing"&&compactPremium(result))&&j===0&&section.headline&&!normalized(text).includes(normalized(section.headline))&&!text.startsWith(title)?section.headline:undefined,text,
+        ...(premium&&id!=="closing"&&j===0?{spokenPremiumHeadline:true}:{}),
         ...(card?{card}:{}),
         ...(expandedTarot&&card?{tarotExpandedBeat:true}:{}),
         ...(liveTarot&&section.key==="caution"?{title:"헷갈리기 쉬운 신호"}:liveTarot&&section.key==="advice"?{title:"나에게 맞는 길을 고르는 법"}:{})})));
