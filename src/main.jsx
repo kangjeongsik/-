@@ -1,3 +1,4 @@
+import {guidanceVoiceScreen} from "./film-voice-lifecycle.js";
 import {foreignLanguage,intlProducts,entryCopy,publicLocaleEnabled} from "./locale-entry.js";
 import {confirmLocaleVoice} from "./foreign-guidance.js";
 import {prepareLanguageDevice,waitForLocaleVoice} from "./locale-devices.js";
@@ -397,6 +398,7 @@ const reportReadyToPresent=Boolean(preludeDone&&result?.report&&!result.partial&
   (premiumAlreadyPlaying||voiceGateOpen));
 useEffect(()=>{
   if(screen!=="loading"||!reportReadyToPresent||(!foreign&&result.type==="annual"))return;
+  if(result.type==="premium"&&premiumAlreadyPlaying)console.info("[FORTUNE FILM]",{product:"premium",stage:"full-report-handoff",voiceState:narration.state});
   stopBgm();setScreen("result");
 },[screen,reportReadyToPresent,foreign,result?.type]);
 function stopVoice(){narration.stop();stopFixedVoice();}
@@ -952,9 +954,11 @@ useEffect(()=>{
   return()=>document.removeEventListener("visibilitychange",sync);
 },[lobbyAudio,ambientActive,lobbyUnlocked,lobbyMusicAllowed,lobbyVolume,duck]);
 useEffect(()=>{storySpeechChanged(voiceActive);if(tarotActive)tarotAudio.musicVolume(musicVolume/.025,voiceActive);},[voiceActive,musicVolume,tarotActive]);
-const guidanceScreen=intro?"intro":screen;
+const guidanceScreen=guidanceVoiceScreen({screen,intro,premiumPlaying:premiumAlreadyPlaying});
 useEffect(()=>{
   if(mobileView||foreign||screen==="language")return;
+  // The mounted film owns narration; clearing fixed lobby audio must not cancel its cue.
+  if(guidanceScreen==="premium-film"){stopFixedVoice();return;}
   if(guidanceScreen==="intro"||guidanceScreen==="result"||guidanceScreen==="loading"&&!consultationVoice){stopVoice();return;}
   const cue=guidanceForScreen(screen,p?.[0]);
   if(screen==="attract"&&finishing.current){finishing.current=false;playGuidance("finish");}

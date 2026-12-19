@@ -1,3 +1,4 @@
+import {filmVoiceDeadline,filmVoiceGate,filmVoiceStartDeadlineMs} from "./film-voice-lifecycle.js";
 import {AnalysisWaitLoop} from "./analysis-wait-loop.jsx";
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import {artwork,TarotFace} from "./kiosk-design";
@@ -269,14 +270,26 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const waiting=result.partial&&!next&&!scene?.finale&&(!scene?.fork||routeSelectionPending||result.failed);
   const [arrived,setArrived]=useState(null);
   const [finishedVoiceCue,setFinishedVoiceCue]=useState(null);
+  const [voiceStartExpiredCue,setVoiceStartExpiredCue]=useState(null);
   const voiceRun=useRef(0);
   const voiceCue=scene?.key?"film:"+result.type+":"+scene.key+(tarotDoorReady?":"+tarotEnding.id:""):null;
   const expectsVoice=Boolean(voice&&script&&!scene?.clip&&!scene?.fork&&!scene?.finale&&(!tarotDoors||tarotDoorReady));
-  const sameVoiceCue=Boolean(voiceCue&&narration.sceneId===voiceCue);
-  const speaking=expectsVoice&&sameVoiceCue&&narration.state==="playing";
-  const voiceFailed=expectsVoice&&(!narration.enabled||sameVoiceCue&&["unavailable","blocked","failed"].includes(narration.state));
-  const voiceFinished=expectsVoice&&finishedVoiceCue===voiceCue;
-  const revealReading=!expectsVoice||speaking||voiceFinished;
+  const {speaking,failed:voiceFailed,finished:voiceFinished,reveal:revealReading}=filmVoiceGate({
+    expectsVoice,voiceCue,sceneId:narration.sceneId,enabled:narration.enabled,state:narration.state,
+    finishedCue:finishedVoiceCue,expiredCue:voiceStartExpiredCue
+  });
+  useEffect(()=>{
+    if(!premium||!playing||!expectsVoice||!voiceCue||speaking||voiceFinished||voiceFailed)return;
+    const timer=setTimeout(()=>{
+      const now=callbacks.current;
+      const deadline=filmVoiceDeadline({sceneId:now.sceneId,state:now.state,voiceCue});
+      if(!deadline)return;
+      setVoiceStartExpiredCue(voiceCue);
+      if(deadline.stop)now.stop();
+      console.info("[FORTUNE FILM]",{product:result.type,stage:"voice-start-deadline",sameCue:now.sceneId===voiceCue});
+    },filmVoiceStartDeadlineMs);
+    return ()=>clearTimeout(timer);
+  },[premium,playing,expectsVoice,voiceCue,speaking,voiceFinished,voiceFailed]);
   const unresolvedFork=firstDoor?-1:scenes.findIndex(item=>item.fork);
   const upcoming=(unresolvedFork>=current?scenes.slice(current+1,unresolvedFork):scenes.slice(current+1)).find(item=>item.clip);
   const upcomingClip=upcoming&&(upcoming.source??videoSource(upcoming.clip));
@@ -555,6 +568,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
       {narration.brandScene&&voice&&narration.state==="playing"&&<small className="film-voice-source" aria-label="풀이 낭독 음성">봄이소리 낭독 중</small>}
       {expectsVoice&&!revealReading&&<div className="film-status" role="status">
         {voiceFailed?"상담 음성을 불러오지 못했어요. 접수와 이 장면은 그대로 유지됩니다. 직원에게 알려 주세요.":"상담 음성을 준비하고 있어요."}
+        {premium&&voiceFailed&&<button type="button" onClick={()=>finish(true)}>접수 보존하고 상담 종료</button>}
       </div>}
       {!voiceFailed&&next&&!(premium&&result.partial)&&!routeSelectionPending&&(!scene?.fork||firstDoor)&&(!tarotDoors||tarotEnding)&&<nav className="consultation-bottom-action" aria-label="장면 이동">
         <ConsultationSkip onClick={()=>tarotOpening?revealTarotDoor(tarotEnding.id):move(next)}/>
