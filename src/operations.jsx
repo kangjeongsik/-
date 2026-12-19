@@ -13,6 +13,8 @@ const menus={
   sales:[["leads","영업 관리"]],
   tester:[["test","테스트 결제 내역"]]
 };
+const hqMainMenu=[["home","요약"],["sales","매출"],["settlement","정산"],["devices","키오스크"]];
+const hqMainKeys=new Set(hqMainMenu.map(([key])=>key));
 const stages={inquiry:"입점 상담",contract:"계약",installation:"설치 예정",installed:"설치 완료",closed:"종료"};
 const roles={hq:"본사",owner:"점주",sales:"영업",tester:"테스트 전용"};
 const states={pending:"예정",confirmed:"확정",paid:"지급 완료",refund:"환불",cancel:"취소",mock:"모의 결제"};
@@ -101,25 +103,9 @@ function Dashboard({data,navigate}){
   const isHq=data.role==="hq";
   const daily=group(rows.map(row=>({...row,day:day(row.date)})),"day").sort((a,b)=>a.label.localeCompare(b.label));
   const max=Math.max(1,...daily.map(item=>Math.abs(item.total)));
-  const storeRows=useMemo(()=>mobileStoreSales(data.storeSales,rows),[data.storeSales,rows]);
-  return <>
-    <div className="ops-filters">
-      <label>조회 기간<select aria-label="조회 기간" value={preset} onChange={e=>setPreset(e.target.value)}>
-        <option value="today">오늘</option><option value="week">이번 주</option><option value="month">이번 달</option><option value="custom">기간 선택</option>
-      </select></label>
-      {preset==="custom"&&<><label>시작일<input type="date" value={custom.start} max={custom.end||undefined} onChange={e=>setCustom({...custom,start:e.target.value})}/></label>
-        <label>종료일<input type="date" value={custom.end} min={custom.start||undefined} onChange={e=>setCustom({...custom,end:e.target.value})}/></label></>}
-    </div>
-    <Metrics items={[["총매출",won(gross(rows))],["순매출",won(rows.reduce((sum,row)=>sum+net(row),0))],["판매 건수",number(rows.length)],
-      ["정산 예정",won(settlementAmount(rows,"pending"))],["정산 확정",won(settlementAmount(rows,"confirmed"))],["지급 완료",won(settlementAmount(rows,"paid"))]]}/>
-    {isHq&&<Metrics items={[["매장 수",number(data.stores.length)],["기기 수",number(data.devices.length)],["최근 장애 기록 기기",number(data.devices.filter(faultState).length)]]}/>}
-    {isHq&&<Panel title="점포별 매출" tools={<div className="ops-mobile-actions"><button type="button" onClick={()=>navigate("devices")}>키오스크 관리</button><button type="button" onClick={()=>navigate("catalog")}>상품 설정</button></div>}>
-      <div className="ops-store-cards">{storeRows.map(store=><button type="button" key={store.id} className="ops-store-card"
-        onClick={()=>navigate("sales",store.id,period)} aria-label={store.name+" 매출 상세"}>
-        <strong>{store.name}</strong><span className="ops-store-net">{won(store.net)}</span><span>순매출 · {number(store.count)}건</span>
-        <small>총매출 {won(store.gross)} · 상세 보기 →</small></button>)}</div>
-      {!storeRows.length&&<p className="ops-empty">등록된 점포가 없습니다.</p>}
-    </Panel>}
+  const salesNet=rows.reduce((sum,row)=>sum+net(row),0);
+  const storeRows=useMemo(()=>mobileStoreSales(data.storeSales??[],rows),[data.storeSales,rows]);
+  const detail=(
     <div className="ops-columns">
       <Panel title="일별 순매출">
         {daily.length?<ul className="ops-chart">{daily.map(item=><li key={item.key}><span>{item.label}</span>
@@ -129,6 +115,33 @@ function Dashboard({data,navigate}){
         <Table label="상품별 판매" columns={[["상품","label",productLabel],["건수","count",number],["총매출","gross",won],["순매출","total",won]]} rows={group(rows,"productKey")}/>
       </Panel>
     </div>
+  );
+  return <>
+    <div className="ops-filters">
+      <label>조회 기간<select aria-label="조회 기간" value={preset} onChange={e=>setPreset(e.target.value)}>
+        <option value="today">오늘</option><option value="week">이번 주</option><option value="month">이번 달</option><option value="custom">기간 선택</option>
+      </select></label>
+      {preset==="custom"&&<><label>시작일<input type="date" value={custom.start} max={custom.end||undefined} onChange={e=>setCustom({...custom,start:e.target.value})}/></label>
+        <label>종료일<input type="date" value={custom.end} min={custom.start||undefined} onChange={e=>setCustom({...custom,end:e.target.value})}/></label></>}
+    </div>
+    {isHq?<div className="ops-pos-summary" aria-label="선택한 기간의 매출과 정산">
+      <div className="ops-pos-card ops-pos-primary"><span>순매출</span><strong>{won(salesNet)}</strong><small>취소·환불 반영</small></div>
+      <div className="ops-pos-card"><span>총매출</span><strong>{won(gross(rows))}</strong><small>판매 {number(rows.length)}건</small></div>
+      <button type="button" className="ops-pos-card" onClick={()=>navigate("settlement","",period)}><span>정산 예정</span><strong>{won(settlementAmount(rows,"pending"))}</strong><small>정산 내역 보기 →</small></button>
+    </div>:<Metrics items={[["총매출",won(gross(rows))],["순매출",won(salesNet)],["판매 건수",number(rows.length)],
+      ["정산 예정",won(settlementAmount(rows,"pending"))],["정산 확정",won(settlementAmount(rows,"confirmed"))],["지급 완료",won(settlementAmount(rows,"paid"))]]}/>}
+    {isHq&&<Panel title="점포별 매출" tools={<div className="ops-mobile-actions"><button type="button" onClick={()=>navigate("devices")}>키오스크 관리</button><button type="button" onClick={()=>navigate("catalog")}>상품 설정</button></div>}>
+      <div className="ops-store-cards">{storeRows.map(store=><button type="button" key={store.id} className="ops-store-card"
+        onClick={()=>navigate("sales",store.id,period)} aria-label={store.name+" 매출 상세"}>
+        <strong>{store.name}</strong><span className="ops-store-net">{won(store.net)}</span><span>순매출 · {number(store.count)}건</span>
+        <small>총매출 {won(store.gross)} · 상세 보기 →</small></button>)}</div>
+      {!storeRows.length&&<p className="ops-empty">등록된 점포가 없습니다.</p>}
+    </Panel>}
+    {isHq?<details className="ops-advanced ops-pos-detail"><summary>매출 분석 더 보기</summary>
+      <Metrics items={[["정산 확정",won(settlementAmount(rows,"confirmed"))],["지급 완료",won(settlementAmount(rows,"paid"))],
+        ["매장",number(data.stores.length)],["기기",number(data.devices.length)],["장애 기록",number(data.devices.filter(faultState).length)]]}/>
+      {detail}
+    </details>:detail}
   </>;
 }
 function Select({label,values,value,onChange,disabled}){
@@ -483,8 +496,8 @@ function OperationsInstall({model}){
 
 export function Operations(){
   const installModel=useOperationsInstall();
-  const [salesFilters,setSalesFilters]=useState(null);
-  const navigate=(key,store,period)=>{setSalesFilters(key==="sales"&&store?{store,...period}:null);setView(key);setError("");};
+  const [recordFilters,setRecordFilters]=useState(null);
+  const navigate=(key,store,period)=>{setRecordFilters((key==="sales"||key==="settlement")&&period?{store,...period}:null);setView(key);setError("");};
   const [data,setData]=useState(null),[view,setView]=useState("home"),[access,setAccess]=useState(null);
   const [username,setUsername]=useState(""),[password,setPassword]=useState(""),[credential,setCredential]=useState("");
   const [error,setError]=useState(""),[busy,setBusy]=useState(false),[enrolled,setEnrolled]=useState(false);
@@ -548,24 +561,34 @@ export function Operations(){
   </div></main>;
   const menu=menus[data.role];
   const [selected,title]=menu.find(([key])=>key===view)??menu[0];
-  return <div className="ops-shell">
+  const isHq=data.role==="hq";
+  return <div className={"ops-shell"+(isHq?" ops-pos":"")}>
     <aside className="ops-sidebar">
       <div className="ops-brand">FORTUNE <small>운영관리</small></div>
       <div className="ops-role">{roles[data.role]}{data.storeId?" · "+data.storeId:""}</div>
-      <nav aria-label="운영 메뉴">{menu.map(([key,label])=><button type="button" key={key} aria-current={key===selected?"page":undefined}
+      <nav aria-label="운영 메뉴" className={isHq?"ops-pos-nav":undefined}>{(isHq?hqMainMenu:menu).map(([key,label])=><button type="button" key={key} aria-current={key===selected?"page":undefined}
         onClick={()=>navigate(key)}>{label}</button>)}</nav>
-      {!(access?.ownerDevicePin&&data.role==="owner")&&<button type="button" onClick={()=>{setError("");setChanging(true);}}>비밀번호 변경</button>}
-      <button type="button" className="ops-logout" disabled={busy} onClick={()=>void run(async()=>{await request("logout");setData(null);setUsername("");})}>로그아웃</button>
+      {isHq?<details className="ops-pos-more" key={hqMainKeys.has(selected)?"core":"more"} open={!hqMainKeys.has(selected)||undefined}>
+        <summary>더 보기</summary>
+        <nav aria-label="추가 운영 메뉴">{menu.filter(([key])=>!hqMainKeys.has(key)).map(([key,label])=><button type="button" key={key} aria-current={key===selected?"page":undefined}
+          onClick={()=>navigate(key)}>{label}</button>)}
+          <button type="button" onClick={()=>{setError("");setChanging(true);}}>비밀번호 변경</button>
+          <button type="button" className="ops-logout" disabled={busy} onClick={()=>void run(async()=>{await request("logout");setData(null);setUsername("");})}>로그아웃</button>
+        </nav>
+      </details>:<>
+        {!(access?.ownerDevicePin&&data.role==="owner")&&<button type="button" onClick={()=>{setError("");setChanging(true);}}>비밀번호 변경</button>}
+        <button type="button" className="ops-logout" disabled={busy} onClick={()=>void run(async()=>{await request("logout");setData(null);setUsername("");})}>로그아웃</button>
+      </>}
     </aside>
     <main className="ops-main">
-      <div className="ops-top"><div><p>{roles[data.role]} 워크스페이스</p><h1>{title}</h1></div>
+      <div className="ops-top"><div><p>{roles[data.role]} 워크스페이스</p><h1>{isHq&&selected==="home"?"운영 요약":title}</h1></div>
         <button type="button" disabled={busy} onClick={()=>void run(refresh)}>새로고침</button></div>
       {data.fixture&&<p className="ops-banner" role="status">로컬 합성 데이터로 운영 기능을 확인하고 있습니다.</p>}
       {error&&<p role="alert" className="ops-alert">{error}</p>}
       {selected==="home"&&<><OperationsInstall model={installModel}/><Dashboard data={data} navigate={navigate}/></>}
       {selected==="test"&&<TestTransactionHistory transactions={data.testTransactions??[]} showTitle={false}/>}
       {["stores","devices"].includes(selected)&&<Directory key={selected} data={data} devices={selected==="devices"} run={run} refresh={refresh} busy={busy}/>}
-      {["sales","settlement"].includes(selected)&&<Records key={selected} data={data} settlement={selected==="settlement"} initialFilters={selected==="sales"?salesFilters:null} request={request} run={run} busy={busy} refresh={refresh}/>}
+      {["sales","settlement"].includes(selected)&&<Records key={selected} data={data} settlement={selected==="settlement"} initialFilters={recordFilters} request={request} run={run} busy={busy} refresh={refresh}/>}
       {selected==="catalog"&&<Catalog data={data} run={run} refresh={refresh} busy={busy}/>}
       {selected==="leads"&&<Leads data={data} run={run} refresh={refresh} busy={busy}/>}
       {selected==="costs"&&<Costs data={data} run={run} refresh={refresh} busy={busy}/>}

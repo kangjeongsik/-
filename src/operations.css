@@ -70,3 +70,32 @@
 
 .ops-install{margin:0 0 14px}.ops-install p{font-size:14px;line-height:1.55;margin:.55em 0 0}.ops-mobile-actions{display:flex;gap:8px;flex-wrap:wrap}.ops-store-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:10px}.ops-shell .ops-store-card{display:grid;gap:5px;text-align:left;padding:14px;min-width:0}.ops-store-card :is(strong,span,small){overflow-wrap:anywhere}.ops-store-net{font-size:23px;color:var(--ops-blue);font-weight:750}
 @media(max-width:680px){.ops-mobile-actions>button,.ops-install>button{min-height:44px}.ops-panel-head{flex-wrap:wrap}.ops-store-cards{grid-template-columns:1fr}}
+
+.ops-pos{--ops-ink:#14283e;--ops-muted:#465e73;--ops-line:#d7e1ea;--ops-blue:#164b69;background:#f0f4f7}
+.ops-pos .ops-sidebar{background:#102d43}
+.ops-pos .ops-sidebar nav button[aria-current]{background:#24637b}
+.ops-pos-more summary{padding:9px 12px;cursor:pointer;font-weight:700}
+.ops-pos-more nav{margin-top:6px}
+.ops-pos-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 16px}
+.ops-pos .ops-pos-card{display:grid;align-content:start;gap:4px;min-width:0;padding:14px;text-align:left;border:1px solid var(--ops-line);border-radius:12px;background:#fff;color:var(--ops-ink)}
+.ops-pos .ops-pos-primary{background:#163c53;color:#fff;border-color:#163c53}
+.ops-pos-card span{font-size:14px;font-weight:700}
+.ops-pos-card strong{font-size:clamp(18px,2.6vw,28px);line-height:1.2;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.ops-pos-card small{font-size:12px}
+.ops-pos-detail{margin-bottom:18px}
+.ops-pos-detail summary{display:list-item;padding:12px 14px;border:1px solid var(--ops-line);background:#fff;border-radius:10px;cursor:pointer;font-weight:700}
+.ops-pos-detail[open] summary{margin-bottom:12px}
+.ops-pos .ops-store-card{grid-template-columns:minmax(0,1fr) max-content;align-items:center}
+.ops-pos .ops-store-card small{text-align:right}
+@media(max-width:680px){
+  .ops-pos .ops-sidebar{padding:10px 12px;gap:4px}
+  .ops-pos .ops-role{display:none}
+  .ops-pos .ops-pos-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;overflow:visible}
+  .ops-pos .ops-pos-nav button{min-height:44px;width:100%;text-align:center;padding-inline:4px}
+  .ops-pos-more summary{padding:8px 4px}
+  .ops-pos-more nav{flex-wrap:wrap}
+  .ops-pos-summary{gap:6px}
+  .ops-pos .ops-pos-card{padding:9px 6px}
+  .ops-pos-card strong{font-size:clamp(14px,4.8vw,22px)}
+  .ops-pos-card span,.ops-pos-card small{font-size:12px}
+}
