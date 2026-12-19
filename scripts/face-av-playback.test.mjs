@@ -148,3 +148,55 @@ test("voice API failure keeps subtitle held and offers the existing report exit"
  assert.equal(theater.holdForVoice,true);assert.equal(theater.index,-1);
  assert.equal(theater.voiceUnavailable,true);assert.equal(finishes.length,0);
 });
+
+test("unexpected visible pause after voice starts resumes the same clip without a new request",async t=>{
+ const {tick,byType,host,finishes}=cabinet(t);
+ let tries=0, requests=0;
+ t.mock.method(globalThis,"fetch",async()=>{requests++;return {ok:true,json:async()=>({advisor:"female",clips:[{audio:"AA==",cues:[{start:0,end:2},{start:2,end:4}]}]})};});
+ host.play=function(){this.paused=false;++tries;return Promise.resolve();};
+ tick(100);await new Promise(r=>setImmediate(r));renderer.flushPassiveEffects();
+ byType("audio").onLoadedMetadata();
+ const source=host.src;
+ host.currentTime=1.1;byType("audio").onTimeUpdate();renderer.flushPassiveEffects();
+ host.paused=true;byType("audio").onPause();renderer.flushPassiveEffects();
+ tick(1500);await new Promise(r=>setImmediate(r));renderer.flushPassiveEffects();
+ assert.equal(tries,2);assert.equal(requests,1);assert.equal(host.src,source);
+ assert.equal(byType("theater").index,-1); // return only when the media clock moves
+ byType("audio").onLoadedMetadata();
+ assert.ok(host.currentTime>=.9&&host.currentTime<1.1);
+ host.currentTime=1.25;byType("audio").onTimeUpdate();renderer.flushPassiveEffects();
+ assert.equal(byType("theater").index,0);
+ host.currentTime=2.4;byType("audio").onTimeUpdate();renderer.flushPassiveEffects();
+ assert.equal(byType("theater").index,1);
+ host.ended=true;host.paused=true;byType("audio").onPause();byType("audio").onEnded();
+ renderer.flushPassiveEffects();tick(1500);
+ assert.equal(tries,2);assert.equal(finishes.length,1);
+});
+
+test("muting within the unexpected-pause recovery window cancels media retry",async t=>{
+ const {tick,byType,host}=cabinet(t);
+ let tries=0;
+ host.play=function(){this.paused=false;++tries;return Promise.resolve();};
+ tick(100);await new Promise(r=>setImmediate(r));renderer.flushPassiveEffects();
+ byType("audio").onLoadedMetadata();
+ host.currentTime=.8;byType("audio").onTimeUpdate();renderer.flushPassiveEffects();
+ host.paused=true;byType("audio").onPause();
+ byType("theater").onMute();renderer.flushPassiveEffects();tick(1500);
+ assert.equal(tries,1);assert.equal(byType("theater").voiceEnabled,false);
+});
+
+test("a spontaneous browser resume restores the running watchdog without reloading audio",async t=>{
+ const {tick,byType,host}=cabinet(t);
+ let tries=0;
+ host.play=function(){this.paused=false;++tries;return Promise.resolve();};
+ tick(100);await new Promise(r=>setImmediate(r));renderer.flushPassiveEffects();
+ byType("audio").onLoadedMetadata();
+ host.currentTime=.8;byType("audio").onTimeUpdate();renderer.flushPassiveEffects();
+ host.paused=true;byType("audio").onPause();renderer.flushPassiveEffects();
+ assert.equal(byType("theater").audio,false);
+ tick(200);host.paused=false;host.currentTime=1;byType("audio").onTimeUpdate();renderer.flushPassiveEffects();
+ assert.equal(byType("theater").audio,true);
+ tick(1300);assert.equal(tries,1);
+ tick(12500);await new Promise(r=>setImmediate(r));renderer.flushPassiveEffects();
+ assert.equal(tries,2);
+});

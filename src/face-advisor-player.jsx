@@ -7,6 +7,7 @@ import {photoStoryCaptionSchedule} from "./photo-stage-cues.js";
 import {speakPhotoNarration} from "./photo-narration-voice.js";
 
 const playbackStartLimitMs=10000;
+const unexpectedPauseGraceMs=700;
 
 export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portrait,capturedPhoto,sound,onVoiceChange,volume,advisor,onReport,onVoiceUnavailableReport=onReport,onComplete=onReport,onPlaybackComplete=onComplete,focusRef}){
   const [shown,setShown]=useState(0),[playing,setPlaying]=useState(false),[mode,setMode]=useState(request?"idle":"unavailable");
@@ -15,6 +16,7 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
   const media=useRef(null),sharedHost=useRef(null),eventHandlers=useRef({}),loaded=useRef([]),pending=useRef(null),clipIndex=useRef(-1),seekTarget=useRef(null);
   const recoveryUsed=useRef(new Set()),recovering=useRef(false),cueStart=useRef(null),deviceVoice=useRef(false),localTimer=useRef(null);
   const active=useRef(0),run=useRef(0),startup=useRef(null),wantsVoice=useRef(sound),callbacks=useRef({});
+  const confirmedRun=useRef(null), pauseRecovery=useRef(null);
   const {scenes}=consultation,profile=faceAdvisors[report.faceAdvisorId];
   const enabled=Boolean(sound&&!captionOnly);
   const holdForVoice=enabled&&!voiceStarted;
@@ -25,7 +27,8 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
   }};
   function move(index){active.current=index;setShown(index);}
   function stopAudio(){
-    run.current++;clearTimeout(startup.current);startup.current=null;clearTimeout(localTimer.current);localTimer.current=null;
+    run.current++;confirmedRun.current=null;clearTimeout(pauseRecovery.current);pauseRecovery.current=null;
+    clearTimeout(startup.current);startup.current=null;clearTimeout(localTimer.current);localTimer.current=null;
     if(deviceVoice.current)window.speechSynthesis?.cancel();
     media.current?.pause();setPlaying(false);
   }
@@ -90,6 +93,7 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
     if(!el||!found||document.hidden||!wantsVoice.current)return;
     if(deviceVoice.current){stopAudio();deviceVoice.current=false;}
     const token=++run.current;
+    confirmedRun.current=null;clearTimeout(pauseRecovery.current);pauseRecovery.current=null;
     if(!resume||clipIndex.current!==found.file){
       const start=restartAt??found.point.start;cueStart.current=start;setVoiceStarted(false);
       if(clipIndex.current!==found.file){
@@ -184,7 +188,7 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
     };
     document.addEventListener("visibilitychange",visibility);
     return ()=>{
-      clearTimeout(startup.current);clearTimeout(localTimer.current);run.current++;pending.current?.abort();pending.current=null;el?.pause();
+      clearTimeout(startup.current);clearTimeout(localTimer.current);clearTimeout(pauseRecovery.current);confirmedRun.current=null;run.current++;pending.current?.abort();pending.current=null;el?.pause();
       if(deviceVoice.current)window.speechSynthesis?.cancel();
       document.removeEventListener("visibilitychange",visibility);
       for(const clip of loaded.current)URL.revokeObjectURL(clip.url);
@@ -234,13 +238,30 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
       cueStart.current=null;setVoiceStarted(true);
     }
     clearTimeout(startup.current);startup.current=null;
+    confirmedRun.current=run.current;clearTimeout(pauseRecovery.current);pauseRecovery.current=null;
+    setPlaying(true);
     const point=clip.points.findLast(cue=>cue.start<=el.currentTime+.025);
     if(point&&active.current!==point.index)move(point.index);
+  }
+  function handlePause(){
+    const el=media.current,token=run.current,file=clipIndex.current;
+    if(!el?.paused)return;
+    setPlaying(false);
+    // A system pause need not dispatch an error; the running-media watchdog
+    // stops after pause. Only an already advancing clip may recover here.
+    if(confirmedRun.current!==token||document.hidden||!wantsVoice.current||el.ended
+      ||el.seeking||seekTarget.current||recovering.current||deviceVoice.current||pauseRecovery.current!==null)return;
+    pauseRecovery.current=setTimeout(()=>{
+      pauseRecovery.current=null;
+      if(token===run.current&&clipIndex.current===file&&media.current===el&&el.paused
+        &&!el.ended&&!el.seeking&&!document.hidden&&wantsVoice.current)recoverCurrent();
+    },unexpectedPauseGraceMs);
   }
   function finish(){
     // An already-queued ended event can fire after a skip loads/seeks a
     // different cue. Advance only if the current element actually ended.
     if(!loaded.current[clipIndex.current]||!wantsVoice.current||!media.current?.ended||media.current.seeking||startup.current!==null||seekTarget.current)return;
+    confirmedRun.current=null;clearTimeout(pauseRecovery.current);pauseRecovery.current=null;
     setPlaying(false);
     const next=loaded.current[clipIndex.current+1]?.points[0];
     if(next){move(next.index);playCurrent();}
@@ -251,7 +272,7 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
     enabled&&mode==="loading"?(slow?"상담가 음성 준비가 길어지고 있어요. 음성이 준비되면 자동으로 시작합니다.":"상담가 음성을 준비 중이에요. 음성 생성에는 풀이 대본만 ElevenLabs로 전송됩니다."):
     enabled&&mode==="blocked"?"상담 음성을 다시 연결하고 있어요.":
     holdForVoice?"상담 음성을 준비하고 있어요. 음성이 시작되면 첫 장면과 자막이 함께 나와요.":"";
-  eventHandlers.current={timeupdate:updateCue,ended:finish,pause:()=>{if(media.current?.paused)setPlaying(false);},
+  eventHandlers.current={timeupdate:updateCue,ended:finish,pause:handlePause,
     canplay:()=>eventHandlers.current.loadedmetadata?.(),
     error:()=>{if(loaded.current[clipIndex.current]&&wantsVoice.current)recoverCurrent();},loadedmetadata:()=>{
         const target=seekTarget.current;
