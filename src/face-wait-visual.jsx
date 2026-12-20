@@ -28,7 +28,7 @@ function anchoredRegions(geometry,crop){
   return [[key,{center,paths}]];
  }));
 }
-export function FaceWaitVisual({photo,ready=false}){
+export function FaceWaitVisual({photo,ready=false,allowDecorativeMedia=false}){
  const id=useId().replace(/[^a-zA-Z0-9_-]/g,"");
  const crop=useMemo(()=>faceDisplayCrop(photo.aspect,photo.geometry?.bounds,.84),[photo.aspect,photo.geometry]);
  const regions=useMemo(()=>anchoredRegions(photo.geometry,crop),[photo.geometry,crop]);
@@ -63,7 +63,7 @@ export function FaceWaitVisual({photo,ready=false}){
  const origin={width:100/crop.w+"%",height:100/crop.h+"%",left:-100*crop.x/crop.w+"%",top:-100*crop.y/crop.h+"%"};
  const pathStyle=a?{"--face-wait-focus-y":(a.y*100)+"%"}:{};
  return <>
-  {awaiting&&<CinematicWaitLoop kind="face" onAtmosphere={setWaitAtmosphere}/>}
+  {awaiting&&allowDecorativeMedia&&<CinematicWaitLoop kind="face" onAtmosphere={setWaitAtmosphere}/>}
   <div className="face-wait-motion" data-wait-continues={awaiting||undefined} data-wait-phase={frame.stage} style={pathStyle}>
    <figure className="face-wait-photo" style={{aspectRatio:crop.aspect}}>
     <div className="face-wait-image-plane" style={origin}><img src={photo.image} alt="이번 관상 상담에 사용하는 촬영 사진" draggable="false"/></div>

@@ -8,7 +8,7 @@ import {CapturedFaceFrame} from "./captured-face-frame.jsx";
 import {PhotoConsultationFigure} from "./photo-consultation-figure";
 import {photoStageChapters,photoStageCue} from "./photo-stage-cues";
 import "./photo-consultation-theater.css";
-import {FaceWaitingFilm} from "./face-wait-film.jsx";
+import {FaceWaitVisual} from "./face-wait-visual.jsx";
 
 export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,consultation,scene,index,playing,audio,
   toggle,go,onReport,onComplete=onReport,sample,focusRef,advisor,voiceOptions,voiceEnabled,onMute,onEnable,canStart=true,holdForVoice=false,voiceUnavailable=false}){
@@ -45,6 +45,7 @@ export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,con
   const last=index===consultation.scenes.length-1;
   const stageTitle=kind==="face"?"운명의 거울":"손금의 비밀";
   const speaker=advisor??(kind==="face"?"관상가양반":"손금 보는 명인");
+  const StoryBoard=holdForVoice&&kind==="face"?"div":"figure";
   return <main className="photo-story-theater" data-kind={kind} aria-labelledby={titleId}>
     <header className="photo-story-header">
       <div className="photo-story-brand"><b>FORTUNE</b><h1 id={titleId} tabIndex={-1} ref={focusRef}>{stageTitle}</h1></div>
@@ -70,8 +71,8 @@ export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,con
       </div>
     </header>
     <div className="photo-story-grid">
-      <figure className="photo-story-board" aria-label={holdForVoice?"상담 준비 화면":useLivePhoto?"분석에 사용한 촬영 사진과 초상":useLivePalm?"분석에 사용한 손바닥 촬영 사진":kind==="face"?"관상 부위 안내":"가상 손바닥"}>
-        {holdForVoice?(kind==="face"?<FaceWaitingFilm phase="voice"/>:<div className="photo-story-photo-cleared" aria-hidden="true">FORTUNE</div>):useLivePhoto?<>
+      <StoryBoard className="photo-story-board" aria-label={holdForVoice?"상담 준비 화면":useLivePhoto?"분석에 사용한 촬영 사진과 초상":useLivePalm?"분석에 사용한 손바닥 촬영 사진":kind==="face"?"관상 부위 안내":"가상 손바닥"}>
+        {holdForVoice?(kind==="face"&&capturedPhoto?.image?<FaceWaitVisual photo={capturedPhoto}/>:<div className="photo-story-photo-cleared" aria-hidden="true">FORTUNE</div>):useLivePhoto?<>
           {portraitReady&&capturedPhoto&&<div className="photo-story-media-switch" role="group" aria-label="상담 이미지 선택">
             <button type="button" aria-pressed={!showPortrait} onClick={()=>setUsePortrait(false)}>촬영 사진</button>
             <button type="button" aria-pressed={showPortrait} onClick={()=>setUsePortrait(true)}>AI 기념 초상</button>
@@ -89,7 +90,7 @@ export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,con
           {kind==="face"?<SessionFacePortrait portrait={portrait} regions={regions}/>:<PhotoConsultationFigure kind={kind} hand={report.hand} regions={regions}/>}
           <figcaption>{kind==="face"?"미리보기 · 관상 부위 위치 안내":"가상 손바닥 · 전통 해설 위치 안내"}</figcaption>
         </>}
-      </figure>
+      </StoryBoard>
       <section className="photo-story-reading">
         <div className="photo-story-current">
           {useLivePalm&&<nav className="palm-topic-strip" aria-label="네 가지 손금 바로 듣기">

@@ -1,5 +1,5 @@
 import React from "react";
-import {FaceWaitingFilm} from "./face-wait-film.jsx";
+import {FaceWaitVisual} from "./face-wait-visual.jsx";
 import "./face-analysis-wait.css";
 import "./face-wait-visual.css";
 
@@ -10,7 +10,7 @@ export function FaceAnalysisWait({onCancel,photo,ready=false}){
    <h1 id="face-analysis-title">{ready?"관상 상담으로 이어집니다":"정면 사진을 분석하고 있어요"}</h1>
    <p role="status"><span className="face-analysis-dot" aria-hidden="true"/>{ready?"촬영 결과를 열고 있어요.":"분석이 끝나면 정면 사진을 바탕으로 상담이 시작돼요."}</p>
   </div>
-  <FaceWaitingFilm phase="analysis"/>
+  {photo?.image&&<FaceWaitVisual photo={photo} ready={ready}/>}
   {onCancel&&!ready&&<button type="button" className="photo-secondary" onClick={onCancel}>분석 취소</button>}
  </section>;
 }

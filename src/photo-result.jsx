@@ -77,7 +77,9 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
     "이번에는 맞춤 해설 대본을 준비하지 못했습니다. 이 사진에서 실제로 확인한 부위와 관찰을 먼저 보여 드립니다."):"";
   const hasTheater=!mobile&&consultation?.version===3&&Array.isArray(consultation.scenes)&&consultation.scenes.length>0;
   const [showReport,setShowReport]=useState(false),[showFinale,setShowFinale]=useState(false);
-  const finalePlayed=useRef(false),staffPlaybackDone=useRef(false);
+  const finalePlayed=useRef(false),staffPlaybackDone=useRef(false),playbackEpoch=useRef(0);
+  const activePlaybackEpoch=playbackEpoch.current;
+  const [facePlaybackComplete,setFacePlaybackComplete]=useState(false);
   const stageHeading=useRef(null),reportHeading=useRef(null),transition=useRef(false);
   useEffect(()=>{
     if(!hasTheater||!transition.current)return;
@@ -86,7 +88,11 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
     heading?.focus({preventScroll:true});
     window.scrollTo(0,0);
   },[hasTheater,showReport]);
-  function openReport(open){setShowFinale(false);transition.current=true;setShowReport(open);}
+  function openReport(open){
+    playbackEpoch.current++;
+    if(!open){staffPlaybackDone.current=false;setFacePlaybackComplete(false);}
+    setShowFinale(false);transition.current=true;setShowReport(open);
+  }
   function directReport(){
     if(staffInlineDuringVoice&&!staffPlaybackDone.current){onInlineFaceSkip?.();onFaceTransformSkip?.();openReport(true);return;}
     if(faceTransformation?.image||faceTransformation?.status==="pending"||faceTransformation?.status==="unavailable")completeConsultation();
@@ -121,9 +127,12 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
     report={result.report} consultation={consultation} request={faceVoiceRequest} voiceOutput={faceVoiceOutput} portrait={portrait}
     capturedPhoto={capturedPhoto} sound={sound} onVoiceChange={onVoiceChange} volume={faceVoiceVolume} advisor={advisor}
     onReport={directReport} onVoiceUnavailableReport={()=>openReport(true)} onComplete={staffInlineDuringVoice?directReport:completeConsultation}
-    onPlaybackComplete={()=>{staffPlaybackDone.current=true;completeConsultation();}} focusRef={stageHeading}/>
-    {staffInlineDuringVoice&&(allowInlineFaceTransform||faceTransformation)&&<aside className="face-transform-voice-dock">
-      {allowInlineFaceTransform&&!faceTransformation&&<FaceTransformInline onApply={onInlineFaceTransform} onSkip={onInlineFaceSkip}/>}
+    onPlaybackComplete={()=>{
+      if(!mounted.current||playbackEpoch.current!==activePlaybackEpoch||staffPlaybackDone.current)return;
+      staffPlaybackDone.current=true;setFacePlaybackComplete(true);completeConsultation();
+    }} focusRef={stageHeading}/>
+    {staffInlineDuringVoice&&faceTransformation&&<aside className="face-transform-voice-dock">
+
       {faceTransformation&&<p role="status">{faceTransformation.status==="unavailable"?"사진을 변환하지 못했어요. 풀이는 계속됩니다.":"풀이가 끝난 뒤 사진을 확인할 수 있어요."}</p>}
     </aside>}
   </>;
@@ -148,7 +157,7 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
         </div>}
         {liveFace&&saveError&&<p role="alert">{saveError}</p>}
       </div>
-      {faceTransformInlineMode&&!mobile&&!sample&&allowInlineFaceTransform&&!faceTransformation&&<FaceTransformInline onApply={onInlineFaceTransform} onSkip={onInlineFaceSkip}/>}
+      {faceTransformInlineMode&&facePlaybackComplete&&!mobile&&!sample&&allowInlineFaceTransform&&!faceTransformation&&<FaceTransformInline onApply={onInlineFaceTransform} onSkip={onInlineFaceSkip}/>}
       {faceTransformInlineMode&&!mobile&&faceTransformation?.status==="pending"&&<div role="status"><p>사진 변환 중이에요. 풀이를 계속 읽으셔도 됩니다.</p><button type="button" className="photo-secondary" onClick={onFaceTransformSkip}>사진 변환 취소</button></div>}
       {faceTransformInlineMode&&!mobile&&faceTransformation?.status==="ready"&&faceTransformation.image&&<FaceTransformFinale transformation={faceTransformation} onContinue={finishTransform}/>}
       {staffInlineDuringVoice&&faceTransformation?.status==="ready"&&faceTransformation.share&&<button type="button" className="photo-secondary" disabled={preparingQr} onClick={async()=>{
