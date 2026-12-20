@@ -1,3 +1,4 @@
+import {premiumCareerGuidance} from "./premium-career-flow.js";
 import {compactPremiumChapters,compactPremiumVersion} from "../src/premium-compact.js";
 import {contextualRules,minorRule} from "./trend-context.js";
 import {customerReadingText,premiumCustomerVoice,premiumChapterBoundaries,premiumCareerGrounding,premiumMonthlyBridge,premiumMonthlyContinuity,premiumReviewBlock,unclearCustomerReading} from "./reading-quality-review.js";
@@ -183,7 +184,7 @@ ${template}${group.keys.some(key=>Object.hasOwn(doorCues,key))?"\n재물·전환
     "";
   const timingPacing=prepared.filmEdition&&group.id==="timing"?
     "\n[QR 시기편 분량] 모든 세부 시기·핵심 근거·행동은 그대로 포함한다. 큰 흐름 본문은 220~270자, 각 세부 제목은 약 30자. 세부 본문은 decade 각각 250~275자, annual 각각 125~145자, monthly 각각 150~170자를 목표로 한다. 앞편과 세부 항목 사이에 반복을 만들지 않는다.":"";
-  return {schema,instructions:instructions+guidance+customerEditorial(prepared)+shortFilm+timingPacing+reviewBudget+(timingRetry?
+  return {schema,instructions:instructions+guidance+customerEditorial(prepared)+shortFilm+timingPacing+reviewBudget+premiumCareerGuidance(prepared,group.keys)+(timingRetry?
     "\n직전 시도 분량에 적용할 교정: "+timingRetry+". 길게 나온 편은 도입과 반복되는 문장을 덜고 모든 세부 키와 각 핵심 근거·행동은 남긴다. 잰 분량과 목표는 참고이며, 날짜·월 라벨·조판을 본문에 쓰지 않는다."
     :"")+(retryGuide?"\n"+retryGuide:""),input:{...evidence,charts:natalCharts,
     ...(yearOpening?{currentYearForOpening:yearOpening,monthlyBridge:premiumMonthlyBridge(timing,focus.months)}:{}),life,today:prepared.today,
