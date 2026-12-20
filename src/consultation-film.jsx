@@ -599,6 +599,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
       {narration.brandScene&&voice&&narration.state==="playing"&&<small className="film-voice-source" aria-label="풀이 낭독 음성">봄이소리 낭독 중</small>}
       {expectsVoice&&!revealReading&&(!chapterStill||voiceFailed)&&<div className="film-status" role="status">
         {voiceFailed?(canRetryCoupleVoice?"상담 음성이 멈췄어요. 이 장면 음성을 다시 연결하거나 접수를 보존하고 종료할 수 있어요. 다시 결제하지 마세요.":result.type==="couple"?"상담 음성을 다시 연결할 수 없어요. 종료해도 접수는 보존됩니다. 이어서 보려면 운영자에게 문의해 주세요. 다시 결제하지 마세요.":"상담 음성을 불러오지 못했어요. 접수와 이 장면은 그대로 유지됩니다. 직원에게 알려 주세요."):voicePrepLabel}
+        {voiceFailed&&!result.partial&&(result.type==="saju"||result.type==="tarot")&&<button type="button" onClick={()=>finish(true)}>결제 내역을 보존하고 처음으로</button>}
         {premium&&voiceFailed&&<button type="button" onClick={()=>finish(true)}>접수 보존하고 상담 종료</button>}
         {result.type==="couple"&&voiceFailed&&<div className="couple-voice-recovery">{canRetryCoupleVoice&&<button type="button" onClick={()=>{void narration.unlock?.();setCoupleVoiceRetry(count=>count+1);}}>같은 장면 음성 다시 듣기</button>}<button type="button" onClick={()=>finish(true)}>접수를 보관하고 시작 화면으로</button></div>}
       </div>}
