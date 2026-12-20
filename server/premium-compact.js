@@ -1,3 +1,4 @@
+import {premiumSpokenFlowVersion,premiumSpokenGuidance} from "./premium-spoken-flow.js";
 import {premiumCareerGuidance} from "./premium-career-flow.js";
 import {compactPremiumChapters,compactPremiumVersion} from "../src/premium-compact.js";
 import {contextualRules,minorRule} from "./trend-context.js";
@@ -186,7 +187,7 @@ ${template}${group.keys.some(key=>Object.hasOwn(doorCues,key))?"\n재물·전환
     "\n[QR 시기편 분량] 모든 세부 시기·핵심 근거·행동은 그대로 포함한다. 큰 흐름 본문은 220~270자, 각 세부 제목은 약 30자. 세부 본문은 decade 각각 250~275자, annual 각각 125~145자, monthly 각각 150~170자를 목표로 한다. 앞편과 세부 항목 사이에 반복을 만들지 않는다.":"";
   return {schema,instructions:instructions+guidance+customerEditorial(prepared)+shortFilm+timingPacing+reviewBudget+premiumCareerGuidance(prepared,group.keys)+(timingRetry?
     "\n직전 시도 분량에 적용할 교정: "+timingRetry+". 길게 나온 편은 도입과 반복되는 문장을 덜고 모든 세부 키와 각 핵심 근거·행동은 남긴다. 잰 분량과 목표는 참고이며, 날짜·월 라벨·조판을 본문에 쓰지 않는다."
-    :"")+(retryGuide?"\n"+retryGuide:""),input:{...evidence,charts:natalCharts,
+    :"")+(retryGuide?"\n"+retryGuide:"")+(prepared.premiumSpokenFlow===premiumSpokenFlowVersion?premiumSpokenGuidance(group.keys):""),input:{...evidence,charts:natalCharts,
     ...(yearOpening?{currentYearForOpening:yearOpening,monthlyBridge:premiumMonthlyBridge(timing,focus.months)}:{}),life,today:prepared.today,
     ...(relevant.length?{targetLife}:{}),
     ...(group.id==="identity"?{past:focus.past}:{}),
@@ -207,7 +208,7 @@ function checked(value,customerVoice,plainLanguage,sectionKey){
   if(/(?:반드시|무조건)\s*(?:부자가|성공|결혼|출산|완치)|수익을\s*보장/u.test(headline+" "+body))throw Error("report_unfounded_prediction");
   return {headline,body};
 }
-export function compactReport(sections,focus,{complete=true,customerVoice=false,plainLanguage=false,lifeStage,timingRetried=false,timingEdited=false}={}){
+export function compactReport(sections,focus,{complete=true,customerVoice=false,plainLanguage=false,lifeStage,timingRetried=false,timingEdited=false,premiumSpokenFlow}={}){
   const periods=[focus.current,focus.next].filter(Boolean);
   const windows={decade:periods,annual:focus.years,monthly:focus.months};
   const timingNotes={};
@@ -234,7 +235,9 @@ export function compactReport(sections,focus,{complete=true,customerVoice=false,
     // Generated month/year labels are included in the visible size. After one real
     // correction, allow a narrow upper margin rather than hide a complete chapter set.
     const upperTimingShare=timingEdited?.48:timingRetried?.465:.46;
-    if(bodySize<6000||bodySize>8000||focusSize/bodySize<.39||focusSize/bodySize>upperTimingShare)
+    const spoken=premiumSpokenFlow===premiumSpokenFlowVersion;
+    if(spoken?(bodySize<3450||bodySize>4900||focusSize/bodySize<.28||focusSize/bodySize>.46):
+      (bodySize<6000||bodySize>8000||focusSize/bodySize<.39||focusSize/bodySize>upperTimingShare))
       throw Object.assign(Error("length_outside_target"),{reviewLength:{bodySize,focusSize,focusRatio:focusSize/bodySize,bySection:Object.fromEntries(result.map(({key,body})=>[key,size(body)]))}});
   }
   if(complete||plainLanguage){

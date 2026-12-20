@@ -43,6 +43,7 @@ import {confirmPayment,paymentReadiness} from "./payment.js";
 import {validEquipmentSnapshot} from "../src/equipment-status.js";
 import {localProductModels,orderReportModel,premiumReportModel,premiumStarterModel,premiumHybridPolicy,usePremiumHybrid,resolveReportModel} from "./model-policy.js";
 import {prepareReport, createReport, demoReport, reportModels, reportModelRates, reportProductKeys, reportFailure, withProviderSlot} from "./report.js";
+import {premiumSpokenFlowVersion} from "./premium-spoken-flow.js";
 import {optimizedPremiumPreview} from "./premium-cost-preview.js";
 import {narrationScript,resultVoice,synthesizeNarration} from "./result-narration.js";
 import {paidSajuReview,sajuWordingVersion} from "./reading-quality-review.js";
@@ -1231,6 +1232,8 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
   }catch{return s.status(400).json({code:"invalid_input"});}
   const liveTarot=newTarotReceipt({kind,mode,prepared,sale,rehearsal,isolated:dev&&Boolean(isolatedDir)&&process.env.FORTUNE_TAROT_TEST_LIVE==="1",enabled:tarotLiveEnabled});
   const hybrid=usePremiumHybrid({kind,mode,compact:prepared.compactPremium,saved,sale,rehearsal,isolated:dev&&Boolean(isolatedDir)});
+  if(hybrid&&!dev&&!benchmark&&prepared.adaptation?.minor===false&&(!resume||saved.premiumSpokenFlow===premiumSpokenFlowVersion))
+    prepared.premiumSpokenFlow=premiumSpokenFlowVersion;
   if(hybrid&&!review)prepared.readingReview={mode:"candidate-year",focus:"",plainLanguage:true};
   const reportSettings=await readSettings();
   const configured=rehearsal&&!customerValidation?resolveReportModel(reportSettings,kind,{local:true,environment:process.env.OPENAI_MODEL}):reportModel(reportSettings,kind);
@@ -1256,7 +1259,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
   if(draftKey&&saved?.draftVersion&&(!resume||saved.draftKey!==draftKey))return s.status(400).json({code:"report_input_changed"});
   const onCheckpoint=draftKey?async(draft,sections,readyAreas,partialReport)=>{
     await saveReport({draftVersion:hybrid?20:prepared.compactPremium?19:18,draftKind:kind,draftKey,...(scopedLocale?{foreignQaLocale:scopedLocale}:{}),readingDate:prepared.today,referenceTime:prepared.evidence.timing?.referenceTime,
-      ...(hybrid?{premiumPolicy:premiumHybridPolicy}:{}),
+      ...(hybrid?{premiumPolicy:premiumHybridPolicy,...(prepared.premiumSpokenFlow?{premiumSpokenFlow:prepared.premiumSpokenFlow}:{})}:{}),
       createdAt:context.createdAt,draft,...(review?{sajuWording:sajuWordingVersion}:{}),...(stream||hybrid?{viewToken}: {})});
     if(!stream||s.destroyed||!sections.length)return;
     if(!s.headersSent)s.set({"Content-Type":"application/x-ndjson","X-Accel-Buffering":"no"});

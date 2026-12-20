@@ -1,4 +1,5 @@
 import {compactGroups,compactRequest,compactReport,premiumFocus} from "./premium-compact.js";
+import {premiumSpokenFlowVersion,premiumSpokenTargets} from "./premium-spoken-flow.js";
 import {validateReviewYear} from "./reading-quality-review.js";
 
 const sol="gpt-6.2-sol",astra="gpt-6.3-astra";
@@ -34,7 +35,7 @@ function build(prepared,group,focus,accepted,repair){
   // Replace the earlier conflicting date formatting instruction, while keeping its substance.
   let instructions=request.instructions.replace(/올해 항목 제목에는 \d{4}년만 한 번 쓴다\./u,boundary);
   if(group.keys.includes("annual"))instructions+="\n[최종 날짜 표시 규칙] "+boundary;
-  if(group.id==="timing")instructions+="\n[시기 편 길이] 화면 라벨을 포함한 목표는 대운 약 900자, 연도 약 970자, 월 약 1040자다. 큰 흐름과 세부 상담의 근거·다른 상황·행동을 남기고 같은 결론을 덜어라. 월 표시는 프로그램이 붙인다.";
+  if(group.id==="timing"&&prepared.premiumSpokenFlow!==premiumSpokenFlowVersion)instructions+="\n[시기 편 길이] 화면 라벨을 포함한 목표는 대운 약 900자, 연도 약 970자, 월 약 1040자다. 큰 흐름과 세부 상담의 근거·다른 상황·행동을 남기고 같은 결론을 덜어라. 월 표시는 프로그램이 붙인다.";
   if(repair)instructions+="\n[한 편만 수정] "+repair.key+"만 새로 작성한다. 기존의 계산 근거와 세부 키, 핵심 조언을 모두 보존한다. 수정 사유: "+repair.code+
     (repair.target?" · 이 편의 화면 표시 분량을 "+repair.target+"자 전후로 맞춘다. 본문 및 모든 highlights가 포함되어야 한다.":"")+".";
   return {instructions,input,schema:request.schema};
@@ -54,13 +55,17 @@ export async function optimizedPremiumPreview(provider,prepared,{mode,progress,c
   };
   const save=()=>ordered(()=>persist?.({...book},{...calls}));
   const emitProgress=(partial,group)=>ordered(()=>progress?.({...book},partial,group));
-  const rule={complete:false,customerVoice:true,plainLanguage:true,lifeStage:prepared.adaptation?.people?.[0]?.stage};
+  const spoken=prepared.premiumSpokenFlow===premiumSpokenFlowVersion;
+  const targets=spoken?premiumSpokenTargets:lengths;
+  const rule={premiumSpokenFlow:prepared.premiumSpokenFlow,complete:false,customerVoice:true,plainLanguage:true,lifeStage:prepared.adaptation?.people?.[0]?.stage};
   const start=performance.now();let firstMs=null;
   const validate=(key,s)=>{
     const next=key==="annual"?computedPremiumYear(s,year,prepared.readingReview):s;
     const part=compactReport({[key]:next},focus,rule);
     if(!part.sections.length)throw issue("missing_sections",[key]);
-    if(!timed.includes(key)&&(size(part.sections[0].body)<380||size(part.sections[0].body)>540))
+    const spokenTarget=spoken&&premiumSpokenTargets[key];
+    const n=size(part.sections[0].body);
+    if(!timed.includes(key)&&(spokenTarget?(n<Math.max(200,spokenTarget-85)||n>spokenTarget+80):n<380||n>540))
       throw issue("length_outside_target",[key]);
     return next;
   };
@@ -108,7 +113,7 @@ export async function optimizedPremiumPreview(provider,prepared,{mode,progress,c
   async function patch(key,group,problem,initial){
     const prior=repairs[key]??0;
     if(prior>=2)throw problem;
-    const target=problem.target??lengths[key];
+    const target=problem.target??targets[key];
     const single={...group,keys:[key],tokens:timed.includes(key)?2200:1100};
     const model=mode==="hybrid"&&prior>=1?astra:starter;
     repairs[key]=prior+1;
@@ -173,10 +178,11 @@ export async function optimizedPremiumPreview(provider,prepared,{mode,progress,c
         let key=e.sectionKeys?.findLast(key=>timed.includes(key)),target;
         if(!key&&e.reviewLength){
           const lens=e.reviewLength, other=lens.bodySize-lens.focusSize;
-          const delta=Math.round(other*.426/(1-.426)-lens.focusSize);
+          const share=spoken?.36:.426;
+          const delta=Math.round(other*share/(1-share)-lens.focusSize);
           key=[...timed].filter(k=>(repairs[k]??0)<2).sort((a,b)=>
-            Math.sign(delta)*((lens.bySection[a]-lengths[a])-(lens.bySection[b]-lengths[b])))[0];
-          if(key)target=Math.max(600,Math.min(1500,lens.bySection[key]+delta));
+            Math.sign(delta)*((lens.bySection[a]-targets[a])-(lens.bySection[b]-targets[b])))[0];
+          if(key)target=Math.max(spoken?260:600,Math.min(spoken?720:1500,lens.bySection[key]+delta));
         }
         if(!key)throw e;
         if(target)e.target=target;
