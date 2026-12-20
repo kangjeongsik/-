@@ -182,5 +182,8 @@ export function createFaceVoiceService({env=process.env,transaction,day=dayInSeo
   return {enabled,get};
 }
 export function sendFaceVoiceError(res,err){
-  return res.status(err?.status??502).json({code:err?.code?.startsWith("face_voice_")?err.code:"face_voice_provider_unavailable"});
+  const knownCode=typeof err?.code==="string"&&err.code.startsWith("face_voice_");
+  if(err?.name==="TimeoutError"&&!knownCode)return res.status(504).json({code:"face_voice_timeout"});
+  const status=Number.isInteger(err?.status)&&err.status>=400&&err.status<=599?err.status:502;
+  return res.status(status).json({code:knownCode?err.code:"face_voice_provider_unavailable"});
 }

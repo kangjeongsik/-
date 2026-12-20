@@ -19,7 +19,8 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
   const confirmedRun=useRef(null), pauseRecovery=useRef(null);
   const {scenes}=consultation,profile=faceAdvisors[report.faceAdvisorId];
   const enabled=Boolean(sound&&!captionOnly);
-  const holdForVoice=enabled&&!voiceStarted;
+  const voiceUnavailableMode=mode==="unavailable";
+  const holdForVoice=enabled&&!voiceStarted&&!voiceUnavailableMode;
   const voiceRequestKey=request?request.endpoint+":"+request.orderId:"";
   callbacks.current={prepare,onComplete:onPlaybackComplete,resume:()=>{
     if(!wantsVoice.current||mode==="blocked"||mode==="unavailable")return;
@@ -267,7 +268,7 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
     if(next){move(next.index);playCurrent();}
     else onPlaybackComplete?.();
   }
-  const note=enabled&&mode==="unavailable"?"음성을 시작하지 못했어요. 분석 결과는 리포트에서 바로 확인할 수 있어요.":
+  const note=enabled&&mode==="unavailable"?"보미 음성이 시작되지 않았어요. 상담은 자막이나 리포트로 계속 볼 수 있어요.":
     enabled&&mode==="device"?"기기 기본 한국어 음성으로 읽고 있어요. 상담가 음성과는 다릅니다.":
     enabled&&mode==="loading"?(slow?"상담가 음성 준비가 길어지고 있어요. 음성이 준비되면 자동으로 시작합니다.":"상담가 음성을 준비 중이에요. 음성 생성에는 풀이 대본만 ElevenLabs로 전송됩니다."):
     enabled&&mode==="blocked"?"상담 음성을 다시 연결하고 있어요.":
@@ -285,8 +286,8 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
       onPause={eventHandlers.current.pause} onCanPlay={eventHandlers.current.canplay} onError={eventHandlers.current.error} onLoadedMetadata={eventHandlers.current.loadedmetadata}/>}
     <PhotoConsultationTheater kind="face" report={report} consultation={consultation} portrait={portrait} capturedPhoto={capturedPhoto}
       scene={holdForVoice?undefined:scenes[shown]} index={holdForVoice?-1:shown}
-      holdForVoice={holdForVoice} voiceUnavailable={mode==="unavailable"} playing={!holdForVoice&&shown>=0&&visible} audio={!holdForVoice&&playing}
-      canStart={false} toggle={()=>go(0)} go={go} onReport={mode==="unavailable"?onVoiceUnavailableReport:onReport} onComplete={onComplete} advisor={advisor} focusRef={focusRef}
+      holdForVoice={holdForVoice} voiceUnavailable={voiceUnavailableMode} playing={!holdForVoice&&!voiceUnavailableMode&&shown>=0&&visible} audio={!holdForVoice&&playing}
+      canStart={false} toggle={()=>go(0)} go={go} onReport={voiceUnavailableMode?onVoiceUnavailableReport:onReport} onComplete={voiceUnavailableMode?onVoiceUnavailableReport:onComplete} advisor={advisor} focusRef={focusRef}
       voiceEnabled={enabled} onMute={onVoiceChange?selectCaption:undefined} onEnable={onVoiceChange?selectVoice:undefined}
       voiceOptions={note||report.faceConsultationStatus==="shortened"?<div className="photo-story-voice-options">
         {report.faceConsultationStatus==="shortened"&&<small>확인된 부분만 짧게 읽어 드립니다.</small>}
