@@ -325,10 +325,10 @@ app.get("/api/settings",asyncRoute(async(q,s)=>{
    tarotBomisoriVoiceAvailable:!localReports&&!publicPrelaunch&&!mockPayments&&tarotLiveEnabled&&tarotPaidBomisori.enabled});
 }));
 const rehearsalPinAttempts=new Map();
-const operatorSessionMs=customerValidation?8*60*60*1000:rehearsalTrialMs;
+const operatorSessionMs=rehearsalTrialMs;
 const rehearsalSessionsActive=rehearsalSessions(Date.now,{ttlMs:operatorSessionMs}), rehearsalResults=new Map(), annualVoiceDrafts=new Map();
 const customerFaceDigest=process.env.FORTUNE_CUSTOMER_FACE_PREVIEW_KEY_SHA256;
-const customerFaceSessions=rehearsalSessions(Date.now,{ttlMs:operatorSessionMs,customerFace:true});
+const customerFaceSessions=rehearsalSessions(Date.now,{ttlMs:customerValidation?8*60*60*1000:rehearsalTrialMs,customerFace:true});
 const customerFaceSession=q=>customerValidation&&staffFaceQa?.continuing===true&&customerFaceSessions.get(q);
 const faceTrialSession=q=>customerFaceSession(q)||rehearsalSessionsActive.get(q);
 const sweepRehearsalResults=()=>{for(const [key,value] of rehearsalResults)if(Date.parse(value.expiresAt)<=Date.now())rehearsalResults.delete(key);};
@@ -430,8 +430,15 @@ app.post("/api/admin/rehearsal-menu",asyncRoute(async(q,s)=>{
    if(typeof q.body.live!=="boolean"||!rehearsalOrigin(q)||Object.hasOwn(q.body,"selection"))return s.sendStatus(403);
    if(q.body.live&&!rehearsalLiveReady())return s.status(503).json({code:"ai_budget_unconfigured"});
    if(Object.hasOwn(q.body,"deviceLabel")&&(!q.body.live||q.body.deviceLabel!=="pc1"))return s.sendStatus(400);
-   if(q.body.live)rehearsalSessionsActive.start(q,s,{deviceLabel:q.body.deviceLabel});else rehearsalSessionsActive.stop(q,s);
-   return s.json({enabled:q.body.live,remainingMs:q.body.live?operatorSessionMs:0,ready:rehearsalLiveReady(),photoReady:q.body.live&&Boolean(photoVisionConfig()),faceReady:customerValidation?await staffFaceReady(q.body.live):q.body.live&&Boolean(photoVisionConfig()),staffFaceScoped:customerValidation,bomisoriReady:q.body.live&&rehearsalBomisori.enabled,foreignQaReady:q.body.live&&foreignQaReady()});
+   let remainingMs=0;
+   if(q.body.live){
+     remainingMs=rehearsalSessionsActive.remainingMs(q);
+     if(remainingMs===0){
+       rehearsalSessionsActive.start(q,s,{deviceLabel:q.body.deviceLabel});
+       remainingMs=operatorSessionMs;
+     }
+   }else rehearsalSessionsActive.stop(q,s);
+   return s.json({enabled:q.body.live,remainingMs,ready:rehearsalLiveReady(),photoReady:q.body.live&&Boolean(photoVisionConfig()),faceReady:customerValidation?await staffFaceReady(q.body.live):q.body.live&&Boolean(photoVisionConfig()),staffFaceScoped:customerValidation,bomisoriReady:q.body.live&&rehearsalBomisori.enabled,foreignQaReady:q.body.live&&foreignQaReady()});
  }
  if(Object.hasOwn(q.body,"selection")){
    if(!isRehearsalSelection(q.body.selection))return s.sendStatus(400);
