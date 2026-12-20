@@ -240,7 +240,7 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
     clearTimeout(startup.current);startup.current=null;
     confirmedRun.current=run.current;clearTimeout(pauseRecovery.current);pauseRecovery.current=null;
     setPlaying(true);
-    const point=clip.points.findLast(cue=>cue.start<=el.currentTime+.025);
+    const point=clip.points.findLast(cue=>cue.start<=el.currentTime);
     if(point&&active.current!==point.index)move(point.index);
   }
   function handlePause(){
