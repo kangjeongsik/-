@@ -1,0 +1,9 @@
+User-agent: *
+Disallow: /operations
+Disallow: /admin
+Disallow: /view
+Disallow: /api/
+Disallow: /*?result=
+Disallow: /*&result=
+
+Sitemap: https://saju-tarot-kiosk.onrender.com/sitemap.xml

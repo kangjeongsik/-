@@ -52,6 +52,15 @@ import {admitForeignQa,assertForeignQaBaseline,foreignQaConfig,foreignQaPolicy,f
 import {createFixedVoicePackService,elevenFixedBatchProvider,elevenFixedProvider} from "./fixed-narration-service.js";
 const {version}=JSON.parse(fs.readFileSync(new URL("../package.json",import.meta.url),"utf8"));
 const app=express();
+// Non-public routes must not appear in search results; this is not access control.
+app.use((q,s,next)=>{
+ const isPublicPath=q.path==="/"||q.path==="/robots.txt"||q.path==="/sitemap.xml"||
+    q.path.startsWith("/assets/")||q.path.startsWith("/fortune-art/");
+ const resultQuery=q.path==="/"&&new URLSearchParams(q.originalUrl.slice(q.originalUrl.indexOf("?")+1)).has("result");
+ if(!isPublicPath||resultQuery)
+   s.set("X-Robots-Tag","noindex, nofollow");
+ next();
+});
 // Private QR posters must never inherit wildcard CORS or public report caching.
 app.use("/api/face-transform",(q,s,next)=>faceTransform.router(q,s,next));
 const standardJson=express.json(),facePortraitJson=express.json({limit:"640kb"});
@@ -1677,6 +1686,24 @@ app.get("/kiosk-review",(req,res)=>{
   return res.sendFile(path.join(distPath,"index.html"));
 });
 if(fs.existsSync(distPath)){
+  // Keep the original SPA HTML for every non-home and QR request.
+  let publicHomeSeoHtml;
+  app.get("/",(q,res,next)=>{
+    if(localReports||q.hostname!=="saju-tarot-kiosk.onrender.com"||q.originalUrl!=="/")return next();
+    try{
+      publicHomeSeoHtml??=fs.readFileSync(path.join(distPath,"index.html"),"utf8").replace(/<title>[^<]*<\/title>/iu,`<title>FORTUNE 운명의 문 | 사주·타로·관상 키오스크</title>
+<meta name="description" content="운명의 문(FORTUNE)은 사주, 타로, 관상 등 전통문화 기반 콘텐츠를 즐기는 키오스크입니다.">
+<link rel="canonical" href="https://saju-tarot-kiosk.onrender.com/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:site_name" content="FORTUNE 운명의 문">
+<meta property="og:title" content="FORTUNE 운명의 문 | 사주·타로·관상 키오스크">
+<meta property="og:description" content="운명의 문(FORTUNE)은 사주, 타로, 관상 등 전통문화 기반 콘텐츠를 즐기는 키오스크입니다.">
+<meta property="og:url" content="https://saju-tarot-kiosk.onrender.com/">
+<meta property="og:image" content="https://saju-tarot-kiosk.onrender.com/fortune-art/attract.png">`);
+      return res.set("Cache-Control","public, max-age=0").type("html").send(publicHomeSeoHtml);
+    }catch{return next();}
+  });
   app.use(express.static(distPath));
   if(localReports)app.use(express.static(path.resolve(process.cwd(),"public")));
   app.get("*",(req,res,next)=>{
@@ -1700,6 +1727,7 @@ function startLocalSharing(){
    path.resolve(".dev41-validation","dev85-build"):distPath;
  if(!fs.existsSync(path.join(viewerDist,"index.html"))){shareStatus="share_not_built";return;}
  const viewer=express();
+ viewer.use((_q,s,next)=>{s.set("X-Robots-Tag","noindex, nofollow");next();});
  viewer.get("/api/public-result/:token",publicResultRoute);
  viewer.use("/assets",express.static(path.join(viewerDist,"assets")));
  viewer.use("/fortune-art",express.static(path.join(viewerDist,"fortune-art")));
