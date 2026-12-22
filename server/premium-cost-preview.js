@@ -179,7 +179,15 @@ export async function optimizedPremiumPreview(provider,prepared,{mode,progress,c
         if(!key&&e.reviewLength){
           const lens=e.reviewLength, other=lens.bodySize-lens.focusSize;
           const share=spoken?.36:.426;
-          const delta=Math.round(other*share/(1-share)-lens.focusSize);
+          const targetTiming=other*share/(1-share);
+          // Keep the existing validator and recover either total length or its timing share.
+          const lower=spoken?Math.max(3450-other,other*.28/.72):0;
+          const upper=spoken?Math.min(4900-other,other*.46/.54):Infinity;
+          const lo=spoken?Math.ceil(lower):lower,hi=spoken?Math.floor(upper):upper;
+          if(spoken&&lo>hi)throw e; // No timing-only repair can satisfy both bounds.
+          const inset=spoken&&lo<=hi?Math.floor(Math.min(60,(hi-lo)/2)):0;
+          const goal=lo<=hi?Math.max(lo+inset,Math.min(hi-inset,targetTiming)):targetTiming;
+          const delta=Math.round(goal-lens.focusSize);
           key=[...timed].filter(k=>(repairs[k]??0)<2).sort((a,b)=>
             Math.sign(delta)*((lens.bySection[a]-targets[a])-(lens.bySection[b]-targets[b])))[0];
           if(key)target=Math.max(spoken?260:600,Math.min(spoken?720:1500,lens.bySection[key]+delta));

@@ -1,4 +1,4 @@
-import {premiumSpokenFlowVersion,premiumSpokenGuidance} from "./premium-spoken-flow.js";
+import {premiumSpokenFlowVersion,premiumSpokenGuidance,premiumSpokenTargets} from "./premium-spoken-flow.js";
 import {premiumCareerGuidance} from "./premium-career-flow.js";
 import {compactPremiumChapters,compactPremiumVersion} from "../src/premium-compact.js";
 import {contextualRules,minorRule} from "./trend-context.js";
@@ -128,11 +128,14 @@ export function compactRequest(prepared,group,focus){
         headline:string,body:string,...(key==="monthly"?{focus:{type:"string",enum:["기회","주의","집중","준비"]}}:{})
       })])))}:{})})];
   })))});
-  const template=group.keys.map(key=>sectionTitles[key]+" · "+(focusLength[key]??"약 410–460자")+" · "+
+  const spoken=prepared.premiumSpokenFlow===premiumSpokenFlowVersion&&group.keys.some(k=>Object.hasOwn(premiumSpokenTargets,k));
+  const spokenGroupBodyMax=spoken&&group.id!=="timing"?group.keys.reduce((sum,key)=>sum+(premiumSpokenTargets[key]??540),0):0;
+  const sectionSize=key=>spoken&&Object.hasOwn(premiumSpokenTargets,key)?("약 "+premiumSpokenTargets[key]+"자"):(focusLength[key]??"약 410–460자");
+  const template=group.keys.map(key=>sectionTitles[key]+" · "+sectionSize(key)+" · "+
     ((youth?youthCues[key]:undefined)??(key==="career"&&["mature","older"].includes(stage)
       ?"현재 직업이나 은퇴 여부를 전제하지 말고, 본인이 선택할 경험 활용·새 배움·독립 활동·협업 중 해당 명리 근거로 확인할 한 가지를 제안한다.":cues[key]))).join("\n");
-  const instructions=`당신은 전통 명리 상담을 쓰는 한국어 상담가다. 전체 12편 약 6,000–8,000자 중 지정된 항목만 작성한다.
-제목별 분량은 body와 highlights 본문을 합산한다. 시기 세 항목은 합계 약 3,000자이며 나머지 항목의 결론을 반복하지 않는다.
+  const instructions=`당신은 전통 명리 상담을 쓰는 한국어 상담가다. ${spoken?"전체 12편 중 지정된 항목만 작성한다. 분량은 최종 조판되는 본문(공백과 줄바꿈 포함, 유니코드 코드 포인트 단위) 기준으로 아래 각 편의 목표를 따른다. 제목과 구분선은 늘이지 말고 시기 세 편은 완성본 본문의 약 3분의 1로 맞춘다.":"전체 12편 약 6,000–8,000자 중 지정된 항목만 작성한다."}
+제목별 분량은 body와 highlights 본문을 합산한다. ${spoken?"시기 세 항목은 각 편의 목표 안에서 큰 흐름과 세부 시기를 구분하고 나머지 항목의 결론을 반복하지 않는다.":"시기 세 항목은 합계 약 3,000자이며 나머지 항목의 결론을 반복하지 않는다."}${spokenGroupBodyMax?"\n[그룹 분량] 이번 요청의 지정된 편들은 조판 본문 합계 "+spokenGroupBodyMax+"자 이내로 맞춘다. 줄일 부분은 복습과 중복 문장이다."+(group.keys.includes("career")?" 직업 편의 기존 문체와 필수 근거를 그대로 유지한다.":""):""}
 headline은 해당 항목의 개인별 발견 한 문장이다. 먼저 쉬운 말로 설명하고 필요할 때만 명리 용어를 덧붙인다.
 근거가 되는 원국·오행·관계·십성 신호와 현실의 상황을 연결하고 관찰할 기준이나 가능한 행동을 제안한다.
 확정적 미래·재물·건강 예언이나 보장을 피한다. 직업, 결혼 여부, 자녀, 실제 과거 경험을 추정해 사실처럼 쓰지 않는다.
@@ -146,14 +149,14 @@ ${template}${group.keys.some(key=>Object.hasOwn(doorCues,key))?"\n재물·전환
     lifeWindows(prepared.charts[0].solarDate,entry.displayStarts??entry.starts,entry.endsAt)]));
   const yearOpening=prepared.readingReview?.mode==="candidate-year"&&group.keys.includes("annual")?timing.years[0]:undefined;
   const proposed=prepared.reviewTimingLength;
-  const reviewBudget=yearOpening&&proposed&&["decade","annual","monthly"].every(k=>Number.isInteger(proposed[k])&&proposed[k]>=500&&proposed[k]<=1600)
+  const reviewBudget=!spoken&&yearOpening&&proposed&&["decade","annual","monthly"].every(k=>Number.isInteger(proposed[k])&&proposed[k]>=500&&proposed[k]<=1600)
     ?"\n[비교 테스트 분량] 각 편의 body와 highlights headline 및 body 글자 수 총합(공백 포함, 화면이 붙이는 연도·월 라벨 제외)을 지켜라. decade "+proposed.decade+"자, annual "+proposed.annual+"자, monthly "+proposed.monthly+"자. 각 총합은 목표에서 30자 이내로 맞춘다. 본문은 요약하고 행동 장면은 구체적으로 쓴다."
     :"";
   const retryGuide={
     response_token_limit:"같은 항목을 유지하되 도입의 반복을 덜어 응답 한도 안에서 JSON을 끝낸다.",
     response_invalid_json:"지정된 JSON 구조로만 응답하고 모든 값을 완성한다.",
     missing_sections:"요청된 제목·본문·세부 항목 키를 빠짐없이 작성한다.",
-    length_outside_target:"각 비시기 편 본문은 공백 포함 420~450자로 맞추고 요청된 편만 작성한다.",
+    length_outside_target:spoken?"요청한 편의 화면 표시 목표에 맞춘다. 계산 근거와 세부 시기 키는 보존한다.":"각 비시기 편 본문은 공백 포함 420~450자로 맞추고 요청된 편만 작성한다.",
     report_title_or_period_mismatch:"올해 운세 제목과 첫 문단은 계산 자료의 대상 연도를 그대로 사용한다.",
     report_unfounded_prediction:"확정적으로 들리는 사건·성공·재물·건강 표현은 쓰지 않는다. 금지된 표현을 부정형으로 인용하는 대신 생활에서 확인할 조건과 행동만 직접 말한다.",
     repeated_content:"이미 통과한 장과 같은 문장이 없어야 한다. 같은 근거를 쓰더라도 이 장의 고유 상황·행동을 새로 설명한다.",
@@ -183,9 +186,9 @@ ${template}${group.keys.some(key=>Object.hasOwn(doorCues,key))?"\n재물·전환
     "\n[영상과 QR] QR 본문은 생략하지 않는다. 각 편의 첫 문장에는 예시·직종을 전제하지 않는 개인의 핵심 답을 쓴다. 두 번째 문장은 고객이 확인해볼 구체적인 행동 한 가지다. 둘을 100자 안팎으로 작성한다. 탄생·강점·과거의 각 문단은 독립된 첫 문장(45~80자)을 두고 그 뒤에 예시를 둔다. 시간 편의 각 핵심 문장은 60자 안팎으로 먼저 답하고, QR에는 이유와 다음 행동을 남긴다. 직업 편은 직종명이 아닌 잘 쓰는 능력과 그 능력을 발휘할 환경부터 말한다. 마무리 제목은 앞 문장을 되풀이하지 않는 한 문장이다."+
     (group.keys.includes("monthly")?" 월별은 12개월의 큰 흐름과 계산된 핵심 월을 구분한다. 모든 달을 개별 설명했다고 말하지 않는다.":""):
     "";
-  const timingPacing=prepared.filmEdition&&group.id==="timing"?
+  const timingPacing=!spoken&&prepared.filmEdition&&group.id==="timing"?
     "\n[QR 시기편 분량] 모든 세부 시기·핵심 근거·행동은 그대로 포함한다. 큰 흐름 본문은 220~270자, 각 세부 제목은 약 30자. 세부 본문은 decade 각각 250~275자, annual 각각 125~145자, monthly 각각 150~170자를 목표로 한다. 앞편과 세부 항목 사이에 반복을 만들지 않는다.":"";
-  return {schema,instructions:instructions+guidance+customerEditorial(prepared)+shortFilm+timingPacing+reviewBudget+premiumCareerGuidance(prepared,group.keys)+(timingRetry?
+  return {schema,instructions:instructions+guidance+customerEditorial(prepared)+shortFilm+timingPacing+reviewBudget+premiumCareerGuidance(prepared,group.keys)+(!spoken&&timingRetry?
     "\n직전 시도 분량에 적용할 교정: "+timingRetry+". 길게 나온 편은 도입과 반복되는 문장을 덜고 모든 세부 키와 각 핵심 근거·행동은 남긴다. 잰 분량과 목표는 참고이며, 날짜·월 라벨·조판을 본문에 쓰지 않는다."
     :"")+(retryGuide?"\n"+retryGuide:"")+(prepared.premiumSpokenFlow===premiumSpokenFlowVersion?premiumSpokenGuidance(group.keys):""),input:{...evidence,charts:natalCharts,
     ...(yearOpening?{currentYearForOpening:yearOpening,monthlyBridge:premiumMonthlyBridge(timing,focus.months)}:{}),life,today:prepared.today,
@@ -224,7 +227,11 @@ export function compactReport(sections,focus,{complete=true,customerVoice=false,
       timingNotes[item.key]=note;
       const label=item.label??(item.year?item.year+"년":
         (item.key===focus.current?.key?(plainLanguage?"지금의 흐름":"현재 대운"):(plainLanguage?"다음 시기의 흐름":"다음 대운"))+" · "+item.startYear+"–"+item.endYear+"년");
-      return [[label,note.focus].filter(Boolean).join(" · "),note.headline,note.body].join("\n");
+      // The rendered year label already supplies the topic. Keep stored notes/voice intact.
+      const displayBody=key==="annual"&&typeof note.body==="string"&&Number.isInteger(item.year)&&label===item.year+"\uB144"
+        ?note.body.replace(new RegExp("^"+label+"\uC740\\s+(?=\\S)","u"),"")
+        :note.body;
+      return [[label,note.focus].filter(Boolean).join(" · "),note.headline,displayBody].join("\n");
     });
     return [{key,title,...section,body:[section.body,...notes].join("\n\n")}];
   });
