@@ -314,7 +314,8 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
     ?"\n먼저 고객에게 새롭게 알려 줄 구체적인 발견을 한 문장으로 전한다. 명리 용어는 꼭 필요한 경우에만 쉬운 의미를 말한 뒤 덧붙인다. 대운은 여러 해를 관통하는 환경과 기질의 변화, 세운은 그 바탕에서 해당 연도에 두드러지는 선택과 대비, 월운은 그 달에 체감할 수 있는 관심사와 흐름을 설명한다. 월별 첫 문장은 그 달에만 해당하는 기회, 양면성, 일상에서 체감할 차이 등 서로 다른 관점에서 시작한다. 제목의 월 표기를 되풀이하거나 매달 같은 서론으로 시작하지 않는다. 시기마다 구체적인 명리 근거와 설명 분량을 유지한다."
     :"";
   const productStyle=kind==="annual"
-    ?"\n오늘 날짜(today)와 대상 월을 구분한다. 이미 지난 달도 실제로 겪은 사건처럼 회고하지 않고 당시의 경향을 조건형으로 설명한다. ‘달이었습니다’나 ‘절입 전에는 … 이후에는 …’를 매달 같은 문장 틀로 쓰지 않는다. 절입 전후의 차이는 고객이 주목할 만한 곳에서 선명히 설명한다. 각 월에 서로 다른 판단 신호나 해볼 방법을 하나씩 남긴다. 월별 장은 그 장의 월만 설명하고 다른 달을 섞지 않는다. 올해·내년·다음 해라는 상대 표현을 피하고 대상 연도를 명시한다. 1~2월은 도입, 봄은 3~5월, 여름은 6~8월, 가을은 9~11월, 마지막 겨울 장은 같은 해 12월만 다룬다. 월별 본문은 분량을 채우려고 같은 조언을 늘이지 않는다. 해당 달의 단서가 있다면 한 가지 생활 장면을 가정하고, 그때 무엇을 비교하거나 확인할지, 그 선택이 왜 나은지를 세 문장 안팎으로 자연스럽게 이어 쓴다. 예를 들어 제안을 받았다면 맡을 일의 범위와 내가 결정할 수 있는 부분을, 지출을 정한다면 다음 달에도 반복되는 비용인지를 먼저 살핀다. 예시는 월별 근거에 부합할 때만 쓰고, 매달 같은 문형을 반복하거나 사건이 반드시 생긴다고 단정하지 않는다."
+    ?prepared.validationBaseline?"\n오늘 날짜(today)와 대상 월을 구분한다. 이미 지난 달도 실제로 겪은 사건처럼 회고하지 않고 당시의 경향을 조건형으로 설명한다. ‘달이었습니다’나 ‘절입 전에는 … 이후에는 …’를 매달 같은 문장 틀로 쓰지 않는다. 절입 전후의 차이는 고객이 주목할 만한 곳에서 선명히 설명한다. 각 월에 서로 다른 판단 신호나 해볼 방법을 하나씩 남긴다. 월별 장은 그 장의 월만 설명하고 다른 달을 섞지 않는다. 올해·내년·다음 해라는 상대 표현을 피하고 대상 연도를 명시한다. 1~2월은 도입, 봄은 3~5월, 여름은 6~8월, 가을은 9~11월, 마지막 겨울 장은 같은 해 12월만 다룬다. 월별 본문은 분량을 채우려고 같은 조언을 늘이지 않는다. 해당 달의 단서가 있다면 한 가지 생활 장면을 가정하고, 그때 무엇을 비교하거나 확인할지, 그 선택이 왜 나은지를 세 문장 안팎으로 자연스럽게 이어 쓴다. 예를 들어 제안을 받았다면 맡을 일의 범위와 내가 결정할 수 있는 부분을, 지출을 정한다면 다음 달에도 반복되는 비용인지를 먼저 살핀다. 예시는 월별 근거에 부합할 때만 쓰고, 매달 같은 문형을 반복하거나 사건이 반드시 생긴다고 단정하지 않는다."
+    :"\n[신년운세 전용·근거부터] 고객이 묻는 것은 언제 어떤 운이 들어오고 언제 무엇을 피해야 하는가이다. 해당 시기의 흐름을 먼저, 그 사람의 사주와 그 시기의 기운이 어떻게 만나 그런 해석이 나오는지 두 번째, 살릴 행동 또는 피할 선택은 마지막 한 문장으로 쓴다. 월별 본문의 첫 문장은 조언이나 일반 성격 설명으로 시작하지 않는다. today는 상담 날짜, annualYear는 풀이할 양력 연도다. 입춘 전의 앞선 흐름은 실제 제공된 구간에서만 풀고, 대상 연도가 아닌 숫자 연도나 다른 달 표기는 월별 문장에 넣지 않는다. 1~2월은 입춘 경계의 전후를 실제 timing.years·months에서 확인하고, 상담 연도의 사건으로 섞거나 양력 1월부터 새 세운이라고 말하지 않는다. 지난 달이라도 실제 겪은 일로 단정하지 않는다. 각 달은 자기 달에 제공된 실제 timing.months 구간만 해석한다. 요약은 annualOverviewMonths가 있으면 그 연중 단서만으로 기회·주의 구간을 고르고, 없으면 제공된 timing.months를 쓴다. 월별 본문은 annualOverviewMonths를 인용하거나 다른 달을 끌어오지 않는다. 정확한 날짜나 일자는 제목·본문·낭독에 쓰지 않는다. 올해·내년·다음 해라는 상대 표현은 쓰지 말고 대상 연도를 분명하게 쓰거나 연도 표현을 생략한다. 계절 장은 각각 봄 3~5월, 여름 6~8월, 가을 9~11월, 겨울 12월만 다룬다. 1~2월은 연초 월별 흐름이며 겨울 장에 섞지 않는다. 상호 작용이 애매하면 혼합 또는 잔잔한 흐름으로 설명하고, 강한 운·큰 위험을 꾸며내지 않는다. 수입·합격·연애 결과 보장, 특정 상품·종목·매매 추천, 질병·부상·건강 악화 예측이나 의학적 조언, 근거 없는 불안 조장은 넣지 않는다. 근거가 있는 경우에만 무리한 일정이나 속도 조절을 일상적인 주의로 짚는다."
     :kind==="couple"?"\n두 사람의 오행 파트는 계산된 상호작용을 쉬운 말과 짧은 비유로 설명하고, 이미 설명한 애정 표현과 활동 제안을 되풀이하지 않는다."
     :"";
   const premiumTimingStyle=kind==="premium"&&!prepared.validationBaseline
@@ -336,8 +337,8 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
         if(unsafe.length)throw Object.assign(new Error("report_unfounded_prediction"),{sectionKeys:unsafe.map(section=>section.key)});
       }
       if(["premium","annual"].includes(kind))validatePremiumTimingCopy(
-        content.sections.map(section=>({...section,headline:parsed.headlines?.[section.key]})),restoredKeys,
-        kind==="annual"?evidence.annualYear:undefined);
+        content.sections.map(section=>({...section,headline:parsed.headlines?.[section.key]})),kind==="annual"&&!prepared.validationBaseline?new Set():restoredKeys,
+        kind==="annual"?evidence.annualYear:undefined,{annualSeasonScope:!prepared.validationBaseline});
       validateEditorial(target,content.sections,overview,parsed.grounding);
       if(kind==="premium"){
         const failures=[];
@@ -362,6 +363,21 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
       return {...content,overview,mode:"ai",usage:usage()};
     }finally{counters.validationMs+=Math.round(performance.now()-start);}
   };
+  // Only the progressive Annual summary needs a compact view of the entire purchased year.
+  // Detail months keep their own exact computed segments; no prose, dates, or rankings are invented here.
+  const annualOverviewMonths=months=>months.map(({key,segments})=>({key,segments:segments.map(({seasonalYear,interaction})=>{
+    const seat=Array.isArray(interaction?.daySeatRelations)?interaction.daySeatRelations:[];
+    const natal=Array.isArray(interaction?.natalRelations)?interaction.natalRelations
+      .filter(entry=>typeof entry?.place==="string"&&Array.isArray(entry.relations)&&entry.relations.length)
+      .map(({place,relations})=>[place,relations]):[];
+    return {seasonalYear,ganZhi:interaction?.ganZhi,stemGod:interaction?.stemGod,
+      ...(seat.length?{daySeat:seat}:{}),...(natal.length?{natal}:{})};
+  })}));
+  function reportScopeInput(input,keys){
+    if(kind!=="annual"||keys.includes("summary")||!Object.hasOwn(input,"annualOverviewMonths"))return input;
+    const {annualOverviewMonths:_overview,...detail}=input;
+    return detail;
+  }
   const fields=["sections","grounding","headlines"];
   const targetFor=(target,keys)=>({...target,labels:Object.fromEntries(keys.map(key=>[key,target.labels[key]]))});
   const combine=(...parts)=>Object.fromEntries(fields.map(field=>[field,Object.assign({},...parts.map(part=>part?.[field]))]));
@@ -398,7 +414,7 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
     const schema=repairSchema(target,keys,overview);
     const select=(draft,requested,includeOverview)=>({...subset(draft,requested),overview:includeOverview?draft.overview:undefined});
     const limits=prepared.progressiveAnnual&&keys.every(key=>["summary","month1","month2"].includes(key))?{...config,tokens:2400,timeout:70000}:config;
-    try{return select(await generate(schema,instructions,limits,input),keys,overview);}catch(error){
+    try{return select(await generate(schema,instructions,limits,reportScopeInput(input,keys)),keys,overview);}catch(error){
       const code=reportFailure(error);
       if(!transient.has(code))throw error;
       counters.retries++;
@@ -407,7 +423,7 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
         const middle=Math.ceil(keys.length/2);
         const jobs=await Promise.allSettled([keys.slice(0,middle),keys.slice(middle)].map(async(keys,i)=>{
           const includeOverview=overview&&i===0;
-          const part=select(await generate(repairSchema(target,keys,includeOverview),instructions,config,input),keys,includeOverview);
+          const part=select(await generate(repairSchema(target,keys,includeOverview),instructions,config,reportScopeInput(input,keys)),keys,includeOverview);
           await keep(part);
           return part;
         }));
@@ -415,7 +431,7 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
         if(rejected)throw rejected.reason;
         return {...combine(...jobs.map(job=>job.value)),overview:jobs[0].value.overview};
       }
-      return select(await generate(schema,instructions,limits,input),keys,overview);
+      return select(await generate(schema,instructions,limits,reportScopeInput(input,keys)),keys,overview);
     }
   }
   async function repairDraft(draft,target,input,publish,withOverview){
@@ -434,7 +450,7 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
     const patch=await generate(repairSchema(target,verified.missing,Boolean(overview.error)),
       instructions+"\n지정된 항목만 작성한다. 다른 본문의 결론을 되풀이하지 않는다."+
         (kind==="premium"?" 시기·나이·기간은 표에서 표시한다. 본문과 제목에는 날짜, 숫자로 된 기간과 나이, 확률을 쓰지 않는다.":""),
-      {tokens:repairTokens,timeout:30000},{...repairInput,repair:{keys:verified.missing,code:counters.repairCode,issues:verified.error?.issues}});
+      {tokens:repairTokens,timeout:30000},{...reportScopeInput(repairInput,verified.missing),repair:{keys:verified.missing,code:counters.repairCode,issues:verified.error?.issues}});
     const repaired={...combine(accepted,subset(patch,verified.missing)),overview:overview.error?patch.overview:accepted.overview};
     verified=verifiedSections(repaired,{...target,preferredKeys:Object.keys(accepted.sections)});
     overview=withOverview?verifiedOverview(repaired,target):{};
@@ -725,7 +741,9 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
           for(const keys of [early,missing.filter(key=>!early.includes(key))]){
             if(!keys.length)continue;
             const scope=targetFor(prepared,keys);
-            const scopedInput=keys===early?{...input,timing:{...input.timing,
+            const scopedInput=keys===early?{...input,
+              ...(!prepared.validationBaseline&&keys.includes("summary")?{annualOverviewMonths:annualOverviewMonths(input.timing.months)}:{}),
+              timing:{...input.timing,
               months:input.timing.months.filter(month=>keys.includes(month.key))}}:input;
             const keep=async part=>{
               const verified=verifiedSections(part,scope);
