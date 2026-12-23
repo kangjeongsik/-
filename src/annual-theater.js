@@ -241,7 +241,14 @@ export function annualHighlightTimeline(program,result){
   if(!program||program.partial)return [];
   const full=annualTimeline(program),selected=new Set();
   const sections=new Map((result?.report?.sections??[]).map(s=>[s.key,s]));
-  const priority=priorityReportMonths(sections,full,program.year);
+  // Only the openly labeled sample uses authored headings in place of chart evidence.
+  const priority=program.sample && result?.report?.mode==="demo"
+    ? seasons.flatMap(({id})=>{
+        const month=mentionedMonths(clean(sections.get(id)?.headline),12)
+          .find(m=>seasonMonths[id].includes(m)&&full[m]);
+        return month?[month]:[];
+      })
+    : priorityReportMonths(sections,full,program.year);
   for(const m of priority)selected.add(m);
   if(!priority.length){
     // A single-month seasonal heading or lead can guide a grounded monthly

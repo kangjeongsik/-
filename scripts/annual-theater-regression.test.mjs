@@ -113,3 +113,15 @@ test("cinematic months gain original context and one memory chapter without chan
   assert.equal(program.monthly.length,12);
   assert.equal(JSON.stringify(result),original);
 });
+
+test("only labeled demo preserves its four seasonal heading months without chart evidence",()=>{
+  for(const expected of [[4,7,9,12],[5,6,10,12]]){
+    const keys=["summary","spring","summer","autumn","winter","wealth","career","love","closing",...Array.from({length:12},(_,i)=>"month"+(i+1))];
+    const sections=keys.map((key,i)=>({key,headline:i>=1&&i<=4?expected[i-1]+"월에는 준비해 보세요.":"",body:"새 일을 준비해 보세요."}));
+    for(const mode of ["demo","ai",undefined]){
+      const result={type:"annual",annualYear:2027,report:{mode,sections}},program=annualTheaterProgram(result);
+      assert.deepEqual(annualHighlightTimeline(program,result).filter(x=>x?.month).map(x=>x.month),mode==="demo"?expected:[]);
+      assert.equal(sections.length,21);
+    }
+  }
+});
