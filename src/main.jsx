@@ -825,6 +825,7 @@ async function sendReport(mode="live",selected=selectedCards,order=paidOrder){
     stage="report";
     let data=(REHEARSAL||KIOSK_REVIEW)&&!order.rehearsalLive?(await import("./rehearsal-result.js")).rehearsalResult(kind,input,order.id):await resumeReport(endpoint,{orderId:order.id,reportProof:order.proof,kind,input:fixedQa&&kind!=="tarot"?{}:input,mode,...(fixedQa?{foreignQaLocale:locale}:{})},{checkFirst,onFirstChapter,waitSignal:waitController?.signal});
     if(readingLock.current!==running)return;
+    if(kind==="annual"&&mode==="live"&&data?.id!==order.id)throw Error("invalid_response");
     if((kind==="premium"&&!premiumJourneyReady(data))||(kind==="annual"&&!annualJourneyReady(data)))throw Error("missing_sections");
     if(fixedQa){
       const device=languageDevice.current;
