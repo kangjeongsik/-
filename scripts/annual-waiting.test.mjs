@@ -28,6 +28,8 @@ test("wait headlines do not pretend the analysis is done; verified preview and f
  const intro="확인된 첫 문장입니다.";
  assert.equal(annualWaitBeat(2027,6,intro).preview,intro);
  assert.equal(annualWaitBeat(2027,0,intro,false,true).preview,intro);
+ assert.match(annualWaitBeat(2027,0,intro,false,true,true).detail,/전체 풀이가 준비/);
+ assert.equal(annualWaitBeat(2027,0,intro,true,true,true).preview,undefined);
  assert.equal(annualWaitBeat(2027,0,intro,false,false).preview,undefined);
  assert.equal(annualWaitBeat(2027,0,"",false,true).preview,undefined);
  assert.equal(annualWaitBeat(2027,0,intro,true,true).preview,undefined);

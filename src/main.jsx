@@ -811,8 +811,8 @@ async function sendReport(mode="live",selected=selectedCards,order=paidOrder){
     const fixedQa=Boolean(foreign&&languageDevice.current?.fixed&&order.rehearsalLive);
     const onFirstChapter=!fixedQa&&["premium","annual"].includes(kind)&&mode==="live"?chapter=>{
       if(kind==="annual"&&(chapter?.id!==order.id||chapter?.type!=="annual"||chapter?.report?.mode!=="ai"||
-        !Array.isArray(chapter.report.sections)||!chapter.report.sections.some(s=>s?.key==="summary"&&typeof s.body==="string"&&s.body.trim())))return;
-      if(readingLock.current!==running||!chapter.report.sections.some(section=>section?.key==="summary"))return;
+        !Array.isArray(chapter.report.sections)||!["summary","month1","month2"].every(key=>chapter.report.sections.some(s=>s?.key===key&&typeof s.body==="string"&&s.body.trim()))))return;
+      if(readingLock.current!==running||!chapter.report.sections.some(section=>section.key==="summary"))return;
       const now=performance.now();
       reportTiming.current.firstReadyAt??=now;
       console.info("[REPORT UI]",{kind,mode,stage:"prepared-chapter",
