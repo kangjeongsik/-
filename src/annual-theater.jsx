@@ -8,6 +8,7 @@ import {ConsultationSkip,NarrationMute} from "./consultation-playback-controls.j
 import {annualReadLimit,CONSULTATION_CHOICE_MS} from "./consultation-playback-timing.js";
 import {AnnualMedia} from "./annual-theater-media.jsx";
 import {useAnnualScore} from "./use-annual-score.jsx";
+import AnnualWaitScore from "./annual-wait-score.jsx";
 import {annualWaitBeat,annualWaitBeatTimes} from "./annual-theater-wait.js";
 
 const sceneryLeadMs=1100;
@@ -24,7 +25,7 @@ function Set({season="prologue",scene,month,waiting=false,onClosingMediaSettled}
   </div>;
 }
 
-export function AnnualWaiting({ready,result,narration,onReady,onCancel,onRetry}){
+export function AnnualWaiting({ready,result,narration,onReady,onCancel,onRetry,music=false,volume=.42,audioContext,narrationState}){
   const [line,setLine]=useState(0),voiceApi=useRef(narration),done=useRef(onReady),released=useRef(false);
   voiceApi.current=narration;done.current=onReady;
   const failed=Boolean(result?.failed);
@@ -46,6 +47,7 @@ export function AnnualWaiting({ready,result,narration,onReady,onCancel,onRetry})
   const beat=annualWaitBeat(year,line,opening,failed);
   return <main className="time-theater time-wait" data-wait-beat={line} data-wait-failed={failed||undefined}>
     <Set scene={{id:"summary"}} waiting={!failed}/>
+    <AnnualWaitScore active={!ready&&!failed} music={music} volume={volume} audioContext={audioContext} narrationState={narrationState}/>
     <section className="time-copy"><p className="time-kicker">FORTUNE · 시간의 극장</p>
       <div key={failed?"failed":line} className="time-wait-beat">
         <small>{beat.tag}</small><h1>{beat.title}</h1>
