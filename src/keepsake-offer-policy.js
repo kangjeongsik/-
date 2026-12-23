@@ -10,6 +10,9 @@ export const KEEPSAKE_STYLES=Object.freeze({
  modern:{title:"2027 행운 카드",description:"금빛 메달과 맞춤 소망 문구"},
  traditional:{title:"전통 부적",description:"붉은 문양과 금빛 낙관"}
 });
+export function keepsakeAssetKinds(style){
+ return style==="modern"?["video","card","wallpaper"]:style==="traditional"?["video","card"]:[];
+}
 export function keepsakeStyles(product){
  return product==="premium"?["traditional","modern"]:product==="annual"?["modern"]:[];
 }
@@ -19,7 +22,7 @@ export function keepsakeSelection(product,style,wish){
 }
 export function eligibleKeepsake(result){
  return Boolean(keepsakeStyles(result?.type).length&&result?.report?.mode==="ai"&&!result.partial&&!result.failed&&
- /^[a-f0-9]{48}$/u.test(result.viewToken??""));
+ typeof result.viewToken==="string"&&/^[a-f0-9]{48}$/u.test(result.viewToken));
 }
 // Raw natal element counts are not measured luck or a determination of yongshin.
 // Only recommend a symbolic wish for a uniquely least-represented element; no invented ranking.

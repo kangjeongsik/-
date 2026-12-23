@@ -20,3 +20,6 @@ test("symbolic recommendation derives from actual uniquely least count, not inve
  assert.equal(keepsakeRecommendation({}),null);assert.equal(keepsakeRecommendation({charts:[{counts:{"목":0,"화":0,"토":1,"금":1,"수":1}}]}),null);
  assert.equal(keepsakeRecommendation({charts:[{counts:{"목":-1,"화":2,"토":2,"금":2,"수":2}}]}),null);
 });
+test("view token must be a primitive string",()=>{
+ assert.equal(eligibleKeepsake({...base,type:"annual",viewToken:[base.viewToken]}),false);
+});
