@@ -74,7 +74,9 @@ test("film selects only actual report highlights while retaining all 12 months f
     .map(key=>({key,headline:action[key]??"",body:"선택을 살펴보세요."}));
   const result={type:"annual",annualYear:2027,readingDate:"2026-12-08",report:{mode:"ai",sections}};
   const p=annualTheaterProgram(result),highlight=annualHighlightTimeline(p,result);
-  assert.deepEqual(highlight.map(scene=>scene?.cue??scene?.id??"choice"),["opening","m04","m07","m09","m12","choice","closing"]);
+  assert.deepEqual(highlight.map(scene=>scene?.cue??scene?.id??"choice"),["opening","choice","closing"]);
+  const qualified={...result,report:{...result.report,sections:sections.map(s=>({...s,headline:({spring:"4월 기회",summer:"7월 주의",autumn:"9월 기회",winter:"12월 주의"})[s.key]??s.headline,body:/^month(4|7|9|12)$/.test(s.key)?"타고난 사주의 기운에 기회가 나타납니다.":s.body}))}};
+  assert.deepEqual(annualHighlightTimeline(annualTheaterProgram(qualified),qualified).map(scene=>scene?.cue??scene?.id??"choice"),["opening","m04","m07","m09","m12","choice","closing"]);
   assert.equal(p.monthly.length,12);
   assert.equal(result.report.sections.filter(s=>/^month/.test(s.key)).length,12);
   assert.deepEqual(annualHighlightTimeline(annualTheaterProgram({...result,partial:true}),{...result,partial:true}),[]);
@@ -87,8 +89,9 @@ test("cinematic months gain original context and one memory chapter without chan
   const relationship="가까운 사람과 일정이 어긋날 때, '언제 시간이 나?'보다 내가 비울 수 있는 시간을 먼저 말해 보세요.";
   const extra="한 번만 맡는 일과 다음 달에도 손이 가는 일을 나누면, 말로만 들었을 때보다 일정이 훨씬 구체적으로 보일 수 있어요.";
   const body=[previous,reason,next,extra].join(" ");
-  const source={month4:body,month9:relationship};
-  const titles={spring:"4월",summer:"7월",autumn:"9월",winter:"12월"};
+  const basis=" 타고난 사주의 기운에 기회가 나타납니다.";
+  const source={month4:body+basis,month9:relationship+basis,month7:basis.trim(),month12:basis.trim()};
+  const titles={spring:"4월 기회",summer:"7월 주의",autumn:"9월 기회",winter:"12월 주의"};
   const sections=["summary","spring","summer","autumn","winter","wealth","career","love","closing",...Array.from({length:12},(_,i)=>"month"+(i+1))]
     .map(key=>({key,title:key,headline:titles[key]??"",body:source[key]??"판단에 여유가 필요할 수 있습니다."}));
   const result={type:"annual",annualYear:2027,readingDate:"2026-12-08",report:{mode:"ai",sections}};

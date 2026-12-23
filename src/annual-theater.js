@@ -112,9 +112,85 @@ function annualSpeakableSentences(text){
     ?[...new Intl.Segmenter("ko",{granularity:"sentence"}).segment(text)].map(x=>x.segment.trim()).filter(Boolean)
     :text.match(/[^.!?。！？]+[.!?。！？]*/gu)?.map(x=>x.trim()).filter(Boolean)??[];
 }
+// Use only complete sentences from the saved report; never generate a new prediction.
+const chartBasis=/사주|타고난|기운|오행|십성|일간|월지|일지|세운|입춘|절기|절입|계절의 힘/u;
+const readingSignal=/기회|유리|성과|대가|호기|신중|부딪|조심|주의|갈등|경계|기대|부담|살필|살펴|조율|마찰|조정/u;
+const firstTooLong="이 대목은 한 문장이 길어 줄이면 뜻이 달라질 수 있어요. 마지막 QR에서 원문 그대로 읽어 주세요.";
+function annualEditorialCopy(text){
+  const all=[...new Set(annualSpeakableSentences(text))];
+  if(!all.length)return "";
+  const budget=475,first=all[0];
+  // Keep whole original sentences. If the first alone exceeds the voice envelope,
+  // prefer a later self-contained chart sentence to an invented paraphrase or silence.
+  if(first.length>650){
+    const why=all.slice(1).find(x=>x.length<=650&&chartBasis.test(x));
+    return why||(first.length<=700?first:"")||firstTooLong;
+  }
+  if(first.length>budget)return first;
+  let chunks=[first],used=first.length;
+  for(const item of all.slice(1)){
+    if(used+item.length+1>budget)break;
+    chunks.push(item);used+=item.length+1;
+    if(chunks.length>=3&&chunks.some(x=>chartBasis.test(x))&&chunks.some(x=>readingSignal.test(x)))break;
+    if(chunks.length>=5)break;
+  }
+  return chunks.join(" ");
+}
+function reportMonthMentions(text,year,heading=false){
+  const months=[];
+  // A temporal adjunct may contain a pause comma; split only before an explicitly
+  // new month or at sentence boundaries. Never split on comparative wording.
+  const clauses=text.split(/[;.!?。！？\n]+|,\s*(?=(?:(?:양력|음력)\s*)?(?:\d{4}년\s*)?(?:1[0-2]|[1-9])\s*월)/u);
+  for(const clause of clauses){
+    const markers=[...clause.matchAll(/(19\d\d|20\d\d)\s*년|작년|지난해|지난\s*(?:연말|연초|봄|여름|가을|겨울)|예년|전년도?|지난\s*해|내년|다음\s*해|음력|전월|지난달|지난\s*(?=\d{1,2}\s*월)/gu)];
+    if(markers.some(m=>!m[1]||Number(m[1])!==year))continue;
+    const mentions=[...clause.matchAll(/(?<!\d)(1[0-2]|[1-9])(?:\s*([·와과–~-])\s*(1[0-2]|[1-9]))?\s*월(?!간)/gu)];
+    if(mentions.length!==1||mentions[0][3])continue;
+    const m=mentions[0],tail=clause.slice(m.index+m[0].length);
+    // A month must be the stated topic/time/possessive qualifier, not the object
+    // of an implicit comparison ("6월 대비", "6월보단", etc.).
+    const explicitHeading=heading&&new RegExp("^\\s*(?:의\\s*)?(?:"+readingSignal.source+")","u").test(tail);
+    const explicitTopic=/^\s*(?:(?:은|는|이|가|에(?:는)?|부터)\s+|(?:초순|초|중순|말)\s*(?:절입|절기|에는|은|는))/u.test(tail);
+    if(!(explicitHeading||explicitTopic)||!readingSignal.test(tail))continue;
+    if(/^\s*(?:에\s*비[해하]|의\s*기록)/u.test(tail))continue;
+    const month=Number(m[1]);if(!months.includes(month))months.push(month);
+  }
+  return months;
+}
+function hasMonthlyGrounding(scene){
+  return Boolean(scene&&annualSpeakableSentences(scene.body??"").some(sentence=>
+    chartBasis.test(sentence)&&readingSignal.test(sentence)&&
+    !mentionedMonths(sentence,12).some(month=>month!==scene.month)));
+}
+function priorityReportMonths(sections,full,year){
+  // Prioritize explicit report claims only. A rejected comparator cannot nominate either month.
+  const ranked=[];
+  function collect(text,requireGrounding=false){
+    for(const m of reportMonthMentions(text,year))if(full[m]&&!ranked.includes(m)&&(!requireGrounding||hasMonthlyGrounding(full[m])))ranked.push(m);
+  }
+  const close=sections.get("closing"),open=sections.get("summary");
+  for(const sec of [close,open]){if(!sec)continue;
+    collect(clean(sec.headline));
+    const paragraphs=clean(sec.body).split(/\n\s*\n/u);
+    for(const para of paragraphs.slice(0,sec===close?1:3)){
+      const sentences=annualSpeakableSentences(para);
+      if(sentences[0])collect(sentences[0]);
+    }
+  }
+  // A separate topical claim may corroborate a month from that month's own
+  // grounded reading; this never rescues a month from an excluded comparator.
+  for(const key of ["wealth","career","love"]){
+    if(ranked.length>=4)break;
+    const sec=sections.get(key);if(!sec)continue;
+    collect(clean(sec.headline),true);
+    collect(annualSpeakableSentences(clean(sec.body))[0]??"",true);
+  }
+  return ranked.slice(0,4);
+}
 export function annualCinematicSpeech(result,scene,{compact=false}={}){
   if(!scene)return "";
   if(scene.id==="remember")return [scene.title+".",...scene.cards.map(card=>card.month+"월입니다. "+card.text)].join(" ");
+  if((scene.id==="summary"||scene.id==="closing")&&!compact)return annualEditorialCopy(annualVoicePrivacy(scene.full||scene.body||"",result).trim());
   const full=annualVoicePrivacy(scene.body??"",result).trim();
   const pieces=annualSpeakableSentences(full);
   const deep=Boolean(scene.month&&!compact);
@@ -122,7 +198,7 @@ export function annualCinematicSpeech(result,scene,{compact=false}={}){
   let body="",sentences=0;
   for(const piece of pieces){
     if(body&&(body.length+piece.length+1>cardLimit||(deep?sentences>=4:body.length>=85)))break;
-    if(piece.length>320)break;
+    if(piece.length>320){if(!body&&piece.length<=630)body=piece;break;}
     body=body?body+" "+piece:piece;
     sentences++;
   }
@@ -165,29 +241,27 @@ export function annualHighlightTimeline(program,result){
   if(!program||program.partial)return [];
   const full=annualTimeline(program),selected=new Set();
   const sections=new Map((result?.report?.sections??[]).map(s=>[s.key,s]));
-  for(const season of seasons){
-    const section=sections.get(season.id),eligible=seasonMonths[season.id];
-    const titleMonths=mentionedMonths(clean(section?.headline),12);
-    const lead=clean(section?.body).split(/(?<=[.!?。！？])\s+|\n/u)[0]??"";
-    const leadMonths=mentionedMonths(lead,12);
-    const anyMonths=mentionedMonths(clean(section?.body),12);
-    const id=[...titleMonths,...leadMonths,...anyMonths].find(m=>eligible.includes(m)&&full[m]);
-    if(id)selected.add(id);
-  }
-  // A report can emphasize only seasonal themes, without naming a month in headings.
-  // In that case prefer the month's own actionable editorial text, one per season.
-  if(selected.size<3){
+  const priority=priorityReportMonths(sections,full,program.year);
+  for(const m of priority)selected.add(m);
+  if(!priority.length){
+    // A single-month seasonal heading or lead can guide a grounded monthly
+    // excerpt. Bare calendar labels cannot nominate a highlight.
+    for(const season of seasons){
+      const sec=sections.get(season.id),eligible=seasonMonths[season.id];
+      const months=[...reportMonthMentions(clean(sec?.headline),program.year,true),
+        ...reportMonthMentions(annualSpeakableSentences(clean(sec?.body))[0]??"",program.year)];
+      const month=months.find(m=>eligible.includes(m)&&hasMonthlyGrounding(full[m]));
+      if(month)selected.add(month);
+    }
     for(const eligible of [[3,4,5],[6,7,8],[9,10,11],[1,2,12]]){
       if(eligible.some(m=>selected.has(m)))continue;
-      const options=eligible.filter(m=>full[m]);
-      const action=m=>/시작|도전|제안|전해|기회|조심|점검|유리|정리/u.test(full[m].body)?1:0;
-      options.sort((a,b)=>action(b)-action(a));
-      if(options.length)selected.add(options[0]);
+      const month=eligible.find(m=>hasMonthlyGrounding(full[m]));
+      if(month)selected.add(month);
       if(selected.size>=3)break;
     }
   }
   const ordered=[...selected].sort((a,b)=>a-b);
-  const highlights=ordered.map(m=>full[m]);
+  const highlights=ordered.map(m=>priority.length?full[m]:{...full[m],phase:"계절의 흐름 · "+full[m].phase});
   const memory=annualMemoryScene(result,highlights);
   return [full[0],...highlights,...(memory?[memory]:[]),null,program.script[5]];
 }
