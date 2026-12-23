@@ -1,3 +1,4 @@
+import KeepsakeDelivery from "./keepsake-delivery.jsx";
 import {FaceTransformReportCover} from "./face-transform.jsx";
 import React,{useEffect,useState} from "react";
 import {artwork,TarotFace} from "./kiosk-design";
@@ -122,6 +123,7 @@ export default function MobileReport({result,error,clearResult,preview=false,bac
       </details>}
       {status&&<p role="status">{status}</p>}
     </div>
+    <KeepsakeDelivery kind={kind} preview={preview} isSample={sample}/>
     {groups.length>0&&<nav className="mobile-reader-index" aria-label="리포트 빠른 목차">
       <h2>바로 읽기</h2><div>{groups.map(({id,title})=><a key={id} href={"#report-"+id} onClick={event=>goToChapter(event,"report-"+id)}>{title}</a>)}</div>
     </nav>}

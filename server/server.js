@@ -1,3 +1,5 @@
+import {installMediaImporter,postgresMediaImporter} from "./keepsake-media-import.js";
+import {installKeepsakeDelivery,postgresDeliveryStore} from "./keepsake-delivery.js";
 import {createEcbFxStore,checkDailyEcb,nextEcbCheck,newEcbReferenceEstimate,source as ecbAbout} from "./ecb-reference.mjs";
 import {createFxStore,fxSelection,fxSource,refreshDailyFx,recordProviderVoice,slotFor} from "./hq-cost-fx.mjs";
 import {benchmarkKey,benchmarkEnds,benchmarkPolicy} from "../src/operator-benchmark-policy.js";
@@ -665,6 +667,7 @@ async function operationsRole(q,s,allowPasswordChange=false){
  else if(role.role==="tester"&&!allowPasswordChange){s.sendStatus(403);return null;}
  return role;
 }
+installMediaImporter(app,{expectedOrigin:process.env.RENDER_EXTERNAL_HOSTNAME?"https://"+process.env.RENDER_EXTERNAL_HOSTNAME:null,enabled:()=>Boolean(pool&&!localReports&&process.env.FORTUNE_KEEPSAKE_MEDIA_IMPORT_ENABLED==="1"),store:pool?postgresMediaImporter(pool):null,hq:async(q,s)=>{const actor=await operationsRole(q,s);if(!actor)return false;if(actor.role!=="hq"){s.sendStatus(403);return false}return true}});
 app.post("/api/operations/overview",asyncRoute(async(q,s)=>{
  const operator=await operationsRole(q,s,true);
  if(!operator)return;
@@ -1626,6 +1629,7 @@ const publicResultRoute=asyncRoute(async(q,s)=>{
  s.json({...withoutPhotoOriginal(publicResult),...datesForView});
 });
 app.get("/api/public-result/:token",publicResultRoute);
+installKeepsakeDelivery(app,{enabled:()=>Boolean(pool&&!localReports&&!publicPrelaunch&&process.env.FORTUNE_KEEPSAKE_DELIVERY_ENABLED==="1"),store:pool?postgresDeliveryStore(pool):null,retentionDays:async()=>reportRetentionDays(await readSettings())});
 
 const retentionPreview=operationsFixture&&process.env.FORTUNE_RETENTION_PREVIEW==="1";
 if(retentionPreview)app.get("/dev88-samples",asyncRoute(async(_q,s)=>{
