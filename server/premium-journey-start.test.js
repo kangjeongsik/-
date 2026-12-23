@@ -75,7 +75,7 @@ test("a delayed or out-of-order live stream distinguishes opening from completio
 
 test("live premium gets a full 30-second minimum, with no change to other products or previews",()=>{
   assert.equal(consultationPreludeDuration("premium",true),30000);
-  assert.equal(consultationPreludeDuration("annual",true),28000);
+  assert.equal(consultationPreludeDuration("annual",true),0);
   assert.equal(consultationPreludeDuration("premium",false),0);
   assert.equal(canReleasePremiumOpening(build(sections.slice(0,5),true),false,true),false);
   assert.equal(canReleasePremiumOpening(build(sections.slice(0,5),true),true,false),false);

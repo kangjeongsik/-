@@ -25,7 +25,7 @@ function Set({season="prologue",scene,month,waiting=false,onClosingMediaSettled}
   </div>;
 }
 
-export function AnnualWaiting({ready,result,narration,onReady,onCancel,onRetry,music=false,volume=.42,audioContext,narrationState}){
+export function AnnualWaiting({ready,result,allowEarlyPreview=false,narration,onReady,onCancel,onRetry,music=false,volume=.42,audioContext,narrationState}){
   const [line,setLine]=useState(0),voiceApi=useRef(narration),done=useRef(onReady),released=useRef(false);
   voiceApi.current=narration;done.current=onReady;
   const failed=Boolean(result?.failed);
@@ -44,12 +44,14 @@ export function AnnualWaiting({ready,result,narration,onReady,onCancel,onRetry,m
     done.current();
   },[ready,failed]);
   const year=result?.annualYear??2027;
-  const beat=annualWaitBeat(year,line,opening,failed);
+  const early=allowEarlyPreview&&result?.partial===true&&result.report?.mode==="ai"&&Array.isArray(result.report.sections)&&
+    ["summary","month1","month2"].every(key=>result.report.sections.some(s=>s?.key===key&&typeof s.body==="string"&&s.body.trim()));
+  const beat=annualWaitBeat(year,line,opening,failed,early);
   return <main className="time-theater time-wait" data-wait-beat={line} data-wait-failed={failed||undefined}>
     <Set scene={{id:"summary"}} waiting={!failed}/>
     <AnnualWaitScore active={!ready&&!failed} music={music} volume={volume} audioContext={audioContext} narrationState={narrationState}/>
     <section className="time-copy"><p className="time-kicker">FORTUNE · 시간의 극장</p>
-      <div key={failed?"failed":line} className="time-wait-beat">
+      <div key={failed?"failed":early&&opening?"verified-preview":line} className="time-wait-beat">
         <small>{beat.tag}</small><h1>{beat.title}</h1>
         {beat.preview&&<div className="time-reading"><p>{beat.preview}</p></div>}
         <p className="time-wait-detail">{beat.detail}</p>

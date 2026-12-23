@@ -27,6 +27,10 @@ test("wait headlines do not pretend the analysis is done; verified preview and f
  assert.doesNotMatch(normal[5].detail,/직접 듣고|QR|선택/);
  const intro="확인된 첫 문장입니다.";
  assert.equal(annualWaitBeat(2027,6,intro).preview,intro);
+ assert.equal(annualWaitBeat(2027,0,intro,false,true).preview,intro);
+ assert.equal(annualWaitBeat(2027,0,intro,false,false).preview,undefined);
+ assert.equal(annualWaitBeat(2027,0,"",false,true).preview,undefined);
+ assert.equal(annualWaitBeat(2027,0,intro,true,true).preview,undefined);
  const failed=annualWaitBeat(2027,6,intro,true);
  assert.match(failed.title,/불러오지 못했어요/);
  assert.equal(failed.preview,undefined);
