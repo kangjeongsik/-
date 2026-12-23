@@ -13,6 +13,7 @@ import {palmAnalysisImage} from "./palm-photo-contrast.js";
 import {preparePalmReading} from "./palm-line-scan.js";
 import {palmLineEvidence} from "./palm-line-evidence.js";
 import {prepareFaceAnalysisPhoto} from "./face-analysis-media.js";
+import {CommonWaitMusic} from "./common-wait-music.jsx";
 import {startFaceAnalysisSound} from "./face-analysis-audio.js";
 import {isPhotoProduct} from "./product-catalog";
 import {PhotoCapture} from "./photo-capture";
@@ -688,6 +689,7 @@ async function sendPhoto(input,localPortrait=null,captured=null){
   readingLock.current=running;
   setBusy(true);setPaymentError("");
   startPrelude(p[0],!localPhoto&&!preview);
+  stopBgm();
   setScreen("photoReveal");
   if(!isFace&&consultationVoice)directSpeak(
     "손바닥 가운데와 손가락 아래의 주름을 살펴볼게요. 사진에서 선명하게 보이는 부분부터 이야기를 시작하겠습니다.",.95,.88,false);
@@ -784,8 +786,7 @@ async function sendReport(mode="live",selected=selectedCards,order=paidOrder){
   if(!alreadyPlaying){voicePreparation.current=null;setVoicePreparedFor(null);bufferedPremium.current=null;setBufferedPremiumId(null);}
   setResult(partialResult);
   if(introducedOrder.current!==order.id){introducedOrder.current=order.id;setIntro(!foreign&&!["annual","premium"].includes(p[0]));}
-  if(["premium","couple","annual"].includes(p[0]))stopBgm();
-  else if(bgmOn&&settings.storyMusic!==false&&!audioEngine.current)startBgm();
+  stopBgm(); // Wait screens own their music.
   const useStory=!["premium","couple","annual"].includes(p[0])&&settings.storyEnabled!==false&&narratedOrder.current!==order.id;
   if(useStory)narratedOrder.current=order.id;
   let storage;try{storage=window.localStorage;}catch{}
@@ -1161,6 +1162,7 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
 {screen==="tarotReveal"&&<TarotReveal cards={selectedCards} topic={tarotReadingTitle} effects={tarotEffects} demo={PAYMENT_TEST_MODE&&!paidOrder?.rehearsalLive} read={()=>{if(consultationVoice)void narration.unlock();void sendReport(PAYMENT_TEST_MODE&&!paidOrder?.rehearsalLive?"demo":"live");}} />}
 {intro&&p&&<Suspense fallback={productLoading}><ConsultationOpening kind={p[0]} tarotLive={p[0]==="tarot"&&Boolean(paidOrder?.rehearsalLive||liveTarotVoice)} review={KIOSK_REVIEW||REHEARSAL&&!paidOrder?.rehearsalLive} narration={narration} voice={consultationVoice} onVoiceChange={consultationVoiceAvailable?setSessionVoice:undefined} finish={()=>setIntro(false)}/></Suspense>}
 {!mobileView&&!intro&&!premiumAlreadyPlaying&&["loading","photoIntro","photo"].includes(screen)&&consultationVoiceAvailable&&<button type="button" className="consultation-wait-mute" aria-label={consultationVoice?"음성 끄기":"음성 켜기 (현재 꺼짐)"} onClick={()=>setSessionVoice(!consultationVoice)}>{consultationVoice?"음성 끄기":"음성 켜기"}</button>}
+{!intro&&!mobileView&&bgmOn!==false&&settings.storyMusic!==false&&((screen==="loading"&&["saju","tarot"].includes(p?.[0]))||(screen==="photoReveal"&&["face","palm"].includes(p?.[0])))&&<CommonWaitMusic active volume={musicVolume/.025*.18} duck={duck}/>}
 {!intro&&screen==="loading"&&busy&&!premiumAlreadyPlaying&&p?.[0]!=="annual"&&(p?.[0]==="tarot"?<TarotWaitNote question={tarotReadingTitle} key={paidOrder?.id}/>:<p className="analysis-request-status" role="status">지금 상담을 작성하고 있습니다.</p>)}
 {!intro&&screen==="loading"&&p&&!premiumAlreadyPlaying&&(p[0]==="couple"?<Suspense fallback={productLoading}><CoupleCinema result={reportReadyToPresent?result:null} person={form} partner={partner} enabled={settings.storyEnabled!==false} sound={consultationVoice} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={showReport}/></Suspense>:p[0]==="annual"?<Suspense fallback={productLoading}><AnnualWaiting ready={reportReadyToPresent} result={result} onCancel={cancelAnnualWait} onReady={showReport} music={!foreign&&bgmOn!==false&&settings.storyMusic!==false&&musicVolume>0} volume={Math.min(1,musicVolume/.025*.78)} audioContext={narration.audioContext()} narrationState={narration.state}/></Suspense>:p[0]==="premium"?<Suspense fallback={productLoading}><PremiumCinema ready={reportReadyToPresent} preparedCount={result?.partial?result.report?.sections?.length:undefined} previewHeadline={result?.partial&&result.report?.mode==="ai"?result.report.sections.find(s=>s.key==="summary")?.headline:undefined} previewHeadlineOnly={preferBrandVoice} previewVoice={consultationVoice&&!preferBrandVoice} previewVolume={voiceVolume} onPreviewPlaying={()=>{const timing=reportTiming.current;if(timing?.kind!=="premium"||timing.previewSpokenAt)return;timing.previewSpokenAt=performance.now();console.info("[REPORT UI]",{kind:"premium",stage:"ai-preview-spoken",requestMs:Math.round(timing.previewSpokenAt-timing.requestedAt)});}} onCancel={cancelAnnualWait} chart={result?.charts?.[0]} person={form} enabled={settings.storyEnabled!==false} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={()=>{if(soundOn&&!voiceAllowed)void loadPremium().then(m=>m.playPremiumCue("reveal"));showReport();}}/></Suspense>:<FortuneStory kind={p[0]} topic={p[0]==="tarot"?tarotTopics[tarotTopic]:undefined} storyIndex={storyIndex} resultReady={reportReadyToPresent} narration={false} volume={voiceVolume} onReady={()=>{stopVoice();stopBgm();showReport();}} />)}
 {screen==="reportError"&&<Stage className="fortune-report-error" label="PERSONAL READING" title="상담 보고서를 준비하지 못했습니다" subtitle="결제 승인과 입력 정보는 이 상담에 유지됩니다.">
