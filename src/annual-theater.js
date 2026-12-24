@@ -1,3 +1,5 @@
+import {annualHealthParts} from "./annual-health-parts.js";
+import {annualFocusOf,annualTopicNames,isAnnualR5} from "./annual-focus.js";
 export const seasons = [
   {id:"spring", title:"싹이 트는 시간", label:"봄", mark:"I"},
   {id:"summer", title:"빛이 머무는 시간", label:"여름", mark:"II"},
@@ -29,6 +31,8 @@ export function annualTheaterProgram(result) {
   if(result?.type !== "annual" || !Number.isInteger(result.annualYear) ||
      result.annualYear < 2000 || result.annualYear > 2099 || !Array.isArray(result.report?.sections)) return null;
   const byId = new Map(result.report.sections.map(s=>[s?.key,s]));
+  const parts=isAnnualR5(result)?annualHealthParts(byId.get("closing"),result.report.mode):null;
+  if(parts){byId.set("health",parts.health);byId.set("closing",parts.closing);}
   const asOf=/^\d{4}-\d{2}-\d{2}$/u.test(result.readingDate??"")?result.readingDate:new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Seoul"}).format(new Date());
   const opening = {id:"summary", label:"프롤로그", title:result.annualYear+(asOf.slice(0,4)<String(result.annualYear)?"년을 준비하며":"년의 흐름을 살펴보며")};
   const closing = {id:"closing", label:"에필로그", title:result.annualYear+"년, 기억할 한 가지"};
@@ -49,7 +53,7 @@ export function annualTheaterProgram(result) {
     return {...chapter,title:chapter.id==="winter"?result.annualYear+"년 "+chapter.title:chapter.title,headline:headline===body?"":headline,body,full,months};
   };
   const script=[opening,...seasons,closing].map(read);
-  const branches=doors.map(read);
+  const branches=(parts?[...doors,{id:"health",title:"어느 때에 속도를 늦추면 좋을까?",label:"건강운",mark:"04"}]:doors).map(read);
   if(!script[0]||!result.partial&&[...script,...branches].some(x=>!x))return null;
   return {year:result.annualYear,script,branches:branches.filter(Boolean),monthly:Object.keys(seasonMonths).flatMap(id=>seasonMonths[id]).flatMap(n=>{const src=byId.get("month"+n);return clean(src?.body)?[{id:n,title:result.annualYear+"년 "+n+"월",phase:annualMonthPhase(result.annualYear,n,asOf),body:clean(src.body)}]:[];}),partial:Boolean(result.partial),sample:result.report.mode==="demo"};
 }
@@ -136,6 +140,66 @@ function annualEditorialCopy(text){
   }
   return chunks.join(" ");
 }
+// R5 only. Whole original sentences, shared by caption and voice; no paraphrase or new claim.
+const r5OpeningBudget=620,r5TopicBudget=480,r5MonthBudget=420;
+const r5Basis=/사주|원국|월운|일간|일지|일주|월지|월주|년지|년주|시지|시주|태어난|기운|십성/u;
+const r5Condition=/(?:라면|다면|으면|하면|할 때|받을 때)/u;
+function r5OpeningCopy(text,focus){
+  const all=[...new Set(annualSpeakableSentences(text))],joined=all.join(" ");
+  if(joined.length<=r5OpeningBudget)return joined;
+  if(!focus)return annualEditorialCopy(text);
+  const reason=month=>all.slice(1).find(s=>{
+    const months=mentionedMonths(s,12);
+    return months.length===1&&months[0]===month&&r5Basis.test(s);
+  });
+  const required=[all[0],reason(focus.tend.month),reason(focus.favorable.month)];
+  if(required.some(s=>!s)||required.join(" ").length>r5OpeningBudget)return annualEditorialCopy(text);
+  const kept=new Set(required);
+  for(const s of [all.find(x=>r5Condition.test(x)),all.find(x=>/나를 나타내|일간/u.test(x)),...all]){
+    if(s&&!kept.has(s)&&[...kept,s].join(" ").length<=r5OpeningBudget)kept.add(s);
+  }
+  return all.filter(s=>kept.has(s)).join(" ");
+}
+// Keep the favorable and the caution paragraph in proportion instead of dropping the second.
+function r5BalancedCopy(text){
+  const paragraphs=text.split(/\n\s*\n/u).map(p=>annualSpeakableSentences(p.trim())).filter(p=>p.length);
+  const joined=paragraphs.map(p=>p.join(" ")).join(" ");
+  if(joined.length<=r5TopicBudget)return joined;
+  const share=Math.floor((r5TopicBudget-paragraphs.length+1)/paragraphs.length);
+  const kept=paragraphs.map(p=>{
+    let out="";
+    for(const s of p){const next=out?out+" "+s:s;if(next.length>share)break;out=next;}
+    return out;
+  });
+  return kept.every(Boolean)?kept.join(" "):"";
+}
+function annualR5Speech(result,scene){
+  const focus=annualFocusOf(result);
+  const text=annualVoicePrivacy(scene.full||scene.body||"",result).trim();
+  if(scene.id==="fortunes")return text;
+  if(scene.id==="summary")return r5OpeningCopy(text,focus);
+  if(scene.id==="closing")return r5BalancedCopy(text)||annualEditorialCopy(text);
+  if(scene.month){
+    const whole=annualSpeakableSentences(text).join(" ");
+    return focus&&[focus.favorable.month,focus.tend.month].includes(scene.month)&&whole.length<=r5MonthBudget?scene.title+". "+whole:"";
+  }
+  return ["wealth","career","love","health"].includes(scene.id)?r5BalancedCopy(text):"";
+}
+// R5: one or two original sentences per area, so all four fortunes are heard even when no door is chosen.
+const r5FortuneBudget=520;
+function annualR5FortuneScene(program){
+  const leads=["wealth","career","love","health"].map(id=>{
+    const full=program.branches.find(branch=>branch.id===id)?.full??"";
+    const [lead="",second=""]=full.split(/\n\s*\n/u).map(p=>annualSpeakableSentences(p.trim())[0]??"");
+    // Health is stored after its own label, so a lead that does not name its area gets the name here, once.
+    const first=!lead||annualTopicNames[id].some(name=>lead.includes(name))?lead:annualTopicNames[id][0]+"을 보면, "+lead;
+    return {first,both:second&&mentionedMonths(first,12).length<2?first+" "+second:first};
+  });
+  if(leads.some(lead=>!lead.first))return null;
+  const body=["both","first"].map(kind=>leads.map(lead=>lead[kind]).join(" ")).find(text=>text.length<=r5FortuneBudget);
+  // Reuses the existing recap cue; an R5 film never holds the legacy memory card at the same time.
+  return body?{id:"fortunes",cue:"remember",label:"네 가지 운",title:program.year+"년, 네 가지 운을 한눈에",body,full:body}:null;
+}
 function reportMonthMentions(text,year,heading=false){
   const months=[];
   // A temporal adjunct may contain a pause comma; split only before an explicitly
@@ -190,6 +254,10 @@ function priorityReportMonths(sections,full,year){
 export function annualCinematicSpeech(result,scene,{compact=false}={}){
   if(!scene)return "";
   if(scene.id==="remember")return [scene.title+".",...scene.cards.map(card=>card.month+"월입니다. "+card.text)].join(" ");
+  if(!compact&&isAnnualR5(result)){
+    const r5=annualR5Speech(result,scene);
+    if(r5)return r5;
+  }
   if((scene.id==="summary"||scene.id==="closing")&&!compact)return annualEditorialCopy(annualVoicePrivacy(scene.full||scene.body||"",result).trim());
   const full=annualVoicePrivacy(scene.body??"",result).trim();
   const pieces=annualSpeakableSentences(full);
@@ -240,6 +308,14 @@ function annualMemoryScene(result,scenes){
 export function annualHighlightTimeline(program,result){
   if(!program||program.partial)return [];
   const full=annualTimeline(program),selected=new Set();
+  // R5: show exactly the calculated months the opening names. The closing carries the one recap, so no memory card repeats it.
+  const focus=annualFocusOf(result);
+  if(focus&&full[focus.favorable.month]&&full[focus.tend.month]){
+    const focal=[[focus.favorable,"살릴 달"],[focus.tend,"챙길 달"]].sort((a,b)=>a[0].month-b[0].month)
+      .map(([f,label])=>({...full[f.month],phase:label+" · "+annualTopicNames[f.topic][0]}));
+    const fortunes=annualR5FortuneScene(program);
+    return [full[0],...focal,...(fortunes?[fortunes]:[]),null,program.script[5]];
+  }
   const sections=new Map((result?.report?.sections??[]).map(s=>[s.key,s]));
   // Only the openly labeled sample uses authored headings in place of chart evidence.
   const priority=program.sample && result?.report?.mode==="demo"
@@ -269,6 +345,6 @@ export function annualHighlightTimeline(program,result){
   }
   const ordered=[...selected].sort((a,b)=>a-b);
   const highlights=ordered.map(m=>priority.length?full[m]:{...full[m],phase:"계절의 흐름 · "+full[m].phase});
-  const memory=annualMemoryScene(result,highlights);
+  const memory=(isAnnualR5(result)?annualR5FortuneScene(program):null)??annualMemoryScene(result,highlights);
   return [full[0],...highlights,...(memory?[memory]:[]),null,program.script[5]];
 }

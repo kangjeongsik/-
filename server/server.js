@@ -45,6 +45,7 @@ import {confirmPayment,paymentReadiness} from "./payment.js";
 import {validEquipmentSnapshot} from "../src/equipment-status.js";
 import {localProductModels,orderReportModel,premiumReportModel,premiumStarterModel,premiumHybridPolicy,usePremiumHybrid,resolveReportModel} from "./model-policy.js";
 import {prepareReport, createReport, demoReport, reportModels, reportModelRates, reportProductKeys, reportFailure, withProviderSlot} from "./report.js";
+import {annualSonnetModel,annualSonnetRequested,annualSonnetConfigured,annualSonnetAtPayment,annualSonnetPaymentReady,annualSonnetForOrder,createSonnetAnnualReport,annualSonnetPolicy} from "./annual-sonnet-production.js";
 import {premiumSpokenFlowVersion} from "./premium-spoken-flow.js";
 import {optimizedPremiumPreview} from "./premium-cost-preview.js";
 import {narrationScript,resultVoice,synthesizeNarration} from "./result-narration.js";
@@ -229,7 +230,7 @@ function validationComparison(){
    process.env.FORTUNE_VALIDATION_PREMIUM_MODEL==="gpt-6.2-sol"&&kind!=="premium"&&reportProductKeys.includes(kind)&&!isPhotoProduct(kind)
    ?{kind,model:"gpt-6.2-sol"}:null;
 }
-app.get("/api/health",(q,s)=>s.json({ok:true,version,ai:!!ai,storage:usePg?"postgres":"local",premiumPolicy:premiumHybridPolicy,tarotPolicy:tarotLiveEnabled?tarotLivePolicy:null,
+app.get("/api/health",(q,s)=>s.json({ok:true,version,ai:!!ai,storage:usePg?"postgres":"local",premiumPolicy:premiumHybridPolicy,tarotPolicy:tarotLiveEnabled?tarotLivePolicy:null,annualPolicy:annualSonnetConfigured()?annualSonnetPolicy:null,
  ...(localReports?{isolated:Boolean(isolatedDir),validation:"local",...(fieldCheck?{fieldCheck:true}:{}),vision:Boolean(ai&&process.env.FORTUNE_VISION_MODEL),premiumSchema:"premium-12-v1",premiumModel:premiumStarterModel}:{})}));
 const recentAi={lastLiveSuccess:null,lastLiveError:null,lastDemo:null};
 function noteAi(kind,mode,error,usage){
@@ -899,6 +900,8 @@ app.post("/api/payment/confirm",asyncRoute(async(q,s)=>{
      return {status:403,body:{ok:false,status:"TEST_NOT_ALLOWED",message:"모의 결제는 이 키오스크에서만 사용할 수 있습니다."}};
    if(!mockPayments&&(!saleVoiceConfigured(productKey,cfg)||!await confirmVoiceProvider()))
      return {status:503,body:{ok:false,status:"VOICE_NOT_READY",message:"상담 음성 준비 중입니다. 결제되지 않았습니다."}};
+   if(productKey==="annual"&&annualSonnetRequested()&&(!pool||!annualSonnetPaymentReady({ledger:await getData("aiBudget")??{},sales,policy:reportPolicy(cfg,"annual",orderId,false)})))
+     return {status:503,body:{ok:false,status:"AI_NOT_READY",message:"신년운세 분석 준비가 아직 완료되지 않았습니다. 결제되지 않았습니다."}};
    const fxSnapshot=await orderCostFx(cfg);
    const ecbEstimateFx=await prospectiveEcbQuote(fxSnapshot);
    const result=await confirmPayment({amount,orderId,provider});
@@ -906,6 +909,7 @@ app.post("/api/payment/confirm",asyncRoute(async(q,s)=>{
    sales.push({orderId,amount,provider,product:productKey,productKey,reportProofHash:hash,createdAt:new Date().toISOString(),
      storeId:configuredStore,deviceId:configuredDevice,offerName:offer.name,businessDate:day,
      reportModelAtPayment:productKey==="tarot"&&tarotLiveEnabled?tarotStarter:reportModel(cfg,productKey),
+     ...(annualSonnetAtPayment(productKey)??{}),
      ...(productKey==="tarot"&&tarotLiveEnabled?{tarotPolicyAtPayment:tarotLivePolicy}:{}),
      ...(productKey==="premium"?{premiumPolicyAtPayment:premiumHybridPolicy}:{}),
      annualYear:productKey==="annual"?annualSaleYear(day,offer.annualMode):undefined,
@@ -1248,10 +1252,11 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     prepared.premiumSpokenFlow=premiumSpokenFlowVersion;
   if(hybrid&&!review)prepared.readingReview={mode:"candidate-year",focus:"",plainLanguage:true};
   const reportSettings=await readSettings();
-  const configured=rehearsal&&!customerValidation?resolveReportModel(reportSettings,kind,{local:true,environment:process.env.OPENAI_MODEL}):reportModel(reportSettings,kind);
-  const selected=liveTarot?tarotStarter:hybrid?premiumStarterModel:orderReportModel(kind==="premium"?premiumReportModel:configured,{paidModel:sale?.reportModelAtPayment,comparison});
+  const sonnetAnnual=annualSonnetForOrder({kind,mode,sale,rehearsal,resume});
+  const configured=sonnetAnnual?annualSonnetModel:rehearsal&&!customerValidation?resolveReportModel(reportSettings,kind,{local:true,environment:process.env.OPENAI_MODEL}):reportModel(reportSettings,kind);
+  const selected=sonnetAnnual?annualSonnetModel:liveTarot?tarotStarter:hybrid?premiumStarterModel:orderReportModel(kind==="premium"?premiumReportModel:configured,{paidModel:sale?.reportModelAtPayment,comparison});
   modelSelection={atPayment:sale?.reportModelAtPayment??null,atReading:configured,requested:selected};
-  if(!(dev&&mode==="demo")&&!ai){
+  if(!(dev&&mode==="demo")&&!sonnetAnnual&&!ai){
     noteAi(kind,mode,"ai_key_missing");
     console.warn("[REPORT]",{version,port:PORT,orderId,kind,code:"ai_key_missing"});
     if(!dev&&!rehearsal)await recordReportAudit(orderId,"ai_key_missing",null,modelSelection);
@@ -1295,7 +1300,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     s.once("close",()=>clearInterval(streamHeartbeat));
   }
   const standardPolicy=()=>liveTarot?tarotReceiptLimits(policyFor(reportSettings),{paid:Boolean(sale)}):policyFor(reportSettings);
-  const provider=mode==="live"?guardedProvider(ai,budget,scopedLocale?foreignQaReadingPolicy(standardPolicy(),foreignQa,kind):standardPolicy()):null;
+  const provider=mode==="live"&&!sonnetAnnual?guardedProvider(ai,budget,scopedLocale?foreignQaReadingPolicy(standardPolicy(),foreignQa,kind):standardPolicy()):null;
   async function hybridReport(){
     const checkpoint=resume?saved.draft:null;
     let journal=checkpoint?.journal??{};
@@ -1320,7 +1325,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     if(!outcome.report)throw Object.assign(Error(outcome.error),{code:outcome.error,reportUsage:usage});
     return {...outcome.report,usage};
   }
-  const report=dev&&mode==="demo"?demoReport(prepared):hybrid?await hybridReport():liveTarot?
+  const report=dev&&mode==="demo"?demoReport(prepared):sonnetAnnual?await createSonnetAnnualReport({prepared,transaction:budget,policy:standardPolicy(),signal:AbortSignal.timeout(110000)}):hybrid?await hybridReport():liveTarot?
     await createLiveTarot(provider,prepared,{withProviderSlot,reportFailure}):await createReport(
     provider,selected,prepared,
     {onCheckpoint,checkpoint:resume?saved.draft:undefined,premiumTimingSplit:kind==="premium"&&(rehearsal||process.env.FORTUNE_PREMIUM_TIMING_SPLIT==="1")});

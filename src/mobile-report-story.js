@@ -1,3 +1,4 @@
+import {annualHealthParts} from "./annual-health-parts.js";
 import {overviewRows} from "./mobile-report-overview.js";
 
 const text=value=>typeof value==="string"?value.trim():"";
@@ -11,7 +12,8 @@ export function mobileReportStory(result){
   const raw=Array.isArray(report.sections)?report.sections.filter(row=>row&&typeof row==="object"&&!Array.isArray(row)):[];
   if(result?.type!=="tarot"){
     const originals=raw.flatMap(row=>[row.body,row.headline,row.observation]).map(comparable).filter(Boolean);
-    return {question,sections:raw,overview:overviewRows(report.overview).filter(([,value])=>{
+    const rows=result?.type==="annual"&&Object.hasOwn(report,"annualFocus")?raw.flatMap(row=>{const p=annualHealthParts(row,report.mode);return p?[p.health,p.closing]:[row]}):raw;
+    return {question,sections:rows,overview:overviewRows(report.overview).filter(([,value])=>{
       const candidate=comparable(value);
       return !candidate||!originals.some(original=>candidate===original||candidate.length>=24&&original.includes(candidate));
     })};

@@ -1,4 +1,5 @@
 export const KEEPSAKE_PRICE=2000;
+import {annualFocusOf,annualFocusReason,annualTopicWish,isAnnualR5} from "./annual-focus.js";
 export const KEEPSAKE_REVISION="2027-gold-v1";
 export const KEEPSAKE_WISHES=Object.freeze([
  {id:"wealth",title:"재물복",meaning:"풍요와 재물의 결실"},
@@ -31,6 +32,11 @@ const elements=Object.freeze({
  "토":{name:"흙",wish:"peace"},"금":{name:"쇠",wish:"wealth"},"수":{name:"물",wish:"relationship"}
 });
 export function keepsakeRecommendation(result){
+ // R5 follows the area its own closing names, or recommends nothing. Element counts stay legacy/premium only.
+ if(isAnnualR5(result)){
+  const focus=annualFocusOf(result);
+  return focus?{wish:annualTopicWish[focus.tend.topic],element:null,text:annualFocusReason(focus)}:null;
+ }
  const counts=result?.charts?.[0]?.counts;
  if(!counts||Object.keys(elements).some(k=>!Number.isFinite(counts[k])||counts[k]<0||counts[k]>100))return null;
  const pairs=Object.keys(elements).map(key=>({key,count:counts[key]})).sort((a,b)=>a.count-b.count);

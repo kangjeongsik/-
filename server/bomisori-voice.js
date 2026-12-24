@@ -38,7 +38,7 @@ export function bomisoriAllowedScripts(result){
       add(annualCinematicSpeech(result,scene));
       if(scene?.month)add(annualCinematicSpeech(result,scene,{compact:true}));
     }
-    for(const scene of annualHighlightTimeline(annual,result))if(scene?.id==="remember")add(annualCinematicSpeech(result,scene));
+    for(const scene of annualHighlightTimeline(annual,result))if(scene?.id==="remember"||scene?.id==="fortunes")add(annualCinematicSpeech(result,scene));
     for(const scene of [...annual.script,...annual.branches]){
       add(annualNarrationText(scene));
       add(annualNarrationText(scene,"more"));
