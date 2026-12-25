@@ -1,5 +1,6 @@
 import {installMediaImporter,postgresMediaImporter} from "./keepsake-media-import.js";
 import {installKeepsakeDelivery,postgresDeliveryStore} from "./keepsake-delivery.js";
+import {inspectKeepsakeDeliveryReadiness} from "./keepsake-delivery-readiness.js";
 import {createEcbFxStore,checkDailyEcb,nextEcbCheck,newEcbReferenceEstimate,source as ecbAbout} from "./ecb-reference.mjs";
 import {createFxStore,fxSelection,fxSource,refreshDailyFx,recordProviderVoice,slotFor} from "./hq-cost-fx.mjs";
 import {benchmarkKey,benchmarkEnds,benchmarkPolicy} from "../src/operator-benchmark-policy.js";
@@ -139,6 +140,8 @@ let lastDeviceContact=null;
 const saleDay=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Seoul",dateStyle:"short"}).format(new Date());
 const usePg=Boolean(process.env.DATABASE_URL);
 const pool=usePg?new pg.Pool({connectionString:process.env.DATABASE_URL,max:5,connectionTimeoutMillis:10000}):null;
+let keepsakeDeliveryReadiness={ready:false,count:0};
+const keepsakeDeliveryRequested=()=>Boolean(pool&&!localReports&&!publicPrelaunch&&process.env.FORTUNE_KEEPSAKE_DELIVERY_ENABLED==="1"&&process.env.FORTUNE_KEEPSAKE_MEDIA_IMPORT_ENABLED!=="1");
 const isolatedDir=localReports&&!usePg&&process.env.FORTUNE_LOCAL_DATA_DIR?path.resolve(process.env.FORTUNE_LOCAL_DATA_DIR):null;
 const operationsFixture=Boolean(isolatedDir&&process.env.FORTUNE_OPERATIONS_FIXTURE==="1");
 const fieldCheck=operationsFixture&&process.env.FORTUNE_ENABLE_FIELD_CHECK==="1"&&!process.env.RENDER;
@@ -230,7 +233,7 @@ function validationComparison(){
    process.env.FORTUNE_VALIDATION_PREMIUM_MODEL==="gpt-6.2-sol"&&kind!=="premium"&&reportProductKeys.includes(kind)&&!isPhotoProduct(kind)
    ?{kind,model:"gpt-6.2-sol"}:null;
 }
-app.get("/api/health",(q,s)=>s.json({ok:true,version,ai:!!ai,storage:usePg?"postgres":"local",premiumPolicy:premiumHybridPolicy,tarotPolicy:tarotLiveEnabled?tarotLivePolicy:null,annualPolicy:annualSonnetConfigured()?annualSonnetPolicy:null,
+app.get("/api/health",(q,s)=>s.json({ok:true,version,ai:!!ai,storage:usePg?"postgres":"local",premiumPolicy:premiumHybridPolicy,tarotPolicy:tarotLiveEnabled?tarotLivePolicy:null,annualPolicy:annualSonnetConfigured()?annualSonnetPolicy:null,keepsakeDeliveryReady:keepsakeDeliveryRequested()&&keepsakeDeliveryReadiness.ready,keepsakeMediaCount:keepsakeDeliveryReadiness.count,
  ...(localReports?{isolated:Boolean(isolatedDir),validation:"local",...(fieldCheck?{fieldCheck:true}:{}),vision:Boolean(ai&&process.env.FORTUNE_VISION_MODEL),premiumSchema:"premium-12-v1",premiumModel:premiumStarterModel}:{})}));
 const recentAi={lastLiveSuccess:null,lastLiveError:null,lastDemo:null};
 function noteAi(kind,mode,error,usage){
@@ -1634,7 +1637,7 @@ const publicResultRoute=asyncRoute(async(q,s)=>{
  s.json({...withoutPhotoOriginal(publicResult),...datesForView});
 });
 app.get("/api/public-result/:token",publicResultRoute);
-installKeepsakeDelivery(app,{enabled:()=>Boolean(pool&&!localReports&&!publicPrelaunch&&process.env.FORTUNE_KEEPSAKE_DELIVERY_ENABLED==="1"),store:pool?postgresDeliveryStore(pool):null,retentionDays:async()=>reportRetentionDays(await readSettings())});
+installKeepsakeDelivery(app,{enabled:()=>keepsakeDeliveryRequested()&&keepsakeDeliveryReadiness.ready,store:pool?postgresDeliveryStore(pool):null,retentionDays:async()=>reportRetentionDays(await readSettings())});
 
 const retentionPreview=operationsFixture&&process.env.FORTUNE_RETENTION_PREVIEW==="1";
 if(retentionPreview)app.get("/dev88-samples",asyncRoute(async(_q,s)=>{
@@ -1804,6 +1807,7 @@ async function start(){
   };
   tick();setInterval(tick,60_000).unref();
  }
+ if(keepsakeDeliveryRequested())void inspectKeepsakeDeliveryReadiness(pool).then(result=>{keepsakeDeliveryReadiness=result;}).catch(()=>{});
  await startLocalSharing();
  app.listen(PORT,localReports||mockPayments?"127.0.0.1":"0.0.0.0",()=>console.log(`V${version} server running on port ${PORT}; storage=${usePg?"postgres":"local"}; AI=${ai?"configured":"missing"}`));
 }
