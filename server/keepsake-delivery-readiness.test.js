@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {expectedMedia} from "./keepsake-media-import.js";
-import {inspectKeepsakeDeliveryReadiness} from "./keepsake-delivery-readiness.js";
+import {inspectKeepsakeDeliveryReadiness,keepsakeDeliveryPolicy} from "./keepsake-delivery-readiness.js";
 function fixture({rows=expectedMedia(),acl=0,schema={media:true,grants:true},failed=false}={}){
  const statements=[];let released=false;
  const client={async query(sql,args){statements.push(sql);
@@ -23,4 +23,11 @@ test("missing table, public grant, incomplete or corrupt assets and database fai
   const f=fixture(opts);assert.deepEqual(await inspectKeepsakeDeliveryReadiness(f.pool),{ready:false,count});assert.equal(f.statements.at(-1),"ROLLBACK");assert(f.released());
  }
  assert.deepEqual(await inspectKeepsakeDeliveryReadiness(null),{ready:false,count:0});
+});
+
+test("validation mode probes only; production may deliver only when requested and importer is off",()=>{
+ const flags={hasStorage:true,localReports:false,publicPrelaunch:false,deliveryEnabled:true,importEnabled:false};
+ assert.deepEqual(keepsakeDeliveryPolicy(flags),{probe:true,available:true});
+ assert.deepEqual(keepsakeDeliveryPolicy({...flags,publicPrelaunch:true}),{probe:true,available:false});
+ for(const change of [{hasStorage:false},{localReports:true},{deliveryEnabled:false},{importEnabled:true}])assert.deepEqual(keepsakeDeliveryPolicy({...flags,...change}),{probe:false,available:false});
 });

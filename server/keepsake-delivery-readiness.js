@@ -1,5 +1,10 @@
 import {expectedMedia,postgresMediaImporter} from "./keepsake-media-import.js";
 
+export function keepsakeDeliveryPolicy({hasStorage,localReports,publicPrelaunch,deliveryEnabled,importEnabled}){
+ const probe=Boolean(hasStorage&&!localReports&&deliveryEnabled&&!importEnabled);
+ return {probe,available:probe&&!publicPrelaunch};
+}
+
 const blocked=(count=0)=>({ready:false,count});
 const key=x=>[x.style,x.wish,x.kind].join("/");
 
