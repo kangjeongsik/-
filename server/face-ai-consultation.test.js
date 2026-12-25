@@ -149,7 +149,7 @@ test("Render staff path uses one vision request for face and preserves the palm 
     token=firstToken;
     const rejected=await post("/report",{...face,orderId:"TEST-K202612041002"});
     assert.equal(rejected.status,422);
-    assert.equal((await rejected.json()).code,"photo_retake");
+    assert.deepEqual(await rejected.json(),{code:"photo_retake",retakeHint:"look_forward"});
     assert.equal(voiceCalls.length,firstVoiceCallCount);
     const palm=await load({kind:"palm",orderId:"TEST-K202612041003",input:{image,consent:true,hand:"right"}});
     assert.equal(palm.report.faceConsultationStatus,undefined);

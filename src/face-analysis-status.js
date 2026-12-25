@@ -29,8 +29,17 @@ const reasons={
   network_error:"점검 서버에 연결되지 않았습니다. 실행 창이 켜져 있는지 확인해 주세요."
 };
 const retake=new Set(["photo_retake","invalid_input"]);
-export function faceAnalysisIssue(code,field=false){
+const retakeMessages=Object.freeze({
+  uncover_nose:"코 주변이 가려져 세부 특징을 확인하기 어려웠습니다. 코가 가려지지 않도록 하고 정면에서 다시 촬영해 주세요.",
+  look_forward:"얼굴이 기울어져 정확한 확인이 어려웠습니다. 카메라를 정면으로 바라보고 얼굴을 화면 가운데에 맞춰 다시 촬영해 주세요.",
+  show_details:"얼굴의 세부 특징을 충분히 확인하지 못했습니다. 얼굴 전체가 화면에 들어오고 조명과 초점이 선명하도록 다시 촬영해 주세요."
+});
+export function faceRetakeDetails(kind,code,hint){
+  return kind==="face"&&code==="photo_retake"&&typeof hint==="string"&&Object.hasOwn(retakeMessages,hint)?{retakeHint:hint}:{};
+}
+export function faceAnalysisIssue(code,field=false,hint){
   const reason=Object.hasOwn(reasons,code)?code:"report_generation_failed";
-  const text=reasons[reason]??"분석을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.";
+  const safe=faceRetakeDetails("face",reason,hint).retakeHint;
+  const text=(safe?retakeMessages[safe]:reasons[reason])??"분석을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.";
   return {text:field?text+" · 점검 코드 "+reason:text,retake:retake.has(reason)};
 }

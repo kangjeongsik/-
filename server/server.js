@@ -7,6 +7,7 @@ import {benchmarkKey,benchmarkEnds,benchmarkPolicy} from "../src/operator-benchm
 import {customerFaceAdvisor,faceAdvisors} from "../src/face-advisors.js";
 import {createVoiceMetadataCheck,paidVoiceConfigured} from "./paid-voice-readiness.js";
 import {facePhotoGatePassed} from "../src/face-age-gate.js";
+import {faceRetakeDetails} from "../src/face-analysis-status.js";
 import {createLiveTarot} from "./tarot-live.js";
 import {newTarotReceipt,projectTarotPublic,tarotLiveEdition,tarotLivePolicy,tarotReceiptLimits,tarotShareKeys,tarotStarter} from "./tarot-release.js";
 import express from "express";
@@ -1352,13 +1353,14 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
   if(!s.destroyed)return s.json(result);
  }catch(e){
   const reason=["photo_retake","palm_more_detail","invalid_input"].includes(e.message)?e.message:reportFailure(e);
+  const retake=faceRetakeDetails(kind,reason,e.retakeHint);
   noteAi(kind,mode,reason,e.reportUsage);
   if(dev&&isPhotoProduct(kind))await auditPhoto(orderId,kind,e.reportUsage,reason);
-  console.error("[REPORT]",{version,port:PORT,orderId,kind,code:reason,areas:e.areaFailures,errorType:e.name,storageCode:typeof e.code==="string"&&/^E[A-Z]+$/.test(e.code)?e.code:undefined,...e.reportUsage});
+  console.error("[REPORT]",{version,port:PORT,orderId,kind,code:reason,...retake,areas:e.areaFailures,errorType:e.name,storageCode:typeof e.code==="string"&&/^E[A-Z]+$/.test(e.code)?e.code:undefined,...e.reportUsage});
   if(!dev&&!rehearsal)await recordReportAudit(orderId,reason,e.reportUsage,modelSelection);
   const diagnostic=dev&&localReports&&e.reportUsage?{usage:e.reportUsage}:undefined;
-  if(s.headersSent)return s.end(JSON.stringify({code:reason,...diagnostic})+"\n");
-  if(!s.destroyed)return s.status(["photo_retake","palm_more_detail","invalid_input"].includes(reason)?422:502).json({code:reason,...diagnostic});
+  if(s.headersSent)return s.end(JSON.stringify({code:reason,...retake,...diagnostic})+"\n");
+  if(!s.destroyed)return s.status(["photo_retake","palm_more_detail","invalid_input"].includes(reason)?422:502).json({code:reason,...retake,...diagnostic});
  }finally{clearInterval(streamHeartbeat);try{await finishTest(null);}catch{console.warn("[TEST TRANSACTIONS] update unavailable");}
    try{await releaseReceipt?.();}catch{console.warn("[PREMIUM] receipt lease release failed");}
    inFlightReports.delete(id);annualVoiceDrafts.delete(id);}

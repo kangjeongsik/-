@@ -680,9 +680,9 @@ async function sendPhoto(input,localPortrait=null,captured=null){
   stopAnalysisSound();
   if(isFace&&samePhoto&&soundOn&&voiceVolume>0&&!document.hidden)
     analysisSound.current=startFaceAnalysisSound(voiceVolume);
-  function faceFailure(code){
+  function faceFailure(code,hint){
     setAnalysisPhoto(null);
-    const feedback=faceAnalysisIssue(code,Boolean(preview?.fieldCheck));
+    const feedback=faceAnalysisIssue(code,Boolean(preview?.fieldCheck),hint);
     if(!feedback.retake&&!document.hidden&&captured?.expiresAt>Date.now())faceRetryFrame.current=captured;
     setPaymentError(feedback.text);
   }
@@ -716,7 +716,7 @@ async function sendPhoto(input,localPortrait=null,captured=null){
       const noExtra=preview?.fieldCheck?"":"추가 결제 없이 ";
       if(parsed.code==="face_age_gate_required"){setAnalysisPhoto(null);setPaymentError("생년월일과 촬영 동의를 다시 확인해 주세요.");setScreen("photo");return;}
       const photoBlocked=["ai_price_unverified","ai_budget_exceeded","ai_budget_unconfigured","ai_attempt_limit","ai_input_limit","ai_output_limit","camera_analysis_unavailable","provider_auth","provider_model_access","provider_billing"];
-      if(isFace)faceFailure(preview?.fieldCheck&&parsed.checkDetail?parsed.checkDetail:parsed.code);
+      if(isFace)faceFailure(preview?.fieldCheck&&parsed.checkDetail?parsed.checkDetail:parsed.code,parsed.retakeHint);
       else if(preview?.fieldCheck&&["provider_auth","provider_model_access","provider_billing"].includes(parsed.checkDetail??parsed.code)){
         setPaymentError(faceAnalysisIssue(parsed.checkDetail??parsed.code,true).text.replace("관상 분석 모델","손금 분석 모델"));
       }else setPaymentError(parsed.code==="palm_more_detail"?

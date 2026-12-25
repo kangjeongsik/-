@@ -8,6 +8,7 @@ import {guardedProvider,usec} from "./ai-budget.js";
 import {palmWriterModel,writePalmConsultation} from "./palm-writer.js";
 import {createFaceVoiceService,sendFaceVoiceError} from "./face-voice.js";
 import {withoutPhotoOriginal} from "./report-sharing.js";
+import {faceRetakeDetails} from "../src/face-analysis-status.js";
 
 const fieldCookie="__Host-fortune_field", ttl=8*60*60, resultMs=30*60*1000;
 const sha=s=>createHash("sha256").update(s).digest();
@@ -123,7 +124,8 @@ export function attachRenderField(app,{env=process.env,version,ai,vision,budget,
       if(s.destroyed)return;
       const status=["invalid_input","photo_retake","palm_more_detail"].includes(error.message)?422:503;
       const codes=["invalid_input","photo_retake","palm_more_detail","ai_budget_exceeded","ai_attempt_limit","ai_price_unverified","ai_budget_unconfigured"];
-      return s.status(status).json({code:codes.includes(error.message)?error.message:"camera_analysis_unavailable"});
+      const code=codes.includes(error.message)?error.message:"camera_analysis_unavailable";
+      return s.status(status).json({code,...faceRetakeDetails(kind,code,error.retakeHint)});
     }finally{inflight.delete(id);}
   }));
   return auth;
