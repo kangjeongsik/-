@@ -47,6 +47,7 @@ import {confirmPayment,paymentReadiness} from "./payment.js";
 import {validEquipmentSnapshot} from "../src/equipment-status.js";
 import {localProductModels,orderReportModel,premiumReportModel,premiumStarterModel,premiumHybridPolicy,usePremiumHybrid,resolveReportModel} from "./model-policy.js";
 import {prepareReport, createReport, demoReport, reportModels, reportModelRates, reportProductKeys, reportFailure, withProviderSlot} from "./report.js";
+import {premiumOpusModel,premiumOpusPolicy,premiumOpusRequested,premiumOpusConfigured,premiumOpusAtPayment,premiumOpusPaymentReady,premiumOpusForOrder,createOpusPremiumReport,reserveStaffPremiumOpus} from "./premium-opus-production.js";
 import {annualSonnetModel,annualSonnetRequested,annualSonnetConfigured,annualSonnetAtPayment,annualSonnetPaymentReady,annualSonnetForOrder,createSonnetAnnualReport,annualSonnetPolicy} from "./annual-sonnet-production.js";
 import {premiumSpokenFlowVersion} from "./premium-spoken-flow.js";
 import {optimizedPremiumPreview} from "./premium-cost-preview.js";
@@ -234,7 +235,7 @@ function validationComparison(){
    process.env.FORTUNE_VALIDATION_PREMIUM_MODEL==="gpt-6.2-sol"&&kind!=="premium"&&reportProductKeys.includes(kind)&&!isPhotoProduct(kind)
    ?{kind,model:"gpt-6.2-sol"}:null;
 }
-app.get("/api/health",(q,s)=>s.json({ok:true,version,ai:!!ai,storage:usePg?"postgres":"local",premiumPolicy:premiumHybridPolicy,tarotPolicy:tarotLiveEnabled?tarotLivePolicy:null,annualPolicy:annualSonnetConfigured()?annualSonnetPolicy:null,keepsakeDeliveryReady:keepsakePolicy().probe&&keepsakeDeliveryReadiness.ready,keepsakeDeliveryAvailable:keepsakePolicy().available&&keepsakeDeliveryReadiness.ready,keepsakeMediaCount:keepsakeDeliveryReadiness.count,
+app.get("/api/health",(q,s)=>s.json({ok:true,version,ai:!!ai,storage:usePg?"postgres":"local",premiumPolicy:premiumOpusConfigured()?premiumOpusPolicy:premiumHybridPolicy,tarotPolicy:tarotLiveEnabled?tarotLivePolicy:null,annualPolicy:annualSonnetConfigured()?annualSonnetPolicy:null,keepsakeDeliveryReady:keepsakePolicy().probe&&keepsakeDeliveryReadiness.ready,keepsakeDeliveryAvailable:keepsakePolicy().available&&keepsakeDeliveryReadiness.ready,keepsakeMediaCount:keepsakeDeliveryReadiness.count,
  ...(localReports?{isolated:Boolean(isolatedDir),validation:"local",...(fieldCheck?{fieldCheck:true}:{}),vision:Boolean(ai&&process.env.FORTUNE_VISION_MODEL),premiumSchema:"premium-12-v1",premiumModel:premiumStarterModel}:{})}));
 const recentAi={lastLiveSuccess:null,lastLiveError:null,lastDemo:null};
 function noteAi(kind,mode,error,usage){
@@ -906,6 +907,8 @@ app.post("/api/payment/confirm",asyncRoute(async(q,s)=>{
      return {status:503,body:{ok:false,status:"VOICE_NOT_READY",message:"상담 음성 준비 중입니다. 결제되지 않았습니다."}};
    if(productKey==="annual"&&annualSonnetRequested()&&(!pool||!annualSonnetPaymentReady({ledger:await getData("aiBudget")??{},sales,policy:reportPolicy(cfg,"annual",orderId,false)})))
      return {status:503,body:{ok:false,status:"AI_NOT_READY",message:"신년운세 분석 준비가 아직 완료되지 않았습니다. 결제되지 않았습니다."}};
+   if(productKey==="premium"&&premiumOpusRequested()&&(!pool||!premiumOpusPaymentReady({ledger:await getData("aiBudget")??{},sales,policy:reportPolicy(cfg,"premium",orderId,false)})))
+     return {status:503,body:{ok:false,status:"AI_NOT_READY",message:"프리미엄 상담 준비가 아직 완료되지 않았습니다. 결제되지 않았습니다."}};
    const fxSnapshot=await orderCostFx(cfg);
    const ecbEstimateFx=await prospectiveEcbQuote(fxSnapshot);
    const result=await confirmPayment({amount,orderId,provider});
@@ -915,7 +918,7 @@ app.post("/api/payment/confirm",asyncRoute(async(q,s)=>{
      reportModelAtPayment:productKey==="tarot"&&tarotLiveEnabled?tarotStarter:reportModel(cfg,productKey),
      ...(annualSonnetAtPayment(productKey)??{}),
      ...(productKey==="tarot"&&tarotLiveEnabled?{tarotPolicyAtPayment:tarotLivePolicy}:{}),
-     ...(productKey==="premium"?{premiumPolicyAtPayment:premiumHybridPolicy}:{}),
+     ...(productKey==="premium"?(premiumOpusAtPayment(productKey)??{premiumPolicyAtPayment:premiumHybridPolicy}):{}),
      annualYear:productKey==="annual"?annualSaleYear(day,offer.annualMode):undefined,
      settlement:{...settlementSnapshot(amount,cfg.stores?.[configuredStore]?.contract,fxSnapshot.rate),...(fxSnapshot.rate?{fxSnapshot}:{})},
      ...(ecbEstimateFx?{ecbEstimateFx}:{}),refund:null,cancellation:null});
@@ -1121,7 +1124,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
  inFlightReports.add(id);
  let modelSelection, streamHeartbeat, releaseReceipt;
  try{
-  if(kind==="premium"&&sale?.premiumPolicyAtPayment===premiumHybridPolicy){
+  if(kind==="premium"&&[premiumHybridPolicy,premiumOpusPolicy].includes(sale?.premiumPolicyAtPayment)){
     releaseReceipt=await claimPremiumReceipt(orderId);
     if(!releaseReceipt)return s.status(409).json({code:"reading_in_progress"});
   }
@@ -1238,7 +1241,8 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
   const policy=dev?validationComparison():null;
   const comparison=policy?.kind===kind?policy.model:null;
   const resume=saved?.draftVersion===18&&saved.draftKind===kind||
-    kind==="premium"&&(saved?.draftVersion===15||[19,20].includes(saved?.draftVersion)&&saved.draftKind===kind);
+    kind==="premium"&&(saved?.draftVersion===15||[19,20,21].includes(saved?.draftVersion)&&saved.draftKind===kind);
+  const opusPremium=premiumOpusForOrder({kind,mode,sale,rehearsal,resume,staffValidation:rehearsal&&customerValidation&&!benchmark&&!scopedLocale});
   const review=paidSajuReview({kind,enabled:process.env.FORTUNE_SAJU_PLAIN_LANGUAGE!=="0",saved,paid:Boolean(sale||trialSale)&&!dev});
   const timingSale=sale||trialSale;
   try{prepared=prepareReport(kind,kind==="annual"&&timingSale?{...input,annualYear:timingSale.annualYear}:input,
@@ -1251,16 +1255,17 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     if(kind==="premium"&&mode==="live")prepared.compactPremium=!saved?.draftVersion||[19,20].includes(saved.draftVersion);
   }catch{return s.status(400).json({code:"invalid_input"});}
   const liveTarot=newTarotReceipt({kind,mode,prepared,sale,rehearsal,isolated:dev&&Boolean(isolatedDir)&&process.env.FORTUNE_TAROT_TEST_LIVE==="1",enabled:tarotLiveEnabled});
-  const hybrid=usePremiumHybrid({kind,mode,compact:prepared.compactPremium,saved,sale,rehearsal,isolated:dev&&Boolean(isolatedDir)});
+  const hybrid=!opusPremium&&usePremiumHybrid({kind,mode,compact:prepared.compactPremium,saved,sale,rehearsal,isolated:dev&&Boolean(isolatedDir)});
   if(hybrid&&!dev&&!benchmark&&prepared.adaptation?.minor===false&&(!resume||saved.premiumSpokenFlow===premiumSpokenFlowVersion))
     prepared.premiumSpokenFlow=premiumSpokenFlowVersion;
+  if(opusPremium){prepared.compactPremium=true;prepared.premiumSpokenFlow=premiumSpokenFlowVersion;prepared.readingReview={mode:"candidate-year",focus:"",plainLanguage:true};}
   if(hybrid&&!review)prepared.readingReview={mode:"candidate-year",focus:"",plainLanguage:true};
   const reportSettings=await readSettings();
   const sonnetAnnual=annualSonnetForOrder({kind,mode,sale,rehearsal,resume});
-  const configured=sonnetAnnual?annualSonnetModel:rehearsal&&!customerValidation?resolveReportModel(reportSettings,kind,{local:true,environment:process.env.OPENAI_MODEL}):reportModel(reportSettings,kind);
-  const selected=sonnetAnnual?annualSonnetModel:liveTarot?tarotStarter:hybrid?premiumStarterModel:orderReportModel(kind==="premium"?premiumReportModel:configured,{paidModel:sale?.reportModelAtPayment,comparison});
+  const configured=opusPremium?premiumOpusModel:sonnetAnnual?annualSonnetModel:rehearsal&&!customerValidation?resolveReportModel(reportSettings,kind,{local:true,environment:process.env.OPENAI_MODEL}):reportModel(reportSettings,kind);
+  const selected=opusPremium?premiumOpusModel:sonnetAnnual?annualSonnetModel:liveTarot?tarotStarter:hybrid?premiumStarterModel:orderReportModel(kind==="premium"?premiumReportModel:configured,{paidModel:sale?.reportModelAtPayment,comparison});
   modelSelection={atPayment:sale?.reportModelAtPayment??null,atReading:configured,requested:selected};
-  if(!(dev&&mode==="demo")&&!sonnetAnnual&&!ai){
+  if(!(dev&&mode==="demo")&&!sonnetAnnual&&!opusPremium&&!ai){
     noteAi(kind,mode,"ai_key_missing");
     console.warn("[REPORT]",{version,port:PORT,orderId,kind,code:"ai_key_missing"});
     if(!dev&&!rehearsal)await recordReportAudit(orderId,"ai_key_missing",null,modelSelection);
@@ -1279,9 +1284,9 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     (key,value)=>key==="unknownLuck"?undefined:value)):null;
   if(draftKey&&saved?.draftVersion&&(!resume||saved.draftKey!==draftKey))return s.status(400).json({code:"report_input_changed"});
   const onCheckpoint=draftKey?async(draft,sections,readyAreas,partialReport)=>{
-    await saveReport({draftVersion:hybrid?20:prepared.compactPremium?19:18,draftKind:kind,draftKey,...(scopedLocale?{foreignQaLocale:scopedLocale}:{}),readingDate:prepared.today,referenceTime:prepared.evidence.timing?.referenceTime,
-      ...(hybrid?{premiumPolicy:premiumHybridPolicy,...(prepared.premiumSpokenFlow?{premiumSpokenFlow:prepared.premiumSpokenFlow}:{})}:{}),
-      createdAt:context.createdAt,draft,...(review?{sajuWording:sajuWordingVersion}:{}),...(stream||hybrid?{viewToken}: {})});
+    await saveReport({draftVersion:opusPremium?21:hybrid?20:prepared.compactPremium?19:18,draftKind:kind,draftKey,...(scopedLocale?{foreignQaLocale:scopedLocale}:{}),readingDate:prepared.today,referenceTime:prepared.evidence.timing?.referenceTime,
+      ...(opusPremium?{premiumPolicy:premiumOpusPolicy,premiumSpokenFlow:premiumSpokenFlowVersion}:hybrid?{premiumPolicy:premiumHybridPolicy,...(prepared.premiumSpokenFlow?{premiumSpokenFlow:prepared.premiumSpokenFlow}:{})}:{}),
+      createdAt:context.createdAt,draft,...(review?{sajuWording:sajuWordingVersion}:{}),...(stream||hybrid||opusPremium?{viewToken}: {})});
     if(!stream||s.destroyed||!sections.length)return;
     if(!s.headersSent)s.set({"Content-Type":"application/x-ndjson","X-Accel-Buffering":"no"});
     const chapter={...context,...(!rehearsal&&kind==="premium"?{viewToken}:{}),partial:true,readyAreas,report:partialReport??{mode:"ai",sections}};
@@ -1304,7 +1309,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     s.once("close",()=>clearInterval(streamHeartbeat));
   }
   const standardPolicy=()=>liveTarot?tarotReceiptLimits(policyFor(reportSettings),{paid:Boolean(sale)}):policyFor(reportSettings);
-  const provider=mode==="live"&&!sonnetAnnual?guardedProvider(ai,budget,scopedLocale?foreignQaReadingPolicy(standardPolicy(),foreignQa,kind):standardPolicy()):null;
+  const provider=mode==="live"&&!sonnetAnnual&&!opusPremium?guardedProvider(ai,budget,scopedLocale?foreignQaReadingPolicy(standardPolicy(),foreignQa,kind):standardPolicy()):null;
   async function hybridReport(){
     const checkpoint=resume?saved.draft:null;
     let journal=checkpoint?.journal??{};
@@ -1329,7 +1334,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     if(!outcome.report)throw Object.assign(Error(outcome.error),{code:outcome.error,reportUsage:usage});
     return {...outcome.report,usage};
   }
-  const report=dev&&mode==="demo"?demoReport(prepared):sonnetAnnual?await createSonnetAnnualReport({prepared,transaction:budget,policy:standardPolicy(),signal:AbortSignal.timeout(110000)}):hybrid?await hybridReport():liveTarot?
+  const report=dev&&mode==="demo"?demoReport(prepared):opusPremium?await createOpusPremiumReport({prepared,transaction:budgetTransaction,reserveTransaction:rehearsal?work=>withSalesLock(sales=>budgetTransaction(ledger=>reserveStaffPremiumOpus(ledger,sales,work))):budgetTransaction,policy:standardPolicy(),signal:AbortSignal.timeout(110000),onOpening:async partial=>onCheckpoint({providerStarted:true},partial.sections,["identity"],partial)}):sonnetAnnual?await createSonnetAnnualReport({prepared,transaction:budget,policy:standardPolicy(),signal:AbortSignal.timeout(110000)}):hybrid?await hybridReport():liveTarot?
     await createLiveTarot(provider,prepared,{withProviderSlot,reportFailure}):await createReport(
     provider,selected,prepared,
     {onCheckpoint,checkpoint:resume?saved.draft:undefined,premiumTimingSplit:kind==="premium"&&(rehearsal||process.env.FORTUNE_PREMIUM_TIMING_SPLIT==="1")});
