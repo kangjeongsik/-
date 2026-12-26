@@ -542,8 +542,8 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
             if(group.keys.includes("annual"))validateReviewYear(variant.readingReview,response.sections.annual,evidence.timing.years[0]?.year);
             const sections=Object.assign({},...Object.values(completed).map(draft=>draft.sections),response.sections);
             try{
-              const partial=compactReport(sections,focus,{complete:group.id==="timing",customerVoice,plainLanguage,lifeStage,timingRetried,lengthAdvisory:prepared.paidLengthAdvisory===true});
-              if(!prepared.paidLengthAdvisory&&group.id!=="timing"&&partial.sections.filter(section=>group.keys.includes(section.key))
+              const partial=compactReport(sections,focus,{complete:group.id==="timing",customerVoice,plainLanguage,lifeStage,timingRetried,lengthAdvisory:prepared.paidLengthAdvisory===true||prepared.staffLengthAdvisory===true});
+              if(!prepared.paidLengthAdvisory&&!prepared.staffLengthAdvisory&&group.id!=="timing"&&partial.sections.filter(section=>group.keys.includes(section.key))
                 .some(section=>Array.from(section.body).length<380||Array.from(section.body).length>540))throw Error("length_outside_target");
               return {response,partial};
             }
@@ -629,7 +629,7 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
           }
           throw error;
         }
-        const report=compactReport(Object.assign({},...Object.values(completed).map(draft=>draft.sections)),focus,{customerVoice,plainLanguage,lifeStage,timingRetried,timingEdited,lengthAdvisory:prepared.paidLengthAdvisory===true});
+        const report=compactReport(Object.assign({},...Object.values(completed).map(draft=>draft.sections)),focus,{customerVoice,plainLanguage,lifeStage,timingRetried,timingEdited,lengthAdvisory:prepared.paidLengthAdvisory===true||prepared.staffLengthAdvisory===true});
         counters.generationMs=Math.round(performance.now()-drafting);
         return {...report,...(filmEdition?{filmEdition}:{}),usage:usage()};
       }

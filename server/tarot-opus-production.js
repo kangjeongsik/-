@@ -60,8 +60,13 @@ export function tarotOpusPaymentReady({ledger,sales,policy},env=process.env){
  return production||used+(pending(sales,ledger)+1)*tarotOpusOrderReserve<=fund(env);
 }
 export function tarotOpusAtPayment(product,env=process.env,policy={}){return product==="tarot"&&tarotOpusConfigured(env,policy)?{reportModelAtPayment:tarotOpusModel,tarotPolicyAtPayment:tarotOpusPolicy}:null;}
-export function tarotOpusForOrder({kind,mode,sale,rehearsal,policy={}},env=process.env){
- if(kind!=="tarot"||mode!=="live"||rehearsal)return false;
+export function tarotOpusForOrder({kind,mode,sale,rehearsal,policy={},staffValidation=false},env=process.env){
+ if(kind!=="tarot"||mode!=="live")return false;
+ if(rehearsal){
+  if(!staffValidation||!tarotOpusRequested(env))return false;
+  if(!credentials(env,{}))throw budgetError("ai_key_missing");
+  return true;
+ }
  if(sale?.reportModelAtPayment!==tarotOpusModel&&sale?.tarotPolicyAtPayment!==tarotOpusPolicy)return false;
  if(sale.reportModelAtPayment!==tarotOpusModel||sale.tarotPolicyAtPayment!==tarotOpusPolicy)throw budgetError("report_evidence_missing");
  if(!credentials(env,policy))throw budgetError("ai_key_missing");return true; // New-sales switch cannot downgrade paid receipts.

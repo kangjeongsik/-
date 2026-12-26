@@ -187,9 +187,9 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   }
   const sceneHash=async text=>Array.from(new Uint8Array(await crypto.subtle.digest(
     "SHA-256",new TextEncoder().encode(text))),byte=>byte.toString(16).padStart(2,"0")).join("");
-  const fullPaidPaging=result?.paidVoicePaging===true&&!order?.rehearsalLive;
+  const fullPaidPaging=result?.paidVoicePaging===true&&!order?.rehearsalLive||result?.staffVoicePaging===true&&order?.rehearsalLive===true;
   const brandPages=text=>fullPaidPaging?bomisoriScriptPages(text):typeof text==="string"&&text.trim()&&Array.from(text).length<=bomisoriSceneCharacterLimit?[text]:[];
-  const canUseBrand=text=>useBomisori&&brandPages(text).length>0&&globalThis.crypto?.subtle;
+  const canUseBrand=text=>useBomisori&&!(order?.rehearsalLive&&result?.staffVoicePaging===true&&result?.staffVoicePlan?.ready!==true)&&brandPages(text).length>0&&globalThis.crypto?.subtle;
   async function fetchScene(hash,signal){
     const response=await fetch(result?.type==="tarot"&&result.report?.editorialVersion==="card-answers-v3-live"?"/api/tarot/bomisori-voice":"/api/bomisori-voice",{method:"POST",credentials:"same-origin",
       headers:{"Content-Type":"application/json"},body:JSON.stringify({orderId:order.id,

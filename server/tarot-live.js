@@ -167,7 +167,7 @@ export async function createLiveTarot(ai,prepared,{withProviderSlot,reportFailur
   }
   let lengthWarnings=[];
   function check(){
-    lengthWarnings=[];const t=performance.now(),result=issuesFor(input,data,{lengthAdvisory:prepared.paidLengthAdvisory===true,warnings:lengthWarnings});
+    lengthWarnings=[];const t=performance.now(),result=issuesFor(input,data,{lengthAdvisory:prepared.paidLengthAdvisory===true||prepared.staffLengthAdvisory===true,warnings:lengthWarnings});
     validationMs+=Math.round(performance.now()-t);
     return result;
   }

@@ -50,14 +50,25 @@ export function reserveStaffFaceBomi(ledger,{campaign,orderId,characters,units,n
  return "ok";
 }
 
+// A staff recording keeps its own bounded cost: reserve $0.42 for vision and use a 15% FX/tax margin.
+// This is a conservative estimate, never proof of the eventual provider/card invoice.
+export function staffFaceRecordingVoiceCap(rate){
+ if(typeof rate!=="number"||!Number.isFinite(rate)||rate<=0||rate>10000)return null;
+ const available=Math.min(staffFaceBomiBounds.totalMaxMicros,Math.floor(2200*1e6/(rate*1.15))-420000);
+ return Number.isSafeInteger(available)&&available>0?available:null;
+}
 // Reserve all bounded chunks together, without partially reserving a failed order.
-export function reserveOwnerFaceBomiChunks(ledger,{campaign,orderId,chunks,now=Date.now()}){
+export function reserveOwnerFaceBomiChunks(ledger,{campaign,orderId,chunks,now=Date.now(),maxOrderMicros=staffFaceBomiBounds.totalMaxMicros}){
  if(!campaign?.continuing||!staffFaceLedgerObject(ledger)||!Array.isArray(chunks)||!chunks.length||chunks.length>3)return "budget_limit";
+ if(!Number.isSafeInteger(maxOrderMicros)||maxOrderMicros<=0||maxOrderMicros>staffFaceBomiBounds.totalMaxMicros)return "budget_limit";
  const next={...ledger,...(staffFaceLedgerObject(ledger.reservations)?{reservations:{...ledger.reservations}}:{})};
+ let orderMicros=0;
  for(const [i,lines] of chunks.entries()){
   if(!Array.isArray(lines)||!lines.length||!lines.every(line=>typeof line==="string"))return "budget_limit";
   const size=lines.reduce((n,line)=>n+Array.from(line).length,0);
   const units=lines.reduce((n,line)=>n+Buffer.byteLength(line,"utf8"),0);
+  orderMicros+=units*campaign.rate;
+  if(!Number.isSafeInteger(orderMicros)||orderMicros>maxOrderMicros)return "budget_limit";
   const result=reserveStaffFaceBomi(next,{campaign,orderId:i?orderId+":chunk:"+i:orderId,characters:size,units,now});
   if(result!=="ok")return result;
  }

@@ -25,8 +25,15 @@ export function annualSonnetPaymentReady({ledger,sales,policy},env=process.env){
  return billingAdvisory(policy)||used+(pending+1)*annualSonnetOrderReserve<=fundLimit(env);
 }
 export function annualSonnetAtPayment(product,env=process.env,policy){return product==="annual"&&annualSonnetRequested(env)&&credentialFundReady(env,policy)?{reportModelAtPayment:model,annualPolicyAtPayment:annualSonnetPolicy}:null;}
-export function annualSonnetForOrder({kind,mode,sale,rehearsal,resume},env=process.env){
- if(kind!=="annual"||mode!=="live"||rehearsal||sale?.reportModelAtPayment!==model)return false;
+export function annualSonnetForOrder({kind,mode,sale,rehearsal,resume,staffValidation=false},env=process.env){
+ if(kind!=="annual"||mode!=="live")return false;
+ if(rehearsal){
+  if(!staffValidation||!annualSonnetRequested(env))return false;
+  if(!credentialFundReady(env))throw budgetError("ai_key_missing");
+  if(resume)throw budgetError("ai_attempt_limit");
+  return true;
+ }
+ if(sale?.reportModelAtPayment!==model)return false;
  if(sale.annualPolicyAtPayment!==annualSonnetPolicy)throw budgetError("report_evidence_missing");
  // Existing paid Sonnet receipt is never silently rerouted or charged under another provider.
  if(!credentialFundReady(env,paidBillingPolicy({},verifiedPaidBilling(sale,{kind,mode,rehearsal,env}))))throw budgetError("ai_key_missing");

@@ -11,7 +11,7 @@ const audioLimit=4*1024*1024;
 const maxProviderBody=6*1024*1024;
 const captionContent=text=>text.normalize("NFC").replace(/[^\p{L}\p{N}]/gu,"");
 
-function prepare(result,allowShortened,limit=chunkLimit,maxChunks=2,maxTotal=sessionLimit){
+function prepare(result,allowShortened,limit=chunkLimit,maxChunks=2,maxTotal=sessionLimit,maxUnits=null){
   const id=faceAdvisorId(result?.report?.faceAdvisorId);
   const scenes=result?.report?.consultation?.scenes;
   const status=result?.report?.faceConsultationStatus;
@@ -19,15 +19,17 @@ function prepare(result,allowShortened,limit=chunkLimit,maxChunks=2,maxTotal=ses
   if(result?.type!=="face"||result.report.mode!=="ai"||(!shortened&&status!=="ready")||
     !id||!Array.isArray(scenes)||scenes.length<(shortened?2:6)||scenes.length>(shortened?16:27))throw error("face_voice_no_script",422);
   const chunks=[];
-  let total=0,active=[],size=0;
+  let total=0,active=[],size=0,activeUnits=0;
   for(const scene of scenes){
     const text=scene?.text;
     if(typeof text!=="string"||count(text)<1||count(text)>165||
       /(?:https?:\/\/|data:|\[[^\]]*\]|<[^>]*>|[\p{Cc}\p{Cf}]|\b01[016789][- ]?\d{3,4}[- ]?\d{4}\b)/iu.test(text))
       throw error("face_voice_unusable_script",422);
     const length=count(text);
-    if(size+length>limit&&active.length){chunks.push(active);active=[];size=0;}
-    active.push(text);size+=length;total+=length;
+    const units=maxUnits===null?0:Buffer.byteLength(text,"utf8");
+    if(maxUnits!==null&&(!Number.isSafeInteger(maxUnits)||maxUnits<1||units>maxUnits))throw error("face_voice_text_limit",422);
+    if((size+length>limit||maxUnits!==null&&activeUnits+units>maxUnits)&&active.length){chunks.push(active);active=[];size=0;activeUnits=0;}
+    active.push(text);size+=length;activeUnits+=units;total+=length;
   }
   if(active.length)chunks.push(active);
   if(total>maxTotal||chunks.length>maxChunks)throw error("face_voice_text_limit",422);
@@ -131,7 +133,7 @@ async function generateChunk(fetcher,key,advisor,chunk,campaign){
   return {audio:encoded,cues};
 }
 
-export function createFaceVoiceService({env=process.env,transaction,day=dayInSeoul,fetcher=globalThis.fetch,allowShortened=false,uncappedRehearsal=false,campaign=null}={}){
+export function createFaceVoiceService({env=process.env,transaction,day=dayInSeoul,fetcher=globalThis.fetch,allowShortened=false,uncappedRehearsal=false,fullStaffValidation=false,campaign=null}={}){
   const key=env.ELEVENLABS_API_KEY?.trim();
   const dailyLimit=uncappedRehearsal?Infinity:Number(env.FORTUNE_FACE_VOICE_DAILY_LIMIT??"10");
   const enabled=Boolean(env.FORTUNE_FACE_VOICE_ENABLED==="1"&&key&&typeof transaction==="function"&&
@@ -145,17 +147,19 @@ export function createFaceVoiceService({env=process.env,transaction,day=dayInSeo
     if(entries.has(orderId))return entries.get(orderId).value;
     if(pending.has(orderId))return pending.get(orderId);
     if(pending.size>=4)throw error("face_voice_busy",429);
-    const {advisor,chunks,total}=prepare(result,allowShortened,fullOwner?1000:chunkLimit,fullOwner||commercialPaid===true&&!campaign?3:2,commercialPaid===true&&!campaign?27*165:sessionLimit);
+    const fullStaff=Boolean(fullStaffValidation&&campaign?.continuing&&result.staffFaceRecordingVoiceCap>0);
+    if(fullStaff&&!/^rehearsal:[a-f0-9]{64}:TEST-K[0-9]{8,24}$/u.test(orderId))throw error("face_voice_unusable_script",422);
+    const {advisor,chunks,total}=prepare(result,fullStaff?false:allowShortened,fullOwner||fullStaff?1000:chunkLimit,fullOwner||fullStaff||commercialPaid===true&&!campaign?3:2,fullStaff||commercialPaid===true&&!campaign?27*165:sessionLimit,fullStaff?Math.min(campaign.requestBytes,Math.floor(campaign.singleMaxMicros/campaign.rate)):null);
     if(campaign&&(result.staffFaceAnalysisOnly!==true||Boolean(result.staffFaceSinglePilot)!==Boolean(campaign.pilot)||
-      Boolean(result.staffFaceContinuing)!==Boolean(campaign.continuing)||advisor!==faceAdvisors.female||(!fullOwner&&(chunks.length!==1||total>campaign.characters))||
+      Boolean(result.staffFaceContinuing)!==Boolean(campaign.continuing)||advisor!==faceAdvisors.female||(!fullOwner&&!fullStaff&&(chunks.length!==1||total>campaign.characters))||
       chunks.flat().some(text=>/(?:[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b)/iu.test(text))))throw error("face_voice_unusable_script",422);
     const job=(async()=>{
-      const reserve=await transaction(ledger=>fullOwner?reserveOwnerFaceBomiChunks(ledger,{campaign,orderId,chunks}):
+      const reserve=await transaction(ledger=>fullOwner||fullStaff?reserveOwnerFaceBomiChunks(ledger,{campaign,orderId,chunks,...(fullStaff?{maxOrderMicros:result.staffFaceRecordingVoiceCap}:{})}):
         campaign?reserveStaffFaceBomi(ledger,{campaign,orderId,characters:total,units:chunks[0].reduce((bytes,text)=>bytes+Buffer.byteLength(text,"utf8"),0)}):
         reserveFaceVoice(ledger,{orderId,day:day(),limit:commercialPaid===true&&!campaign?Infinity:dailyLimit,total}));
       if(reserve!=="ok")throw error("face_voice_"+reserve,reserve==="already_requested"?409:429);
       // Wait for every submitted chunk before permitting an explicit retry.
-      const outcomes=await Promise.allSettled(chunks.map(chunk=>generateChunk(fetcher,key,advisor,chunk,fullOwner?{...campaign,requestMs:53000}:campaign)));
+      const outcomes=await Promise.allSettled(chunks.map(chunk=>generateChunk(fetcher,key,advisor,chunk,fullOwner||fullStaff?{...campaign,requestMs:53000}:campaign)));
       const failed=outcomes.find(outcome=>outcome.status==="rejected");
       if(failed){
         // Only a single bounded retry, and never regenerate clips that already succeeded.
