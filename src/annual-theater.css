@@ -60,6 +60,10 @@
 .time-film-layer img{opacity:1}
 .time-film-layer video{opacity:0;transition:opacity .38s ease}
 .time-film-layer[data-phase=playing] video,.time-film-layer[data-phase=ended] video{opacity:1}
+.time-film-layer[data-phase=looping] video{opacity:1}
+.time-film-layer[data-loop-frame=true] canvas{z-index:1;opacity:1}
+.time-film-layer[data-loop-frame=true][data-phase=playing] canvas{animation:annual-loop-seam .75s ease both}
+@keyframes annual-loop-seam{from{opacity:1}to{opacity:0}}
 @media(max-width:860px){.time-film-layer{opacity:.58}.time-film-layer img,.time-film-layer video,.time-film-layer canvas{object-position:67% center}}
 @media(prefers-reduced-motion:reduce){.time-film-layer video{display:none}.time-film-layer{transition:none}}
 .time-theater[data-annual-cue] .time-copy{animation:time-copy-arrive .42s ease both}

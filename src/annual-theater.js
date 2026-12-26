@@ -1,5 +1,5 @@
 import {annualHealthParts} from "./annual-health-parts.js";
-import {annualFocusOf,annualTopicNames,isAnnualR5} from "./annual-focus.js";
+import {annualFocusOf,annualTopicNames,isAnnualR5,stripAnnualR5CardNote} from "./annual-focus.js";
 export const seasons = [
   {id:"spring", title:"싹이 트는 시간", label:"봄", mark:"I"},
   {id:"summer", title:"빛이 머무는 시간", label:"여름", mark:"II"},
@@ -33,6 +33,12 @@ export function annualTheaterProgram(result) {
   const byId = new Map(result.report.sections.map(s=>[s?.key,s]));
   const parts=isAnnualR5(result)?annualHealthParts(byId.get("closing"),result.report.mode):null;
   if(parts){byId.set("health",parts.health);byId.set("closing",parts.closing);}
+  // Optional souvenir sales copy belongs only on the separate offer screen, never narration or epilogue captions.
+  const savedClosing=byId.get("closing");
+  if(typeof savedClosing?.body==="string"){
+    const body=stripAnnualR5CardNote(savedClosing.body);
+    if(body!==savedClosing.body)byId.set("closing",{...savedClosing,body});
+  }
   const asOf=/^\d{4}-\d{2}-\d{2}$/u.test(result.readingDate??"")?result.readingDate:new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Seoul"}).format(new Date());
   const opening = {id:"summary", label:"프롤로그", title:result.annualYear+(asOf.slice(0,4)<String(result.annualYear)?"년을 준비하며":"년의 흐름을 살펴보며")};
   const closing = {id:"closing", label:"에필로그", title:result.annualYear+"년, 기억할 한 가지"};

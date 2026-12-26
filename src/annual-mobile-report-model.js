@@ -1,3 +1,4 @@
+import {stripAnnualR5CardNote} from "./annual-focus.js";
 const seasons=[["spring","봄"],["summer","여름"],["autumn","가을"],["winter","겨울"]];
 const topics=[["wealth","재물"],["career","일과 성장"],["love","인연"]];
 const monthKey=/^month([1-9]|1[0-2])$/u;
@@ -8,7 +9,7 @@ export function annualMobileReportModel(result){
   const sources=Array.isArray(result?.report?.sections)?result.report.sections:[];
   const seen=new Map();
   for(const section of sources){
-    if(section&&text(section.key)&&text(section.body)&&!seen.has(section.key))seen.set(section.key,section);
+    if(section&&text(section.key)&&text(section.body)&&!seen.has(section.key))seen.set(section.key,section.key==="closing"?{...section,body:stripAnnualR5CardNote(section.body)}:section);
   }
   const known=new Set(["summary","closing",...seasons.map(([k])=>k),...topics.map(([k])=>k)]);
   const months=[],other=[];
