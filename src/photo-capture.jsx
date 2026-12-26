@@ -378,7 +378,7 @@ export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=f
     faceCue.current??=createFaceCaptureCue(()=>faceVolume.current,{recordings:true});
     let reason="",misses=0;
     faceTimer.current=startFaceCaptureCountdown({
-      prepareMs:3200,prepareMissTolerance:guidedFace?1:0,
+      prepareMs:3200,prepareMissTolerance:guidedFace?3:0,
       isStable:()=>{
         const canvas=frame(palm?1024:512);
         if(!canvas)return false;

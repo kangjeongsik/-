@@ -88,7 +88,7 @@ export function createFaceCaptureCue(getVolume,{recordings=true}={}){
 // Check the live frame during the announcement and every digit.
 // Elapsed time is measured per step so a temporarily busy UI never skips a number.
 export function startFaceCaptureCountdown({isStable,onStep,onCancel,onCapture,prepareMs=2200,prepareMissTolerance=0,now=()=>performance.now(),visibility=globalThis.document}){
-  let step="prepare",deadline=now()+prepareMs,active=true,timer,prepareMisses=0;
+  let step="prepare",deadline=now()+prepareMs,active=true,timer,prepareMisses=0,prepareRecovery=0;
   function stop(){
     if(!active)return;
     active=false;
@@ -105,12 +105,13 @@ export function startFaceCaptureCountdown({isStable,onStep,onCancel,onCapture,pr
     let stable=false;
     try{stable=isStable();}catch{}
     if(!stable){
-      // Smooth a single noisy camera sample only during the recorded announcement.
+      // Smooth up to 0.8s of transient tracker noise during the recorded announcement.
       // Never advance a step or capture an unstable frame; digits remain strict.
-      if(step==="prepare"&&++prepareMisses<=prepareMissTolerance)return;
+      if(step==="prepare"&&++prepareMisses<=prepareMissTolerance){prepareRecovery=2;return;}
       cancel();return;
     }
     prepareMisses=0;
+    if(step==="prepare"&&prepareRecovery>0){prepareRecovery--;if(prepareRecovery>0)return;}
     if(now()<deadline)return;
     if(step===1){stop();onCapture();return;}
     step=step==="prepare"?3:step-1;
