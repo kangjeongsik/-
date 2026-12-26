@@ -58,6 +58,7 @@ export function reportErrorMessage(code) {
 }
 
 export async function requestReport(url, payload, {timeout=payload.kind==="premium"?280000:200000,onFirstChapter,waitSignal}={}) {
+  const receiptBound=typeof payload.orderId==="string"&&/^(?:TEST-)?K[0-9]{8,24}$/u.test(payload.orderId);
   let response;
   const timer=AbortSignal.timeout(timeout);
   const signal=waitSignal?AbortSignal.any([waitSignal,timer]):timer;
@@ -78,7 +79,7 @@ export async function requestReport(url, payload, {timeout=payload.kind==="premi
         for(const line of lines){
           if(!line)continue;
           const message=JSON.parse(line);
-          if(message.chapter?.partial)onFirstChapter?.(message.chapter);
+          if(message.chapter?.partial&&(!receiptBound||message.chapter.id===payload.orderId&&message.chapter.type===payload.kind))onFirstChapter?.(message.chapter);
           if(message.result||message.code){
             data=message.result??{code:message.code};
             // Both products persist the result before sending a terminal frame.
@@ -93,7 +94,7 @@ export async function requestReport(url, payload, {timeout=payload.kind==="premi
   const {report}=data||{};
   const requestedMode=payload.mode==="demo"?"demo":"ai";
   const photo=payload.kind==="face"||payload.kind==="palm";
-  if(data?.type!==payload.kind||data.partial===true||data.failed===true||report?.mode!==requestedMode||!Array.isArray(data.charts)||!photo&&!Array.isArray(data.cards)||
+  if(receiptBound&&data?.id!==payload.orderId||data?.type!==payload.kind||data.partial===true||data.failed===true||report?.mode!==requestedMode||!Array.isArray(data.charts)||!photo&&!Array.isArray(data.cards)||
     !Array.isArray(report.sections)||!report.sections.length||!photo&&report.sections[0]?.key!=="summary"||
     report.sections.some(section=>typeof section?.key!=="string"||typeof section.title!=="string"||typeof section.body!=="string"||!section.body.trim())){
     throw new Error("invalid_response");

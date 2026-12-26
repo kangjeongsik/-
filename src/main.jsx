@@ -54,7 +54,7 @@ import "./kiosk-transaction.css";
 import {Checkout, CheckoutBirth} from "./kiosk-checkout";
 import { FortuneStory } from "./fortune-story";
 import { nextStoryIndex } from "./fortune-stories";
-import { checkKioskPayment,createKioskOrder,readKioskOrder,writeKioskOrder,clearKioskOrderIfOwned } from "./kiosk-order";
+import { checkKioskPayment,createKioskOrder,readKioskOrder,clearKioskOrderIfOwned,claimKioskOrder } from "./kiosk-order";
 import {kioskCatalog,readKioskSettings} from "./kiosk-catalog.js";
 import {changedAdminSettings} from "./catalog-policy.js";
 import {FaceFinaleSettings} from "./face-finale-settings.jsx";
@@ -289,7 +289,7 @@ const sessionEpoch=useRef(0);
 const [recoveryUnlocked,setRecoveryUnlocked]=useState(false);
 const [intro,setIntro]=useState(false);const introducedOrder=useRef(null);
 const [tarotQrChoice,setTarotQrChoice]=useState(null);
-const [keepsakeOfferActive,setKeepsakeOfferActive]=useState(false);const finishing=useRef(false);const annualQrReadyOrder=useRef(null);const readingLock=useRef(null);const [storyIndex,setStoryIndex]=useState(null);const narratedOrder=useRef(null);
+const [keepsakeOfferActive,setKeepsakeOfferActive]=useState(false);const finishing=useRef(false);const finishIntent=useRef(null);const annualQrReadyOrder=useRef(null);const readingLock=useRef(null);const [storyIndex,setStoryIndex]=useState(null);const narratedOrder=useRef(null);
 const [soundOn,setSoundOn]=useState(()=>localStorage.getItem("kioskSound")!=="off"),[bgmOn,setBgmOn]=useState(()=>{const saved=localStorage.getItem("kioskBgm");return saved===null?null:saved==="on";}),[voiceStatus,setVoiceStatus]=useState("");
 const [tarotAudio]=useState(createTarotAudio);
 const voicePlayer=useRef(null);
@@ -536,7 +536,7 @@ function testVoice(){directSpeak("안녕하세요. 오늘의 운세에 오신 �
 function resultNarration(){if(!result)return;if(result.report){speak(result.report.overview?.hook||result.report.sections[0].body,.86,.86);return;}let t="";if(result.type==="tarot")t=`당신이 선택한 카드는 ${result.title}, ${result.reversed?"역방향":"정방향"}입니다. ${result.sections?.answer||result.text||""}`;else if(result.type==="couple")t=`두 분의 인연을 살펴보겠습니다. ${result.sections?.summary||result.text||""}`;else if(result.tier==="saju")t=`${result.title}. ${result.sections?.summary||""} 오늘의 종합운은 ${result.sections?.overallScore||""}점입니다. ${result.sections?.closing||""}`;else t=`${result.title}. ${result.sections?.summary||result.text||""}`;speak(t,.86,.86)}
 useEffect(()=>{
   const hide=()=>{
-    sessionEpoch.current++;
+    sessionEpoch.current++;finishIntent.current=null;
     paymentLock.current=null;readingLock.current=null;
     photoRequest.current?.abort();annualWait.current?.abort();
     clearTimeout(menuTransition.current);clearTimeout(shuffleTimer.current);
@@ -551,10 +551,12 @@ useEffect(()=>{
   window.addEventListener("pagehide",hide);window.addEventListener("pageshow",restore);
   return()=>{window.removeEventListener("pagehide",hide);window.removeEventListener("pageshow",restore);};
 },[]);
-const reset=()=>{paymentLock.current=null;annualQrReadyOrder.current=null;clearLanguageDevice();setLocale("ko");setLanguageReady("idle");faceAgeApproved.current=false;faceConsultationStage.current="";annualWait.current?.abort();clearAnalysisMedia();faceRetryFrame.current=null;setFacePortraitSession(null);photoRequest.current?.abort();if(livePremium){location.assign("/");return;}if(preview){preview.home();return;}if(!PAYMENT_TEST_MODE)setRecoverable(readKioskOrder());setIntro(false);introducedOrder.current=null;readingLock.current=null;welcomed.current=false;reportTiming.current=null;setRelationship("partners");setRecoveryUnlocked(false);clearTimeout(menuTransition.current);menuTransition.current=null;setPaidOrder(null);stopVoice();stopBgm();setScreen("attract");setPaymentError("");setP(null);setResult(null);setDetails(false);setBusy(false);setForm({...blank});setPartner({...blank,gender:"female"});setTarotOrder([]);setSelectedCards([]);setTarotTopic("general");setTarotQuestionId(null);setTarotQrChoice(null);setStoryIndex(null);narratedOrder.current=null;setFailures(0)};
-function finishSession(keepOrder=false){
+const reset=()=>{finishIntent.current=null;paymentLock.current=null;annualQrReadyOrder.current=null;clearLanguageDevice();setLocale("ko");setLanguageReady("idle");faceAgeApproved.current=false;faceConsultationStage.current="";annualWait.current?.abort();clearAnalysisMedia();faceRetryFrame.current=null;setFacePortraitSession(null);photoRequest.current?.abort();if(livePremium){location.assign("/");return;}if(preview){preview.home();return;}if(!PAYMENT_TEST_MODE)setRecoverable(readKioskOrder());setIntro(false);introducedOrder.current=null;readingLock.current=null;welcomed.current=false;reportTiming.current=null;setRelationship("partners");setRecoveryUnlocked(false);clearTimeout(menuTransition.current);menuTransition.current=null;setPaidOrder(null);stopVoice();stopBgm();setScreen("attract");setPaymentError("");setP(null);setResult(null);setDetails(false);setBusy(false);setForm({...blank});setPartner({...blank,gender:"female"});setTarotOrder([]);setSelectedCards([]);setTarotTopic("general");setTarotQuestionId(null);setTarotQrChoice(null);setStoryIndex(null);narratedOrder.current=null;setFailures(0)};
+async function finishSession(keepOrder=false){
+  if(finishIntent.current)return;const intent=Symbol("finish");finishIntent.current=intent;
   setFaceAdvisor("");
-  if(!preview&&!PAYMENT_TEST_MODE&&keepOrder!==true)clearKioskOrderIfOwned(paidOrder);
+  if(!preview&&!PAYMENT_TEST_MODE&&keepOrder!==true)await clearKioskOrderIfOwned(paidOrder);
+  if(finishIntent.current!==intent)return;
   finishing.current=!foreign;
   reset();
 }
@@ -597,20 +599,21 @@ async function approvePayment(){
       throw Error("보미 음성을 연결한 뒤 운영 검증을 시작해 주세요. 결제되지 않았습니다.");
     if(REHEARSAL&&p[0]==="face"&&rehearsalLive.staffFaceScoped){
       const status=await fetch("/api/rehearsal/session",{cache:"no-store"}).then(r=>r.ok?r.json():null);
+      if(paymentLock.current!==approval)return;
       if(status)setRehearsalLive(status);
       if(status?.faceReady!==true)throw Error("관상 분석이 준비되지 않았습니다. 운영 담당자에게 알려 주세요. 결제되지 않았습니다.");
     }
     if(PAYMENT_TEST_MODE){setPaidOrder({id:"TEST-K"+Date.now()+String(crypto.getRandomValues(new Uint32Array(1))[0]).padStart(10,"0"),rehearsalLive:REHEARSAL&&rehearsalLive.enabled});setScreen(isPhotoProduct(p[0])?"photoIntro":"approved");return;}
     const order=recoverable||createKioskOrder(p[0],Number(p[2]));
     if(order.kind!==p[0])throw new Error("먼저 이전 접수의 상담을 이어가 주세요.");
-    try{writeKioskOrder(order);}catch{throw new Error("접수 정보를 보관할 수 없습니다. 직원에게 문의해 주세요.");}
+    try{const claimed=await claimKioskOrder(order,recoverable);if(paymentLock.current!==approval)return;if(!claimed){if(readKioskOrder()){reset();return;}throw Error("receipt_state_unverified");}}catch{throw new Error("접수 정보를 보관할 수 없습니다. 직원에게 문의해 주세요.");}
     setRecoverable(order);
     setRecoveryUnlocked(true);
     const data=await checkKioskPayment(API,order,{recovering:Boolean(recoverable)});
     if(paymentLock.current!==approval)return;
     if(data.status!=="PAID"){
       if(data.status==="REFUSED"||data.status==="CLOSED"){
-        const pending=clearKioskOrderIfOwned(order);setRecoverable(pending);
+        const pending=await clearKioskOrderIfOwned(order);if(paymentLock.current!==approval)return;setRecoverable(pending);
         // A different or still-retained receipt must return to the staff-locked entrance.
         if(pending){reset();return;}
       }

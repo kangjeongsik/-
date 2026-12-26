@@ -7,8 +7,6 @@ import {FilmBackdrop} from "./film-backdrop.jsx";
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import {artwork,TarotFace} from "./kiosk-design";
 import {ReportQrDialog,ReportQrCode} from "./report-qr";
-import {KeepsakeOffer} from "./keepsake-offer.jsx";
-import {eligibleKeepsake} from "./keepsake-offer-policy.js";
 import {consultationScenes,premiumFilmSceneMs,sceneDuration,sceneNarrationText} from "./consultation-scenes";
 import {isTarotPriorityScene,tarotNarrationText,TAROT_VOICE_START_DELAY_MS} from "./tarot-voice.js";
 import {Certificate} from "./couple-result";
@@ -197,7 +195,7 @@ function Arrival({scene,complete,music,volume,premium,outgoing,controls}){
   </main>;
 }
 
-export function ConsultationFilm({result,settings,allowLan,finish,retry,music,volume,soundOn,narration,onVoiceChange,onPreviewTarotDoor,onTarotDoorChoice,onKeepsakeActive}){
+export function ConsultationFilm({result,settings,allowLan,finish,retry,music,volume,soundOn,narration,onVoiceChange,onPreviewTarotDoor,onTarotDoorChoice}){
   const premium=result.type==="premium";
   const tarotLive=result.type==="tarot"&&result.report?.editorialVersion==="card-answers-v3-live";
   const tarotV3=tarotLive||result.type==="tarot"&&result.report?.editorialVersion==="card-answers-v3-preview";
@@ -240,10 +238,9 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const voice=voiceOverride??soundOn??false;
   const [elapsed,setElapsed]=useState(0);
   const [forkSeconds,setForkSeconds]=useState(PREMIUM_CHOICE_MS/1000);
-  const [keepsakeResolved,setKeepsakeResolved]=useState(false);
   const premiumEnd=Boolean(premium&&scene?.finale&&!result.partial);
-  const showKeepsake=Boolean(premiumEnd&&eligibleKeepsake(result)&&!keepsakeResolved);
-  const premiumQrActive=premiumEnd&&!showKeepsake;
+  // Optional products are not for sale. Never delay the purchased report QR with the separate preview.
+  const premiumQrActive=premiumEnd;
   const tarotEnd=Boolean(tarotLive&&scene?.finale&&!result.partial);
   const [qrScannable,setQrScannable]=useState(false);
   const [qrSeconds,setQrSeconds]=useState(PREMIUM_QR_VIEW_MS/1000);
@@ -273,7 +270,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const script=premiumQrActive&&share&&qrScannable?PREMIUM_QR_SPOKEN:tarotDoors?tarotEndingText:["premium","saju","annual","couple"].includes(result.type)?sceneNarrationText(scene):tarotNarrationText(scene);
   const tarotPriority=result.type==="tarot"&&(isTarotPriorityScene(scene)||scene?.tarotExpandedBeat===true||tarotDoors);
   const duration=scene?.branchDirection?1800:scene?.fiveMinute?premiumFilmSceneMs(scene,script,{speed:settings.filmSpeed,voice}):sceneDuration({...scene,text:script},settings.filmSpeed)+(voice&&script?(scene?.clock?5000:2500):0);
-  const playing=!qr&&!showKeepsake;
+  const playing=!qr;
   const canNarrate=useRef(playing);
   canNarrate.current=playing;
   const waiting=result.partial&&!next&&!scene?.finale&&(!scene?.fork||routeSelectionPending||result.failed);
@@ -519,11 +516,11 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
     if(!track.current)return;
     const player=track.current;
     const timer=setInterval(()=>{
-      const target=showKeepsake?0:volume*(speaking?.27:scene?.clip?1.16:1);
+      const target=volume*(speaking?.27:scene?.clip?1.16:1);
       player.volume=Math.max(0,Math.min(1,player.volume+(target-player.volume)*.15));
     },50);
     return ()=>clearInterval(timer);
-  },[volume,speaking,music,scene?.clip,showKeepsake]);
+  },[volume,speaking,music,scene?.clip]);
   useEffect(()=>{
     const cue=scene?.clock?"clock-stop":roomCues[scene?.theme];
     if(!scene?.clip&&music&&cue)return playFilmCue(cue,volume);
@@ -564,7 +561,6 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
     return <JourneyRouteTransition scene={scene} direction={scene.branchDirection} title={door?.name} controls={transitionControls}/>;
   }
   if(scene?.clip&&(arrived!==scene.key||next))return <Arrival key={scene.key} scene={scene} music={music} volume={volume} premium={premium} outgoing={outgoing} complete={()=>setArrived(scene.key)} controls={transitionControls}/>;
-  if(showKeepsake)return <KeepsakeOffer result={result} onActive={onKeepsakeActive} onContinue={()=>setKeepsakeResolved(true)}/>;
   const visualization=Boolean(scene?.pillars||scene?.elements||scene?.clock||scene?.year||bridge);
   const phase=scene?.fork?"choice":visualization?"visualization":"consultation";
   const endingVista=scene?.finale&&activeDoorVisit?.revealed?tarotDoorVista(tarotEnding):null;

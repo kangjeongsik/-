@@ -25,7 +25,7 @@ const edge=path.join(process.env["ProgramFiles(x86)"]??"C:/Program Files (x86)",
 assert(existsSync(edge),"Microsoft Edge not installed");
 const profile=await mkdtemp(path.join(tmpdir(),"fortune-annual-qr-"));
 const browser=spawn(edge,["--headless=new","--mute-audio","--disable-gpu","--disable-background-networking","--no-first-run","--disable-extensions",
-  "--remote-debugging-port=0","--user-data-dir="+profile,"about:blank"],{windowsHide:true,stdio:"ignore"});
+  "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1","--remote-debugging-port=0","--user-data-dir="+profile,"about:blank"],{windowsHide:true,stdio:"ignore"});
 let socket;
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const get=async(fn,label)=>{for(let i=0;i<100;i++){const val=await fn();if(val)return val;await delay(120);}throw Error("Timed out: "+label);};
@@ -55,10 +55,11 @@ try{
  await cdp("Page.enable");await cdp("Network.enable");await cdp("Runtime.enable");
  await cdp("Page.addScriptToEvaluateOnNewDocument",{source:`
    const bodies={en:["Your choices","Keep an open mind. Take one step at a time."],ja:["今の選択","焦らず、一歩ずつ進みましょう。"],zh:["当下的选择","不要急于求成，一步一步来。"]};
+   window.qaTranslatorAttempts=0;
    Object.defineProperty(globalThis,"Translator",{value:{
-     availability:async()=> "available",create:async({targetLanguage})=>({
+     availability:async()=> "available",create:async({targetLanguage})=>{if(++window.qaTranslatorAttempts===1)throw Error("synthetic local unavailable");return ({
        translate:async text=>bodies[targetLanguage][text==="이번 선택"?0:1],destroy(){}
-     })
+     });}
    }});
  `});
  for(const locale of ["en","ja","zh-CN"]){
@@ -66,6 +67,10 @@ try{
      const token=(run+1).toString().repeat(48);
      await cdp("Page.navigate",{url:new URL("/view/"+token+"?lang="+locale,origin).href});
      assert.equal(await get(()=>evaluate(`document.querySelector('main[lang="${locale}"] button')?.isConnected`),"receipt locale overrides phone locale"),true);
+     await evaluate(`document.querySelector('main[lang="${locale}"] button').click()`);
+     const retryLabel={en:"Try translation again",ja:"翻訳を再試行","zh-CN":"重试翻译"}[locale];
+     await get(()=>evaluate(`document.querySelector('main[lang="${locale}"] button')?.textContent===${JSON.stringify(retryLabel)}`),"explicit local translation retry");
+     assert.equal(await evaluate("window.qaTranslatorAttempts"),1);
      await evaluate(`document.querySelector('main[lang="${locale}"] button').click()`);
      const reading=await get(()=>evaluate(`document.querySelector('main[lang="${locale}"] article')?.textContent`),"localized private QR report");
      assert.match(reading,{en:/Your choices/,ja:/今の選択/, "zh-CN":/当下的选择/}[locale]);

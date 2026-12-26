@@ -15,15 +15,34 @@ export function writeKioskOrder(order){
   else localStorage.removeItem(storageKey);
 }
 
-// Only the matching local receipt may be removed by its ending/closed session.
-// Return the latest retained receipt; never delete a replacement guest receipt.
-export function clearKioskOrderIfOwned(expected){
-  const pending=readKioskOrder();
-  if(!pending||!expected||pending.id!==expected.id||pending.proof!==expected.proof||
-    pending.kind!==expected.kind||pending.amount!==expected.amount)return pending;
-  try{writeKioskOrder(null);return null;}catch{return pending;}
+// Reserve fresh receipts under the same-origin browser lock. Never hold the lock
+// across terminal/network confirmation; the persisted receipt blocks later tabs.
+// Existing recovery needs no lock because it is status-only. Unsupported browser
+// locks fail closed for new charges; separate devices/profiles are not synchronized.
+const sameReceipt=(a,b)=>Boolean(a&&b&&a.id===b.id&&a.proof===b.proof&&a.kind===b.kind&&a.amount===b.amount);
+export async function claimKioskOrder(order,expected=null,locks=globalThis.navigator?.locks){
+  if(expected)return sameReceipt(readKioskOrder(),expected)&&sameReceipt(order,expected);
+  if(typeof locks?.request!=="function")throw Error("receipt_lock_unavailable");
+  return locks.request(storageKey,{mode:"exclusive",ifAvailable:true},lock=>{
+    if(!lock)return false;
+    // A malformed/unknown stored value is not permission to start a new charge.
+    if(localStorage.getItem(storageKey)!==null)return false;
+    writeKioskOrder(order);
+    return sameReceipt(readKioskOrder(),order);
+  });
 }
 
+// Only the matching local receipt may be removed by its ending/closed session.
+// Return the latest retained receipt; never delete a replacement guest receipt.
+export async function clearKioskOrderIfOwned(expected,locks=globalThis.navigator?.locks){
+  // Same storage lock as fresh reservation; unavailable/busy means retain, never clear.
+  if(typeof locks?.request!=="function")return readKioskOrder();
+  try{return await locks.request(storageKey,{mode:"exclusive",ifAvailable:true},lock=>{
+    const pending=readKioskOrder();
+    if(!lock||!sameReceipt(pending,expected))return pending;
+    try{writeKioskOrder(null);return null;}catch{return pending;}
+  });}catch{return readKioskOrder();}
+}
 export function createKioskOrder(kind,amount){
   const entropy=crypto.getRandomValues(new Uint8Array(36));
   const proof=Array.from(entropy.subarray(4),byte=>byte.toString(16).padStart(2,"0")).join("");
@@ -38,10 +57,10 @@ export async function checkKioskPayment(origin,order,{recovering,send=fetch}){
   });
   const data=await response.json().catch(()=>null);
   const status=data?.status;
-  if(response.ok&&status==="PAID"&&(recovering||data.ok===true))return {status,reused:recovering||data.reused===true};
+  if(response.ok&&status==="PAID"&&(recovering||data.ok===true&&data.orderId===order.id&&data.amount===order.amount))return {status,reused:recovering||data.reused===true};
   const closed=status==="CLOSED"&&(recovering?response.ok:response.status===409);
   const refused=!recovering&&response.status===({
-    NOT_CONFIGURED:503,VOICE_NOT_READY:503,SALE_UNAVAILABLE:403,PRICE_CHANGED:400,TEST_NOT_ALLOWED:403
+    NOT_CONFIGURED:503,VOICE_NOT_READY:503,AI_NOT_READY:503,SALE_UNAVAILABLE:403,PRICE_CHANGED:400,TEST_NOT_ALLOWED:403
   })[status];
   return {status:closed?"CLOSED":refused?"REFUSED":"UNCONFIRMED",message:refused||closed?data.message:undefined};
 }

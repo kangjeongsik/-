@@ -245,7 +245,20 @@ function validationComparison(){
    process.env.FORTUNE_VALIDATION_PREMIUM_MODEL==="gpt-6.2-sol"&&kind!=="premium"&&reportProductKeys.includes(kind)&&!isPhotoProduct(kind)
    ?{kind,model:"gpt-6.2-sol"}:null;
 }
-app.get("/api/health",(q,s)=>s.json({ok:true,version,ai:!!ai,storage:usePg?"postgres":"local",premiumPolicy:premiumOpusConfigured()?premiumOpusPolicy:premiumHybridPolicy,tarotPolicy:tarotLiveEnabled?tarotLivePolicy:null,annualPolicy:annualOpusRequested()?(annualOpusStatus().paidModelConfigured?annualOpusPolicy:null):annualSonnetConfigured()?annualSonnetPolicy:null,annualOpusStaffFiniteConfigured:annualOpusStatus().staffFiniteConfigured,couplePolicy:coupleOpusConfigured()?coupleOpusPolicy:null,keepsakeDeliveryReady:keepsakePolicy().probe&&keepsakeDeliveryReadiness.ready,keepsakeDeliveryAvailable:keepsakePolicy().available&&keepsakeDeliveryReadiness.ready,keepsakeMediaCount:keepsakeDeliveryReadiness.count,
+// Diagnostics only. Keep historic health policy labels for monitoring compatibility;
+// this separate status distinguishes requested model configuration from sale/credit readiness.
+function healthOpusRoutes(){
+ const paidPolicyStatus=kind=>paidBillingPolicy({},paidBillingEnabled(process.env,kind));
+ const route=(kind,requested,configured,policy)=>({required:requiresOpusNewReceipt(kind),requested:!!requested,model:requested?"claude-opus-5-6":null,configuredPolicy:requested&&configured?policy:null,configurationReady:!!(requested&&configured)});
+ return {
+  premium:route("premium",premiumOpusRequested(),premiumOpusAtPayment("premium",process.env,paidPolicyStatus("premium")),premiumOpusPolicy),
+  couple:route("couple",coupleOpusRequested(),coupleOpusAtPayment("couple",process.env,paidPolicyStatus("couple")),coupleOpusPolicy),
+  annual:route("annual",annualOpusRequested(),annualOpusStatus().paidModelConfigured,annualOpusPolicy),
+  tarot:route("tarot",tarotOpusRequested(),tarotLiveEnabled&&tarotOpusAtPayment("tarot",process.env,paidPolicyStatus("tarot")),tarotOpusPolicy),
+  face:route("face",faceOpusRequested(),faceOpusConfigured(),faceOpusPolicy)
+ };
+}
+app.get("/api/health",(q,s)=>s.json({ok:true,version,ai:!!ai,storage:usePg?"postgres":"local",opusModelConfiguration:healthOpusRoutes(),premiumPolicy:premiumOpusConfigured()?premiumOpusPolicy:premiumHybridPolicy,tarotPolicy:tarotLiveEnabled?tarotLivePolicy:null,annualPolicy:annualOpusRequested()?(annualOpusStatus().paidModelConfigured?annualOpusPolicy:null):annualSonnetConfigured()?annualSonnetPolicy:null,annualOpusStaffFiniteConfigured:annualOpusStatus().staffFiniteConfigured,couplePolicy:coupleOpusConfigured()?coupleOpusPolicy:null,keepsakeDeliveryReady:keepsakePolicy().probe&&keepsakeDeliveryReadiness.ready,keepsakeDeliveryAvailable:keepsakePolicy().available&&keepsakeDeliveryReadiness.ready,keepsakeMediaCount:keepsakeDeliveryReadiness.count,
  ...(localReports?{isolated:Boolean(isolatedDir),validation:"local",...(fieldCheck?{fieldCheck:true}:{}),vision:Boolean(ai&&process.env.FORTUNE_VISION_MODEL),premiumSchema:"premium-12-v1",premiumModel:premiumStarterModel}:{})}));
 const recentAi={lastLiveSuccess:null,lastLiveError:null,lastDemo:null};
 function noteAi(kind,mode,error,usage){

@@ -1,8 +1,6 @@
 import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {annualTheaterProgram,annualHighlightTimeline,annualCinematicSpeech,seasons,theaterMediaFor} from "./annual-theater.js";
 import {ReportQrCode} from "./report-qr";
-import {KeepsakeOffer} from "./keepsake-offer.jsx";
-import {eligibleKeepsake} from "./keepsake-offer-policy.js";
 import "./annual-theater.css";
 import {ConsultationSkip,NarrationMute} from "./consultation-playback-controls.jsx";
 import {annualCaptionAt,annualCaptionPages,annualCaptionDisplay} from './annual-caption-pacing.js';
@@ -65,7 +63,7 @@ export function AnnualWaiting({ready,result,allowEarlyPreview=false,narration,on
     </section>
   </main>;
 }
-export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceChange,music=false,volume=.78,demoExit,legacy,onQrReady,onKeepsakeActive}){
+export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceChange,music=false,volume=.78,demoExit,legacy,onQrReady}){
   const {program,timeline}=useMemo(()=>{
     const program=annualTheaterProgram(result);
     return {program,timeline:annualHighlightTimeline(program,result)};
@@ -141,9 +139,8 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
   const voiced=Boolean(voice&&speech);
   const closing=index===closingIndex;
   const closingComplete=closing&&(closingSkipped||closingReady&&(!scenic||closingMediaReady));
-  const [keepsakeResolved,setKeepsakeResolved]=useState(false);
-  const showKeepsake=Boolean(closingComplete&&!program?.sample&&eligibleKeepsake(result)&&!keepsakeResolved);
-  const showQr=closingComplete&&!showKeepsake;
+  // Optional products are not for sale. The completed consultation QR is the first and only mandatory ending.
+  const showQr=closingComplete;
   useEffect(()=>{
     if(!visible||!closing||!scenic||closingMediaReady||closingSkipped)return;
     const timer=setTimeout(()=>setClosingMediaReady(true),closingFilmDeadlineMs);
@@ -219,7 +216,6 @@ const revealReading=!voiceFailed&&(!voiced||finished||captionStarted===key||same
     return()=>{clearTimeout(timer);clearInterval(ticker);};
   },[showQr,program?.sample]);
   if(!program)return legacy??null;
-  if(showKeepsake)return <KeepsakeOffer result={result} onActive={onKeepsakeActive} onContinue={()=>setKeepsakeResolved(true)}/>;
   let sampleQr;
   if(program.sample&&(result.previewReportUrl||result.previewUrl)){
     try{sampleQr=new URL(result.previewReportUrl??result.previewUrl,location.href).href;}catch{}

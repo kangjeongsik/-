@@ -1,6 +1,6 @@
 
 import React,{useEffect,useMemo,useRef,useState} from "react";
-import {isForeignLocale,localizedSections,readSubtitleLines,selectLocalVoice} from "./foreign-report-local.js";
+import {isForeignLocale,localizedSections,canTranslatePrivateReport,readSubtitleLines,selectLocalVoice} from "./foreign-report-local.js";
 import {createReportLocalizer} from "./report-localize.js";
 import "./foreign-report.css";
 import ForeignFixedNarration from "./foreign-fixed-narration.jsx";
@@ -87,17 +87,18 @@ export default function ForeignReport({result,locale,onFinish,voiceEnabled=true,
       handle=await createReportLocalizer(locale);
       if(mobileRequest.current!==request)return;
       const next=await handle(result);
+      if(!localizedSections(next,locale).length)throw Error("Missing complete translation");
       if(mobileRequest.current===request)setTranslation({source:result,locale,result:next});
     }catch{if(mobileRequest.current===request)setTranslation({source:result,locale,failed:true});}
     finally{handle?.dispose?.();}
   }
   if(expired||!result||!sections.length){
-    const canTranslate=mobile&&result&&!expired&&!pending&&!(translated&&translation.failed)&&!result.partial;
-    const message=expired?words.expired:!result?(readStatus==="pending"?words.pendingRead:readStatus==="staff"?words.staffRead:error?words.failed:words.loading):pending?words.translating:canTranslate?words.title:words.unavailable;
+    const canTranslate=canTranslatePrivateReport({mobile,result,expired,pending});
+    const message=expired?words.expired:!result?(readStatus==="pending"?words.pendingRead:readStatus==="staff"?words.staffRead:error?words.failed:words.loading):pending?words.translating:translated&&translation.failed?words.unavailable:canTranslate?words.title:words.unavailable;
     return <main className="mobile-reader mobile-reader-empty" lang={locale} data-foreign-report={locale}>
       <small>FORTUNE</small><h1 role="status">{message}</h1>
       {mobile&&!expired&&!result&&readStatus==="retryable"&&retryRead&&<button type="button" className="primary" onClick={retryRead}>{words.retryRead}</button>}
-      {canTranslate&&<button type="button" className="primary" onClick={translate}>{words.translate}</button>}
+      {canTranslate&&<button type="button" className="primary" onClick={translate}>{translated&&translation.failed?({en:"Try translation again",ja:"翻訳を再試行","zh-CN":"重试翻译"}[locale]):words.translate}</button>}
       {onFinish&&<button type="button" className="secondary" onClick={onFinish}>{words.finish}</button>}
     </main>;
   }

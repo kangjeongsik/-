@@ -28,7 +28,15 @@ export function readSubtitleLines(text,locale,max=170){
     let part="";
     for(const {segment:word} of new Intl.Segmenter(locale,{granularity:"word"}).segment(segment)){
       if(part.length+word.length>max&&part.trim()){lines.push(part.trim());part="";}
-      part+=word;
+      if(word.length>max){
+        // Oversized tokens (e.g. unspaced Latin text) must still fit the device
+        // speech segment limit; a single pathological grapheme may exceed it.
+        // Preserve that entire grapheme rather than corrupting it.
+        for(const {segment:g} of new Intl.Segmenter(locale,{granularity:"grapheme"}).segment(word)){
+          if(part.length+g.length>max&&part.trim()){lines.push(part.trim());part="";}
+          part+=g;
+        }
+      }else part+=word;
     }
     if(part.trim())lines.push(part.trim());
   }
@@ -36,6 +44,8 @@ export function readSubtitleLines(text,locale,max=170){
 }
 
 
+// A local translator failure is retryable only by an explicit action on the same valid report.
+export const canTranslatePrivateReport=({mobile,result,expired,pending})=>Boolean(mobile&&result&&!expired&&!pending&&!result.partial);
 export function privateReadingLocale(location,result){
   // Locale selection does not change token validation or permit reading non-QR reports.
   if(!/^\/view\/[a-f0-9]{48}\/?$/u.test(location?.pathname??""))return null;
