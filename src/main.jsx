@@ -52,7 +52,7 @@ import "./kiosk-transaction.css";
 import {Checkout, CheckoutBirth} from "./kiosk-checkout";
 import { FortuneStory } from "./fortune-story";
 import { nextStoryIndex } from "./fortune-stories";
-import { checkKioskPayment,createKioskOrder,readKioskOrder,writeKioskOrder } from "./kiosk-order";
+import { checkKioskPayment,createKioskOrder,readKioskOrder,writeKioskOrder,clearKioskOrderIfOwned } from "./kiosk-order";
 import {kioskCatalog,readKioskSettings} from "./kiosk-catalog.js";
 import {FaceFinaleSettings} from "./face-finale-settings.jsx";
 import {isCustomerValidation,isKioskReview,isPublicPrelaunch,kioskAnnualYear,loopbackHost,reviewReportMode,terminalPending} from "./kiosk-review.js";
@@ -544,10 +544,10 @@ useEffect(()=>{
   window.addEventListener("pagehide",hide);window.addEventListener("pageshow",restore);
   return()=>{window.removeEventListener("pagehide",hide);window.removeEventListener("pageshow",restore);};
 },[]);
-const reset=()=>{annualQrReadyOrder.current=null;clearLanguageDevice();setLocale("ko");setLanguageReady("idle");faceAgeApproved.current=false;faceConsultationStage.current="";annualWait.current?.abort();clearAnalysisMedia();faceRetryFrame.current=null;setFacePortraitSession(null);photoRequest.current?.abort();if(livePremium){location.assign("/");return;}if(preview){preview.home();return;}setIntro(false);introducedOrder.current=null;readingLock.current=null;welcomed.current=false;reportTiming.current=null;setRelationship("partners");setRecoveryUnlocked(false);clearTimeout(menuTransition.current);menuTransition.current=null;setPaidOrder(null);stopVoice();stopBgm();setScreen("attract");setPaymentError("");setP(null);setResult(null);setDetails(false);setBusy(false);setForm({...blank});setPartner({...blank,gender:"female"});setTarotOrder([]);setSelectedCards([]);setTarotTopic("general");setTarotQuestionId(null);setTarotQrChoice(null);setStoryIndex(null);narratedOrder.current=null;setFailures(0)};
+const reset=()=>{paymentLock.current=null;annualQrReadyOrder.current=null;clearLanguageDevice();setLocale("ko");setLanguageReady("idle");faceAgeApproved.current=false;faceConsultationStage.current="";annualWait.current?.abort();clearAnalysisMedia();faceRetryFrame.current=null;setFacePortraitSession(null);photoRequest.current?.abort();if(livePremium){location.assign("/");return;}if(preview){preview.home();return;}if(!PAYMENT_TEST_MODE)setRecoverable(readKioskOrder());setIntro(false);introducedOrder.current=null;readingLock.current=null;welcomed.current=false;reportTiming.current=null;setRelationship("partners");setRecoveryUnlocked(false);clearTimeout(menuTransition.current);menuTransition.current=null;setPaidOrder(null);stopVoice();stopBgm();setScreen("attract");setPaymentError("");setP(null);setResult(null);setDetails(false);setBusy(false);setForm({...blank});setPartner({...blank,gender:"female"});setTarotOrder([]);setSelectedCards([]);setTarotTopic("general");setTarotQuestionId(null);setTarotQrChoice(null);setStoryIndex(null);narratedOrder.current=null;setFailures(0)};
 function finishSession(keepOrder=false){
   setFaceAdvisor("");
-  if(!preview&&!PAYMENT_TEST_MODE&&keepOrder!==true){try{writeKioskOrder(null);}catch{}setRecoverable(null);}
+  if(!preview&&!PAYMENT_TEST_MODE&&keepOrder!==true)clearKioskOrderIfOwned(paidOrder);
   finishing.current=!foreign;
   reset();
 }
@@ -603,7 +603,9 @@ async function approvePayment(){
     if(paymentLock.current!==approval)return;
     if(data.status!=="PAID"){
       if(data.status==="REFUSED"||data.status==="CLOSED"){
-        writeKioskOrder(null);setRecoverable(null);
+        const pending=clearKioskOrderIfOwned(order);setRecoverable(pending);
+        // A different or still-retained receipt must return to the staff-locked entrance.
+        if(pending){reset();return;}
       }
       throw new Error(data.message||(data.status==="CLOSED"?"이미 취소 또는 환불된 접수입니다.":
         "결제 승인을 확인하지 못했습니다. 결제 단말기 승인 내역과 접수 번호를 직원에게 확인해 주세요."));
@@ -619,6 +621,7 @@ async function approvePayment(){
         setScreen("result");
         return;
       }catch(error){
+        if(paymentLock.current!==approval)return;
         if(isReportRecoveryRequired(error.message)){setPaymentError(reportErrorMessage(error.message));setScreen("reportError");return;}
         if(error.message!=="report_not_ready")throw Error(reportErrorMessage(error.message));
       }

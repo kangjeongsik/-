@@ -15,6 +15,15 @@ export function writeKioskOrder(order){
   else localStorage.removeItem(storageKey);
 }
 
+// Only the matching local receipt may be removed by its ending/closed session.
+// Return the latest retained receipt; never delete a replacement guest receipt.
+export function clearKioskOrderIfOwned(expected){
+  const pending=readKioskOrder();
+  if(!pending||!expected||pending.id!==expected.id||pending.proof!==expected.proof||
+    pending.kind!==expected.kind||pending.amount!==expected.amount)return pending;
+  try{writeKioskOrder(null);return null;}catch{return pending;}
+}
+
 export function createKioskOrder(kind,amount){
   const entropy=crypto.getRandomValues(new Uint8Array(36));
   const proof=Array.from(entropy.subarray(4),byte=>byte.toString(16).padStart(2,"0")).join("");
