@@ -298,3 +298,31 @@
    width:min(77vw,29dvh,420px)
  }
 }
+
+/* Final face presentation polish: only secondary labels and touch spacing. */
+@media(min-width:700px){
+ .photo-story-theater[data-stable-face-captions] .photo-story-board figcaption{
+   color:#e2cfb5;font-size:clamp(18px,2.05vmin,23px);line-height:1.4;
+   margin-top:.15em;text-align:center
+ }
+ .photo-story-theater[data-stable-face-captions] .face-story-focus-kicker{
+   color:#e2cfb5;font-size:clamp(16px,1.9vmin,22px);letter-spacing:.09em
+ }
+ .photo-story-theater[data-stable-face-captions] .face-story-focus .photo-story-legend small{
+   color:#e2cfb5;line-height:1.4
+ }
+ .photo-story-theater[data-stable-face-captions] .photo-story-status{
+   color:#e2cfb5;font-size:clamp(18px,2.05vmin,23px);gap:.25em
+ }
+ .photo-story-theater[data-stable-face-captions] .photo-story-status small{
+   font-size:clamp(15px,1.75vmin,20px);line-height:1.4
+ }
+ .photo-story-theater[data-stable-face-captions] .photo-story-header-actions{gap:clamp(8px,1.05vmin,14px)}
+ .photo-story-theater[data-stable-face-captions] .photo-story-header-actions :is(button,summary),
+ .photo-story-theater[data-stable-face-captions] .photo-story-controls button{
+   min-height:clamp(54px,6vmin,68px)
+ }
+ .photo-story-theater[data-stable-face-captions] .photo-story-topics summary{
+   border:1px solid var(--story-rule);padding-inline:.7em;color:#e2cfb5
+ }
+}

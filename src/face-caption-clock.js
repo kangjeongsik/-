@@ -25,7 +25,7 @@ export function faceCaptionPages(text){
     // that follows. Prefer the prior space when at least half a line remains.
     if(end<chars.length){
       const prefix=chars.slice(at,end).join("");
-      const dangling=/(^|\s)(이|그|저|어떤|이런|그런|저런|한|두|세|몇|새|참|아주|매우|정말|더|덜|또|늘|곧|바로|그런데|하지만|다만|그래서|그러니|그리고|그러면|그러나|오히려)\s*$/u.exec(prefix);
+      const dangling=/(^|\s)(이|그|저|어떤|이런|그런|저런|한|두|세|몇|새|참|아주|매우|정말|더|덜|또|늘|곧|바로|서로|그런데|하지만|다만|그래서|그러니|그리고|그러면|그러나|오히려)\s*$/u.exec(prefix);
       if(dangling){
         const prior=graphemes(prefix.slice(0,dangling.index+dangling[1].length)).length;
         if(prior>=Math.ceil(columns/2)||prior>0&&sentenceEnd.test(prefix.slice(0,dangling.index).trimEnd()))end=at+prior;

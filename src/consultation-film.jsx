@@ -571,6 +571,9 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const background=endingVista||(!visualization&&!scene?.fork&&(scene?.still??(result.type!=="premium"&&scene?.art?"/fortune-art/"+scene.art:null)));
   const showFilmCaption=captionActive&&!bridge;
   const doorCaption=showFilmCaption&&tarotDoors&&tarotDoorReady;
+  // Visual chronology only: no additional prediction, timing or report content.
+  const currentPeriodDates=scene?.key==="current-daeun"&&typeof scene?.period?.range==="string"?scene.period.range.match(/^(\d{4}-\d{2}-\d{2}) ~ (\d{4}-\d{2}-\d{2})$/u):null;
+  const currentPeriodProgress=scene?.key==="current-daeun"&&Number.isFinite(scene?.period?.progress)?Math.max(0,Math.min(1,scene.period.progress)):null;
   const doorDisplay=doorCaption?tarotChoices.map(choice=>({...choice,body:choice.id===tarotEnding.id&&captionStarted?currentCaptionPage:""})):(revealReading?tarotChoices:tarotChoices.map(choice=>({...choice,body:""})));
   return <main className="consultation-film continuity-film" data-film-product={result.type} data-film-caption={showFilmCaption||undefined} data-film-caption-door={doorCaption||undefined} data-film-caption-card={showFilmCaption&&Boolean(scene?.card)||undefined} data-tarot-v3={tarotV3||undefined} data-premium={premium||undefined} data-phase={phase} data-tarot-door-choice={tarotDoorChoice||undefined} data-speaking={speaking||undefined} style={{"--film-accent":scene?.color,"--element-light":strongest?.[1]>0?colors[strongest[0]]:undefined}}>
     <div className="film-world" aria-hidden="true">
@@ -581,7 +584,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
       {outgoing&&<div key={scene?.key} className="premium-outgoing" style={{backgroundImage:`url("${outgoing}")`}}/>}
       {!scene?.fork&&<div className="film-dust"/>}
     </div>
-    <header className="film-header"><span>FORTUNE · 운명의 문 <small>{result.report.editorialVersion==="card-answers-v3-preview"?"타로 테스트판":"V"+packageInfo.version}</small></span><span>{result.report.mode==="demo"?"개발 예시 · AI 해석 없음":result.certificate?.names?.join(" · ")??(result.displayName&&result.displayName+" 님")}</span>{!premiumEnd&&!tarotEnd&&narrationControl}</header>
+    <header className="film-header"><span>FORTUNE · 운명의 문 <small>{result.report.editorialVersion==="card-answers-v3-preview"?"타로 테스트판":"V"+packageInfo.version}</small></span><span>{result.report.mode==="demo"?"개발 예시 · AI 해석 없음":(result.type==="couple"&&Array.isArray(result.certificate?.names)&&result.certificate.names.length===2&&result.certificate.names.every(name=>typeof name==="string")?<span className="film-couple-names">{result.certificate.names.map((name,index)=><span className="film-couple-name" key={index}>{index>0&&<span className="film-couple-name-divider" aria-hidden="true"> · </span>}{name}</span>)}</span>:result.certificate?.names?.join(" · "))??(result.displayName&&result.displayName+" 님")}</span>{!premiumEnd&&!tarotEnd&&narrationControl}</header>
     <div className={scene?.fork?"film-stage adventure-crossroads":"film-stage"}>
       {tarotDoors?<TarotDoors cinematic={tarotV3} secondsLeft={tarotV3&&waitingForChoice?tarotSeconds:undefined} choices={doorDisplay} question={result.report.tarotQuestion?.title} selectedId={tarotEnding?.id} revealed={tarotDoorReady} playbackActive={playing}
         onSelect={chooseTarotDoor} onReveal={revealTarotDoor}/>:bridge&&(bridgeTimeline?.length||bridgeElements?.length)?<section className="film-scene film-bridge" aria-label="명리 계산 보기">
@@ -606,8 +609,8 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
           {revealReading&&!(showFilmCaption&&scene.spokenPremiumHeadline)&&!(tarotV3&&scene.finale)&&scene.heading&&scene.heading!==scene.title&&!(scene.finale&&result.type==="premium")&&<h2>{scene.heading}</h2>}
           {(scene.pillars||scene.elements)&&<BirthDiagram pillars={scene.pillars} elements={scene.elements}/>}
           {scene.period&&<div className="premium-period">
-            <strong>{scene.period.range}</strong>
-            {scene.key==="current-daeun"&&Number.isFinite(scene.period.progress)&&<div className="premium-period-axis" aria-hidden="true"><span>시작</span><span className="premium-period-current" style={{"--period-position":String(scene.period.progress*100)+"%"}}>현재</span><span>전환</span></div>}
+            {currentPeriodDates?<div className="premium-period-endpoints" aria-label={scene.period.range}><div><small>시작</small><strong>{currentPeriodDates[1]}</strong></div><span className="premium-period-connector" aria-hidden="true"/><div><small>전환</small><strong>{currentPeriodDates[2]}</strong></div></div>:<strong>{scene.period.range}</strong>}
+            {scene.key==="current-daeun"&&currentPeriodProgress!==null&&<div className="premium-period-axis" aria-hidden="true">{!currentPeriodDates&&<span>시작</span>}<span className="premium-period-current" style={{"--period-position":String(currentPeriodProgress*100)+"%"}}>현재</span>{!currentPeriodDates&&<span>전환</span>}</div>}
             {scene.period.progress!==null&&<progress value={scene.period.progress} max={1} aria-label={`${scene.year}년, 현재 대운의 위치`}/>}
             <small>남은 대운 · {scene.period.remaining} 교체 시각까지</small>
           </div>}

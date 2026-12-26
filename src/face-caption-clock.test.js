@@ -56,3 +56,14 @@ test("Korean adverb and connector stay with the next phrase; short sentence page
  assert.ok(lines.every(l=>Array.from(l).length<=15));
  assert.ok(pages.every(p=>p.lines.length<=2));
 });
+
+test("keep the reciprocal adverb with its predicate without changing spoken text",()=>{
+ const text="두 눈썹의 안쪽 끝이 서로 가까워 보여요.";
+ const pages=faceCaptionPages(text);
+ assert.equal(pages.map(p=>p.raw).join(""),text);
+ assert.deepEqual(pages.flatMap(p=>p.lines),["두 눈썹의 안쪽 끝이","서로 가까워 보여요."]);
+ const normalized=text.normalize("NFC").replace(/[^\p{L}\p{N}]/gu,"");
+ const marks=Array.from(normalized,(_,i)=>i*.2),clock={start:0,end:marks.at(-1)+.2,tokenStarts:marks};
+ assert.equal(faceCaptionAt(text,clock,0).timing,"provider-aligned");
+ assert.equal(faceCaptionAt(text,clock,0).raw,text);
+});

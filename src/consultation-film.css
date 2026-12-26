@@ -309,3 +309,92 @@
 
 /* Keep active tarot narration status readable over bright floor artwork without shifting controls. */
 .consultation-film[data-film-product="tarot"] .film-controls .film-voice-source{color:#ffe6aa;background:#1b1220;border-radius:3px;box-shadow:0 0 0 5px #1b1220}
+
+/* Deliberate film-specific finishing. Only the measured current-period data is
+   visualized; the celestial ornament is abstract, not an asserted chart. */
+.continuity-film[data-premium]:has([data-scene="current-daeun"]) .film-world{
+ background:radial-gradient(ellipse at 50% 41%,#a36b3333 0%,#31233c52 38%,transparent 73%),
+ radial-gradient(circle at 18% 28%,#f5d8a9a8 0 1px,transparent 3px),
+ radial-gradient(circle at 83% 21%,#d4b6eb 0 1px,transparent 3px),
+ radial-gradient(circle at 72% 47%,#f4c98a88 0 1px,transparent 3px),
+ radial-gradient(circle at 23% 60%,#f4c98a88 0 1px,transparent 3px),
+ radial-gradient(circle at 88% 64%,#d4b6ebaa 0 1px,transparent 3px)
+}
+.continuity-film[data-premium]:has([data-scene="current-daeun"]) .film-world::before,
+.continuity-film[data-premium]:has([data-scene="current-daeun"]) .film-world::after{
+ content:"";position:absolute;left:50%;top:41%;transform:translate(-50%,-50%);
+ width:min(90vw,1120px);aspect-ratio:1;border:1px solid #d4ab6a24;border-radius:50%;pointer-events:none;
+ mask-image:linear-gradient(180deg,#000 0%,#0006 45%,transparent 90%)
+}
+.continuity-film[data-premium]:has([data-scene="current-daeun"]) .film-world::after{
+ width:min(74vw,880px);border-style:dashed;border-color:#e1bd8d30;transform:translate(-50%,-50%) rotate(-16deg)
+}
+.continuity-film[data-premium] .film-scene[data-scene="current-daeun"] .film-copy{width:min(100%,900px)}
+.continuity-film[data-premium] .film-scene[data-scene="current-daeun"] .film-copy h1{color:#ffe4ae;text-shadow:0 3px 20px #180d19;letter-spacing:-.035em}
+.continuity-film[data-premium] .film-scene[data-scene="current-daeun"] .adventure-year{
+ font-size:clamp(74px,11dvh,118px);line-height:1.02;font-variant-numeric:tabular-nums;
+ color:#ffe0a0;text-shadow:0 0 28px #d6a56050;letter-spacing:-.035em
+}
+.continuity-film[data-premium] .film-scene[data-scene="current-daeun"] .premium-period{
+ width:min(100%,880px);gap:0;padding:clamp(18px,3cqh,36px) clamp(24px,4cqw,52px);border-color:#e8be799c;
+ background:linear-gradient(145deg,#3b2733f7,#1c1729f9 55%,#33232fef);box-shadow:0 27px 70px #09061088,inset 0 0 55px #d4984a19
+}
+.premium-period-endpoints{display:grid;grid-template-columns:minmax(0,1fr) 12% minmax(0,1fr);align-items:center;gap:8px}
+.premium-period-endpoints>div{display:grid;gap:3px;min-width:0;text-align:left}
+.premium-period-endpoints>div:last-child{text-align:right}
+.premium-period-connector{height:1px;background:linear-gradient(90deg,transparent,#f0c784a0,transparent)}
+.continuity-film[data-premium] .film-scene[data-scene="current-daeun"] .premium-period-endpoints strong{
+ font-size:clamp(21px,3.2cqw,39px);line-height:1.17;white-space:nowrap;overflow-wrap:normal;letter-spacing:-.02em;color:#fff0ca
+}
+.continuity-film[data-premium] .film-scene[data-scene="current-daeun"] .premium-period-endpoints small{
+ color:#e4bc83;font-weight:650;letter-spacing:.04em;font-size:clamp(17px,2.4cqw,29px)
+}
+.continuity-film[data-premium] .film-scene[data-scene="current-daeun"] .premium-period-axis{min-height:64px;margin-top:12px}
+.continuity-film[data-premium] .film-scene[data-scene="current-daeun"] .premium-period-current{top:auto;bottom:3px}
+.continuity-film[data-premium] .film-scene[data-scene="current-daeun"] .premium-period-current::after{height:20px;margin-top:3px}
+.continuity-film[data-premium] .film-scene[data-scene="current-daeun"] .premium-period>small{margin-top:18px;text-align:center}
+.consultation-film[data-film-product="tarot"][data-film-caption-card="true"] .film-card img{
+ box-shadow:0 0 0 1px #e7be8c80,0 0 55px #a46a4d23,0 14px 34px #07040a9c
+}
+.consultation-film[data-film-product="tarot"][data-film-caption-card="true"] .film-copy h1{
+ display:inline-block;position:relative;padding:0 .4em .35em;color:#ffe5b1
+}
+.consultation-film[data-film-product="tarot"][data-film-caption-card="true"] .film-copy h1::after{
+ content:"";position:absolute;left:5%;right:5%;bottom:0;height:1px;background:linear-gradient(90deg,transparent,#edc68fbd,transparent)
+}
+.consultation-film[data-film-product="couple"] .film-couple-names{display:flex;align-items:center;justify-content:center;gap:.2em;flex-wrap:wrap;white-space:normal;line-height:1.25}
+.consultation-film[data-film-product="couple"] .film-couple-name{display:inline-block;max-width:100%;word-break:keep-all;overflow-wrap:anywhere}
+.consultation-film[data-film-product="couple"] .film-couple-name-divider{color:#d6ae7a;flex:none}
+@media(orientation:portrait) and (min-width:760px){
+ .continuity-film[data-premium]:has([data-scene="current-daeun"]) .film-world::before{width:120vw}
+ .continuity-film[data-premium]:has([data-scene="current-daeun"]) .film-world::after{width:94vw}
+ .continuity-film[data-premium] .film-scene[data-scene="current-daeun"] .film-copy h1{font-size:clamp(44px,5.2vw,62px)}
+ .continuity-film[data-premium] .film-scene[data-scene="current-daeun"] .adventure-year{font-size:clamp(100px,13vw,144px)}
+ .continuity-film[data-premium] .film-scene[data-scene="current-daeun"] .premium-period{padding-block:36px 42px}
+ .continuity-film[data-premium] .film-scene[data-scene="current-daeun"] .premium-period-axis{min-height:80px}
+ .consultation-film[data-film-product="couple"] .film-header{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) auto}
+ .consultation-film[data-film-product="couple"] .film-header .consultation-narration-mute{margin-inline-start:0}
+}
+@media(orientation:landscape) and (min-width:1000px) and (min-height:950px){
+ .continuity-film[data-premium] .film-scene[data-scene="current-daeun"] .film-copy h1{font-size:clamp(36px,4.5dvh,49px)}
+ .continuity-film[data-premium] .film-scene[data-scene="current-daeun"] .adventure-year{font-size:clamp(74px,9dvh,104px)}
+ .consultation-film[data-film-caption-card="true"] .film-stage>.film-scene{
+ grid-template-columns:minmax(0,440px) minmax(0,440px);gap:clamp(18px,2.2vw,44px);width:min(100%,960px)
+ }
+ .consultation-film[data-film-caption-card="true"] .film-copy{text-align:left;align-self:center}
+ .consultation-film[data-film-caption-card="true"] .film-copy h1{padding-inline:0;margin-bottom:.2em;font-size:clamp(46px,4vw,77px)}
+ .consultation-film[data-film-caption-card="true"] .film-copy h1::after{left:0;right:0}
+}
+@media(max-width:600px){
+ .premium-period-endpoints{grid-template-columns:minmax(0,1fr) 6% minmax(0,1fr);gap:3px}
+ .continuity-film[data-premium] .film-scene[data-scene="current-daeun"] .premium-period-endpoints strong{font-size:clamp(13px,3.5vw,20px)}
+}
+
+/* The existing chamber still contains baked black strips. Overscan ONLY the
+   decorative background, never the card, and softly grade the bright floor. */
+.consultation-film[data-film-product="tarot"][data-film-caption-card="true"] .film-backdrop-layer{
+ transform:scale(1.08);transform-origin:center
+}
+.consultation-film[data-film-product="tarot"][data-film-caption-card="true"] .continuity-vignette{
+ background:linear-gradient(180deg,#100918a3 0%,transparent 14%,transparent 77%,#100918ca 100%),radial-gradient(ellipse 74% 65% at 50% 48%,#100a17e8 2%,#140c19b5 48%,#10081505 90%)
+}

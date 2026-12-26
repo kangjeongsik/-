@@ -325,3 +325,46 @@
 @media(max-aspect-ratio:1/1) and (min-width:601px){
   .time-theater.time-consultation:not([data-annual-cue="closing"]):not([data-annual-cue="remembrance"]) .time-copy[data-caption-active="true"] .time-kicker{font-size:24px;line-height:1.2}
 }
+
+/* R4 polish: consistent chapter chrome, readable progress, and less extreme portrait July crop. */
+@media(min-width:601px){
+  .time-theater.time-consultation .time-header{flex-wrap:wrap}
+  .time-theater.time-consultation .time-header>span:first-child{font-size:clamp(20px,1.35vw,25px);letter-spacing:.12em;line-height:1.2}
+  .time-theater.time-consultation .time-header b{font-size:clamp(22px,1.45vw,27px);letter-spacing:.04em}
+  .time-theater.time-consultation .time-header [role="status"]{font-size:clamp(20px,1.2vw,24px);line-height:1.35;margin:0}
+  .time-theater.time-consultation .time-timeline{width:min(100%,880px);gap:clamp(12px,1.2vw,22px);flex-wrap:wrap;border-color:#c19b5e80}
+  .time-theater.time-consultation .time-timeline span{display:inline-flex;align-items:baseline;justify-content:center;gap:7px;
+    min-width:clamp(65px,7vw,92px);padding:8px 9px;border:1px solid transparent;border-radius:8px;
+    font-size:clamp(25px,1.5vw,29px);line-height:1.2;color:#dbcaba}
+  .time-theater.time-consultation .time-timeline span small{font-size:clamp(19px,1.2vw,23px)}
+  .time-theater.time-consultation .time-timeline span[data-visited="true"]{color:#dfba82}
+  .time-theater.time-consultation .time-timeline span[aria-current="step"]{color:#ffdfa4;background:#3a2c26eb;
+    border-color:#e8bd7f8c;text-decoration:none;font-weight:750}
+  .time-theater.time-consultation:not([data-annual-cue="closing"]):not([data-annual-cue="remember"]):not([data-annual-cue="fortunes"])
+  .time-copy[data-caption-active="true"] .time-kicker{font-size:clamp(24px,1.35vw,27px);line-height:1.2}
+  .time-theater.time-consultation:not([data-annual-cue="closing"]):not([data-annual-cue="remember"]):not([data-annual-cue="fortunes"])
+  .time-copy[data-caption-active="true"] h1{font-size:clamp(34px,2.3vw,44px);line-height:1.15;min-height:52px}
+}
+/* Portrait and landscape keep the same control position within their own orientation. */
+@media(min-aspect-ratio:4/3) and (min-width:601px){
+  .time-theater.time-consultation .time-header{justify-content:flex-start;justify-self:start;width:min(100%,760px);gap:24px}
+  .time-theater.time-consultation .time-header>.consultation-narration-mute:first-of-type,
+  .time-theater.time-consultation .time-header>.consultation-narration-muted{margin-inline-start:0}
+}
+@media(max-aspect-ratio:1/1) and (min-width:601px){
+  .time-theater.time-consultation .time-header{align-self:start;align-items:center;background:#160e19e8;
+    padding:8px 12px;border-radius:12px;box-sizing:border-box}
+  .time-theater.time-consultation:not([data-annual-cue="closing"]):not([data-annual-cue="remember"]):not([data-annual-cue="fortunes"])
+  .time-copy[data-caption-active="true"] h1{font-size:clamp(38px,4.2vw,46px)}
+  /* July's source shoreline is wide. Use a slightly shorter moving stage, retain more of the cliffs and water,
+     and blend the lower edge under the existing raised caption. No filter or artificial upscaling. */
+  .time-theater.time-consultation[data-annual-cue="m07"] .time-film-layer[data-media-id="m07"]{
+    inset-block-start:clamp(96px,8.3svh,160px);inset-block-end:18%;
+  }
+  .time-theater.time-consultation[data-annual-cue="m07"] .time-film-layer[data-media-id="m07"] :is(img,video,canvas){
+    object-position:48% center;
+  }
+  .time-theater.time-consultation[data-annual-cue="m07"] .time-matte{
+    background:linear-gradient(0deg,#171019 0%,#171019 17%,#171019e6 21%,#1710194d 38%,transparent 57%,transparent 80%,#160e1950 93%,#160e19 100%);
+  }
+}
