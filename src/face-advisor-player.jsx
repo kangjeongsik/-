@@ -20,7 +20,7 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
   const {scenes}=consultation,profile=faceAdvisors[report.faceAdvisorId];
   const enabled=Boolean(sound&&!captionOnly);
   const voiceUnavailableMode=mode==="unavailable";
-  const holdForVoice=enabled&&!voiceStarted&&!voiceUnavailableMode;
+  const holdForVoice=enabled&&!voiceStarted;
   const voiceRequestKey=request?request.endpoint+":"+request.orderId:"";
   callbacks.current={prepare,onComplete:onPlaybackComplete,resume:()=>{
     if(!wantsVoice.current||mode==="blocked"||mode==="unavailable")return;

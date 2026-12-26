@@ -67,7 +67,7 @@ export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,con
           </nav>
         </details>}
         {(!holdForVoice||voiceUnavailable)&&<button type="button" className="photo-story-text-button" onClick={onReport}>리포트 보기 <span aria-hidden="true">↗</span></button>}
-        {onMute&&<NarrationMute voice={voiceEnabled} onMute={onMute} onEnable={onEnable}/>}
+        {onMute&&(kind==="face"&&voiceUnavailable&&voiceEnabled?<button className="consultation-narration-mute" type="button" onClick={onMute}>자막으로 보기</button>:<NarrationMute voice={voiceEnabled} onMute={onMute} onEnable={onEnable}/>)}
       </div>
     </header>
     <div className="photo-story-grid">
