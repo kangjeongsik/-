@@ -79,7 +79,7 @@ function leadAndTail(text,focus){
  // A contradicted overview is replaced by the server; do not reject otherwise usable personal explanation.
  return {tail,separator};
 }
-function canonicalizeFocus(report,focus){
+export function canonicalizeFocus(report,focus){
  const summary=report.sections.find(s=>s.key==="summary"),closing=report.sections.find(s=>s.key==="closing"),parts=annualHealthParts(closing,"ai");
  if(!summary||!parts)return null;
  const a=leadAndTail(summary.body,focus),b=leadAndTail(stripAnnualR5CardNote(parts.closing.body),focus);
