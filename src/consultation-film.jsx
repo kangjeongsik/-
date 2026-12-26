@@ -591,7 +591,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
               <small>{tarotV3&&!tarotLive?"테스트 기기에서 전체 풀이를 열어 보세요.":premiumEnd?PREMIUM_QR_SPOKEN:"휴대전화 카메라로 QR코드를 스캔해 주세요."}</small>
               {result.type==="premium"&&<small>{result.partial?"상세 운명서를 작성 중입니다. 같은 QR에서 완성 상태와 월별 운세를 확인하세요.":"월별 운세와 전체 상세 풀이가 담겨 있습니다."}</small>}
             </div>}
-            {result.partial&&result.failed&&<button type="button" onClick={retry}>같은 접수의 상담 이어가기</button>}
+            {result.partial&&result.failed&&!result.failureRecoveryRequired&&<button type="button" onClick={retry}>같은 접수의 상담 이어가기</button>}
             {tarotEnd&&(!share||qrScannable)&&<small role="timer" aria-label="처음 화면까지 남은 시간">{qrSeconds}초 후 처음 화면으로 돌아갑니다.</small>}
             {premiumEnd?(!share||qrScannable)&&<p className="premium-qr-countdown" role="timer" aria-label="처음 화면까지 남은 시간"><strong>{qrSeconds}초</strong> 후 처음 화면으로 돌아갑니다.</p>:<button type="button" onClick={()=>finish(Boolean(result.partial))}>체험 마치기</button>}
           </div>}
@@ -600,7 +600,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
     </div>
     <footer className="film-controls">
       {!scene?.fork&&!tarotDoors&&<div className="film-progress" role="progressbar" aria-label="현재 장면 읽기 진행" aria-valuenow={scene?.finale?100:Math.floor(Math.min(1,elapsed/duration)*100)}><span style={{transform:`scaleX(${scene?.finale?1:Math.min(1,elapsed/duration)})`}}/></div>}
-      {waiting&&<div className="film-status" role="status">{result.failed?<><span>{result.failureMessage||"다음 장면을 완성하지 못했습니다."}</span><button type="button" onClick={retry}>이어서 생성</button>{share&&<button type="button" onClick={()=>setQr(true)}>QR로 이어보기</button>}</>:
+      {waiting&&<div className="film-status" role="status">{result.failed?<><span>{result.failureMessage||"다음 장면을 완성하지 못했습니다."}</span>{result.failureRecoveryRequired?<button type="button" onClick={()=>finish(true)}>접수 보존하고 상담 종료</button>:<button type="button" onClick={retry}>이어서 생성</button>}{share&&<button type="button" onClick={()=>setQr(true)}>QR로 이어보기</button>}</>:
         <span>{delayed?(share?"작성에 시간이 걸리고 있습니다. QR을 저장하면 휴대폰에서 완료 상태를 확인할 수 있습니다.":"작성에 시간이 걸리고 있습니다."):routeSelectionPending?"선택하신 길의 이야기를 작성하고 있습니다.":"다음 장면을 작성하고 있습니다."}</span>}</div>}
       {narration.brandScene&&voice&&narration.state==="playing"&&<small className="film-voice-source" aria-label="풀이 낭독 음성">봄이소리 낭독 중</small>}
       {expectsVoice&&!revealReading&&(!chapterStill||voiceFailed)&&<div className="film-status" role="status">

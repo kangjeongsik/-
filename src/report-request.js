@@ -1,4 +1,5 @@
 const messages = {
+  report_recovery_required:"이전 상담 처리 상태를 확인해야 합니다. 추가 결제나 재촬영 없이 접수 번호를 직원에게 알려 주세요. 직원이 상담 결과 확인 또는 환불 가능 여부를 안내합니다.",
   premium_attempt_unconfirmed:"이 접수의 이전 분석 상태를 확인하지 못해 중복 작업을 막았습니다. 접수 번호를 직원에게 알려 주세요.",
   rehearsal_login_required:"운영 권한을 확인해 주세요. 관리자에서 다시 로그인하면 상담을 시작할 수 있습니다.",
   rehearsal_product_disabled:"관리자 설정에서 이 콘텐츠가 꺼져 있습니다. 운영 콘텐츠 선택에서 확인해 주세요.",
@@ -49,6 +50,8 @@ const messages = {
   invalid_mode:"이 상담 서버가 요청한 실행 모드를 지원하지 않습니다. 서버 버전과 실행 방식을 확인해 주세요.",
   reading_in_progress:"같은 상담의 보고서를 이미 작성하고 있습니다. 잠시 후 다시 확인해 주세요."
 };
+
+export function isReportRecoveryRequired(code) {return code==="report_recovery_required";}
 
 export function reportErrorMessage(code) {
   return Object.hasOwn(messages,code)?messages[code]:"상담 서버에서 보고서를 준비하는 중 오류가 발생했습니다.";

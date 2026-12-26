@@ -1163,7 +1163,6 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
       const paidVoicePaging=verifiedPaidBilling(sale,{kind,mode,dev,rehearsal});
       return s.json(paidVoicePaging||Object.hasOwn(saved,"paidVoicePaging")?{...saved,paidVoicePaging}:saved);
     }
-    if(input===undefined)return s.status(404).json({code:"report_not_ready"});
     if(paidAdvisory){
       const ledger=await getData("aiBudget");
       if(!ledger||typeof ledger!=="object"||Array.isArray(ledger)||ledger.entries!==undefined&&(!ledger.entries||typeof ledger.entries!=="object"||Array.isArray(ledger.entries)))return s.status(503).json({code:"ai_budget_unconfigured"});
@@ -1171,6 +1170,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
       const billedFailure=!saved?.draftVersion&&sale.reportAttempts?.some(a=>a.code&&a.usage);
       if(incomplete||billedFailure)return s.status(409).json({code:"report_recovery_required"});
     }
+    if(input===undefined)return s.status(404).json({code:"report_not_ready"});
     if(!saved&&sale?.reportAttempts?.some(attempt=>attempt.code===null&&attempt.usage))
       return s.status(410).json({code:"result_expired"});
   }

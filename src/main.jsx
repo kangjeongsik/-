@@ -1,4 +1,5 @@
 import {guidanceVoiceScreen} from "./film-voice-lifecycle.js";
+import {publicReportToken} from "./report-view-token.js";
 import {foreignLanguage,intlProducts,entryCopy,publicLocaleEnabled} from "./locale-entry.js";
 import {confirmLocaleVoice} from "./foreign-guidance.js";
 import {prepareLanguageDevice,waitForLocaleVoice} from "./locale-devices.js";
@@ -63,7 +64,7 @@ import {tarotPriorityScripts} from "./tarot-voice.js";
 import { ReportModelSettings } from "./report-model-settings";
 import { ConsultantSettings } from "./consultant-settings";
 import { guidanceClip, guidanceForScreen } from "./voice-guidance";
-import { requestReport, resumeReport, reportErrorMessage } from "./report-request";
+import { requestReport, resumeReport, reportErrorMessage, isReportRecoveryRequired } from "./report-request";
 import { annualJourneyReady } from "./annual-theater.js";
 import { premiumJourneyReady } from "./premium-chapter-state.js";
 import { checkPremiumLive, premiumLiveApi, premiumLivePath, premiumMetricsKey, premiumTestMetrics } from "./premium-live-test.js";
@@ -618,6 +619,7 @@ async function approvePayment(){
         setScreen("result");
         return;
       }catch(error){
+        if(isReportRecoveryRequired(error.message)){setPaymentError(reportErrorMessage(error.message));setScreen("reportError");return;}
         if(error.message!=="report_not_ready")throw Error(reportErrorMessage(error.message));
       }
     }
@@ -709,6 +711,7 @@ async function sendPhoto(input,localPortrait=null,captured=null){
     if(readingLock.current!==running)return;
     if(!response.ok){
       if(parsed.code==="order_closed"){finishSession();return;}
+       if(isReportRecoveryRequired(parsed.code)){setAnalysisPhoto(null);setPaymentError(reportErrorMessage(parsed.code));setScreen("reportError");return;}
        if(order.rehearsalLive&&["rehearsal_login_required","rehearsal_product_disabled"].includes(parsed.code)){
          setAnalysisPhoto(null);setPaymentError(reportErrorMessage(parsed.code));setScreen("photo");return;
        }
@@ -795,7 +798,7 @@ async function sendReport(mode="live",selected=selectedCards,order=paidOrder){
   startPrelude(kind,mode==="live"&&(livePremium||!KIOSK_REVIEW&&!REHEARSAL||order.rehearsalLive));
   setScreen("loading");
   const waitController=["annual","premium"].includes(kind)?new AbortController():null;
-  const checkFirst=(screen==="reportError"||result?.failed)&&mode==="live"&&(Boolean(waitController)||kind==="tarot");
+  const checkFirst=(screen==="reportError"||result?.failed)&&mode==="live";
   annualWait.current=waitController;
   reportTiming.current={kind,mode,requestedAt:performance.now()};
   const birthPayload=entry=>entry.timeUnknown===true?{...entry,time:""}:{...entry,timeUnknown:false};
@@ -850,9 +853,9 @@ async function sendReport(mode="live",selected=selectedCards,order=paidOrder){
     if(!hasStarted){stopVoice();stopBgm();}
     setIntro(false);
     const voluntary=error.message==="client_cancelled";
-    setPaymentError(["annual","premium","tarot"].includes(kind)||order.rehearsalLive||livePremium||/^ai_(budget|attempt|input|output|price)/u.test(error.message)?reportErrorMessage(error.message):"");
+    setPaymentError(isReportRecoveryRequired(error.message)||["annual","premium","tarot"].includes(kind)||order.rehearsalLive||livePremium||/^ai_(budget|attempt|input|output|price)/u.test(error.message)?reportErrorMessage(error.message):"");
     if(!voluntary)setFailures(value=>value+1);
-    if(partialResult){setResult({...partialResult,failed:true,failureMessage:/^ai_(budget|attempt|input|output|price)/u.test(error.message)?
+    if(partialResult){setResult({...partialResult,failed:true,failureRecoveryRequired:isReportRecoveryRequired(error.message),failureMessage:isReportRecoveryRequired(error.message)||/^ai_(budget|attempt|input|output|price)/u.test(error.message)?
       reportErrorMessage(error.message):"아직 완성하지 못한 이야기가 있습니다. 같은 접수에서 이어서 받으실 수 있습니다."});if(!hasStarted)setScreen("reportError");}
     else setScreen("reportError");
   }finally{
@@ -934,7 +937,7 @@ async function adminLogin(){
  }catch(e){if(epoch===sessionEpoch.current)setLoginError("서버 연결 오류: "+(e?.message||"알 수 없는 오류"));}
  finally{if(epoch===sessionEpoch.current)setLoginBusy(false);}
 }
-useEffect(()=>{if(preview)return;if(mobileView){const token=location.pathname.startsWith("/view/")?decodeURIComponent(location.pathname.split("/")[2]||""):null;if(!token){setViewError("개인정보 보호를 위해 QR 열람 링크로 접속해 주세요.");return;}const photoLocal=PAYMENT_TEST_MODE&&new URLSearchParams(location.search).get("source")==="photo-local";const tarotPath=photoLocal?null:new URLSearchParams(location.search).get("tarotPath");const url=API+(photoLocal?"/api/photo-live/public-result/":"/api/public-result/")+encodeURIComponent(token)+(tarotPath&&/^[a-f0-9]{48}$/u.test(tarotPath)?"?tarotPath="+encodeURIComponent(tarotPath):"");const controller=new AbortController();let timer;const check=async()=>{try{const response=await fetch(url,{signal:controller.signal,cache:"no-store"});if(response.status===202){setViewError("상담 작성 중입니다. 이 페이지에서 완성된 운명서를 자동으로 보여드립니다.");timer=setTimeout(check,3500);return;}if(response.status===409)throw new Error("작성 중 중단됐습니다. 키오스크에서 같은 접수로 상담을 이어서 생성해 주세요.");if(!response.ok)throw new Error(response.status===404?"결과를 찾을 수 없거나 보관기간이 만료되었습니다.":"결과를 불러오지 못했습니다.");const reading=await response.json();setViewError("");setResult(reading);setScreen("result");}catch(e){if(!controller.signal.aborted)setViewError(e.message);}};void check();return()=>{controller.abort();clearTimeout(timer);}}},[]);
+useEffect(()=>{if(preview)return;if(mobileView){const token=publicReportToken(location.pathname);if(!token){setViewError("개인정보 보호를 위해 QR 열람 링크로 접속해 주세요.");return;}const photoLocal=PAYMENT_TEST_MODE&&new URLSearchParams(location.search).get("source")==="photo-local";const tarotPath=photoLocal?null:new URLSearchParams(location.search).get("tarotPath");const url=API+(photoLocal?"/api/photo-live/public-result/":"/api/public-result/")+encodeURIComponent(token)+(tarotPath&&/^[a-f0-9]{48}$/u.test(tarotPath)?"?tarotPath="+encodeURIComponent(tarotPath):"");const controller=new AbortController();let timer;const check=async()=>{try{const response=await fetch(url,{signal:controller.signal,cache:"no-store"});if(response.status===202){setViewError("상담 작성 중입니다. 이 페이지에서 완성된 운명서를 자동으로 보여드립니다.");timer=setTimeout(check,3500);return;}if(response.status===409)throw new Error("작성 중 중단됐습니다. 키오스크에서 같은 접수로 상담을 이어서 생성해 주세요.");if(!response.ok)throw new Error(response.status===404?"결과를 찾을 수 없거나 보관기간이 만료되었습니다.":"결과를 불러오지 못했습니다.");const reading=await response.json();setViewError("");setResult(reading);setScreen("result");}catch(e){if(!controller.signal.aborted)setViewError(e.message);}};void check();return()=>{controller.abort();clearTimeout(timer);}}},[]);
 useEffect(()=>{if(settings.storyMusic===false)stopBgm();},[settings.storyMusic]);
 useEffect(()=>{
   if(mobileView)return;
@@ -1171,10 +1174,10 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
 {screen==="reportError"&&<Stage className="fortune-report-error" label="PERSONAL READING" title="상담 보고서를 준비하지 못했습니다" subtitle="결제 승인과 입력 정보는 이 상담에 유지됩니다.">
   <section className="fortune-error-panel" role="alert">
     {paymentError&&<p>{paymentError}</p>}
-    <p>{PAYMENT_TEST_MODE?"상담 테스트가 잠시 중단됐습니다. 실제 결제는 되지 않았어요. 같은 접수에서 다시 시도할 수 있습니다.":"상담이 잠시 중단됐습니다. 같은 접수에서 추가 결제 없이 다시 시도하실 수 있습니다."}</p>
+    <p>{paymentError===reportErrorMessage("report_recovery_required")?"이 접수는 보존됩니다. 직원 확인 전에는 다시 결제하거나 상담을 반복하지 마세요.":PAYMENT_TEST_MODE?"상담 테스트가 잠시 중단됐습니다. 실제 결제는 되지 않았어요. 같은 접수에서 다시 시도할 수 있습니다.":"상담이 잠시 중단됐습니다. 같은 접수에서 추가 결제 없이 다시 시도하실 수 있습니다."}</p>
     <p>접수 번호 <strong>{paidOrder?.id}</strong></p>
     {failures>=2&&<p>{PAYMENT_TEST_MODE?"반복 실패 시 이 접수 번호를 관리자에게 알려주세요.":"반복 실패 시 접수 번호를 직원에게 알려주세요. 결제 내역 확인 및 매장의 환불 정책에 따른 안내를 받을 수 있습니다."}</p>}
-    <button className="primary" onClick={()=>sendReport(PAYMENT_TEST_MODE&&p?.[0]==="tarot"?"demo":"live")}>{PAYMENT_TEST_MODE?"상담 테스트 다시 시도":"추가 결제 없이 재시도"}</button>
+    {paymentError!==reportErrorMessage("report_recovery_required")&&<button className="primary" onClick={()=>sendReport(PAYMENT_TEST_MODE&&p?.[0]==="tarot"?"demo":"live")}>{PAYMENT_TEST_MODE?"상담 테스트 다시 시도":"추가 결제 없이 재시도"}</button>}
 
     <button className="secondary" onClick={reset}>상담 종료</button>
   </section>
