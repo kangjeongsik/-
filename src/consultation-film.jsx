@@ -595,7 +595,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
             <PhotoGeometry geometry={result.photoGeometry}/></div>
           <figcaption>{result.type==="palm"?"손 위치 확인 · 손금은 텍스트로 안내":"촬영에서 확인한 얼굴 윤곽과 주요 위치"}</figcaption>
         </figure>}
-        {scene.card&&<div className="film-card"><small>당신이 선택한 카드</small><TarotFace card={scene.card} className={scene.card.reversed?"film-reversed":undefined}/><small>{scene.card.reversed?"역방향":"정방향"}</small></div>}
+        {scene.card&&<div className="film-card"><small>당신이 선택한 카드</small><TarotFace card={scene.card} className={scene.card.reversed?"film-reversed":undefined}/><strong className="film-card-name">{scene.card.name}</strong><small>{scene.card.reversed?"역방향":"정방향"}</small></div>}
         <div className="film-copy" data-branch-handoff={Boolean(chapterStill)||undefined}>
           <h1>{tarotV3&&scene.finale?(share?"나의 타로 상담서":"타로 상담이 끝났습니다"):scene.title}</h1>
           {scene.category&&<p className="film-category">{scene.category}</p>}
@@ -607,6 +607,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
           {(scene.pillars||scene.elements)&&<BirthDiagram pillars={scene.pillars} elements={scene.elements}/>}
           {scene.period&&<div className="premium-period">
             <strong>{scene.period.range}</strong>
+            {scene.key==="current-daeun"&&Number.isFinite(scene.period.progress)&&<div className="premium-period-axis" aria-hidden="true"><span>시작</span><span className="premium-period-current" style={{"--period-position":String(scene.period.progress*100)+"%"}}>현재</span><span>전환</span></div>}
             {scene.period.progress!==null&&<progress value={scene.period.progress} max={1} aria-label={`${scene.year}년, 현재 대운의 위치`}/>}
             <small>남은 대운 · {scene.period.remaining} 교체 시각까지</small>
           </div>}

@@ -11,7 +11,13 @@ export function faceCaptionPages(text){
   while(at<chars.length){
     const limit=Math.min(chars.length,at+columns);let end=limit;
     if(limit<chars.length){
-      for(let j=limit;j>at+Math.floor(columns/2);j--){
+      // Prefer complete short sentences, including their closing quotation.
+      let found=false;
+      for(let j=limit;j>at+Math.floor(columns/3);j--){
+        const prefix=chars.slice(at,j).join("").trimEnd();
+        if(sentenceEnd.test(prefix)&&!/[”’"']$/u.test(chars[j]??"")){end=j;found=true;break;}
+      }
+      if(!found)for(let j=limit;j>at+Math.floor(columns/2);j--){
         if(softEnd.test(chars[j-1])){end=j;break;}
       }
     }
@@ -19,10 +25,10 @@ export function faceCaptionPages(text){
     // that follows. Prefer the prior space when at least half a line remains.
     if(end<chars.length){
       const prefix=chars.slice(at,end).join("");
-      const dangling=/(^|\s)(이|그|저|어떤|이런|그런|저런|한|두|세|몇|새)\s*$/u.exec(prefix);
+      const dangling=/(^|\s)(이|그|저|어떤|이런|그런|저런|한|두|세|몇|새|참|아주|매우|정말|더|덜|또|늘|곧|바로|그런데|하지만|다만|그래서|그러니|그리고|그러면|그러나|오히려)\s*$/u.exec(prefix);
       if(dangling){
         const prior=graphemes(prefix.slice(0,dangling.index+dangling[1].length)).length;
-        if(prior>=Math.ceil(columns/2))end=at+prior;
+        if(prior>=Math.ceil(columns/2)||prior>0&&sentenceEnd.test(prefix.slice(0,dangling.index).trimEnd()))end=at+prior;
       }
     }
     // Preserve all text including punctuation and separators; only trim visual edges.

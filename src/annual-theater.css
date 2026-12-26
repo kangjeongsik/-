@@ -278,3 +278,45 @@
 @media(max-aspect-ratio:1/1) and (min-width:601px){.time-theater.time-consultation[data-annual-cue="closing"] .time-copy[data-caption-active="true"] .time-kicker{font-size:28px}.time-theater.time-consultation[data-annual-cue="closing"] .time-copy[data-caption-active="true"] h1{font-size:clamp(46px,5vw,56px);min-height:62px}}
 @media(max-width:600px){.time-theater.time-consultation[data-annual-cue="closing"] .time-copy[data-caption-active="true"] .time-kicker{font-size:20px}.time-theater.time-consultation[data-annual-cue="closing"] .time-copy[data-caption-active="true"] h1{font-size:clamp(27px,6vw,36px);min-height:0}}
 @media(max-aspect-ratio:1/1){.time-theater.time-consultation[data-annual-cue="closing"] .time-film-layer :is(img,video,canvas){object-position:82% center}}
+
+/* Annual-only kiosk controls: a generous hit target without moving or resizing the two-line caption. */
+@media(min-width:601px){
+  .time-theater.time-consultation .time-header>.consultation-narration-mute{
+    box-sizing:border-box;min-height:68px;min-width:156px;padding:12px 22px;
+    font-size:clamp(24px,1.6vw,30px);font-weight:700;line-height:1.2;
+    background:#1a131df5;border-color:#e3bd81b8;
+  }
+  .time-theater.time-consultation .time-header>.consultation-narration-muted{font-size:clamp(24px,1.6vw,30px);line-height:1.2}
+  .time-theater.time-consultation .time-timeline .consultation-skip,
+  .time-theater.time-consultation .time-doors button,
+  .time-theater.time-consultation .time-copy .time-actions button{
+    min-height:68px;font-size:clamp(24px,1.5vw,28px);line-height:1.25;touch-action:manipulation;
+  }
+  .time-theater.time-consultation .time-doors span{font-size:clamp(22px,1.35vw,26px)}
+}
+@media(min-aspect-ratio:4/3) and (min-width:601px){
+  /* The landscape master already places the door on the right; group the controls on its quiet left side. */
+  .time-theater.time-consultation[data-annual-cue="closing"] .time-header{
+    justify-content:flex-start;justify-self:start;width:min(100%,760px);gap:24px;
+  }
+  .time-theater.time-consultation[data-annual-cue="closing"] .time-header>.consultation-narration-mute:first-of-type,
+  .time-theater.time-consultation[data-annual-cue="closing"] .time-header>.consultation-narration-muted{margin-inline-start:0}
+}
+@media(max-aspect-ratio:1/1){
+  /* The closing master is 16:9 and its bright slit is at x≈0.79. Reserve a top control zone,
+     then crop about the slit (including held canvas and poster) rather than the original scene center. */
+  .time-theater.time-consultation[data-annual-cue="closing"] .time-film-layer{inset-block-start:clamp(88px,8.3svh,160px)}
+  .time-theater.time-consultation[data-annual-cue="closing"] .time-film-layer :is(img,video,canvas){object-position:91% center}
+  .time-theater.time-consultation[data-annual-cue="closing"] .time-header{
+    align-self:start;align-items:center;background:#160e19e8;padding:8px 12px;border-radius:12px;box-sizing:border-box;
+  }
+  .time-theater.time-consultation[data-annual-cue="closing"] .time-matte{
+    background:linear-gradient(0deg,#171019 0%,#17101999 13%,transparent 41%,transparent 78%,#160e1950 93%,#160e19 100%);
+  }
+}
+@media(max-width:600px){
+  .time-theater.time-consultation .time-header>.consultation-narration-mute{min-height:44px;font-size:17px;padding:8px 12px;line-height:1.2}
+  .time-theater.time-consultation .time-header>.consultation-narration-muted{font-size:16px}
+  .time-theater.time-consultation .time-doors button,
+  .time-theater.time-consultation .time-copy .time-actions button{min-height:48px;font-size:17px}
+}

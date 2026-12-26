@@ -50,6 +50,9 @@ export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,con
   const speaker=advisor??(kind==="face"?"관상가양반":"손금 보는 명인");
   const StoryBoard=holdForVoice&&kind==="face"?"div":"figure";
   const page=ready&&stable?(captionFrame?.index===index?captionFrame:faceCaptionAt(scene?.text,{start:0,end:1},0)):null;
+  const legend=<ul className="photo-story-legend" aria-label="지금 비추는 부위">
+            {details.map(({key,term,part,description})=><li key={key}><span><strong>{term}</strong> <span className="photo-story-part">· {part}</span></span><small>{description}</small></li>)}
+          </ul>;
   return <main className="photo-story-theater" data-kind={kind} data-stable-face-captions={stable||undefined} aria-labelledby={titleId}>
     <header className="photo-story-header">
       <div className="photo-story-brand"><b>FORTUNE</b><h1 id={titleId} tabIndex={-1} ref={focusRef}>{stageTitle}</h1></div>
@@ -75,6 +78,11 @@ export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,con
       </div>
     </header>
     <div className="photo-story-grid">
+      {stable&&<section className="face-story-focus" aria-label="현재 상담 주제">
+        <span className="face-story-focus-kicker">{ready?"현재 상담":"상담 준비 중"}</span>
+        <h2 className="face-current-topic">{ready?(scene?.label??"관상 상담"):"상담 준비"}</h2>
+        {details.length>0&&legend}
+      </section>}
       <StoryBoard className="photo-story-board" aria-label={holdForVoice?"상담 준비 화면":useLivePhoto?"분석에 사용한 촬영 사진과 초상":useLivePalm?"분석에 사용한 손바닥 촬영 사진":kind==="face"?"관상 부위 안내":"가상 손바닥"}>
         {holdForVoice?(kind==="face"&&capturedPhoto?.image?<FaceWaitVisual photo={capturedPhoto}/>:<div className="photo-story-photo-cleared" aria-hidden="true">FORTUNE</div>):useLivePhoto?<>
           {portraitReady&&capturedPhoto&&<div className="photo-story-media-switch" role="group" aria-label="상담 이미지 선택">
@@ -104,10 +112,7 @@ export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,con
                 onClick={()=>topic&&go(topic.start)}>{label}{!topic?" · 미확인":""}</button>;
             })}
           </nav>}
-          {stable&&<h2 className="face-current-topic">{ready?(scene?.label??"관상 상담"):"상담 준비"}</h2>}
-          <ul className="photo-story-legend" aria-label="지금 비추는 부위">
-            {details.map(({key,term,part,description})=><li key={key}><span><strong>{term}</strong> <span className="photo-story-part">· {part}</span></span><small>{description}</small></li>)}
-          </ul>
+          {!stable&&legend}
           
           {voiceOptions}
           <div className="photo-story-dialogue" data-ready={ready}>

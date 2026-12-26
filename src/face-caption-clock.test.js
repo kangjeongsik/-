@@ -45,3 +45,14 @@ test("preserve Korean demonstrative and following noun at a line break where spa
  assert.ok(!lines.some(l=>/(?:^|\s)이$/u.test(l)));
  assert.ok(lines.every(l=>Array.from(l).length<=15));
 });
+
+test("Korean adverb and connector stay with the next phrase; short sentence pages retain raw speech",()=>{
+ const text="“그냥 내가 할게.” 이 말, 입 밖으로는 참 쉽게 나오죠. 그런데 부탁이 남을 때가 있습니다.";
+ const pages=faceCaptionPages(text),lines=pages.flatMap(p=>p.lines);
+ assert.equal(pages.map(p=>p.raw).join(""),text);
+ assert.ok(lines.some(l=>l.includes("참 쉽게")));
+ assert.ok(lines.some(l=>l.includes("그런데 부탁")));
+ assert.ok(!lines.some(l=>/(?:^|\s)(참|그런데)$/u.test(l)));
+ assert.ok(lines.every(l=>Array.from(l).length<=15));
+ assert.ok(pages.every(p=>p.lines.length<=2));
+});

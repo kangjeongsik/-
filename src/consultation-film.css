@@ -250,3 +250,59 @@
  .consultation-film[data-film-caption-door="true"] .tarot-door-ending{padding:10px 12px;min-height:calc(var(--film-caption-height) + 70px);bottom:84px}
  .consultation-film[data-film-caption-door="true"] .tarot-door-ending h1{font-size:clamp(22px,5.6vw,30px)}
 }
+
+/* Kiosk film finishing: keep speech clock and canonical captions untouched.
+   The 43-inch display receives larger controls; smaller screens retain compact layout. */
+.consultation-film:is([data-film-product="premium"],[data-film-product="tarot"],[data-film-product="couple"]) .film-copy h1{
+ color:#ffe1a6;text-shadow:0 2px 10px #100917,0 8px 26px #100917a6
+}
+.consultation-film[data-film-product="couple"] .film-copy :is(h2,.film-category){color:#fff1d6;text-shadow:0 2px 10px #100917}
+.consultation-film[data-film-product="tarot"] .film-card-name{display:block;font-size:clamp(22px,2.6vw,34px);font-weight:700;line-height:1.25;color:#fff0cf;margin:7px 0 3px;text-shadow:0 2px 9px #100918}
+.consultation-film[data-film-product="tarot"] .film-card small{display:block;color:#f9dda8;font-weight:650;opacity:1;text-shadow:0 2px 9px #100918}
+.consultation-film[data-film-caption-card="true"] .film-card img{
+ background:transparent;border-radius:0;box-shadow:0 0 0 1px #d6a56e90,0 16px 44px #07040a90
+}
+.continuity-film[data-premium] .film-scene[data-scene="current-daeun"] .premium-period{
+ width:min(100%,760px);box-sizing:border-box;padding:clamp(18px,3cqh,36px) clamp(16px,3cqw,42px);
+ gap:clamp(12px,2cqh,24px);background:linear-gradient(135deg,#382435,#1b1425 58%,#32202c);
+ border:1px solid #d6a66da8;border-radius:16px;box-shadow:0 24px 64px #09061075, inset 0 0 48px #c68b3720
+}
+.continuity-film[data-premium] .film-scene[data-scene="current-daeun"] .premium-period strong{
+ font-size:clamp(24px,3.2cqw,44px);font-variant-numeric:tabular-nums;color:#fff0c7;line-height:1.3
+}
+.continuity-film[data-premium] .film-scene[data-scene="current-daeun"] .premium-period progress{
+ height:15px;border-radius:9px;overflow:hidden;background:#604c52;accent-color:#ffcf7e;appearance:none;-webkit-appearance:none
+}
+.continuity-film[data-premium] .film-scene[data-scene="current-daeun"] progress::-webkit-progress-bar{background:#604c52;border-radius:9px}
+.continuity-film[data-premium] .film-scene[data-scene="current-daeun"] progress::-webkit-progress-value{background:linear-gradient(90deg,#bc854a,#ffe0a0);border-radius:9px}
+.continuity-film[data-premium] .film-scene[data-scene="current-daeun"] progress::-moz-progress-bar{background:linear-gradient(90deg,#bc854a,#ffe0a0);border-radius:9px}
+.continuity-film[data-premium] .film-scene[data-scene="current-daeun"] .premium-period small{color:#ffedcb;line-height:1.4}
+.premium-period-axis{position:relative;display:flex;justify-content:space-between;align-items:end;min-height:64px;font-size:clamp(16px,2cqw,27px);line-height:1.25;color:#dfc7b3}
+.premium-period-current{position:absolute;left:clamp(4%,var(--period-position),96%);top:0;transform:translateX(-50%);color:#ffe5a5;font-weight:700;white-space:nowrap}
+.premium-period-current::after{content:"";display:block;width:3px;height:20px;background:#ffd58c;margin:4px auto 0;border-radius:2px;box-shadow:0 0 9px #e5b15a}
+@media(orientation:portrait) and (min-width:760px){
+ .consultation-film[data-film-product="couple"]:has(.film-scene[data-theme="summary"]) .film-backdrop-layer{height:61%;object-fit:cover;object-position:75% center;mask-image:linear-gradient(180deg,transparent 0%,#000 12%,#000 70%,transparent 100%);background:#1a101d}
+ .consultation-film[data-film-product="couple"]:has(.film-scene[data-theme="summary"]) .continuity-vignette{background:linear-gradient(180deg,#2415222e 0%,transparent 28%,#100a171c 48%,#100a17a0 74%,#100a17 100%)}
+ .consultation-film[data-film-product="couple"]:has(.film-scene[data-theme="summary"]) .film-stage>.film-scene{align-self:end;padding-block-end:clamp(12px,3dvh,55px)}
+}
+@media(min-width:1000px) and (min-height:950px){
+ .consultation-film:is([data-film-product="premium"],[data-film-product="tarot"],[data-film-product="couple"]) .film-header{align-items:center;font-size:25px;padding-block:16px;letter-spacing:.035em;word-break:keep-all;overflow-wrap:anywhere}
+ .consultation-film:is([data-film-product="premium"],[data-film-product="tarot"],[data-film-product="couple"]) .film-header small{font-size:16px;opacity:.85}
+ .consultation-film:is([data-film-product="premium"],[data-film-product="tarot"],[data-film-product="couple"]) :is(.consultation-narration-mute,.consultation-skip){min-width:220px;min-height:84px;font-size:27px;font-weight:650;box-sizing:border-box;border-radius:12px;padding:12px 20px}
+ .consultation-film:is([data-film-product="premium"],[data-film-product="tarot"],[data-film-product="couple"]) .film-controls{padding-block:12px}
+ .consultation-film:is([data-film-product="premium"],[data-film-product="tarot"],[data-film-product="couple"]) .film-controls :is(small,.film-status){font-size:24px;color:#f7dec0;line-height:1.35}
+ .consultation-film:is([data-film-product="premium"],[data-film-product="tarot"],[data-film-product="couple"]) .film-controls .film-voice-source{font-weight:650;color:#ffe6aa}
+
+}
+
+@media(orientation:portrait) and (min-width:1000px) and (min-height:950px){
+ .consultation-film[data-film-caption="true"]:not([data-film-caption-door]) .film-stage{padding-block-end:clamp(115px,7.6dvh,146px)}
+ .consultation-film[data-film-caption-card="true"] .film-card small{font-size:26px}
+}
+
+@media(orientation:landscape) and (min-width:1000px) and (min-height:950px){
+ .consultation-film[data-film-caption-card="true"] .film-card img{width:auto;height:auto;max-height:min(42dvh,448px);max-width:100%}
+ .consultation-film[data-film-product="couple"]:has(.film-scene[data-theme="summary"]) .continuity-vignette{background:linear-gradient(90deg,#100a17ce 0%,#100a1790 33%,#100a1720 65%,#100a1728 100%),linear-gradient(0deg,#100a17c7 0%,transparent 43%)}
+ .consultation-film[data-film-product="couple"]:has(.film-scene[data-theme="summary"]) .film-stage>.film-scene{justify-content:flex-start;padding-inline-start:clamp(45px,5vw,96px);box-sizing:border-box}
+ .consultation-film[data-film-product="couple"]:has(.film-scene[data-theme="summary"]) .film-copy{width:min(100%,680px);text-align:left}
+}
