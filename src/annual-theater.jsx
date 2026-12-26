@@ -5,7 +5,7 @@ import {KeepsakeOffer} from "./keepsake-offer.jsx";
 import {eligibleKeepsake} from "./keepsake-offer-policy.js";
 import "./annual-theater.css";
 import {ConsultationSkip,NarrationMute} from "./consultation-playback-controls.jsx";
-import {annualCaptionAt,annualCaptionPages} from './annual-caption-pacing.js';
+import {annualCaptionAt,annualCaptionPages,annualCaptionDisplay} from './annual-caption-pacing.js';
 import {annualReadLimit,CONSULTATION_CHOICE_MS} from "./consultation-playback-timing.js";
 import {AnnualMedia} from "./annual-theater-media.jsx";
 import {useAnnualScore} from "./use-annual-score.jsx";
@@ -233,14 +233,14 @@ const revealReading=!voiceFailed&&(!voiced||finished||captionStarted===key||same
       {narration&&!voiceFailed&&<NarrationMute voice={voice} onMute={()=>{voiceApi.current.stop();setVoice(false);onVoiceChange?.(false);}} onEnable={onVoiceChange?()=>{onVoiceChange(true);setVoice(true);}:undefined}/>}
       {voiced&&!revealReading&&<p role="status">{voiceFailed?(canRetryCurrentVoice?"상담 음성이 멈췄어요. 아래 버튼을 누르면 이 장면부터 다시 들을 수 있어요. 다시 결제할 필요는 없어요.":"상담 음성을 불러오지 못했어요. 종료해도 접수는 보존됩니다. 다시 진행하려면 운영자에게 확인해 주세요. 결제를 다시 하지 마세요."):"상담 음성을 준비하고 있어요."}</p>}
     </header>
-    <section key={key??"topic"} className="time-copy" data-caption-active={Boolean(scene&&!remembrance&&captionPages.length)||undefined} aria-label="신년운세 이야기">
+    <section key={key??"topic"} className="time-copy" data-caption-active={Boolean(scene&&!remembrance&&captionPages.length)||undefined} data-caption-first={captionPage===0||undefined} aria-label="신년운세 이야기">
       <p className="time-kicker">{month?scene.phase:scene?.label??"한 해 돌아보기"}</p>
       <h1 ref={heading} tabIndex={-1}>{title}</h1>
       {door&&index===choiceIndex&&<p className="time-selection">선택한 이야기 · {scene?.label}</p>}
       {revealReading&&(remembrance?<ul className="time-remember-cards" aria-label="기억할 달과 장면">
         {scene.cards.map(card=><li key={card.month}><strong>{card.month}월</strong><p>{card.text}</p></li>)}
       </ul>:scene&&<div className="time-reading">
-        <p data-caption-page={captionPage+1} data-caption-total={captionPages.length}>{captionText.trim()}</p>
+        <p data-caption-page={captionPage+1} data-caption-total={captionPages.length}>{annualCaptionDisplay(captionText.trim())}</p>
       </div>)}
       {index===choiceIndex&&!door&&<div className="time-doors" aria-label="관심 분야">
         {program.branches.map(x=><button key={x.id} type="button" onClick={()=>{setReadKey(null);setDoor(selected=>selected??x.id);}}><span>{x.mark} · {x.label}</span><strong>{x.title}</strong></button>)}

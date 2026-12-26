@@ -1,6 +1,31 @@
-import {bomisoriScriptPages} from './bomisori-script-pages.js';
-// Display only: these pages never become provider requests or modify the canonical script.
-export const annualCaptionPages=text=>bomisoriScriptPages(text,72);
+// Display only: preserve every original character and provider request boundary.
+const widthOf=g=>/^\s+$/u.test(g)?.34:/^[\x20-\x7e]$/u.test(g)?.58:1;
+const awkwardEnd=/(?:의|은|는|이|가|을|를|과|와|에서|으로|로|에게|부터|까지|이런|그런|어떤|새로운|다른|많은|여러|모든|그|또는|그리고|하지만|있는|없는|하는|되는|할|될|된|맡고|함께|먼저|다시|충분히|차분하게)$/u;
+export function annualCaptionPages(text){
+ if(typeof text!=="string"||!text.trim())return [];
+ const units=Array.from(new Intl.Segmenter("ko",{granularity:"grapheme"}).segment(text),x=>x.segment),pages=[];
+ for(let start=0;start<units.length;){
+   let end=start,width=0,count=0,sentence=-1,clause=-1,safe=-1,space=-1;
+   for(;end<units.length;end++){
+     const unit=units[end],n=Array.from(unit).length,w=widthOf(unit);
+     if(width+w>29||count+n>40)break;width+=w;count+=n;
+     if(width>=14&&/[.!?。！？]$/u.test(unit))sentence=end+1;
+     if(width>=8&&/\s/u.test(unit)){
+       if(width>=12)space=end+1;const left=units.slice(start,end).join("").trimEnd();
+       if(/(?:,|，|;|다면|때에는|때는|경우에는|경우엔|에서라면|않고)$/u.test(left))clause=end+1;
+       if(width>=12&&!awkwardEnd.test(left.split(/\s+/u).at(-1)??""))safe=end+1;
+     }
+   }
+   if(end<units.length)end=sentence>start?sentence:clause>start?clause:safe>start?safe:space>start?space:end;
+   if(end<=start)end=start+1;
+   pages.push(units.slice(start,end).join(""));start=end;
+ }
+ // Keep long whitespace runs lossless without displaying a blank page.
+ const visible=[];let leading="";for(const page of pages){if(!page.trim()){if(visible.length)visible[visible.length-1]+=page;else leading+=page;}else{visible.push(leading+page);leading="";}}
+ return visible.join("")===text?visible:[];
+}
+// Keep Korean modifier + noun on the same display line. Nonbreaking space is visual only.
+export const annualCaptionDisplay=text=>String(text??"").replace(/(\S+의|이런|그런|어떤|새로운) +(?=\S)/gu,"$1\u00a0");
 export function annualCaptionAt(pages,progress){
  if(!pages.length)return -1;
  const lens=pages.map(p=>Array.from(p).length),total=lens.reduce((a,b)=>a+b,0);
