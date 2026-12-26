@@ -29,6 +29,8 @@ import {validWishSealPrice} from "../src/wish-seal-data.js";
 import {createCertificate} from "./couple.js";
 import {ownerOverview,updateLead,recordSettlement,recordRefund,scheduleSettlement,projectSettlementAdjustments,commissionPayment,productCostOverview,validationCostSamples,modelComparisonSample} from "./operations.js";
 import {operationsAuth} from "./operations-auth.js";
+import {installRemoteOwnerWeb,remoteOwnerService} from "./owner-web-live.js";
+import {enforceOwnerPayout} from "./owner-payout-interlock.js";
 import {operationsTransport,renderIngressVerifier} from "./operations-ingress.js";
 import {editDirectory,editOperationsCatalog} from "./operations-settings.js";
 import {publicMirrorFields} from "./face-mirror-reading.js";
@@ -159,7 +161,7 @@ const operationsFixture=Boolean(isolatedDir&&process.env.FORTUNE_OPERATIONS_FIXT
 const fieldCheck=operationsFixture&&process.env.FORTUNE_ENABLE_FIELD_CHECK==="1"&&!process.env.RENDER;
 if(isolatedDir)fs.mkdirSync(isolatedDir,{recursive:true});
 const filePath=name=>path.resolve(isolatedDir??"server",name+".json");
-const defaults={settings:defaultSettings,rehearsalMenu:null,sales:[],results:{},leads:{},deviceStatus:{},aiBudget:{},rehearsalAiBudget:{},staffFaceAiBudget:{},staffFaceBomiBudget:{},staffFaceContinuingAiBudget:{},staffFaceContinuingBomiBudget:{},staffFaceOpusRecordingAiBudget:{},staffFaceOpusRecordingBomiBudget:{},staffFaceOpusRecordingEditBudget:{},staffFaceOperatorCases:{},staffFaceTransformBudget:{},staffFaceContinuingTransformBudget:{},tarotRehearsalVoiceBudget:{},operationsAuth:{},photoAudits:{},costFxEcos:{},costFxEcbReference:{}};
+const defaults={settings:defaultSettings,rehearsalMenu:null,sales:[],results:{},leads:{},deviceStatus:{},aiBudget:{},rehearsalAiBudget:{},staffFaceAiBudget:{},staffFaceBomiBudget:{},staffFaceContinuingAiBudget:{},staffFaceContinuingBomiBudget:{},staffFaceOpusRecordingAiBudget:{},staffFaceOpusRecordingBomiBudget:{},staffFaceOpusRecordingEditBudget:{},staffFaceOperatorCases:{},staffFaceTransformBudget:{},staffFaceContinuingTransformBudget:{},tarotRehearsalVoiceBudget:{},operationsAuth:{},remoteOwnerWeb:{},photoAudits:{},costFxEcos:{},costFxEcbReference:{}};
 let operators={};
 try{operators=JSON.parse(process.env.FORTUNE_OPERATORS_JSON??"{}")??{};}
 catch{console.error("[OPERATIONS] invalid role configuration");}
@@ -573,10 +575,12 @@ async function applyAdminSettingsChange(settings,changes,{replacesCatalog,revisi
  Object.assign(settings,changes,{autoCleanup:true});return clone(settings);
 }
 app.post("/api/admin/change-pin",(q,s)=>{if(!validPin(q.body.pin))return s.status(401).json({ok:false});const np=String(q.body.newPin||"");if(!/^\d{4,8}$/.test(np))return s.status(400).json({ok:false,error:"PIN은 숫자 4~8자리"});return s.status(400).json({ok:false,error:"Render Environment의 ADMIN_PIN에서 변경하세요."})});
+const ownerPayoutGuardEnabled=process.env.FORTUNE_OWNER_PAYOUT_GUARD_ENABLED==="1";
 app.post("/api/admin/restore",asyncRoute(async(q,s)=>{
  if(!validPin(q.body.pin))return s.status(401).json({ok:false});
  const b=q.body.backup;
  if(!b||typeof b!=="object")return s.status(400).json({ok:false});
+ if(ownerPayoutGuardEnabled&&Array.isArray(b.sales))return s.status(409).json({code:"owner_payout_bulk_write_held"});
  if(b.settings)await opsSettings.change(settings=>{
    const days=reportRetentionDays(settings);
    Object.assign(settings,b.settings,{resultRetentionDays:days,autoCleanup:true});
@@ -634,7 +638,7 @@ app.post("/api/admin/settings",asyncRoute(async(q,s)=>{
  s.json({ok:true,settings:next,resultVoiceAvailable:Boolean(!localReports&&resultVoice(next))});
 }));
 app.post("/api/admin/clear-results",asyncRoute(async(q,s)=>{if(!validPin(q.body.pin))return s.status(401).json({ok:false});await resultStore.change(results=>{for(const id of Object.keys(results))delete results[id];});s.json({ok:true})}));
-app.post("/api/admin/clear-sales",asyncRoute(async(q,s)=>{if(!validPin(q.body.pin))return s.status(401).json({ok:false});await writeSales([]);s.json({ok:true})}));
+app.post("/api/admin/clear-sales",asyncRoute(async(q,s)=>{if(!validPin(q.body.pin))return s.status(401).json({ok:false});if(ownerPayoutGuardEnabled)return s.status(409).json({code:"owner_payout_bulk_write_held"});await writeSales([]);s.json({ok:true})}));
 app.post("/api/admin/export",asyncRoute(async(q,s)=>{if(!validPin(q.body.pin))return s.status(401).json({ok:false});s.set("Cache-Control","no-store").json({ok:true,exportedAt:new Date().toISOString(),settings:await readSettings(),sales:await readSales()})}));
 app.post("/api/admin/login",(q,s)=>s.json({ok:validPin(q.body.pin)}));
 function operationsStore(name,lock){
@@ -761,6 +765,12 @@ async function operationsRole(q,s,allowPasswordChange=false){
  else if(role.role==="tester"&&!allowPasswordChange){s.sendStatus(403);return null;}
  return role;
 }
+// Separate default-off remote store owner portal. Never accepts kiosk owner PIN/session.
+const ownerWebOrigin=(()=>{try{const u=new URL(process.env.FORTUNE_OWNER_WEB_ORIGIN??"");return u.protocol==="https:"&&u.origin===process.env.FORTUNE_OWNER_WEB_ORIGIN?u.origin:null}catch{return null}})();
+const ownerWeb=remoteOwnerService({enabled:Boolean(pool&&!localReports&&!operationsFixture&&ownerPayoutGuardEnabled&&ownerWebOrigin&&process.env.FORTUNE_OWNER_WEB_ENABLED==="1"),store:operationsStore("remoteOwnerWeb",270075),readSettings,readSales,bankEncryptionKey:process.env.FORTUNE_OWNER_WEB_BANK_KEY});
+installRemoteOwnerWeb(app,{service:ownerWeb,expectedOrigin:ownerWebOrigin,asyncRoute,
+ transport:q=>operationsTransport({secure:q.secure,peer:q.socket.remoteAddress,scheme:q.get("x-forwarded-proto"),host:q.get("host"),pinned:opsTlsProxies,verify:verifyOperationsIngress}),
+ authorizeHq:async(q,s)=>{const actor=await operationsRole(q,s);if(!actor)return null;if(actor.role!=="hq"){s.sendStatus(403);return null}return actor}});
 installMediaImporter(app,{expectedOrigin:process.env.RENDER_EXTERNAL_HOSTNAME?"https://"+process.env.RENDER_EXTERNAL_HOSTNAME:null,enabled:()=>Boolean(pool&&!localReports&&process.env.FORTUNE_KEEPSAKE_MEDIA_IMPORT_ENABLED==="1"),store:pool?postgresMediaImporter(pool):null,hq:async(q,s)=>{const actor=await operationsRole(q,s);if(!actor)return false;if(actor.role!=="hq"){s.sendStatus(403);return false}return true}});
 app.post("/api/operations/overview",asyncRoute(async(q,s)=>{
  const operator=await operationsRole(q,s,true);
@@ -891,7 +901,7 @@ app.post("/api/operations/settlement",asyncRoute(async(q,s)=>{
  }
  if(operator.role!=="hq"||action==="simulate_refund"&&!operationsFixture)return s.sendStatus(403);
  try{
-   await withSalesLock(async(sales,write)=>{
+   await withSalesLock(async(sales,write,client)=>{
      const index=sales.findIndex(row=>row.orderId===orderId);
      const at=new Date().toISOString(),row=sales[index];
      if(action==="invoice"){
@@ -902,11 +912,25 @@ app.post("/api/operations/settlement",asyncRoute(async(q,s)=>{
      }else if(action==="schedule")sales[index]=scheduleSettlement(row,period);
      else if(action==="refund"||action==="simulate_refund")
        sales[index]=recordRefund(sales,index,{reference,amount:refundAmount??(action==="refund"?row?.amount:undefined),candidate:action==="simulate_refund"},at);
-     else sales[index]=recordSettlement(row,action,reference,at);
+     else if(ownerPayoutGuardEnabled&&["confirm","paid"].includes(action)){
+       if(!client)throw Error("owner_payout_not_ready");
+       // Lock order: existing sales lock 270010, then existing remote owner lock 270075.
+       // No nested pool transaction, no provider I/O, no transfer. Future trusted reader
+       // must use THIS same transaction and cannot be a browser/HQ supplied payload.
+       await client.query("SELECT pg_advisory_xact_lock(270075)");
+       const {rows}=await client.query("SELECT value FROM kiosk_data WHERE name='remoteOwnerWeb'");
+       const ownerState=rows[0]?.value??{};
+       const guard=await enforceOwnerPayout({enabled:true,sales,ownerState,action,orderId,reference,actor:operator,at,
+         evidenceKey:process.env.FORTUNE_OWNER_WEB_INVOICE_EVIDENCE_KEY,
+         readTrustedSnapshot:undefined}); // deliberately HOLD until authoritative adapters are installed
+       if(guard.duplicate)return;
+       sales[index]=guard.next;guard.commit();
+       await client.query("INSERT INTO kiosk_data(name,value) VALUES('remoteOwnerWeb',$1::jsonb) ON CONFLICT(name) DO UPDATE SET value=EXCLUDED.value",[JSON.stringify(ownerState)]);
+     }else sales[index]=recordSettlement(row,action,reference,at);
      await write(sales);
    });
    s.json({ok:true});
- }catch(error){if(error.message==="invalid_state")return s.status(409).json({code:error.message});throw error;}
+ }catch(error){if(error.message==="invalid_state"||/^owner_payout_[a-z_]+$/.test(error.message))return s.status(409).json({code:error.message});throw error;}
 }));
 let leadWrites=Promise.resolve();
 function withLeadLock(work){
@@ -1063,7 +1087,7 @@ function withSalesLock(work){
      const {rows}=await client.query("SELECT value FROM kiosk_data WHERE name='sales'");
      const response=await work(rows[0]?.value??[],sales=>client.query(
        "INSERT INTO kiosk_data(name,value) VALUES('sales',$1::jsonb) ON CONFLICT(name) DO UPDATE SET value=EXCLUDED.value",
-       [JSON.stringify(sales)]));
+       [JSON.stringify(sales)]),client);
      await client.query("COMMIT");
      return response;
    }catch(error){await client.query("ROLLBACK");throw error;}
