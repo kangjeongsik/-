@@ -1,4 +1,5 @@
 ﻿import {randomUUID} from "node:crypto";
+import {billingAdvisory} from "./paid-billing-policy.js";
 
 const asOf="2026-11-30";
 const source="https://developers.openai.com/api/docs/pricing";
@@ -18,6 +19,9 @@ export const verifiedVisionModel=(requested,returned)=>returned===requested||
 
 export const budgetError=code=>Object.assign(Error(code),{code});
 const positive=value=>Number.isSafeInteger(value)&&value>0;
+const nonnegative=value=>Number.isSafeInteger(value)&&value>=0;
+const record=value=>value!==null&&typeof value==="object"&&!Array.isArray(value)&&(Object.getPrototypeOf(value)===Object.prototype||Object.getPrototypeOf(value)===null);
+const ledgerShape=ledger=>record(ledger)&&["orders","scopes","entries"].every(k=>ledger[k]===undefined||record(ledger[k]));
 export function usec(text){
   if(!/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/u.test(String(text)))return null;
   const [whole,fraction=""]=String(text).split(".");
@@ -25,29 +29,36 @@ export function usec(text){
   return positive(unit)?unit:null;
 }
 
-export function reserveBudget(ledger,{id,orderId,scope,amount,orderLimit,scopeLimit,attemptLimit}){
+export function reserveBudget(ledger,policy){
+  const {id,orderId,scope,amount,orderLimit,scopeLimit,attemptLimit}=policy,advisory=billingAdvisory(policy);
+  if(!ledgerShape(ledger)||typeof id!=="string"||!id||typeof orderId!=="string"||!orderId||[id,orderId,scope].some(x=>["__proto__","constructor","prototype"].includes(x)))throw budgetError("ai_budget_unconfigured");
   if(ledger.frozen)throw budgetError("ai_price_unverified");
-  if(![amount,orderLimit,attemptLimit].every(positive)||scope&& !positive(scopeLimit))throw budgetError("ai_budget_unconfigured");
+  if(![amount,attemptLimit].every(positive)||!advisory&&(!positive(orderLimit)||scope&&!positive(scopeLimit)))throw budgetError("ai_budget_unconfigured");
   ledger.orders??={};ledger.scopes??={};ledger.entries??={};
   const order=ledger.orders[orderId]??{used:0,attempts:0};
   const batch=scope?ledger.scopes[scope]??{used:0}:null;
-  if(order.used+amount>orderLimit||batch&&batch.used+amount>scopeLimit)throw budgetError("ai_budget_exceeded");
+  if(!record(order)||batch&&!record(batch)||!Number.isSafeInteger(order.used)||order.used<0||!Number.isSafeInteger(order.attempts)||order.attempts<0||!Number.isSafeInteger(order.used+amount)||batch&&(!Number.isSafeInteger(batch.used)||batch.used<0||!Number.isSafeInteger(batch.used+amount)))throw budgetError("ai_budget_unconfigured");
+  const overOrder=positive(orderLimit)&&order.used+amount>orderLimit,overScope=Boolean(batch&&positive(scopeLimit)&&batch.used+amount>scopeLimit);
+  if(!advisory&&(overOrder||overScope))throw budgetError("ai_budget_exceeded");
   if(order.attempts>=attemptLimit)throw budgetError("ai_attempt_limit");
+  if(advisory&&Object.values(ledger.entries).some(e=>e?.orderId===orderId&&e.status==="uncertain"))throw budgetError("ai_attempt_uncertain");
   if(Object.hasOwn(ledger.entries,id))throw budgetError("ai_budget_reservation_conflict");
   ledger.orders[orderId]={used:order.used+amount,attempts:order.attempts+1};
   if(batch)ledger.scopes[scope]={used:batch.used+amount};
-  ledger.entries[id]={orderId,scope,amount,status:"reserved"};
+  ledger.entries[id]={orderId,scope,amount,status:"reserved",...(advisory?{billingPolicy:policy.billingPolicy,targetWarning:{order:overOrder,scope:overScope}}:{})};
   return id;
 }
 
 export function settleBudget(ledger,id,actual){
+  if(!ledgerShape(ledger))throw budgetError("ai_budget_unconfigured");
   const entry=ledger.entries?.[id];
   if(entry?.status!=="reserved")return;
-  if(!Number.isSafeInteger(actual)||actual<0||actual>entry.amount){
+  if(!record(entry)||!positive(entry.amount)||!Number.isSafeInteger(actual)||actual<0||actual>entry.amount){
     entry.status="uncertain";
     return;
   }
-  const unused=entry.amount-actual;
+  const unused=entry.amount-actual,order=ledger.orders?.[entry.orderId],scope=entry.scope?ledger.scopes?.[entry.scope]:null;
+  if(!record(order)||!nonnegative(order.used)||order.used<unused||entry.scope&&(!record(scope)||!nonnegative(scope.used)||scope.used<unused)){entry.status="uncertain";ledger.frozen=true;return;}
   ledger.orders[entry.orderId].used-=unused;
   if(entry.scope)ledger.scopes[entry.scope].used-=unused;
   entry.status="settled";entry.actual=actual;
@@ -138,6 +149,7 @@ export function guardedProvider(ai,transaction,policy,admit){
         Number.isSafeInteger(output)&&output>outputBound)ledger.frozen=true;
       settleBudget(ledger,id,actual);
     });
+    if(billingAdvisory(policy)&&actual===null)throw budgetError("ai_price_unverified");
     return metadata??{data:response,response:{},request_id:undefined};
   };
   return {responses:{create(body,options){

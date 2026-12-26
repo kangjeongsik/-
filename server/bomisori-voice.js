@@ -4,21 +4,23 @@ import {annualNarrationText,annualTheaterProgram,annualTimeline,annualCinematicS
 import {consultationScenes,sceneNarrationText} from "../src/consultation-scenes.js";
 import {faceAdvisors} from "../src/face-advisors.js";
 import {vettedJourneyScene} from "../src/journey-continuity.js";
+import {bomisoriScriptPages,bomisoriSceneCharacterLimit} from "../src/bomisori-script-pages.js";
 
 const model="eleven_v4";
 const voiceId=faceAdvisors.female.voiceId; // Bomisori - Warm and Clear, winning audition.
 const supported=new Set(["tarot","annual","premium","saju","couple"]);
-export const bomisoriUsageLimits=Object.freeze({scene:700,order:4800,productionDay:12000,calls:18});
+export const bomisoriUsageLimits=Object.freeze({scene:bomisoriSceneCharacterLimit,order:4800,productionDay:12000,calls:18});
 const maxAudio=768*1024;
 const entriesLimit=24;
 const err=(code,status)=>Object.assign(new Error(code),{code,status});
 const digest=text=>createHash("sha256").update(text,"utf8").digest("hex");
 const count=text=>Array.from(text).length;
+const record=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
 const safePattern=/(?:https?:\/\/|data:|\[[^\]]*\]|[<>\p{Cf}]|[\x00-\x1f\x7f]|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|\b01[016789][- ]?\d{3,4}[- ]?\d{4}\b|\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b)/iu;
 const day=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Seoul",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 const authorizedResult=result=>supported.has(result?.type)&&result.report?.mode==="ai"&&(!result.partial||["annual","premium"].includes(result.type))&&Array.isArray(result.report.sections);
 const fold=text=>String(text??"").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
-export function bomisoriAllowedScripts(result){
+export function bomisoriAllowedScripts(result,{commercialPaid=false}={}){
   const allowed=new Map();
   if(!authorizedResult(result))return allowed;
   const privateValues=[result.displayName,result.question,...(result.certificate?.names??[]),...(result.charts??[]).flatMap(chart=>[
@@ -27,10 +29,12 @@ export function bomisoriAllowedScripts(result){
       return m?[m[1]+"년"+Number(m[2])+"월"+Number(m[3])+"일"]:[];
     })])].map(fold).filter(x=>x.length>=2);
   const add=text=>{
-    if(typeof text!=="string"||!text.trim()||count(text)>bomisoriUsageLimits.scene||safePattern.test(text.replace(/\s+/gu," ")))return;
+    if(typeof text!=="string"||!text.trim()||safePattern.test(text.replace(/\s+/gu," ")))return;
     const folded=fold(text);
     if(!folded||privateValues.some(v=>folded.includes(v)))return;
-    allowed.set(digest(text),text);
+    // Check the complete original for privacy before splitting, never arbitrary client text.
+    const pages=commercialPaid===true?bomisoriScriptPages(text):count(text)<=bomisoriUsageLimits.scene?[text]:[];
+    for(const page of pages)if(count(page)<=bomisoriUsageLimits.scene)allowed.set(digest(page),page);
   };
   const annual=result.type==="annual"?annualTheaterProgram(result):null;
   if(annual){
@@ -59,17 +63,21 @@ export function bomisoriAllowedScripts(result){
     for(const ending of result.report.tarotEndings)add(ending.body);
   return allowed;
 }
-export function reserveBomisori(ledger,{scope,orderId,hash,characters,product,premiumQrNudge=false,now=Date.now(),date=day()}){
+export function reserveBomisori(ledger,{scope,orderId,hash,characters,product,premiumQrNudge=false,commercialPaid=false,now=Date.now(),date=day()}){
+  if(!record(ledger)||ledger.bomisoriVoice!==undefined&&(!record(ledger.bomisoriVoice)||!record(ledger.bomisoriVoice.days)||!record(ledger.bomisoriVoice.orders)))return "budget_limit";
   const store=ledger.bomisoriVoice??={days:{},orders:{}};
   for(const d of Object.keys(store.days))if(d<date)delete store.days[d];
   for(const [key,value] of Object.entries(store.orders))if(now-value.when>86400000)delete store.orders[key];
   const key=digest(orderId);
   const order=store.orders[key]??={when:now,characters:0,calls:0,scenes:{}};
   const batch=store.days[date]??={characters:0};
+  if(!record(order)||!record(order.scenes)||!record(batch))return "budget_limit";
   if(order.scenes[hash])return "already_requested";
+  if(!Number.isSafeInteger(characters)||characters<1||characters>bomisoriUsageLimits.scene||![order.calls,order.characters,batch.characters,order.calls+1,order.characters+characters,batch.characters+characters].every(x=>Number.isSafeInteger(x)&&x>=0))return "budget_limit";
   const isQrNudge=premiumQrNudge&&hash===digest(PREMIUM_QR_SPOKEN);
-  if((!isQrNudge&&order.calls>=(product==="couple"?30:bomisoriUsageLimits.calls))||order.characters+characters>bomisoriUsageLimits.order||
-    scope==="production"&&batch.characters+characters>bomisoriUsageLimits.productionDay)return "budget_limit";
+  const overLimit=(!isQrNudge&&order.calls>=(product==="couple"?30:bomisoriUsageLimits.calls))||order.characters+characters>bomisoriUsageLimits.order||scope==="production"&&batch.characters+characters>bomisoriUsageLimits.productionDay;
+  if(overLimit&&!(scope==="production"&&commercialPaid===true))return "budget_limit";
+  if(overLimit)order.localTargetExceeded=true;
   order.scenes[hash]=true;order.characters+=characters;if(!isQrNudge)order.calls++;batch.characters+=characters;
   return "ok";
 }
@@ -112,7 +120,7 @@ export function createBomisoriVoice({scope,env=process.env,transaction,synthesiz
   const enabled=Boolean((key||typeof fallbackVoice==="function")&&typeof transaction==="function"&&
     (scope==="rehearsal"?env.FORTUNE_BOMISORI_REHEARSAL_VOICE!=="0":env.FORTUNE_BOMISORI_PAID_VOICE==="1"));
   const cache=new Map(),pending=new Map();
-  async function get(orderId,result,hash,expiresAt){
+  async function get(orderId,result,hash,expiresAt,{commercialPaid=false}={}){
     if(!enabled||result?.type==="tarot"&&!key)throw err("bomisori_disabled",503);
     if(!/^[a-f0-9]{64}$/u.test(hash)||!Number.isFinite(expiresAt)||expiresAt<=Date.now())throw err("bomisori_missing",404);
     const entryId=digest(orderId+":"+hash);
@@ -121,10 +129,10 @@ export function createBomisoriVoice({scope,env=process.env,transaction,synthesiz
     if(pending.has(entryId))return pending.get(entryId);
     if(pending.size>=3)throw err("bomisori_busy",429);
     let text;
-    try{text=bomisoriAllowedScripts(result).get(hash);}catch{throw err("bomisori_missing",404);}
+    try{text=bomisoriAllowedScripts(result,{commercialPaid:scope==="production"&&commercialPaid===true}).get(hash);}catch{throw err("bomisori_missing",404);}
     if(!text)throw err("bomisori_missing",404);
     const job=(async()=>{
-      const outcome=await transaction(ledger=>reserveBomisori(ledger,{scope,orderId,hash,characters:count(text),product:result.type,premiumQrNudge:result.type==="premium"&&text===PREMIUM_QR_SPOKEN}));
+      const outcome=await transaction(ledger=>reserveBomisori(ledger,{scope,orderId,hash,characters:count(text),product:result.type,commercialPaid:scope==="production"&&commercialPaid===true,premiumQrNudge:result.type==="premium"&&text===PREMIUM_QR_SPOKEN}));
       if(outcome!=="ok")throw err("bomisori_"+outcome,outcome==="already_requested"?409:429);
       let bytes,providerAudio=false;
       if(key){try{bytes=await synthesize({key,text});providerAudio=Boolean(bytes);}catch(error){if(result?.type==="tarot"||!fallbackVoice)throw error;}}

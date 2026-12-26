@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from "react";
 import {armAnnualDecodedWatch} from "./annual-decoded-watch.mjs";
 import {createLocalNarration} from "./result-narration-local.js";
+import {bomisoriScriptPages,bomisoriSceneCharacterLimit,startBomisoriSequence} from "./bomisori-script-pages.js";
 
 export function useResultNarration({order,result,premium,sceneVoice=false,preferBrandVoice=false,enabled,volume,rate,onActive,beforePlay}){
   const [state,setState]=useState("idle");
@@ -186,7 +187,9 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   }
   const sceneHash=async text=>Array.from(new Uint8Array(await crypto.subtle.digest(
     "SHA-256",new TextEncoder().encode(text))),byte=>byte.toString(16).padStart(2,"0")).join("");
-  const canUseBrand=text=>useBomisori&&typeof text==="string"&&text.trim()&&Array.from(text).length<=700&&globalThis.crypto?.subtle;
+  const fullPaidPaging=result?.paidVoicePaging===true&&!order?.rehearsalLive;
+  const brandPages=text=>fullPaidPaging?bomisoriScriptPages(text):typeof text==="string"&&text.trim()&&Array.from(text).length<=bomisoriSceneCharacterLimit?[text]:[];
+  const canUseBrand=text=>useBomisori&&brandPages(text).length>0&&globalThis.crypto?.subtle;
   async function fetchScene(hash,signal){
     const response=await fetch(result?.type==="tarot"&&result.report?.editorialVersion==="card-answers-v3-live"?"/api/tarot/bomisori-voice":"/api/bomisori-voice",{method:"POST",credentials:"same-origin",
       headers:{"Content-Type":"application/json"},body:JSON.stringify({orderId:order.id,
@@ -215,13 +218,19 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     sceneLoads.current.set(hash,entry);
     return entry.promise;
   }
+  async function preparePagedScene(text){
+    const generation=sceneGeneration.current;
+    try{const part=brandPages(text)[0];if(!part||generation!==sceneGeneration.current)return false;const hash=await sceneHash(part);if(generation!==sceneGeneration.current)return false;await loadPreparedScene(hash);return true;}catch{return false;}
+  }
   function prepareTarotScene(text){
     if(result?.type!=="tarot"||!enabled||!canUseBrand(text))return;
+    if(brandPages(text).length>1)return preparePagedScene(text);
     const generation=sceneGeneration.current;
     return sceneHash(text).then(hash=>generation===sceneGeneration.current?loadPreparedScene(hash):null).then(Boolean,()=>false);
   }
   function prepareScene(text){
     if(!enabled||!canUseBrand(text))return;
+    if(brandPages(text).length>1)return preparePagedScene(text);
     if(result?.type==="annual"||preferBrandVoice){
       const generation=sceneGeneration.current;
       return sceneHash(text).then(hash=>generation===sceneGeneration.current?loadPreparedScene(hash):null).then(Boolean,()=>false);
@@ -240,7 +249,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     const exactTarotVoice=result?.type==="tarot"&&result.report?.mode==="ai";
     const premiumBrand=preferBrandVoice&&result?.type==="premium";
     const keepVoice=exactTarotVoice||preferBrandVoice;
-    if(!canUseBrand(text)){
+    if(!canUseBrand(text)||brandPages(text).length!==1){
       if(keepVoice){setState("unavailable");return;}
       localSpeech(id,text);return;
     }
@@ -280,6 +289,20 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
       if(request.current===controller)request.current=null;
     }
   }
+  // One visible scene can contain several exact audio requests. Each completed
+  // chunk schedules the next; only the final chunk invokes the scene completion.
+  // Same-result cache and server reservation keyed by exact chunk hash avoid duplicate synthesis.
+  async function brandedSequence(id,text,readyOnly=false,cue=null){
+    const parts=brandPages(text);
+    if(parts.length<=1)return brandedSpeech(id,text,readyOnly,cue);
+    const finished=sceneFinished.current;
+    return startBomisoriSequence(parts,{
+      isCurrent:()=>id===token.current&&!document.hidden,
+      onPage:(part,next)=>{sceneFinished.current=next;return brandedSpeech(id,part,readyOnly,null);},
+      onRelease:()=>{if(sceneObjectUrl.current){URL.revokeObjectURL(sceneObjectUrl.current);sceneObjectUrl.current=null;}},
+      onEnd:()=>{sceneFinished.current=finished;finishScene(id);}
+    });
+  }
   async function play(){
     if(!enabled||state==="loading")return;
     if(state==="paused"){
@@ -292,7 +315,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     stop();
     beforePlay();
     const id=token.current;
-    if(useBomisori||preferBrandVoice){await brandedSpeech(id,result?.report?.overview?.hook||result?.report?.sections?.[0]?.body);return;}
+    if(useBomisori||preferBrandVoice){await brandedSequence(id,result?.report?.overview?.hook||result?.report?.sections?.[0]?.body);return;}
     if(!objectUrl.current&&premium&&order?.proof&&!fallback){
       const controller=new AbortController();
       request.current=controller;
@@ -330,7 +353,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
       void playRemote(sceneObjectUrl.current,id,.94).then(()=>{manualRemote.current=null;}).catch(()=>{if(id===token.current)setState("unavailable");});
       return;
     }
-    stop();setSceneId(sceneId);sceneFinished.current=onFinished;beforePlay();void brandedSpeech(token.current,text,readyOnly,sceneId);
+    stop();setSceneId(sceneId);sceneFinished.current=onFinished;beforePlay();void brandedSequence(token.current,text,readyOnly,sceneId);
   }
  function retryAnnualClip(cue,onFinished){
   if(!canRetryAnnualClip(cue))return false;

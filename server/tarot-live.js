@@ -47,15 +47,18 @@ function repeated(s){
   const parts=s.split(/[.?!。]+/u).map(normalized).filter(t=>t.length>=12);
   return new Set(parts).size!==parts.length;
 }
-function issuesFor(input,data){
+function issuesFor(input,data,{lengthAdvisory=false,warnings=[]}={}){
   const issues={},seen=new Set();
+  const checked=(s,min,max,key,field)=>{if(!lengthAdvisory)return valid(s,min,max);
+    const meaningful=Math.max(8,Math.floor(min/2));if(!valid(s,meaningful,Infinity))return false;
+    const chars=s.trim().length;if(chars<min||chars>max)warnings.push({section:key,field,code:"length_outside_target",chars,target:[min,max]});return true;};
   for(const key of all){
     const d=data[key],door=doors.includes(key),card=input.cards.find(c=>c.position===key);
-    if(!valid(d?.spoken,door?95:key==="summary"?30:50,door?240:key==="summary"?120:260)||
-      (key!=="summary"&&!valid(d.qr,door?300:100,door?720:650))){
+    if(!checked(d?.spoken,door?95:key==="summary"?30:50,door?240:key==="summary"?120:260,key,"spoken")||
+      (key!=="summary"&&!checked(d.qr,door?300:100,door?720:650,key,"qr"))){
       issues[key]="length_outside_target";continue;
     }
-    if(door&&(d.id!==key||!valid(d.when,10,125)||!valid(d.tradeoff,15,135))){
+    if(door&&(d.id!==key||!checked(d.when,10,125,key,"when")||!checked(d.tradeoff,15,135,key,"tradeoff"))){
       issues[key]="missing_sections";continue;
     }
     if(card&&(d.id!==card.id||d.reversed!==card.reversed||[d.spoken,d.qr].some(s=>
@@ -78,8 +81,8 @@ function issuesFor(input,data){
       const total=base+n(k)+(field==="qr"?data[k].when.length+data[k].tradeoff.length:0);
       return total<min||total>max;
     });
-    const targets=failed.length===3?roles.slice(1):failed;
-    for(const key of targets)issues[key]="length_outside_target";
+    if(lengthAdvisory){for(const key of failed)warnings.push({section:key,field,code:"path_length_outside_target",chars:base+n(key)+(field==="qr"?data[key].when.length+data[key].tradeoff.length:0),target:[min,max]});}
+    else{const targets=failed.length===3?roles.slice(1):failed;for(const key of targets)issues[key]="length_outside_target";}
   }
   return issues;
 }
@@ -162,8 +165,9 @@ export async function createLiveTarot(ai,prepared,{withProviderSlot,reportFailur
       }finally{attempt.ms=Math.round(performance.now()-then);}
     },remaining()-minimum);
   }
+  let lengthWarnings=[];
   function check(){
-    const t=performance.now(),result=issuesFor(input,data);
+    lengthWarnings=[];const t=performance.now(),result=issuesFor(input,data,{lengthAdvisory:prepared.paidLengthAdvisory===true,warnings:lengthWarnings});
     validationMs+=Math.round(performance.now()-t);
     return result;
   }
@@ -184,6 +188,6 @@ export async function createLiveTarot(ai,prepared,{withProviderSlot,reportFailur
       const final=check();
       if(Object.keys(final).length)throw Object.assign(Error(Object.values(final)[0]),{sectionKeys:Object.keys(final)});
     }
-    return {...project(input,data),usage:usage()};
+    return {...project(input,data),...(lengthWarnings.length?{qualityWarnings:lengthWarnings}:{}),usage:usage()};
   }catch(error){error.reportUsage=usage();throw error;}
 }

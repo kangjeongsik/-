@@ -1,4 +1,5 @@
 import {randomUUID} from "node:crypto";
+import {billingAdvisory,paidBillingPolicy,verifiedPaidBilling,providerFailureClass} from "./paid-billing-policy.js";
 import {reserveBudget,settleBudget,budgetError,usec} from "./ai-budget.js";
 import {sonnetAnnualRequest,streamSonnetAnnual,officialSonnetTransport,model} from "./annual-sonnet-review.js";
 import {annualHealthParts} from "../src/annual-health-parts.js";
@@ -12,23 +13,23 @@ export const annualSonnetOrderReserve=180000;
 export const annualSonnetMaxInput=32000;
 export const annualSonnetMaxOutput=7800;
 const fundLimit=env=>usec(env.FORTUNE_ANNUAL_SONNET_FUND_LIMIT_USD);
-const credentialFundReady=env=>typeof env.ANTHROPIC_API_KEY==="string"&&Boolean(env.ANTHROPIC_API_KEY.trim())&&Number.isSafeInteger(fundLimit(env))&&fundLimit(env)>=annualSonnetOrderReserve;
+const credentialFundReady=(env,policy)=>typeof env.ANTHROPIC_API_KEY==="string"&&Boolean(env.ANTHROPIC_API_KEY.trim())&&(billingAdvisory(policy)||Number.isSafeInteger(fundLimit(env))&&fundLimit(env)>=annualSonnetOrderReserve);
 export const annualSonnetConfigured=(env=process.env)=>annualSonnetRequested(env)&&credentialFundReady(env);
 export function annualSonnetPaymentReady({ledger,sales,policy},env=process.env){
  if(!annualSonnetRequested(env))return true;
- if(!annualSonnetConfigured(env)||!ledger||ledger.frozen||!Number.isSafeInteger(policy?.orderLimit)||policy.orderLimit<annualSonnetOrderReserve||!Number.isSafeInteger(policy?.attemptLimit)||policy.attemptLimit<1||!Number.isSafeInteger(policy.maxInput)||policy.maxInput<annualSonnetMaxInput||!Number.isSafeInteger(policy.maxOutput)||policy.maxOutput<annualSonnetMaxOutput)return false;
+ if(!credentialFundReady(env,policy)||!ledger||ledger.frozen||!billingAdvisory(policy)&&(!Number.isSafeInteger(policy?.orderLimit)||policy.orderLimit<annualSonnetOrderReserve)||!Number.isSafeInteger(policy?.attemptLimit)||policy.attemptLimit<1||!Number.isSafeInteger(policy.maxInput)||policy.maxInput<annualSonnetMaxInput||!Number.isSafeInteger(policy.maxOutput)||policy.maxOutput<annualSonnetMaxOutput)return false;
  const used=ledger.scopes?.[annualSonnetFundScope]?.used??0;
  if(!Number.isSafeInteger(used)||used<0)return false;
  const funded=new Set(Object.values(ledger.entries??{}).filter(e=>e.scope===annualSonnetFundScope).map(e=>e.orderId));
  const pending=(sales??[]).filter(x=>x.productKey==="annual"&&x.reportModelAtPayment===model&&x.annualPolicyAtPayment===annualSonnetPolicy&&!funded.has(x.orderId)).length;
- return used+(pending+1)*annualSonnetOrderReserve<=fundLimit(env);
+ return billingAdvisory(policy)||used+(pending+1)*annualSonnetOrderReserve<=fundLimit(env);
 }
-export function annualSonnetAtPayment(product,env=process.env){return product==="annual"&&annualSonnetConfigured(env)?{reportModelAtPayment:model,annualPolicyAtPayment:annualSonnetPolicy}:null;}
+export function annualSonnetAtPayment(product,env=process.env,policy){return product==="annual"&&annualSonnetRequested(env)&&credentialFundReady(env,policy)?{reportModelAtPayment:model,annualPolicyAtPayment:annualSonnetPolicy}:null;}
 export function annualSonnetForOrder({kind,mode,sale,rehearsal,resume},env=process.env){
  if(kind!=="annual"||mode!=="live"||rehearsal||sale?.reportModelAtPayment!==model)return false;
  if(sale.annualPolicyAtPayment!==annualSonnetPolicy)throw budgetError("report_evidence_missing");
  // Existing paid Sonnet receipt is never silently rerouted or charged under another provider.
- if(!credentialFundReady(env))throw budgetError("ai_key_missing");
+ if(!credentialFundReady(env,paidBillingPolicy({},verifiedPaidBilling(sale,{kind,mode,rehearsal,env}))))throw budgetError("ai_key_missing");
  if(resume)throw budgetError("ai_attempt_limit");
  return true;
 }
@@ -89,12 +90,12 @@ function meter(r,prior,actual){
   estimatedUsd:actual===null?null:(input*2+output*10)/1000000,attempts:[{model,requestId:rec.requestId??null,messageId:rec.messageId??null,input,output,cached:0,outputLimit:prior.outputBound,provider:"anthropic",reserveMicroUsd:prior.amount,code:actual===null?"provider_usage_unverified":null}]};
 }
 export async function createSonnetAnnualReport({prepared,transaction,policy,transport,signal,env=process.env}){
- if(prepared.kind!=="annual"||typeof transaction!=="function"||!credentialFundReady(env)||policy?.scope)throw budgetError("ai_budget_unconfigured");
+ if(prepared.kind!=="annual"||typeof transaction!=="function"||!credentialFundReady(env,policy)||policy?.scope)throw budgetError("ai_budget_unconfigured");
  const spec=sonnetAnnualRequest(prepared);if(!spec)throw budgetError("report_evidence_missing");
  if(!Number.isSafeInteger(policy?.maxInput)||spec.inputBound>Math.min(policy.maxInput,annualSonnetMaxInput))throw budgetError("ai_input_limit");
  if(!Number.isSafeInteger(policy?.maxOutput)||spec.outputBound>Math.min(policy.maxOutput,annualSonnetMaxOutput))throw budgetError("ai_output_limit");
  const amount=Math.ceil(spec.reserveMicroUsd*1.1),reservation=randomUUID(),prior={amount,outputBound:spec.outputBound};
- if(amount>annualSonnetOrderReserve)throw budgetError("ai_budget_exceeded");
+ if(amount>annualSonnetOrderReserve&&!billingAdvisory(policy))throw budgetError("ai_budget_exceeded");
  const exactTransport=transport??officialSonnetTransport(env.ANTHROPIC_API_KEY.trim());
  // Same operating budget ledger, same scope/order limits. Restrict to one paid Sonnet attempt; no automatic retries.
  await transaction(ledger=>reserveBudget(ledger,{...policy,scope:annualSonnetFundScope,scopeLimit:fundLimit(env),id:reservation,amount,attemptLimit:Math.min(policy.attemptLimit??0,1)}));
@@ -106,7 +107,7 @@ export async function createSonnetAnnualReport({prepared,transaction,policy,tran
   if(valid)actual=Math.ceil(1.1*(u.input*2+u.output*10));
   await transaction(ledger=>{if(u.model&&u.model!==model||safeInt(u.input)&&u.input>spec.inputBound||safeInt(u.output)&&u.output>spec.outputBound||u.cacheWrite!==0||u.cacheRead!==0)ledger.frozen=true;settleBudget(ledger,reservation,actual);});
  }catch(e){
-  await transaction(ledger=>settleBudget(ledger,reservation,null));throw Object.assign(Error("provider_response_failed"),{reportUsage:meter(r,prior,null)});
+  await transaction(ledger=>settleBudget(ledger,reservation,null));throw Object.assign(Error(providerFailureClass(e)??"provider_response_failed"),{code:providerFailureClass(e)??"provider_response_failed",reportUsage:meter(r,prior,null)});
  }
  const usage=meter(r,prior,actual),focus=normalizeAnnualFocus(r.annualFocus),sections=r.complete&&focus?canonicalizeFocus(r,focus):null;
  if(!r.complete||actual===null||!focus||!sections)throw Object.assign(Error("report_evidence_missing"),{reportUsage:usage});

@@ -1,5 +1,6 @@
 // Kiosk portrait generation. Photos and returned images are never written here.
 import {photoImageMetrics} from "./photo-report.js";
+import {verifiedPaidBilling} from "./paid-billing-policy.js";
 export const MODEL="gemini-nano-banana-2.1";
 const MODEL_URL="https://generativelanguage.googleapis.com/v1beta/models/"+MODEL+":generateContent";
 const LIMIT=520000, MAX_OUTPUT=5*1024*1024, BODY_CAP=8*1024*1024;
@@ -7,12 +8,13 @@ export const PORTRAIT_ATTEMPT="facePortraitAttempt";
 export const portraitOutputEstimateUsd=.0336;
 const printDay=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Seoul",year:"numeric",month:"2-digit",day:"2-digit"});
 export const keyFrom=(env=process.env)=>String(env.FORTUNE_NB21_KEY??env.GEMINI_API_KEY??"").trim();
-export function portraitConfig(env=process.env){
+export function portraitConfig(env=process.env,{commercialPaid=false}={}){
   const key=keyFrom(env);
   if(env.FORTUNE_NB21_ENABLED!=="1"||!key)return null;
   const cap=Number(env.FORTUNE_NB21_DAILY_LIMIT??30);
-  if(!Number.isSafeInteger(cap)||cap<1||cap>5000)return null;
-  return {key,cap};
+  const validCap=Number.isSafeInteger(cap)&&cap>=1&&cap<=5000;
+  if(!validCap&&!commercialPaid)return null;
+  return {key,cap:validCap?cap:30};
 }
 export function takePortraitInput(input){
   if(input?.consent!==true||input?.portraitConsent!==true)return null;
@@ -24,12 +26,14 @@ export function takePortraitInput(input){
   if(bytes.length<256||bytes[0]!==255||bytes[1]!==216||bytes.at(-2)!==255||bytes.at(-1)!==217)return null;
   return raw.slice(raw.indexOf(",")+1);
 }
-export function portraitSaleReservation(sales,order,cap,now=Date.now()){
+export function portraitSaleReservation(sales,order,cap,now=Date.now(),{expectedProofHash,env=process.env}={}){
   const sale=sales.find(x=>x.orderId===order&&x.productKey==="face");
-  if(!sale||sale.refund||sale.cancellation||sale[PORTRAIT_ATTEMPT])return null;
+  if(!sale||sale.refund||sale.cancellation||sale[PORTRAIT_ATTEMPT]||expectedProofHash!==undefined&&sale.reportProofHash!==expectedProofHash)return null;
   const day=printDay.format(now);
-  if(sales.filter(x=>x[PORTRAIT_ATTEMPT]?.day===day).length>=cap)return null;
-  sale[PORTRAIT_ATTEMPT]={model:MODEL,day,at:new Date(now).toISOString(),state:"requested"};
+  const genuinePaid=typeof expectedProofHash==="string"&&verifiedPaidBilling(sale,{kind:"face",env});
+  const targetExceeded=sales.filter(x=>x[PORTRAIT_ATTEMPT]?.day===day).length>=cap;
+  if(targetExceeded&&!genuinePaid)return null;
+  sale[PORTRAIT_ATTEMPT]={model:MODEL,day,at:new Date(now).toISOString(),state:"requested",...(genuinePaid&&targetExceeded?{localTargetExceeded:true}:{})};
   return sale;
 }
 export function makeLocalPortraitReservations(capFallback=3){

@@ -1,6 +1,7 @@
 import express from "express";
 import {createHmac,randomBytes,createHash} from "node:crypto";
 import {reserveBudget,settleBudget} from "./ai-budget.js";
+import {paidBillingEnabled,verifiedPaidBilling,paidBillingPolicy} from "./paid-billing-policy.js";
 import {rehearsalBudget,rehearsalOrder} from "./rehearsal-live.js";
 import {seoulDay} from "../src/kiosk-review.js";
 import {captureBytes,editConfig,editPortrait,editPrompt} from "./face-transform-provider.js";
@@ -58,12 +59,12 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
     const day=seoulDay(new Date(now()));
     if(continuing?!unlimitedOwner(q)&&(state.scopes?.[standingScope]?.used??0)+config.ceiling>staffPilot.aggregate:staffScoped&&state.staffFaceTransformPilotUsed===true)return unavailable("limit");
     if(state.frozen||state.faceEditFrozen)return unavailable("paused");
-    if(!trial&&(state.scopes?.["face-edit:"+day]?.used??0)+config.ceiling>config.daily)return unavailable("limit");
-    if(!trial&&(cfg.salesEnabled!==true||policy(cfg,"face","check",false).orderLimit<config.ceiling))return unavailable("setup");
+    if(!trial&&!paidBillingEnabled()&&(state.scopes?.["face-edit:"+day]?.used??0)+config.ceiling>config.daily)return unavailable("limit");
+    if(!trial&&(cfg.salesEnabled!==true||!paidBillingEnabled()&&policy(cfg,"face","check",false).orderLimit<config.ceiling))return unavailable("setup");
     return trial?{enabled:true,dailyLimit:null}:{enabled:true};
   }
   async function paid(id,proof){
-    return (await sales()).some(row=>row.orderId===id&&row.productKey==="face"&&row.provider&&row.provider!=="mock"&&
+    return (await sales()).find(row=>row.orderId===id&&row.productKey==="face"&&row.provider&&row.provider!=="mock"&&
       row.reportProofHash===proof&&!row.refund&&!row.cancellation&&row.amount>0);
   }
   async function claim(q){
@@ -75,13 +76,14 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
       if(!token||!origin(q)||!rehearsalOrder.test(orderId)||reportProof!==undefined||!await menu())return;
       return current("rehearsal:"+hash(token)+":"+orderId);
     }
-    if(!/^K[0-9]{8,24}$/u.test(orderId)||!hex(reportProof)||!await paid(orderId,hash(reportProof)))return;
-    return current(orderId);
+    if(!/^K[0-9]{8,24}$/u.test(orderId)||!hex(reportProof))return;
+    const sale=await paid(orderId,hash(reportProof));if(!sale)return;
+    const item=current(orderId);if(item)item.commercialPaid=verifiedPaidBilling(sale,{kind:"face"});return item;
   }
   async function reserve(item){
     const cfg=await settings(),day=seoulDay(new Date(now()));
     if(!trial&&cfg.salesEnabled!==true)throw Error("sales_disabled");
-    const base=policy(cfg,"face",item.id,false);
+    const base=paidBillingPolicy(policy(cfg,"face",item.id,false),!trial&&item.commercialPaid===true);
     const receipt=continuing?item.id.split(":").at(-1):null;
     if(continuing&&!rehearsalOrder.test(receipt))throw Error("invalid_receipt");
     const orderAudit=continuing?"staff-edit:"+hash(receipt):item.id;
@@ -91,7 +93,7 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
       if(!enabled()||staffScoped&&!continuing&&state.staffFaceTransformPilotUsed===true)throw Error("pilot_closed");
       if(state.faceEditFrozen)throw Error("frozen");
       const used=state.scopes?.[scope]?.used??0;
-      if(!trial&&used+config.ceiling>config.daily)throw Error("daily_limit");
+      if(!trial&&item.commercialPaid!==true&&used+config.ceiling>config.daily)throw Error("daily_limit");
       // Administrators can run more photo ending tests, but a single order
       // still has the same reserve and attempt limits. Other AI keeps its daily cap.
       reserveBudget(state,{...limits,id,amount:config.ceiling});

@@ -1,4 +1,5 @@
 import {usec} from "./ai-budget.js";
+import {paidBillingEnabled} from "./paid-billing-policy.js";
 import {photoImageMetrics} from "./photo-report.js";
 
 // Explicit operator confirmation of entitlement and conservative per-edit reserve required.
@@ -10,7 +11,7 @@ export function editConfig(env=process.env,trial=false){
   const daily=usec(env.FORTUNE_FACE_EDIT_DAILY_USD);
   if(!key||env.FORTUNE_FACE_EDIT_MODE!==(trial?"rehearsal":"paid")||
     env.FORTUNE_FACE_EDIT_VERIFIED_MODEL!==editModel||!ceiling||ceiling<250000||ceiling>1500000||
-    !trial&&(!daily||daily<ceiling||daily>5000000))return null;
+    !trial&&!paidBillingEnabled(env)&&(!daily||daily<ceiling||daily>5000000))return null;
   return {key,ceiling,daily:trial?null:daily};
 }
 

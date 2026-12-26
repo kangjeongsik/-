@@ -5,6 +5,7 @@ import {aiPrices} from "./ai-budget.js";
 import {tarotDeck} from "../src/tarot-data.js";
 import {opusTarotPages,consultationScenes} from "../src/consultation-scenes.js";
 import {bomisoriUsageLimits} from "./bomisori-voice.js";
+import {bomisoriScriptPages} from "../src/bomisori-script-pages.js";
 import {vettedJourneyScene} from "../src/journey-continuity.js";
 
 const sol="gpt-6.2-sol",astra="gpt-6.3-astra";
@@ -274,7 +275,7 @@ export function validateTarotOpus(prepared,data){
  const scripts=scenes.map(vettedJourneyScene).filter(x=>x&&!x.clip&&!x.finale).map(x=>[x.bridge,x.text].filter(Boolean).join(" ")).filter(Boolean);
  const max=bomisoriUsageLimits.scene;
  const technical=[...scripts,report.sections[0].body,...report.tarotEndings.map(x=>x.body)];
- if(technical.some(x=>Array.from(x).length>max))throw Error("tarot_voice_request_too_large");
+ if(technical.some(x=>prepared.paidLengthAdvisory===true?bomisoriScriptPages(x,max).length===0:Array.from(x).length>max))throw Error("tarot_voice_request_too_large");
  // No silent omission: every section's full text must survive its exact Opus page plan.
  const normalizedSpace=x=>String(x??"").replace(/\s+/gu," ").trim();
  for(const section of report.sections){const actual=scenes.filter(x=>x.key?.startsWith(section.key+"-")&&/^\d+$/u.test(x.key.slice(section.key.length+1))).map(x=>x.text).join(" ");if(normalizedSpace(actual)!==normalizedSpace(section.body)||normalizedSpace(opusTarotPages(section.body).join(" "))!==normalizedSpace(section.body))throw Error("missing_sections");}

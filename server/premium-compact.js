@@ -211,10 +211,10 @@ function checked(value,customerVoice,plainLanguage,sectionKey){
   if(/(?:반드시|무조건)\s*(?:부자가|성공|결혼|출산|완치)|수익을\s*보장/u.test(headline+" "+body))throw Error("report_unfounded_prediction");
   return {headline,body};
 }
-export function compactReport(sections,focus,{complete=true,customerVoice=false,plainLanguage=false,lifeStage,timingRetried=false,timingEdited=false,premiumSpokenFlow}={}){
+export function compactReport(sections,focus,{complete=true,customerVoice=false,plainLanguage=false,lifeStage,timingRetried=false,timingEdited=false,premiumSpokenFlow,lengthAdvisory=false}={}){
   const periods=[focus.current,focus.next].filter(Boolean);
   const windows={decade:periods,annual:focus.years,monthly:focus.months};
-  const timingNotes={};
+  const timingNotes={},lengthWarnings=[];
   const sectionTitles=compactTitlesFor(lifeStage,plainLanguage);
   const result=compactPremiumChapters.flatMap(([key])=>{
     const title=sectionTitles[key];
@@ -244,8 +244,11 @@ export function compactReport(sections,focus,{complete=true,customerVoice=false,
     const upperTimingShare=timingEdited?.48:timingRetried?.465:.46;
     const spoken=premiumSpokenFlow===premiumSpokenFlowVersion;
     if(spoken?(bodySize<3450||bodySize>4900||focusSize/bodySize<.28||focusSize/bodySize>.46):
-      (bodySize<6000||bodySize>8000||focusSize/bodySize<.39||focusSize/bodySize>upperTimingShare))
-      throw Object.assign(Error("length_outside_target"),{reviewLength:{bodySize,focusSize,focusRatio:focusSize/bodySize,bySection:Object.fromEntries(result.map(({key,body})=>[key,size(body)]))}});
+      (bodySize<6000||bodySize>8000||focusSize/bodySize<.39||focusSize/bodySize>upperTimingShare)){
+      const reviewLength={bodySize,focusSize,focusRatio:focusSize/bodySize,bySection:Object.fromEntries(result.map(({key,body})=>[key,size(body)]))};
+      if(!lengthAdvisory)throw Object.assign(Error("length_outside_target"),{reviewLength});
+      lengthWarnings.push({code:"length_outside_target",...reviewLength});
+    }
   }
   if(complete||plainLanguage){
     const sentences=new Map();
@@ -255,6 +258,7 @@ export function compactReport(sections,focus,{complete=true,customerVoice=false,
       sentences.set(key,section.key);
     }
   }
-  return {mode:"ai",schemaVersion:compactPremiumVersion,...(plainLanguage?{plainLanguage:true}:{}),sections:result,timingNotes,
+  if(lengthAdvisory)for(const s of result.filter(s=>!Object.hasOwn(windows,s.key))){const chars=size(s.body);if(chars<380||chars>540)lengthWarnings.push({code:"chapter_length_advisory",key:s.key,chars});}
+  return {mode:"ai",schemaVersion:compactPremiumVersion,...(plainLanguage?{plainLanguage:true}:{}),...(lengthWarnings.length?{lengthWarnings}:{}),sections:result,timingNotes,
     timingSelection:{periods:periods.map(item=>item.key),years:focus.years.map(item=>item.key),months:focus.months.map(item=>item.key)}};
 }

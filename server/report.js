@@ -542,8 +542,8 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
             if(group.keys.includes("annual"))validateReviewYear(variant.readingReview,response.sections.annual,evidence.timing.years[0]?.year);
             const sections=Object.assign({},...Object.values(completed).map(draft=>draft.sections),response.sections);
             try{
-              const partial=compactReport(sections,focus,{complete:group.id==="timing",customerVoice,plainLanguage,lifeStage,timingRetried});
-              if(group.id!=="timing"&&partial.sections.filter(section=>group.keys.includes(section.key))
+              const partial=compactReport(sections,focus,{complete:group.id==="timing",customerVoice,plainLanguage,lifeStage,timingRetried,lengthAdvisory:prepared.paidLengthAdvisory===true});
+              if(!prepared.paidLengthAdvisory&&group.id!=="timing"&&partial.sections.filter(section=>group.keys.includes(section.key))
                 .some(section=>Array.from(section.body).length<380||Array.from(section.body).length>540))throw Error("length_outside_target");
               return {response,partial};
             }
@@ -629,7 +629,7 @@ export async function createReport(ai, model, prepared, {onFirstChapter,onCheckp
           }
           throw error;
         }
-        const report=compactReport(Object.assign({},...Object.values(completed).map(draft=>draft.sections)),focus,{customerVoice,plainLanguage,lifeStage,timingRetried,timingEdited});
+        const report=compactReport(Object.assign({},...Object.values(completed).map(draft=>draft.sections)),focus,{customerVoice,plainLanguage,lifeStage,timingRetried,timingEdited,lengthAdvisory:prepared.paidLengthAdvisory===true});
         counters.generationMs=Math.round(performance.now()-drafting);
         return {...report,...(filmEdition?{filmEdition}:{}),usage:usage()};
       }
@@ -781,8 +781,11 @@ const reportValidationCodes=new Set([
 
 export function reportFailure(error){
   const code=error.code||error.error?.code;
-  if(typeof code==="string"&&/^ai_(?:budget_(?:unconfigured|exceeded|reservation_conflict)|attempt_limit|price_unverified|input_limit|output_limit)$/u.test(code))return code;
-  if(["insufficient_quota","billing_hard_limit_reached","billing_not_active","spend_limit_reached"].includes(code))return "provider_billing";
+  if(typeof code==="string"&&/^ai_(?:budget_(?:unconfigured|exceeded|reservation_conflict)|attempt_(?:limit|uncertain)|price_unverified|input_limit|output_limit)$/u.test(code))return code;
+  if(["provider_billing","provider_auth","provider_model_access","provider_rate_limit","provider_timeout","provider_connection","provider_unavailable","provider_invalid_request"].includes(code))return code;
+  const anthropicHttp=/^anthropic_http_(\d{3})$/u.exec(String(error.message??code??""));
+  if(anthropicHttp){const status=Number(anthropicHttp[1]);if(status===402)return "provider_billing";if(status===429)return "provider_rate_limit";if(status===401)return "provider_auth";if(status===403||status===404)return "provider_model_access";if(status>=500)return "provider_unavailable";if(status===400)return "provider_invalid_request";}
+  if(["insufficient_quota","billing_hard_limit_reached","billing_not_active","spend_limit_reached"].includes(code)||error.status===402)return "provider_billing";
   if(error.status===401)return "provider_auth";
   if(code==="model_not_found"||error.status===404||error.status===403)return "provider_model_access";
   if(["EPERM","EACCES","EBUSY","ENOSPC","EROFS"].includes(code))return "report_storage_unavailable";

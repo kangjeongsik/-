@@ -1,4 +1,5 @@
 import {createHash,randomUUID} from "node:crypto";
+import {billingAdvisory,paidBillingPolicy,verifiedPaidBilling,providerFailureClass} from "./paid-billing-policy.js";
 import {reserveBudget,settleBudget,budgetError,usec} from "./ai-budget.js";
 import {validateReportText} from "./report.js";
 import {reportSchema,validateEditorial} from "./report-editorial.js";
@@ -12,34 +13,34 @@ export const coupleOpusModel="claude-opus-5-6",coupleOpusPolicy="couple-opus56-r
 export const coupleOpusOrderReserve=300000;
 const int=n=>Number.isSafeInteger(n)&&n>=0;
 const fund=env=>usec(env.FORTUNE_COUPLE_OPUS_FUND_LIMIT_USD);
-const credentials=env=>Boolean(env.ANTHROPIC_API_KEY?.trim())&&int(fund(env))&&fund(env)>=coupleOpusOrderReserve;
+const credentials=(env,policy)=>Boolean(env.ANTHROPIC_API_KEY?.trim())&&(billingAdvisory(policy)||int(fund(env))&&fund(env)>=coupleOpusOrderReserve);
 export const coupleOpusRequested=(env=process.env)=>env.FORTUNE_COUPLE_OPUS_ENABLED==="1";
 export const coupleOpusConfigured=(env=process.env)=>coupleOpusRequested(env)&&credentials(env);
 function pendingCouple(sales,ledger){ const funded=new Set(Object.values(ledger.entries??{}).filter(e=>e.scope===coupleOpusFundScope).map(e=>e.orderId)); return (sales??[]).filter(s=>s.productKey==="couple"&&s.reportModelAtPayment===coupleOpusModel&&s.couplePolicyAtPayment===coupleOpusPolicy&&!s.refund&&!s.cancellation&&!funded.has(s.orderId)).length; }
 export function reserveStaffCoupleOpus(ledger,sales,work){if(pendingCouple(sales,ledger)>0)throw budgetError("ai_budget_exceeded");return work(ledger);}
 export function coupleOpusPaymentReady({ledger,sales,policy},env=process.env){
  if(!coupleOpusRequested(env))return true;
- if(!coupleOpusConfigured(env)||!ledger||ledger.frozen||ledger.coupleOpusFrozen||!int(policy?.orderLimit)||policy.orderLimit<coupleOpusOrderReserve||!int(policy.maxInput)||policy.maxInput<MAX_INPUT_BOUND||!int(policy.maxOutput)||policy.maxOutput<MAX_TOKENS||!int(policy.attemptLimit)||policy.attemptLimit<1)return false;
+ if(!credentials(env,policy)||!ledger||ledger.frozen||ledger.coupleOpusFrozen||!billingAdvisory(policy)&&(!int(policy?.orderLimit)||policy.orderLimit<coupleOpusOrderReserve)||!int(policy.maxInput)||policy.maxInput<MAX_INPUT_BOUND||!int(policy.maxOutput)||policy.maxOutput<MAX_TOKENS||!int(policy.attemptLimit)||policy.attemptLimit<1)return false;
  const used=ledger.scopes?.[coupleOpusFundScope]?.used??0;
  const pending=pendingCouple(sales,ledger);
- return int(used)&&used+(pending+1)*coupleOpusOrderReserve<=fund(env);
+ return int(used)&&(billingAdvisory(policy)||used+(pending+1)*coupleOpusOrderReserve<=fund(env));
 }
-export function coupleOpusAtPayment(product,env=process.env){return product==="couple"&&coupleOpusConfigured(env)?{reportModelAtPayment:coupleOpusModel,couplePolicyAtPayment:coupleOpusPolicy}:null;}
+export function coupleOpusAtPayment(product,env=process.env,policy){return product==="couple"&&coupleOpusRequested(env)&&credentials(env,policy)?{reportModelAtPayment:coupleOpusModel,couplePolicyAtPayment:coupleOpusPolicy}:null;}
 export function coupleOpusForOrder({kind,mode,sale,rehearsal,resume,staffValidation=false},env=process.env){
  if(kind!=="couple"||mode!=="live")return false;
  if(rehearsal){if(!staffValidation||!coupleOpusRequested(env))return false;if(!credentials(env))throw budgetError("ai_key_missing");}
- else{if(sale?.reportModelAtPayment!==coupleOpusModel&&sale?.couplePolicyAtPayment!==coupleOpusPolicy)return false;if(sale.reportModelAtPayment!==coupleOpusModel||sale.couplePolicyAtPayment!==coupleOpusPolicy)throw budgetError("report_evidence_missing");if(!credentials(env))throw budgetError("ai_key_missing");}
+ else{if(sale?.reportModelAtPayment!==coupleOpusModel&&sale?.couplePolicyAtPayment!==coupleOpusPolicy)return false;if(sale.reportModelAtPayment!==coupleOpusModel||sale.couplePolicyAtPayment!==coupleOpusPolicy)throw budgetError("report_evidence_missing");if(!credentials(env,paidBillingPolicy({},verifiedPaidBilling(sale,{kind,mode,rehearsal,env}))))throw budgetError("ai_key_missing");}
  if(resume)throw budgetError("ai_attempt_limit");
  return true;
 }
-export function coupleOpusRequest(prepared){
+export function coupleOpusRequest(prepared,policy={}){
  if(prepared.kind!=="couple"||JSON.stringify(Object.keys(prepared.labels))!==JSON.stringify(KEYS))throw budgetError("report_evidence_missing");
  const e=prepared.evidence,input={profiles:e.profiles,names:e.names,comparison:e.comparison,relationshipType:e.relationshipType,relationshipScope:e.relationshipScope,relationshipTiming:e.relationshipTiming,lifeStage:prepared.adaptation?.people.map(({stage,guide})=>({stage,guide}))};
  const facts=JSON.stringify(input),schema=reportSchema(prepared,false);
  const request={model:coupleOpusModel,max_tokens:MAX_TOKENS,system:systemInstruction,messages:[{role:"user",content:"15개 항목의 역할: "+JSON.stringify(KEYS.map((key,i)=>({key,title:prepared.labels[key],role:ROLES[i]})))+"\n각 장 grounding에는 first_chart 또는 second_chart 중 실제 참고한 근거를 지정하세요. summary는 둘 다, first는 first_chart, second는 second_chart 필수입니다. first와 second 이외의 관계 관련 13개 장 모두 두 사람의 계산 근거가 필요하므로 두 ID를 모두 넣으세요.\n계산 사실 JSON:\n"+facts}],output_config:{effort:"medium",format:{type:"json_schema",schema}}};
  const inputBound=Buffer.byteLength(JSON.stringify(request),"utf8")+4096;
  const amount=Math.ceil(1.1*(inputBound*4+MAX_TOKENS*20));
- if(inputBound>MAX_INPUT_BOUND||amount>coupleOpusOrderReserve)throw budgetError("ai_input_limit");
+ if(inputBound>MAX_INPUT_BOUND||!int(amount)||amount<1||!billingAdvisory(policy)&&amount>coupleOpusOrderReserve)throw budgetError("ai_input_limit");
  return {request,amount,inputBound,outputBound:MAX_TOKENS,factsSha:createHash("sha256").update(facts).digest("hex")};
 }
 export function validateCoupleOpus(prepared,parsed){
@@ -55,17 +56,17 @@ export function validateCoupleOpus(prepared,parsed){
 }
 async function transportDefault(request,signal,key){
  const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",redirect:"error",headers:{"x-api-key":key,"anthropic-version":"2023-06-01","Content-Type":"application/json"},body:JSON.stringify(request),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(110000)]):AbortSignal.timeout(110000)});
- if(!r.ok)throw budgetError("provider_response_failed");
+ if(!r.ok)throw Object.assign(budgetError(providerFailureClass({status:r.status})??"provider_response_failed"),{status:r.status});
  if(!r.body||Number(r.headers.get("content-length"))>1024*1024)throw budgetError("provider_response_failed");
  const reader=r.body.getReader(),chunks=[];let length=0;
  try{for(;;){const v=await reader.read();if(v.done)break;length+=v.value.length;if(length>1024*1024)throw budgetError("provider_response_failed");chunks.push(v.value);}}finally{await reader.cancel().catch(()=>{});}
  return {payload:JSON.parse(Buffer.concat(chunks).toString("utf8")),requestId:r.headers.get("request-id")};
 }
 export async function createOpusCoupleReport({prepared,transaction,reserveTransaction=transaction,policy,transport,signal,env=process.env}){
- if(!credentials(env)||typeof transaction!=="function"||!int(policy?.orderLimit)||policy.orderLimit<coupleOpusOrderReserve||!int(policy.attemptLimit)||policy.attemptLimit<1||!int(policy.maxInput)||!int(policy.maxOutput))throw budgetError("ai_budget_unconfigured");
- const spec=coupleOpusRequest(prepared);
+ if(!credentials(env,policy)||typeof transaction!=="function"||!billingAdvisory(policy)&&(!int(policy?.orderLimit)||policy.orderLimit<coupleOpusOrderReserve)||!int(policy.attemptLimit)||policy.attemptLimit<1||!int(policy.maxInput)||!int(policy.maxOutput))throw budgetError("ai_budget_unconfigured");
+ const spec=coupleOpusRequest(prepared,policy);
  if(spec.inputBound>policy.maxInput||spec.outputBound>policy.maxOutput)throw budgetError("ai_input_limit");
- const id=randomUUID();await reserveTransaction(ledger=>{if(ledger.coupleOpusFrozen)throw budgetError("ai_price_unverified");if((ledger.orders?.[policy.orderId]?.attempts??0)>=1)throw budgetError("ai_attempt_limit");return reserveBudget(ledger,{...policy,scope:coupleOpusFundScope,scopeLimit:fund(env),orderLimit:Math.min(policy.orderLimit,coupleOpusOrderReserve),attemptLimit:1,id,amount:spec.amount});});
+ const id=randomUUID();await reserveTransaction(ledger=>{if(ledger.coupleOpusFrozen)throw budgetError("ai_price_unverified");if((ledger.orders?.[policy.orderId]?.attempts??0)>=1)throw budgetError("ai_attempt_limit");return reserveBudget(ledger,{...policy,scope:coupleOpusFundScope,scopeLimit:fund(env),orderLimit:billingAdvisory(policy)?policy.orderLimit:Math.min(policy.orderLimit,coupleOpusOrderReserve),attemptLimit:1,id,amount:spec.amount});});
  let raw,requestId,actual=null,usage=null;
  const start=performance.now();
  try{
@@ -73,7 +74,7 @@ export async function createOpusCoupleReport({prepared,transaction,reserveTransa
   const u=raw?.usage,good=raw?.model===coupleOpusModel&&int(u?.input_tokens)&&int(u?.output_tokens)&&u.input_tokens<=spec.inputBound&&u.output_tokens<=spec.outputBound&&(u.cache_creation_input_tokens??0)===0&&(u.cache_read_input_tokens??0)===0;
   if(good)actual=Math.ceil(1.1*(u.input_tokens*4+u.output_tokens*20));
   await transaction(ledger=>{if(!good)ledger.coupleOpusFrozen=true;settleBudget(ledger,id,actual);});
- }catch(e){await transaction(ledger=>settleBudget(ledger,id,null));throw Object.assign(budgetError("provider_response_failed"),{reportUsage:{model:coupleOpusModel,provider:"anthropic",modelPolicy:coupleOpusPolicy,retries:0,unknownBilledAttempts:1,estimatedUsd:null,attempts:[{model:coupleOpusModel,input:null,output:null,requestId,code:"provider_usage_unverified"}]}});}
+ }catch(e){await transaction(ledger=>settleBudget(ledger,id,null));throw Object.assign(budgetError(providerFailureClass(e)??"provider_response_failed"),{reportUsage:{model:coupleOpusModel,provider:"anthropic",modelPolicy:coupleOpusPolicy,retries:0,unknownBilledAttempts:1,estimatedUsd:null,attempts:[{model:coupleOpusModel,input:null,output:null,requestId,code:"provider_usage_unverified"}]}});}
  const u=raw?.usage;usage={model:coupleOpusModel,provider:"anthropic",modelPolicy:coupleOpusPolicy,elapsedMs:Math.round(performance.now()-start),input:u?.input_tokens??0,output:u?.output_tokens??0,cached:0,retries:0,unknownBilledAttempts:actual===null?1:0,estimatedUsd:actual===null?null:(u.input_tokens*4+u.output_tokens*20)/1e6,attempts:[{model:coupleOpusModel,provider:"anthropic",requestId,input:u?.input_tokens??null,output:u?.output_tokens??null,cached:0,outputLimit:spec.outputBound,reserveMicroUsd:spec.amount}]};
  try{
   if(actual===null||raw.stop_reason!=="end_turn")throw budgetError("report_evidence_missing");
