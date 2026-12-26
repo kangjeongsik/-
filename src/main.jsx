@@ -679,6 +679,7 @@ async function sendPhoto(input,localPortrait=null,captured=null,transformation=n
   const controller=new AbortController();
   photoRequest.current=controller;
   const isFace=p[0]==="face";
+  const staffTerminalPhoto=Boolean(isFace&&order.rehearsalLive&&rehearsalLive.staffFaceScoped&&!rehearsalLive.customerFacePreview);
   const advisorId=isFace?faceAdvisorId(preview?.advisorName||faceAdvisor):undefined;
   if(advisorId)input={...input,faceAdvisorId:advisorId};
   faceRetryFrame.current=null;
@@ -723,6 +724,10 @@ async function sendPhoto(input,localPortrait=null,captured=null,transformation=n
     const parsed=await response.json();
     if(readingLock.current!==running)return;
     if(!response.ok){
+      if(staffTerminalPhoto){
+        setAnalysisPhoto(null);faceRetryFrame.current=null;faceTransform.clear();
+        setPaymentError(parsed.code==="photo_retake"?"이 촬영 사진에서 필요한 얼굴 특징을 충분히 확인하지 못했습니다. 새 검증이 승인되면 정면에서 다시 촬영해 주세요.":parsed.code==="ai_attempt_limit"?"이 접수의 분석 한도가 이미 사용되었습니다.":"분석을 완료하지 못했습니다. 관리자에게 검증 상태를 확인해 주세요.");setScreen("photoStaffHold");return;
+      }
       if(parsed.code==="order_closed"){finishSession();return;}
        if(isReportRecoveryRequired(parsed.code)){setAnalysisPhoto(null);setPaymentError(reportErrorMessage(parsed.code));setScreen("reportError");return;}
        if(order.rehearsalLive&&["rehearsal_login_required","rehearsal_product_disabled"].includes(parsed.code)){
@@ -777,6 +782,7 @@ async function sendPhoto(input,localPortrait=null,captured=null,transformation=n
     setResult(parsed);
   }catch(error){
     if(readingLock.current===running){
+      if(staffTerminalPhoto){setAnalysisPhoto(null);faceRetryFrame.current=null;faceTransform.clear();setPaymentError("분석 응답을 확인하지 못했습니다. 이 접수는 다시 호출하지 않습니다.");setScreen("photoStaffHold");return;}
       if(isFace)faceFailure(error.message==="invalid_response"?"invalid_response":error.name==="TimeoutError"?"request_timeout":"network_error");
       else setPaymentError(error.message==="invalid_response"?
         "분석 결과를 불러오지 못했습니다. 같은 접수에서 다시 시도해 주세요.":
@@ -1151,6 +1157,7 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
   onExample={(REHEARSAL||KIOSK_REVIEW)&&!paidOrder?.rehearsalLive&&!preview?()=>sendPhoto():undefined}
   initialFaceCapture={faceRetryFrame.current} onClearFaceCapture={()=>{faceRetryFrame.current=null;setPaymentError("");}}
   onBack={()=>{if(paidOrder)finishSession(true);else reset();if(isPhotoProduct(p[0])&&!preview){setLobbyUnlocked(true);setScreen("home");}}} onSubmit={preview&&!preview.livePhoto?undefined:sendPhoto} onSample={preview&&!preview.livePhoto?()=>sendPhoto():undefined} onFault={preview?undefined:()=>void kioskSignal("camera_unavailable")}/>}
+{screen==="photoStaffHold"&&<Stage className="fortune-report-error" label="관상 직원 검증" title="이번 접수는 여기서 중단했습니다" subtitle="같은 사진 분석을 반복 호출하지 않습니다. 실제 사용량과 새 검증 여부는 관리자 확인이 필요합니다."><p role="alert">{paymentError}</p><button className="primary" onClick={()=>finishSession(true)}>검증 종료</button></Stage>}
 {screen==="photoReveal"&&p&&<PhotoInterlude key="reveal" kind={p[0]} phase="reveal" photo={analysisPhoto} ready={Boolean(result)&&preludeDone}
   onComplete={()=>{stopVoice();setScreen("result");}} onCancel={()=>paidOrder?finishSession(true):reset()}/>}
 {screen==="input"&&p&&p[0]!=="couple"&&<Stage className={`fortune-input fortune-input-${p[0]}`} label={serviceDesign[p[0]].label} title={p[0]==="annual"?kioskAnnualYear(p[3],KIOSK_REVIEW)+"년 운세를 만나보세요":serviceDesign[p[0]].input} subtitle={p[0]==="premium"?"태어난 순간부터 이어진 삶의 흐름을 한 권에 담습니다.":p[0]==="annual"?"태어난 날짜와 시간을 입력하면 열두 달의 흐름을 살펴봅니다. 태어난 시간을 몰라도 볼 수 있어요.":"태어난 날짜와 시간을 선택하면 오늘의 운세를 살펴봅니다."}>

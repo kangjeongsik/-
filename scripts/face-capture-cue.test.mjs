@@ -86,3 +86,24 @@ test("a quick hide-and-return cannot commit a burst started in the previous view
  assert.equal(first.active(),false);first.dispose();
  const next=guardVisibleCapture(visibility);assert.equal(next.active(),true);next.dispose();
 });
+test("face announcement tolerates isolated miss but does not advance unstable",t=>{
+ t.mock.timers.enable({apis:["setInterval"]});let now=0,stable=true,cancelled=0,captured=0;
+ const steps=[],visibility=new EventTarget();visibility.hidden=false;
+ const stop=startFaceCaptureCountdown({visibility,now:()=>now,prepareMs:3200,prepareMissTolerance:1,isStable:()=>stable,onStep:s=>steps.push(s),onCancel:()=>cancelled++,onCapture:()=>captured++});
+ const tick=(time,ok)=>{now=time;stable=ok;t.mock.timers.tick(200)};
+ tick(200,false);tick(400,true);tick(3200,false);assert.deepEqual(steps,["prepare"]);assert.equal(cancelled,0);
+ tick(3400,true);assert.deepEqual(steps,["prepare",3]);tick(3600,false);assert.equal(cancelled,1);assert.equal(captured,0);stop();
+});
+test("sustained loss cancels announcement",t=>{
+ t.mock.timers.enable({apis:["setInterval"]});let cancelled=0,captured=0,now=0;const visibility=new EventTarget();visibility.hidden=false;
+ startFaceCaptureCountdown({visibility,now:()=>now,prepareMs:3200,prepareMissTolerance:1,isStable:()=>false,onStep:()=>{},onCancel:()=>cancelled++,onCapture:()=>captured++});
+ now=200;t.mock.timers.tick(200);assert.equal(cancelled,0);now=400;t.mock.timers.tick(200);assert.equal(cancelled,1);assert.equal(captured,0);
+});
+test("cancel ramps WebAudio recording to zero before stopping",async t=>{
+ const stopped=[],ramps=[],disconnects=[];let node;
+ class AudioContext{state="running";currentTime=10;destination={};resume(){return Promise.resolve()}close(){this.state="closed";return Promise.resolve()}decodeAudioData(){return Promise.resolve({duration:2.878})}createGain(){return {gain:{value:.8,cancelScheduledValues(){},setValueAtTime(){},linearRampToValueAtTime(value,when){ramps.push([value,when])}},connect(){},disconnect(){disconnects.push("gain")}}}createBufferSource(){node={connect(n){return n},disconnect(){disconnects.push("source")},start(){},stop(when){stopped.push(when)}};return node}}
+ const old=globalThis.window;globalThis.window={AudioContext};t.after(()=>{globalThis.window=old});
+ t.mock.method(globalThis,"fetch",async()=>new Response(new Uint8Array([1,2,3])));
+ const cue=createFaceCaptureCue(()=>.8);cue.prime();for(let i=0;i<4;i++)await new Promise(r=>setTimeout(r,5));
+ cue.play("prepare");cue.stop();assert.deepEqual(ramps,[[0,10.025]]);assert.deepEqual(stopped,[10.025]);assert.equal(disconnects.length,0);node.onended();assert.equal(disconnects.length,2);cue.dispose();
+});

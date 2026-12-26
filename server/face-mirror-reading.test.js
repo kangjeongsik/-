@@ -58,7 +58,20 @@ test("other ages and observations do not inherit the example's specific historic
   }
   const angled=fixture();
   angled.faceShapeEvidence.view="angled";
+  // In this older fixture only one local cue is reliably usable.
   await assert.rejects(generate(angled,"adult"),/photo_retake/);
+  const mild=fixture();mild.faceShapeEvidence.view="angled";
+  mild.chapters.forehead={visibility:"visible",observation:"이마의 윗선이 완만한 곡선으로 이어져 보여요.",culture:""};
+  mild.chapters.eyes={visibility:"visible",observation:"흰자와 검은자의 경계가 또렷하게 보여요.",culture:""};
+  mild.chapters.brows={visibility:"limited",observation:"",culture:""};
+  const partial=await generate(mild,"adult");
+  assert.equal(partial.quality,"partial");assert.ok(partial.sections.length>=2);
+  assert.ok(partial.sections.every(x=>["forehead","eyes","chin"].includes(x.key)));
+  assert.match(partial.consultation.scenes[0].text,/사진 각도/);
+  assert.match(partial.sections[0].body,/정면 모양은 추정하지 않습니다/);
+  checkPlayback(partial);
+  const severe={...mild,quality:"unusable"};await assert.rejects(generate(severe,"adult"),/photo_retake/);
+  const covered=structuredClone(mild);covered.faceShapeEvidence.noseCoverage="hidden";await assert.rejects(generate(covered,"adult"),/photo_retake/);
 });
 test("only revised, ready report text crosses QR boundary; legacy reports are unchanged",async()=>{
   const report=await generate(fixture(),"adult");

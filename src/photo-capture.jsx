@@ -378,7 +378,7 @@ export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=f
     faceCue.current??=createFaceCaptureCue(()=>faceVolume.current,{recordings:true});
     let reason="",misses=0;
     faceTimer.current=startFaceCaptureCountdown({
-      prepareMs:3200,
+      prepareMs:3200,prepareMissTolerance:guidedFace?1:0,
       isStable:()=>{
         const canvas=frame(palm?1024:512);
         if(!canvas)return false;
@@ -400,7 +400,7 @@ export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=f
       onStep:step=>{setCount(step);faceCue.current?.play(step);},
       onCancel:()=>{
         stopFaceCountdown();setCount(null);
-        faceRetryAt.current=performance.now()+500;
+        faceRetryAt.current=performance.now()+(guidedFace?1200:500);
         setQualityPreview(reason||(palm?"손을 다시 안내 영역에 맞춰 주세요.":"얼굴 위치가 바뀌어 촬영을 멈췄습니다. 안내선에 맞춰 주세요."));
       },
       onCapture:()=>{stopFaceCountdown();setCount(null);void take();}

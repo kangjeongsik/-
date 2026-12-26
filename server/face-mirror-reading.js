@@ -192,7 +192,7 @@ function topics(cards,groups,adult,life){
   });
 }
 
-export function mirrorReading(source,audience,stage){
+export function mirrorReading(source,audience,stage,{angleLimited=false}={}){
   const {groups,digest,plan}=source;
   const adult=audience==="adult",young=audience==="child"||audience==="teen";
   const story=(adult||audience==="teen")?faceModelStory(groups.filter(g=>!uncertain(g)),audience):null;
@@ -220,7 +220,7 @@ export function mirrorReading(source,audience,stage){
     scenes.length=cards.length=details.length=0;
     const start=compact?(life?baseArc.intro.split(/(?<=[.!?])\s+/u)[0]+" "+life.arc.intro:"얼굴로 앞날을 맞히기보다 옛 관상의 비유에서 오늘의 한마디를 찾아볼게요."):
       arc.intro+" 얼굴로 앞날을 맞히기보다, 옛 관상에 얽힌 이야기에서 내게 맞는 답을 골라보는 시간이에요.";
-    say(groups[0].region,"오늘 거울에서 찾을 한마디",start,false);
+    say(groups[0].region,"오늘 거울에서 찾을 한마디",angleLimited?"사진 각도 때문에 또렷이 보이는 부위만 살펴볼게요. 정면 모양은 짐작하지 않아요. "+start:start,false);
     for(const [i,g] of groups.entries()){
       const {meaning,detail}=chapters[i];
       const combined=!young&&!uncertain(g)&&g.rule==="full-nose-openings";

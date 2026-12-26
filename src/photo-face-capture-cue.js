@@ -28,7 +28,14 @@ export function createFaceCaptureCue(getVolume,{recordings=true}={}){
   function stop(){
     generation++;
     if(html){html.pause();html.removeAttribute("src");html=null;}
-    if(source){try{source.stop();source.disconnect();gain?.disconnect();}catch{}source=null;gain=null;}
+    if(source){const oldSource=source,oldGain=gain;source=null;gain=null;
+      try{
+        const param=oldGain?.gain,at=context?.currentTime;
+        if(context?.state==="running"&&Number.isFinite(at)&&typeof param?.linearRampToValueAtTime==="function"){
+          param.cancelScheduledValues(at);param.setValueAtTime(param.value,at);param.linearRampToValueAtTime(0,at+.025);oldSource.stop(at+.025);
+        }else{oldSource.stop();oldSource.disconnect();oldGain?.disconnect();}
+      }catch{try{oldSource.disconnect();oldGain?.disconnect();}catch{}}
+    }
     if(current){current=null;try{engine?.cancel();}catch{}}
   }
   function play(step){
@@ -40,7 +47,10 @@ export function createFaceCaptureCue(getVolume,{recordings=true}={}){
       try{
         source=context.createBufferSource();source.buffer=buffer;
         gain=context.createGain();gain.gain.value=Math.min(1,Math.max(0,volume));
-        source.connect(gain).connect(context.destination);source.start();return;
+        source.connect(gain).connect(context.destination);
+        const node=source,volumeNode=gain;
+        node.onended=()=>{try{node.disconnect();volumeNode.disconnect();}catch{}if(source===node){source=null;gain=null;}};
+        source.start();return;
       }catch{stop();}
     }
     const token=generation;
@@ -77,8 +87,8 @@ export function createFaceCaptureCue(getVolume,{recordings=true}={}){
 
 // Check the live frame during the announcement and every digit.
 // Elapsed time is measured per step so a temporarily busy UI never skips a number.
-export function startFaceCaptureCountdown({isStable,onStep,onCancel,onCapture,prepareMs=2200,now=()=>performance.now(),visibility=globalThis.document}){
-  let step="prepare",deadline=now()+prepareMs,active=true,timer;
+export function startFaceCaptureCountdown({isStable,onStep,onCancel,onCapture,prepareMs=2200,prepareMissTolerance=0,now=()=>performance.now(),visibility=globalThis.document}){
+  let step="prepare",deadline=now()+prepareMs,active=true,timer,prepareMisses=0;
   function stop(){
     if(!active)return;
     active=false;
@@ -94,7 +104,13 @@ export function startFaceCaptureCountdown({isStable,onStep,onCancel,onCapture,pr
     if(visibility?.hidden){cancel();return;}
     let stable=false;
     try{stable=isStable();}catch{}
-    if(!stable){cancel();return;}
+    if(!stable){
+      // Smooth a single noisy camera sample only during the recorded announcement.
+      // Never advance a step or capture an unstable frame; digits remain strict.
+      if(step==="prepare"&&++prepareMisses<=prepareMissTolerance)return;
+      cancel();return;
+    }
+    prepareMisses=0;
     if(now()<deadline)return;
     if(step===1){stop();onCapture();return;}
     step=step==="prepare"?3:step-1;

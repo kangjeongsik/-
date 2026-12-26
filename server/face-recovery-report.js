@@ -125,11 +125,23 @@ export async function createRecoveredFaceReport(ai,model,kind,input,rates,signal
     if(sourceFirst){
       const shape=parsed.faceShapeEvidence;
       if(shape?.noseCoverage==="hidden")throw fail("photo_retake","uncover_nose");
-      if(shape?.view==="angled")throw fail("photo_retake","look_forward");
+      // Angled is not by itself a failed image: use only independently visible local details.
     }
     try{const report=assemblePhotoCulture(kind,parsed,input.hand,{locatablePalm,faceConsultation:faceScript,sourceFirst});
       if(sourceFirst){
         const faceShape=parsed.faceShapeEvidence;
+        const angleLimited=faceShape?.view==="angled";
+        if(angleLimited){
+          const local=Object.freeze({forehead:/이마.{0,30}(?:곡선|평평|완만|둥글)/u,eyes:/(?:흰자|검은자|눈동자|홍채).{0,35}(?:경계|또렷|선명)/u,brows:/눈썹.{0,20}(?:숱|진한 색|진하게|짙게)/u,chin:/턱끝.{0,25}(?:둥글|곡선|부드럽)/u});
+          const unsafe=/좌우|양쪽|서로|대칭|비대칭|정면|옆모습|각도|기울|높이|넓|좁|폭|길|짧|크기|비율|끝과|눈꼬리|콧대|콧방울|콧구멍|추정|가려|잘 안|불확실/u;
+          report.sections=report.sections.flatMap(section=>{
+            if(!Object.hasOwn(local,section.key)||section.visibility!=="visible")return [];
+            const observation=section.observation.split(/(?<=[.!?])\s+|[,;]\s*/u).filter(text=>local[section.key].test(text)&&!unsafe.test(text)).join(" ").trim();
+            return observation?[{...section,observation}]:[];
+          });
+          if(report.sections.length<2)throw fail("photo_retake","look_forward");
+          report.quality="partial";
+        }
         let review={...faceEvidenceReview,required:true};
         if(review?.required===true&&typeof review.run==="function"){
           const regions=["nose","brows"].filter(key=>faceShape?.[key==="nose"?"noseCoverage":"browCoverage"]==="clear"&&
@@ -140,14 +152,15 @@ export async function createRecoveredFaceReport(ai,model,kind,input,rates,signal
           review={required:true,evidence};
         }
         const checked=makeSourcedFacePlan(report.sections,faceShape,review,{quality:report.quality,questionFirst:true,audience,extended:true,lively:true,businessFocus:true,respectfulFlow:true,choiceFollowup:true,comboReading:true,coherentFlow:true,lifeStage:input.faceExampleStage});
-        if(!checked)throw fail("photo_retake","show_details");
-        const sourced=mirrorReading(checked,audience,input.faceExampleStage);
+        if(!checked)throw fail("photo_retake",angleLimited?"look_forward":"show_details");
+        const sourced=mirrorReading(checked,audience,input.faceExampleStage,{angleLimited});
         report.faceConsultationStatus="ready";
         report.consultation=sourced.plan;report.faceDigest=sourced.digest;
         report.faceNarrationFlavor="source-first";
         // Store the same checked wording for QR, print and any future reader.
         report.sections=sourced.groups.map(g=>({key:g.region,title:g.title,visibility:"visible",
           observation:g.observation,body:g.mirrorDetail??[g.meaning,g.interpretation??g.context,g.practice].filter(Boolean).join("\n\n")}));
+        if(angleLimited&&report.sections[0])report.sections[0].body="사진 각도로 인해 선명하게 보이는 일부 부위만 설명합니다. 정면 모양은 추정하지 않습니다.\n\n"+report.sections[0].body;
         const advisor=faceAdvisorId(input.faceAdvisorId);
         if(advisor)report.faceAdvisorId=advisor;
       }else if(faceScript){
