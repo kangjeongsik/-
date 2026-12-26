@@ -56,7 +56,7 @@ export async function createOpusFaceReport({input,orderId,transaction,staffCampa
  const adapter={responses:{create:body=>{const work=(async()=>{
    if(used)throw budgetError("ai_attempt_limit");used=true;const spec=faceOpusRequest(body),id=randomUUID();
    const scope=staffCampaign?staffScope:paidScope, scopeLimit=staffCampaign?Math.min(staffCampaign.limit,fund(env)):fund(env);
-   await transaction(ledger=>{if(ledger.faceOpusFrozen)throw budgetError("ai_price_unverified");if(Object.hasOwn(ledger.orders??{},orderId))throw budgetError("ai_attempt_limit");if(staffCampaign&&!staffFaceHasCapacity(ledger,staffCampaign))throw budgetError("ai_budget_exceeded");return reserveBudget(ledger,{id,orderId,scope,amount:spec.amount,orderLimit:faceOpusOrderReserve,scopeLimit,attemptLimit:1});});
+   await transaction(ledger=>{if(ledger.faceOpusFrozen)throw budgetError("ai_price_unverified");if(Object.hasOwn(ledger.orders??{},orderId)||staffCampaign?.singleRecording&&Object.keys(ledger.orders??{}).length)throw budgetError("ai_attempt_limit");if(staffCampaign&&!staffFaceHasCapacity(ledger,staffCampaign))throw budgetError("ai_budget_exceeded");return reserveBudget(ledger,{id,orderId,scope,amount:spec.amount,orderLimit:faceOpusOrderReserve,scopeLimit,attemptLimit:1});});
    let raw,requestId;
    try{({payload:raw,requestId}=await (transport??((req,abort)=>transportDefault(req,abort,env.ANTHROPIC_API_KEY.trim())))(spec.request,signal));}
    catch(e){await transaction(ledger=>{ledger.faceOpusFrozen=true;settleBudget(ledger,id,null);});throw Object.assign(budgetError("provider_response_failed"),{requestID:e.requestID});}

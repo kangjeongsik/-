@@ -25,11 +25,12 @@ export function beginTestTransaction(ledger,{key,receipt,productKey,device,price
   }
   return id;
 }
-export function pinStaffModelRoute(ledger,id,{key,kind,model,policy}){
+export function pinStaffModelRoute(ledger,id,{key,kind,model,policy,campaign}){
   const row=Object.hasOwn(ledger.testTransactions??{},id)?ledger.testTransactions[id]:null;
   if(!/^rehearsal:[a-f0-9]{64}:TEST-K[0-9]{8,24}$/u.test(key)||!row||row.budgetKey!==key||row.productKey!==kind||row.status!=="pending"||typeof model!=="string"||!model||typeof policy!=="string"||!policy||row.staffModelRoute)
     throw Object.assign(Error("report_evidence_missing"),{code:"report_evidence_missing"});
-  row.staffModelRoute={model,policy};
+  if(campaign!==undefined&&(kind!=="face"||model!=="claude-opus-5-6"||campaign!=="face-opus-recording-20261226-1"))throw Object.assign(Error("report_evidence_missing"),{code:"report_evidence_missing"});
+  row.staffModelRoute={model,policy,...(campaign?{campaign}:{})};
 }
 export function finishTestTransaction(ledger,id,{complete,estimatedUsd,now=Date.now()}){
   const row=Object.hasOwn(ledger.testTransactions??{},id)?ledger.testTransactions[id]:null;
