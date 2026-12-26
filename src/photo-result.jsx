@@ -20,7 +20,7 @@ import {alternateFacePlayback,facePlaybackForReport} from "./face-stage-reading.
 import {palmLineStory} from "./palm-line-story.js";
 import {photoTestPresentation} from "./fortune-photo-test-presentation.js";
 
-export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,previewUrl,mobile,allowLan,finish,localValidation,shareLocalValidation=false,speak,stop,sound,onVoiceChange,advisor,faceVoiceRequest,faceVoiceVolume,faceVoiceOutput,faceFinaleMode,photoStoryTest=false,faceTransformInlineMode=false,allowInlineFaceTransform=false,staffInlineDuringVoice=false,onInlineFaceTransform,onInlineFaceSkip,faceTransformation,onFaceTransformShare,onFaceTransformDismiss,onFaceTransformSkip}){
+export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,previewUrl,mobile,allowLan,finish,localValidation,shareLocalValidation=false,speak,stop,sound,onVoiceChange,advisor,faceVoiceRequest,faceVoiceVolume,faceVoiceOutput,faceFinaleMode,photoStoryTest=false,earlyTransformFinale=false,faceTransformInlineMode=false,allowInlineFaceTransform=false,staffInlineDuringVoice=false,onInlineFaceTransform,onInlineFaceSkip,faceTransformation,onFaceTransformShare,onFaceTransformDismiss,onFaceTransformSkip}){
   const kind=result.type,d=photoDesign[kind];
   const sample=Boolean(previewUrl)||result.report.mode==="demo";
   const liveFace=kind==="face"&&localValidation&&!sample&&result.report.mode==="ai";
@@ -94,6 +94,7 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
     setShowFinale(false);transition.current=true;setShowReport(open);
   }
   function directReport(){
+    if(earlyTransformFinale){onFaceTransformSkip?.();openReport(true);return;}
     if(staffInlineDuringVoice&&!staffPlaybackDone.current){onInlineFaceSkip?.();onFaceTransformSkip?.();openReport(true);return;}
     if(faceTransformation?.image||faceTransformation?.status==="pending"||faceTransformation?.status==="unavailable")completeConsultation();
     else openReport(true);
@@ -116,6 +117,7 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
   useEffect(()=>{
     if(!hasTheater&&faceTransformation&&!showReport&&!finalePlayed.current)completeConsultation();
   },[hasTheater,faceTransformation?.status,showReport]);
+  useEffect(()=>{if(!earlyTransformFinale||showFinale!=="transform"||faceTransformation?.status!=="pending")return;const timer=setTimeout(()=>{onFaceTransformSkip?.();openReport(true);},15000);return()=>clearTimeout(timer);},[earlyTransformFinale,showFinale,faceTransformation?.status]);
   if(showFinale==="transform"){
     if(faceTransformation?.status==="ready"&&faceTransformation.image)return <FaceTransformFinale
       transformation={faceTransformation} source={capturedPhoto?.image} onContinue={finishTransform}/>;
@@ -126,7 +128,7 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
   if(hasTheater&&!showReport&&!sample&&kind==="face"&&result.report.mode==="ai")return <><FaceAdvisorPlayer
     report={result.report} consultation={consultation} request={faceVoiceRequest} voiceOutput={faceVoiceOutput} portrait={portrait}
     capturedPhoto={capturedPhoto} sound={sound} onVoiceChange={onVoiceChange} volume={faceVoiceVolume} advisor={advisor}
-    onReport={directReport} onVoiceUnavailableReport={()=>openReport(true)} onComplete={staffInlineDuringVoice?directReport:completeConsultation}
+    onReport={directReport} onVoiceUnavailableReport={()=>earlyTransformFinale?completeConsultation():openReport(true)} onComplete={staffInlineDuringVoice?directReport:completeConsultation}
     onPlaybackComplete={()=>{
       if(!mounted.current||playbackEpoch.current!==activePlaybackEpoch||staffPlaybackDone.current)return;
       staffPlaybackDone.current=true;setFacePlaybackComplete(true);completeConsultation();

@@ -18,14 +18,14 @@ const advisors=[
 const advisorGreeting=id=>id==="female"?"어서 오세요. 편하게 앉으세요. 오늘은 어떤 이야기가 궁금하신가요?":
   "어서 오세요. 긴장 마시고, 편히 계세요. 제가 하나씩 천천히 짚어 드릴게요.";
 
-export default function ApprovedPhotoTestIntro({onBack,onComplete,ownerPreview=false}){
+export default function ApprovedPhotoTestIntro({onBack,onComplete,ownerPreview=false,staffRecording=false}){
   const [advisor,setAdvisor]=useState(null);
   const [voiceEnabled]=useState(()=>{
     try{return localStorage.getItem("kioskSound")!=="off";}catch{return true;}
   });
   return advisor?<SyncedAdvisorArrival key={advisor.id} advisor={advisor}
     asset={media("advisor-"+advisor.id+"-approved-16x9.mp4")??media("advisor-"+advisor.id+"-synced.mp4")} voiceEnabled={voiceEnabled} onBack={()=>setAdvisor(null)} onComplete={()=>onComplete(advisor.name)}/>:
-    <AdvisorSelection options={customerFaceAdvisorOptions(advisors,ownerPreview)} onChoose={setAdvisor} onBack={onBack}/>;
+    <AdvisorSelection options={customerFaceAdvisorOptions(advisors,ownerPreview||staffRecording)} staffRecording={staffRecording} onChoose={setAdvisor} onBack={onBack}/>;
 }
 
 function AdvisorPortrait({id}){
@@ -36,12 +36,12 @@ function AdvisorPortrait({id}){
     <svg viewBox="0 0 200 200" focusable="false"><circle cx="100" cy="100" r="92"/><path d="M65 79c0-25 16-40 35-40s35 15 35 40-14 49-35 49-35-24-35-49zm-27 91c7-26 25-39 43-44m38 0c18 5 36 18 43 44m-81-44 19 20 19-20m-19 20v24"/></svg>
   </div>;
 }
-function AdvisorSelection({options,onChoose,onBack}){
+function AdvisorSelection({options,onChoose,onBack,staffRecording=false}){
   return <main className="photo-test-advisor-opening photo-test-advisor-selection" aria-labelledby="photo-test-advisor-heading">
     <header className="photo-test-advisor-bar"><b>FORTUNE</b><span>관상 풀이</span></header>
     <div className="photo-test-advisor-selection-heading">
       <h1 id="photo-test-advisor-heading">누구와 이야기 나눠볼까요?</h1>
-      <p>편하게 느껴지는 상담가를 선택하세요.</p>
+      <p>{staffRecording?"직원 녹화는 연화 선생(보미 음성)으로 진행합니다.":"편하게 느껴지는 상담가를 선택하세요."}</p>
     </div>
     <div className="photo-test-advisor-cards">
       {options.map(advisor=><button type="button" key={advisor.id} data-tone={advisor.tone}

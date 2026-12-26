@@ -75,7 +75,7 @@ export function FaceTransformConsent({value,onChange,busy,status="ready",reason,
      {value.concept==="young"&&<p>성인 모습의 범위에서 연출합니다.</p>}
      <label><input type="checkbox" checked={value.adult===true} disabled={busy}
        onChange={e=>update(e.target.checked?{adult:true}:{adult:false,edit:false,share:false})}/> 저는 만 19세 이상이며 제 얼굴 사진입니다.</label>
-     <p>선택한 연출을 만들기 위해 촬영 사진을 OpenAI 이미지 생성 서비스에 보냅니다. 원본은 이 앱의 서버나 QR에 보관하지 않으며, 제공자의 데이터 처리 정책이 적용됩니다. 동의하지 않아도 관상풀이는 볼 수 있습니다.</p>
+     <p>선택한 연출을 만들기 위해 촬영 사진을 OpenAI 이미지 생성 서비스에 보냅니다. 원본은 이 앱의 리포트나 QR에 보관하지 않습니다. OpenAI의 기본 악용 모니터링 로그에는 전송 사진이 최대 30일 보관될 수 있습니다. 동의하지 않아도 관상풀이는 볼 수 있습니다.</p>
      <label><input type="checkbox" checked={value.edit===true} disabled={busy||!value.adult}
        onChange={e=>update(e.target.checked?{edit:true}:{edit:false,share:false})}/> 사진 전송과 선택한 연출에 동의합니다.</label>
      <label><input type="checkbox" checked={value.share===true} disabled={busy||!value.edit}

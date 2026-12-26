@@ -5,6 +5,7 @@ import {paidBillingEnabled,verifiedPaidBilling,paidBillingPolicy} from "./paid-b
 import {rehearsalBudget,rehearsalOrder} from "./rehearsal-live.js";
 import {seoulDay} from "../src/kiosk-review.js";
 import {captureBytes,editConfig,editPortrait,editPrompt} from "./face-transform-provider.js";
+import {oneEditScope,singleFaceEditReady} from "./staff-face-one-edit.js";
 
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const hex=(v,len=64)=>typeof v==="string"&&v.length===len&&/^[0-9a-f]+$/u.test(v);
@@ -15,11 +16,12 @@ const denied=(s,status=403)=>s.status(status).json({code:"face_edit_unavailable"
 // Single instance only. App memory is intentionally volatile: restart revokes all posters.
 // The persistent ledger receives ONLY aggregate spend and an opaque attempt id; never images or URLs.
 export function makeFaceTransform({trial,active,session,origin,menu,settings,sales,policy,transaction,ledger,
-  now=Date.now,staffScoped=false,staffPilot=null,unlimitedOwner=()=>false,config=staffScoped?staffPilot:editConfig(process.env,trial),edit=editPortrait,timeout=90000}){
+  now=Date.now,staffScoped=false,staffPilot=null,unlimitedOwner=()=>false,config=staffScoped?staffPilot:editConfig(process.env,trial),edit=editPortrait,timeout=90000,single=null}){
   const pilotScope="face-edit:staff-pilot-20261218";
   const continuing=staffScoped&&staffPilot?.continuing===true;
   const standingScope="face-edit:staff-continuing:v1";
-  const enabled=()=>Boolean(config&&active()&&(!staffScoped||trial&&staffPilot&&(continuing||now()<staffPilot.expires)));
+  const enabled=(isSingle=false)=>isSingle?Boolean(single?.config&&staffScoped&&trial&&active(true)):Boolean(config&&active(false)&&(!staffScoped||trial&&staffPilot&&(continuing||now()<staffPilot.expires)));
+  const singleSession=q=>Boolean(single&&session(q)&&!unlimitedOwner(q));
   const router=express.Router({strict:true});
   const secret=randomBytes(32),items=new Map(),links=new Map();
   const mac=(id,photo)=>createHmac("sha256",secret).update(id).update(":").update(photo).digest("hex");
@@ -38,21 +40,27 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
     if(item?.until<=now()){forget(id);return;}
     return item;
   }
-  function stamp(id,photo,audience,staff=false){
-    if(audience!=="adult"||staff!==staffScoped||!enabled()||typeof photo!=="string")return null;
+  function stamp(id,photo,audience,staff=false,isSingle=false){
+    if(audience!=="adult"||staff!==staffScoped||!enabled(isSingle)||typeof photo!=="string")return null;
     return mac(id,photo);
   }
-  function remember(id,digest,result,{ownerFace=false}={}){
+  function remember(id,digest,result,{ownerFace=false,choice=null}={}){
+    const isSingle=Boolean(choice&&result?.staffFaceOpusSingleRecording===true&&!ownerFace);
+    if(result?.staffFaceOpusSingleRecording===true&&!isSingle)return;
     if(!digest||continuing&&result?.staffFaceContinuing!==true||result?.type!=="face"||result.report?.mode!=="ai"||!hex(result.viewToken,48)||
        items.size>=150||items.has(id))return;
     const end=Date.parse(result.expiresAt);
     if(!(end>now()))return;
-    const item={id,digest,view:hash(result.viewToken),end,ownerFace:continuing&&ownerFace===true};
+    const item={id,digest,view:hash(result.viewToken),end,ownerFace:continuing&&ownerFace===true,isSingle,choice};
     items.set(id,item);expire(item,Math.min(now()+30*min,end));
   }
   async function availability(q){
     if(trial&&!session(q))return {enabled:false,reason:"session"};
     const unavailable=reason=>trial?{enabled:false,reason}:{enabled:false};
+    if(singleSession(q)){
+      if(!enabled(true)||!await menu())return unavailable("setup");
+      return singleFaceEditReady(single.config,await single.rate(),await single.ledger())?{enabled:true,singleRecording:true,dailyLimit:null}:unavailable("limit");
+    }
     if(!enabled())return unavailable("setup");
     if(trial&&!await menu())return unavailable("menu");
     const cfg=await settings(),state=await ledger();
@@ -68,19 +76,25 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
       row.reportProofHash===proof&&!row.refund&&!row.cancellation&&row.amount>0);
   }
   async function claim(q){
-    if(!enabled())return;
     const {orderId,reportProof}=q.body??{};
     if(typeof orderId!=="string")return;
     if(trial){
       const token=session(q);
       if(!token||!origin(q)||!rehearsalOrder.test(orderId)||reportProof!==undefined||!await menu())return;
-      return current("rehearsal:"+hash(token)+":"+orderId);
+      const item=current("rehearsal:"+hash(token)+":"+orderId);
+      return item&&enabled(item.isSingle)&&(!item.isSingle||singleSession(q))?item:undefined;
     }
-    if(!/^K[0-9]{8,24}$/u.test(orderId)||!hex(reportProof))return;
+    if(!enabled()||!/^K[0-9]{8,24}$/u.test(orderId)||!hex(reportProof))return;
     const sale=await paid(orderId,hash(reportProof));if(!sale)return;
     const item=current(orderId);if(item)item.commercialPaid=verifiedPaidBilling(sale,{kind:"face"});return item;
   }
   async function reserve(item){
+    if(item.isSingle){
+      const rate=await single.rate();
+      return single.transaction(state=>{if(!enabled(true)||!singleFaceEditReady(single.config,rate,state))throw Error("single_edit_closed");
+        const id="face-edit:"+hash(item.id),amount=single.config.ceiling;
+        reserveBudget(state,{id,orderId:item.id,scope:oneEditScope,orderLimit:amount,scopeLimit:amount,attemptLimit:1,amount});return id;});
+    }
     const cfg=await settings(),day=seoulDay(new Date(now()));
     if(!trial&&cfg.salesEnabled!==true)throw Error("sales_disabled");
     const base=paidBillingPolicy(policy(cfg,"face",item.id,false),!trial&&item.commercialPaid===true);
@@ -127,7 +141,7 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
     const bytes=captureBytes(photo);
     if(!bytes)return denied(s,400);
     const item=await claim(q);
-    if(!item||item.key||item.digest!==mac(item.id,photo))return denied(s);
+    if(!item||item.key||item.digest!==mac(item.id,photo)||item.isSingle&&(style!==item.choice.style||body.priorShareConsent!==item.choice.share)){bytes.fill(0);return denied(s);}
     if(item.style)return item.style===style&&item.image?s.json({style,image:item.image}):denied(s,409);
     if(s.destroyed||[...items.values()].filter(x=>x.controller).length>=3||
       [...items.values()].filter(x=>x.image).length>=36)return denied(s,429);
@@ -141,16 +155,16 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
     try{
       attempt=await reserve(item);
       signal.throwIfAborted();
-      if(!enabled())throw Error("pilot_closed");
-      output=await edit({bytes,style,config,signal});
+      if(!enabled(item.isSingle))throw Error("pilot_closed");
+      output=await edit({bytes,style,config:item.isSingle?single.config:config,signal});
       signal.throwIfAborted();
     }catch{
       forget(item.id);return denied(s,503);
     }finally{
       bytes.fill(0);
-      if(attempt)await transaction(state=>{
+      if(attempt)await (item.isSingle?single.transaction:transaction)(state=>{
         const cost=output?.estimate;
-        if(cost>config.ceiling)state.faceEditFrozen=true;
+        if(cost>(item.isSingle?single.config.ceiling:config.ceiling))state.faceEditFrozen=true;
         settleBudget(state,attempt,cost??null);
       }).catch(()=>{}); // durable full reservation remains if settlement failed
     }
@@ -169,7 +183,7 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
       item.key=randomBytes(32).toString("hex");links.set(item.key,item.id);
       if(!trial)item.proof=hash(q.body.reportProof);
       delete item.digest;
-      expire(item,Math.min(now()+1440*min,item.end,staffScoped&&!continuing?staffPilot.expires:Infinity));
+      expire(item,Math.min(now()+1440*min,item.end,staffScoped&&!continuing&&!item.isSingle?staffPilot.expires:Infinity));
     }
     s.json({shareKey:item.key,expiresAt:new Date(item.until).toISOString()});
   });
@@ -177,7 +191,7 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
     const {shareKey,viewToken}=q.body??{};
     if(!hex(shareKey)||!hex(viewToken,48)||Object.keys(q.body).length!==2)return denied(s,404);
     const item=current(links.get(shareKey));
-    if(staffScoped&&!enabled()||!item||item.key!==shareKey||item.view!==hash(viewToken)||
+    if(!item||staffScoped&&!enabled(item.isSingle)||item.key!==shareKey||item.view!==hash(viewToken)||
       !trial&&!await paid(item.id,item.proof)||current(item.id)!==item)return denied(s,404);
     s.json({style:item.style,image:item.image,expiresAt:new Date(item.until).toISOString()});
   });
