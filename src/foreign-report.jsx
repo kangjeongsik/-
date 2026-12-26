@@ -8,11 +8,11 @@ import {fixedChapterCues} from "./fixed-language-voice.mjs";
 import {ReportQrCode} from "./report-qr.jsx";
 
 const copy={
-  en:{title:"Your reading",start:"Start listening",next:"Next chapter",previous:"Previous chapter",finish:"Finish",ready:"Preparing narration…",voice:"Audio could not start on this device. You can still read your consultation.",note:"An entertainment reading inspired by tradition. It is not a prediction or professional advice.",expired:"This private reading has expired.",loading:"Loading your private reading…",failed:"This private reading could not be opened.",unavailable:"The reading is not available in English. Please ask staff for help. Do not pay again.",stop:"Stop audio",qr:"Scan to read this privately on your phone",open:"Open your private reading",qrNote:"Anyone with this link can read it until it expires. Keep the link private.",translate:"View in English",translating:"Translating on this device…"},
-  ja:{title:"あなたの鑑定結果",start:"音声で聞く",next:"次の章",previous:"前の章",finish:"終了する",ready:"音声を準備しています…",voice:"この端末では音声を再生できません。鑑定結果は文章で読めます。",note:"伝統文化をもとにした娯楽です。将来を予測するものではなく、専門的な助言でもありません。",expired:"この鑑定結果の閲覧期限が切れました。",loading:"鑑定結果を読み込んでいます…",failed:"鑑定結果を開けませんでした。",unavailable:"日本語の鑑定結果を表示できません。再度お支払いせず、スタッフにお尋ねください。",stop:"音声を停止",qr:"スマートフォンで鑑定結果を読む",open:"鑑定結果を開く",qrNote:"有効期限内はリンクを知っている方が閲覧できます。リンクは公開しないでください。",translate:"日本語で表示する",translating:"この端末で翻訳しています…"},
-  "zh-CN":{title:"您的解读结果",start:"播放语音",next:"下一章",previous:"上一章",finish:"结束",ready:"正在准备语音…",voice:"此设备无法播放语音。您仍可阅读解读内容。",note:"本内容源自传统文化，仅供娱乐，不代表对未来的预测，也不构成专业建议。",expired:"此私人解读的查看期限已过。",loading:"正在加载您的私人解读…",failed:"无法打开此私人解读。",unavailable:"简体中文解读暂不可用。请勿重复付款，并联系工作人员。",stop:"停止语音",qr:"用手机扫码查看私人解读",open:"打开您的私人解读",qrNote:"链接到期前，任何持有此链接的人都可以查看。请勿公开分享。",translate:"查看简体中文解读",translating:"正在此设备上翻译…"}
+  en:{title:"Your reading",start:"Start listening",next:"Next chapter",previous:"Previous chapter",finish:"Finish",ready:"Preparing narration…",voice:"Audio could not start on this device. You can still read your consultation.",note:"An entertainment reading inspired by tradition. It is not a prediction or professional advice.",expired:"This private reading has expired.",loading:"Loading your private reading…",failed:"This private reading could not be opened.",pendingRead:"Your reading is still being prepared. It will appear here automatically.",retryRead:"Try loading the reading again",staffRead:"The reading was interrupted. Please ask staff for help with the same receipt. Do not pay again.",unavailable:"The reading is not available in English. Please ask staff for help. Do not pay again.",stop:"Stop audio",qr:"Scan to read this privately on your phone",open:"Open your private reading",qrNote:"Anyone with this link can read it until it expires. Keep the link private.",translate:"View in English",translating:"Translating on this device…"},
+  ja:{title:"あなたの鑑定結果",start:"音声で聞く",next:"次の章",previous:"前の章",finish:"終了する",ready:"音声を準備しています…",voice:"この端末では音声を再生できません。鑑定結果は文章で読めます。",note:"伝統文化をもとにした娯楽です。将来を予測するものではなく、専門的な助言でもありません。",expired:"この鑑定結果の閲覧期限が切れました。",loading:"鑑定結果を読み込んでいます…",failed:"鑑定結果を開けませんでした。",pendingRead:"鑑定を作成中です。完了するとこの画面に自動で表示されます。",retryRead:"鑑定結果をもう一度読み込む",staffRead:"鑑定が中断されました。同じ受付番号でスタッフにご相談ください。再度お支払いしないでください。",unavailable:"日本語の鑑定結果を表示できません。再度お支払いせず、スタッフにお尋ねください。",stop:"音声を停止",qr:"スマートフォンで鑑定結果を読む",open:"鑑定結果を開く",qrNote:"有効期限内はリンクを知っている方が閲覧できます。リンクは公開しないでください。",translate:"日本語で表示する",translating:"この端末で翻訳しています…"},
+  "zh-CN":{title:"您的解读结果",start:"播放语音",next:"下一章",previous:"上一章",finish:"结束",ready:"正在准备语音…",voice:"此设备无法播放语音。您仍可阅读解读内容。",note:"本内容源自传统文化，仅供娱乐，不代表对未来的预测，也不构成专业建议。",expired:"此私人解读的查看期限已过。",loading:"正在加载您的私人解读…",failed:"无法打开此私人解读。",pendingRead:"解读正在生成，完成后会自动显示在此页面。",retryRead:"重新加载解读结果",staffRead:"解读已中断。请凭原订单联系工作人员，不要重复付款。",unavailable:"简体中文解读暂不可用。请勿重复付款，并联系工作人员。",stop:"停止语音",qr:"用手机扫码查看私人解读",open:"打开您的私人解读",qrNote:"链接到期前，任何持有此链接的人都可以查看。请勿公开分享。",translate:"查看简体中文解读",translating:"正在此设备上翻译…"}
 };
-export default function ForeignReport({result,locale,onFinish,voiceEnabled=true,mobile=false,error,expired=false,localize,voicePack}){
+export default function ForeignReport({result,locale,onFinish,voiceEnabled=true,mobile=false,error,readStatus,retryRead,expired=false,localize,voicePack}){
   const [chapter,setChapter]=useState(0),[caption,setCaption]=useState(""),[state,setState]=useState("idle");
   const active=useRef(null); const [fixedComplete,setFixedComplete]=useState(false);
   const [fixedFault,setFixedFault]=useState(null);
@@ -93,9 +93,10 @@ export default function ForeignReport({result,locale,onFinish,voiceEnabled=true,
   }
   if(expired||!result||!sections.length){
     const canTranslate=mobile&&result&&!expired&&!pending&&!(translated&&translation.failed)&&!result.partial;
-    const message=expired?words.expired:!result?(error?words.failed:words.loading):pending?words.translating:canTranslate?words.title:words.unavailable;
+    const message=expired?words.expired:!result?(readStatus==="pending"?words.pendingRead:readStatus==="staff"?words.staffRead:error?words.failed:words.loading):pending?words.translating:canTranslate?words.title:words.unavailable;
     return <main className="mobile-reader mobile-reader-empty" lang={locale} data-foreign-report={locale}>
-      <small>FORTUNE</small><h1>{message}</h1>
+      <small>FORTUNE</small><h1 role="status">{message}</h1>
+      {mobile&&!expired&&!result&&readStatus==="retryable"&&retryRead&&<button type="button" className="primary" onClick={retryRead}>{words.retryRead}</button>}
       {canTranslate&&<button type="button" className="primary" onClick={translate}>{words.translate}</button>}
       {onFinish&&<button type="button" className="secondary" onClick={onFinish}>{words.finish}</button>}
     </main>;

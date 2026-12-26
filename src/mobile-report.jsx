@@ -34,7 +34,7 @@ function goToChapter(event,id){
   heading?.focus({preventScroll:true});target.scrollIntoView({block:"start"});
 }
 
-export default function MobileReport({result,error,clearResult,preview=false,backHref}){
+export default function MobileReport({result,error,readStatus,retryRead,clearResult,preview=false,backHref}){
   const [expired,setExpired]=useState(false),[status,setStatus]=useState(""),[saving,setSaving]=useState(false);
   const expiry=Date.parse(result?.expiresAt);
   useEffect(()=>{
@@ -51,9 +51,10 @@ export default function MobileReport({result,error,clearResult,preview=false,bac
     return()=>{clearTimeout(timer);document.removeEventListener("visibilitychange",check);};
   },[expiry,clearResult]);
   const locale=publicLocaleEnabled(import.meta.env.VITE_FORTUNE_MULTILINGUAL_RELEASE)?privateReadingLocale(globalThis.location,result):null;
-  if(locale)return <ForeignReport locale={locale} result={result} error={error} expired={expired||expiry<=Date.now()} mobile/>;
+  if(locale)return <ForeignReport locale={locale} result={result} error={error} readStatus={readStatus} retryRead={retryRead} expired={expired||expiry<=Date.now()} mobile/>;
   if(!result||expired||expiry<=Date.now())return <main className="mobile-reader mobile-reader-empty">
-    <small>FORTUNE</small><h1>{expired||expiry<=Date.now()?"열람 기간이 끝났습니다":error||"상담 결과를 불러오고 있습니다"}</h1>
+    <small>FORTUNE</small><h1 role="status">{expired||expiry<=Date.now()?"열람 기간이 끝났습니다":error||"상담 결과를 불러오고 있습니다"}</h1>
+    {!preview&&!expired&&!(expiry<=Date.now())&&readStatus==="retryable"&&retryRead&&<button type="button" className="primary" onClick={retryRead}>결과 다시 불러오기</button>}
   </main>;
   const kind=result.type==="saju"&&result.tier==="premium"?"premium":result.type;
   const photo=kind==="face"||kind==="palm";
