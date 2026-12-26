@@ -3,6 +3,9 @@ import {tarotQuestion} from "../src/tarot-question-bank.js";
 import {tarotQuestionMedia} from "../src/tarot-door-media.js";
 import {aiPrices} from "./ai-budget.js";
 import {tarotDeck} from "../src/tarot-data.js";
+import {opusTarotPages,consultationScenes} from "../src/consultation-scenes.js";
+import {bomisoriUsageLimits} from "./bomisori-voice.js";
+import {vettedJourneyScene} from "../src/journey-continuity.js";
 
 const sol="gpt-6.2-sol",astra="gpt-6.3-astra";
 const titles={summary:"질문에 대한 첫 답",past:"과거에 돌아볼 기준",present:"지금 확인할 단서",direction:"앞으로 볼 조건",
@@ -67,13 +70,18 @@ function internalReviewText(text){
 const conditionText=s=>/(?:라면|다면|하면|경우|때|않으면|없으면|아니면|아니라면)/u.test(s);
 const sentenceCount=s=>s.split(/[.!?。]+/u).filter(t=>t.trim().length>=12).length;
 function modestLengthDetail(key,d){
- if(key==="summary"&&d.spoken.trim().length>120)return conditionText(d.spoken)&&sentenceCount(d.spoken)>=2;
  if(doors.includes(key)&&d.qr.trim().length<300)return sentenceCount(d.qr)>=3&&conditionText(d.qr)&&conditionText(d.when)&&d.tradeoff.trim().length>=15;
  return true;
 }
 function advisoryWarnings(data){
  const base=roles.reduce((sum,k)=>sum+data[k].spoken.trim().length,0);
- return [...doors.map(k=>({section:k,code:"spoken_path_outside_advisory",chars:base+data[k].spoken.trim().length})).filter(w=>w.chars<1200||w.chars>1375),...(data.summary.spoken.trim().length>120?[{section:"summary",code:"summary_above_advisory",chars:data.summary.spoken.trim().length}]:[]),...doors.filter(k=>data[k].qr.trim().length<300).map(k=>({section:k,code:"door_qr_below_advisory",chars:data[k].qr.trim().length}))];
+ const warnings=[...doors.map(k=>({section:k,code:"spoken_path_outside_advisory",chars:base+data[k].spoken.trim().length})).filter(w=>w.chars<1200||w.chars>1375),...(data.summary.spoken.trim().length>120?[{section:"summary",code:"summary_above_advisory",chars:data.summary.spoken.trim().length}]:[]),...doors.filter(k=>data[k].qr.trim().length<300).map(k=>({section:k,code:"door_qr_below_advisory",chars:data[k].qr.trim().length}))];
+ for(const key of all){
+  const d=data[key],door=doors.includes(key);
+  const targets={spoken:door?240:key==="summary"?145:key==="connection"?360:260,...key!=="summary"&&{qr:door?720:650},...door&&{when:125,tradeoff:135}};
+  for(const [field,max] of Object.entries(targets)){const chars=d[field].trim().length;if(chars>max)warnings.push({section:key,code:field+"_above_advisory",chars});}
+ }
+ return warnings;
 }
 const isReunionContact=input=>input.topic==="reunion"&&input.questionId==="contact";
 const contactSafetyNote="연락 기준: 거절·차단·연락하지 말라는 요청이나 이미 답 없는 연락이 있다면 더 보내지 마세요. 상대의 경계나 대화 의사가 불분명하면 전송하지 말고 보류하세요. 거절이 없고 지금 대화할 여지가 보이며 답을 기다리는 기존 연락도 없을 때만 한 번 물어보세요.";
@@ -115,11 +123,11 @@ function issuesFor(input,data){
   const issues={},seen=new Set();
   for(const key of all){
     const d=data[key],door=doors.includes(key),card=input.cards.find(c=>c.position===key);
-    if(!valid(d?.spoken,door?95:key==="summary"?30:50,door?240:key==="summary"?145:key==="connection"?360:260)||
-      (key!=="summary"&&!valid(d.qr,door?260:100,door?720:650))){
+    if(!valid(d?.spoken,door?95:key==="summary"?30:50,Infinity)||
+      (key!=="summary"&&!valid(d.qr,door?260:100,Infinity))){
       issues[key]="length_outside_target";continue;
     }
-    if(door&&(d.id!==key||!valid(d.when,10,125)||!valid(d.tradeoff,15,135))){
+    if(door&&(d.id!==key||!valid(d.when,10,Infinity)||!valid(d.tradeoff,15,Infinity))){
       issues[key]="missing_sections";continue;
     }
     if(card&&(d.id!==card.id||d.reversed!==card.reversed||[d.spoken,d.qr].some(s=>
@@ -136,18 +144,8 @@ function issuesFor(input,data){
   }
   if(Object.keys(issues).length)return issues;
   const contact=contactIssues(input,data);if(Object.keys(contact).length)return contact;
-  // Test every possible customer path, never the sum of three mutually exclusive endings.
-  for(const field of ["spoken","qr"]){
-    const n=k=>(data[k][field]??data[k].spoken).trim().length;
-    const base=roles.reduce((sum,k)=>sum+n(k),0)+(field==="qr"&&isReunionContact(input)?contactSafetyNote.length+2:0);
-    const [min,max]=field==="spoken"?[1100,1450]:[1575,2950];
-    const failed=doors.filter(k=>{
-      const total=base+n(k)+(field==="qr"?data[k].when.length+data[k].tradeoff.length:0);
-      return total<min||total>max;
-    });
-    const targets=failed.length===3?roles.slice(1):failed;
-    for(const key of targets)issues[key]="length_outside_target";
-  }
+  // These totals are editorial targets rather than technical request bounds.
+  // The per-section substantive minimums and all grounding/boundary gates still apply.
   return issues;
 }
 function project(input,data){
@@ -157,7 +155,10 @@ function project(input,data){
     const {when,tradeoff,spoken,qr}=data[id];
     return {id,title,media,when,tradeoff,body:spoken.trim(),qrBody:[when,tradeoff,qr].map(t=>t.trim()).join("\n\n")};
   });
-  return {mode:"ai",editorialVersion:"card-answers-v3-live",qrAlternativesVersion:"all-three-v1",qualityWarnings:advisoryWarnings(data),tarotQuestion:{id:input.questionId,title:input.question},
+  const qualityWarnings=advisoryWarnings(data);
+  const qrBase=roles.reduce((sum,k)=>sum+(data[k].qr??data[k].spoken).trim().length,0)+(isReunionContact(input)?contactSafetyNote.length+2:0);
+  for(const k of doors){const chars=qrBase+data[k].qr.trim().length+data[k].when.length+data[k].tradeoff.length;if(chars<1575||chars>2950)qualityWarnings.push({section:k,code:"qr_path_outside_advisory",chars});}
+  return {mode:"ai",editorialVersion:"card-answers-v3-live",qrAlternativesVersion:"all-three-v1",qualityWarnings,tarotQuestion:{id:input.questionId,title:input.question},
     sections,tarotEndings,overview:{hook:sections[0].body,opportunity:data.direction.spoken,
       caution:data.caution.spoken,closing:data.advice.spoken}};
 }
@@ -262,6 +263,20 @@ export function tarotOpusRequest(prepared){
 export function validateTarotOpus(prepared,data){
  const input=liveTarotInput(prepared),schema=obj(Object.fromEntries(all.map(k=>[k,unit(input,k)])));
  if(!data||Array.isArray(data)||Object.keys(data).length!==all.length||all.some(k=>!Object.hasOwn(data,k)))throw Error("missing_sections");
+ if(Buffer.byteLength(JSON.stringify(data),"utf8")>1024*1024)throw Error("response_token_limit");
  for(const k of all){const d=data[k],required=schema.properties[k].required;if(!d||typeof d!=="object"||Array.isArray(d)||Object.keys(d).length!==required.length||required.some(x=>!Object.hasOwn(d,x)))throw Error("missing_sections");}
- const issues=issuesFor(input,data);if(Object.keys(issues).length)throw Object.assign(Error(Object.values(issues)[0]),{sectionKeys:Object.keys(issues),validationIssues:issues});return project(input,data);
+ const issues=issuesFor(input,data);if(Object.keys(issues).length)throw Object.assign(Error(Object.values(issues)[0]),{sectionKeys:Object.keys(issues),validationIssues:issues});
+ const report=project(input,data);
+ // Current voice service has a true local request allowlist size of 700 chars.
+ // Page full common text first; summary opening and selected ending are atomic.
+ const result={type:"tarot",report,cards:input.cards};
+ const scenes=consultationScenes(result);
+ const scripts=scenes.map(vettedJourneyScene).filter(x=>x&&!x.clip&&!x.finale).map(x=>[x.bridge,x.text].filter(Boolean).join(" ")).filter(Boolean);
+ const max=bomisoriUsageLimits.scene;
+ const technical=[...scripts,report.sections[0].body,...report.tarotEndings.map(x=>x.body)];
+ if(technical.some(x=>Array.from(x).length>max))throw Error("tarot_voice_request_too_large");
+ // No silent omission: every section's full text must survive its exact Opus page plan.
+ const normalizedSpace=x=>String(x??"").replace(/\s+/gu," ").trim();
+ for(const section of report.sections){const actual=scenes.filter(x=>x.key?.startsWith(section.key+"-")&&/^\d+$/u.test(x.key.slice(section.key.length+1))).map(x=>x.text).join(" ");if(normalizedSpace(actual)!==normalizedSpace(section.body)||normalizedSpace(opusTarotPages(section.body).join(" "))!==normalizedSpace(section.body))throw Error("missing_sections");}
+ return report;
 }

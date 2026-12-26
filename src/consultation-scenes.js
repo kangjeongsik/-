@@ -91,6 +91,30 @@ export function narrationUnits(body){
   }
   return result;
 }
+// Opus-only full playback: page breaks are presentation, never editorial deletion.
+// Preserve every sentence/word in order (normalizing whitespace only). Long sentences
+// are divided at word boundaries, with no truncation or similarity-based omission.
+export const opusTarotPageTarget=260;
+export function opusTarotPages(body){
+ const full=String(body??"").replace(/\s+/gu," ").trim();
+ if(!full)return [];
+ const words=full.split(" "),pages=[];
+ // Prefer a real sentence boundary, but split only at whitespace that actually
+ // exists in the original. Adjacent punctuation and quoted phrases stay intact.
+ for(let start=0;start<words.length;){
+  let end=start,size=0,lastSentence=-1;
+  for(;end<words.length;end++){
+   const next=Array.from(words[end]).length+(end>start?1:0);
+   if(end>start&&size+next>opusTarotPageTarget)break;
+   size+=next;
+   if(/[.!?…]["'”’)]*$/u.test(words[end]))lastSentence=end+1;
+  }
+  if(end<words.length&&lastSentence>start)end=lastSentence;
+  if(end===start)end=start+1;
+  pages.push(words.slice(start,end).join(" "));start=end;
+ }
+ return pages;
+}
 function excerpts(body,limit,maxLength=170,used=[],completeQuotes=true){
   const sentences=completeQuotes?narrationUnits(body):readingBlocks(body??"").flatMap(({body})=>Array.from(sentenceBreak.segment(body),({segment})=>segment))
     .map(text=>text.replace(/\s+/gu," ").trim()).filter(Boolean);
@@ -316,6 +340,7 @@ export function consultationScenes(result,firstDoor){
   const actor=premium?explorerMedia(result.charts?.[0]?.gender):null;
   const liveTarot=type==="tarot"&&report.editorialVersion==="card-answers-v3-live";
   const previewTarot=type==="tarot"&&report.editorialVersion==="card-answers-v3-preview";
+  const fullOpusTarot=liveTarot&&report.qrAlternativesVersion==="all-three-v1";
   const expandedTarot=liveTarot||previewTarot||type==="tarot"&&report.editorialVersion==="card-answers-v2";
   const chapters=premium?journeyOrder(firstDoor).map(id=>id==="career"?{id,sections:["career"],art:"reveal/major-7.webp"}:
     id==="prosperity"?{...chronicleChapters.find(chapter=>chapter.id===id),sections:["wealth"]}:
@@ -340,7 +365,7 @@ export function consultationScenes(result,firstDoor){
     const focused=dialogue?coupleHighlights(selected,lastWord):premium&&id==="present"?[]:
       premium&&id==="bonds"?selected.filter(section=>section.key==="love"||section.key==="benefactors"):selected;
     const opening=focused.slice(0,premium&&id!=="bonds"?1:type==="annual"||type==="couple"?3:2).flatMap(section=>(
-      expandedTarot&&/^(past|present|direction)$/u.test(section.key)
+      fullOpusTarot?opusTarotPages(section.body):expandedTarot&&/^(past|present|direction)$/u.test(section.key)
         ?readingBlocks(section.body).flatMap(({body})=>excerpts(body,Infinity,160,[],false))
         :premium&&compactPremium(result)&&((id==="summary"&&section.key==="summary")||(id==="strength"&&section.key==="blessings")||(id==="seasons"&&section.key==="past"))
           ?threeParagraphPlayback(section.body,shown,{brief:id==="strength"||id==="seasons",film:shortFilm,fallback:section.headline})
