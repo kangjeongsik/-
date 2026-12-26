@@ -165,6 +165,7 @@
 .consultation-opening[data-premium] .consultation-opening-copy:not([data-opening]){animation:film-rise 2.4s ease-out both}
 .consultation-film[data-premium] .premium-outgoing{position:absolute;inset:0;background-size:cover;background-position:center;pointer-events:none;animation:premium-fade-out .85s ease-in-out both}
 .adventure-arrival[data-premium] .premium-outgoing{z-index:1}
+.adventure-arrival[data-premium] video[data-ready=false]{animation:none}
 .adventure-arrival[data-premium] video[data-ready=true]{animation:film-fade .75s ease both}
 @keyframes premium-fade-out{to{opacity:0}}
 .continuity-film[data-premium] .premium-scene-link{margin:0 auto .65em;color:#ead2aa;font-size:clamp(.9rem,2.4cqw,1.35rem);line-height:1.4}

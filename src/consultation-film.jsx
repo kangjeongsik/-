@@ -186,7 +186,7 @@ function Arrival({scene,complete,music,volume,premium,outgoing,controls}){
     return <JourneyRouteTransition scene={scene} direction={scene.fallbackDirection} controls={controls}/>;
   return <main className="consultation-film adventure-arrival" data-premium={premium||undefined} data-cinema-video-visible={videoVisible||undefined} data-phase={mediaState==="error"?"fallback":finished?"transition":scene.phase??"arrival"} aria-label={scene.title+" 진입"}>
     {controls}
-    {!videoVisible&&poster&&<div className="adventure-poster" style={{backgroundImage:`url("${poster}")`}}/>}
+    {(!videoVisible||premium)&&poster&&<div className="adventure-poster" style={{backgroundImage:`url("${poster}")`}}/>}
     {mediaState!=="error"&&<video data-cinema-fit="cover" ref={player} src={scene.source??videoSource(scene.clip)} poster={poster} autoPlay playsInline muted preload="auto"
       data-ready={videoVisible}
       onPlaying={()=>{setMediaState("playing");setStarted(true);}} onWaiting={()=>{if(!finished)setMediaState("loading");}}

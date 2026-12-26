@@ -35,7 +35,8 @@ main[data-cinema-video-visible="true"] > video[data-cinema-fit="cover"] {
   opacity:1;
   visibility:visible;
 }
-.adventure-arrival[data-premium][data-cinema-video-visible="true"] > video[data-ready="true"] { animation:none; }
+.adventure-arrival[data-premium][data-cinema-video-visible="true"] > video[data-ready="true"] { animation:film-fade .75s ease both; }
+@media(prefers-reduced-motion:reduce){.adventure-arrival[data-premium][data-cinema-video-visible="true"] > video[data-ready="true"] { animation:none; }}
 .couple-cinema:not([data-cinema-video-visible="true"]) > video[data-cinema-fit="cover"] { visibility:hidden; }
 .couple-cinema[data-cinema-video-visible="true"]::after { content:none; }
 .couple-cinema[data-cinema-video-visible="true"] .couple-scene-copy { background:none; }
