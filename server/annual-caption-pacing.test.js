@@ -10,10 +10,12 @@ test('long unspaced Korean text and emoji preserve graphemes',()=>{const t='가�
 test('caption prefers clause boundaries and never isolates a possessive phrase or renders a blank whitespace page',()=>{
  const text='계획을 세울 때에는 지금 맡고 있는 일과 주변의 변화가 어떤 관계인지 함께 살펴보세요. 중요한 결정을 앞둔 시기에는 건강을 먼저 챙기세요.';
  const pages=annualCaptionPages(text);assert.equal(pages.join(''),text);
- assert(pages[0].trim().endsWith('때에는'));
+ assert.equal(pages.slice(0,2).join(''),text.slice(0,text.indexOf('.')+1)); // longer sentence displayed as the requested two paired pages
  assert(!pages.some(page=>page.trimEnd().endsWith('주변의')));
  assert(pages.every(page=>Array.from(page).length<=40));
  const spaced=' '.repeat(100)+text+' '.repeat(100),p=annualCaptionPages(spaced);assert(p.every(page=>page.trim()));assert.equal(p.join(''),spaced);
 });
 
 test('caption line wrapping keeps a possessive with its noun without changing words',()=>{const text='주변의 변화가 어떤 관계인지';const display=annualCaptionDisplay(text);assert(display.includes('주변의\u00a0변화가'));assert(display.includes('어떤\u00a0관계인지'));assert.equal(display.replaceAll('\u00a0',' '),text);});
+
+test("short sentence is one beat and long sentence fits two without rewriting",()=>{const short="오늘은 쉬어도 좋아요.";assert.deepEqual(annualCaptionPages(short),[short]);const long="계획을 세울 때에는 지금 맡고 있는 일과 주변의 변화가 어떤 관계인지 함께 살펴보세요.";const pages=annualCaptionPages(long);assert.equal(pages.length,2);assert.equal(pages.join(""),long);assert(!pages[0].trimEnd().endsWith("주변의"));});
