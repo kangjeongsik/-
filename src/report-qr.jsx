@@ -92,8 +92,8 @@ export function ReportQrDialog({result,allowLan,close,certificate=false,privateD
     window.dispatchEvent(new Event("fortune-qr-open"));
     return ()=>window.dispatchEvent(new Event("fortune-qr-close"));
   },[]);
-  return <dialog ref={ref} className="fortune-keyboard fortune-qr" onCancel={e=>{e.preventDefault();close();}}>
-    <h2>{privateDetail?"개인 상담 전문 받기":certificate?"휴대폰으로 인연 증서 받기":"휴대폰으로 결과 받기"}</h2>
+  return <dialog ref={ref} aria-labelledby="qr-receive-heading" className="fortune-keyboard fortune-qr" onCancel={e=>{e.preventDefault();close();}}>
+    <h2 id="qr-receive-heading">{privateDetail?"개인 상담 전문 받기":certificate?"휴대폰으로 인연 증서 받기":"휴대폰으로 결과 받기"}</h2>
     <p>{localOnly?"개발용 QR입니다. 이 PC에서만 열립니다.":privateDetail?"두 사람의 상세 상담이 포함된 개인 링크입니다. 보관기간 내 링크를 가진 사람이 열 수 있으므로 공개 공유에 사용하지 마세요.":
       certificate?"카메라로 QR을 스캔하고 증서를 이미지로 저장하세요. 링크를 가진 사람은 보관기간 동안 두 사람의 애칭이 담긴 증서를 열 수 있습니다.":
         "카메라로 QR을 스캔하세요. 링크를 가진 사람은 보관기간 동안 결과를 열 수 있습니다."}</p>

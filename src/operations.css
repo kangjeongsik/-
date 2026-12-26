@@ -109,3 +109,28 @@
 @media(max-width:680px){
   .ops-shell table[aria-label="정산 거래"] .ops-inline button{min-height:44px}
 }
+
+.ops-record-tools{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-block:12px}
+.ops-shell .ops-drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(390px,100%);height:100dvh;max-height:100dvh;max-width:100%;box-sizing:border-box;padding:20px 18px max(24px,env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain;border:0;background:white;color:#18334c}
+.ops-drawer::backdrop{background:#142d4466}
+.ops-shell .ops-drawer .ops-filters{display:grid;grid-template-columns:minmax(0,1fr);margin-block:18px}
+.ops-shell .ops-drawer :is(input,select,button),.ops-record-tools button{min-height:44px;font-size:16px;max-width:100%;box-sizing:border-box}
+#record-help{max-width:min(320px,78vw);border:1px solid #a8bbce;padding:18px;border-radius:14px;color:#18334c;background:white;line-height:1.6}
+.ops-toast{position:fixed;bottom:max(20px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);padding:10px 16px;background:#14344d;color:white;border-radius:12px;pointer-events:none;z-index:12;width:max-content;max-width:90vw}
+@media(max-width:680px){
+.ops-shell .ops-record-list table[aria-label]{display:block;min-width:0;width:100%}
+.ops-record-list :is(thead,tbody){display:block}
+.ops-record-list thead tr{display:flex;overflow:auto}
+.ops-record-list thead th{flex:none}
+.ops-record-list tbody tr{display:block;border:1px solid #cddaea;border-radius:12px;padding:8px;margin:10px 0}
+.ops-shell .ops-record-list table[aria-label] td[data-heading]{display:grid;grid-template-columns:6.2em minmax(0,1fr);gap:6px;white-space:normal;overflow-wrap:anywhere;text-align:right;padding:7px;align-items:center}
+.ops-record-list td[data-heading]::before{content:attr(data-heading);color:#435b71;text-align:left;font-weight:600}
+.ops-shell .ops-record-list table[aria-label] .ops-inline{flex-wrap:wrap;width:auto;justify-content:flex-end}
+}
+
+.ops-shell dialog.ops-check{box-sizing:border-box;width:min(90vw,380px);padding:20px;border:0;border-radius:16px;white-space:normal;overflow-wrap:anywhere;text-align:left;color:#14344d}
+.ops-check::backdrop{background:#142d4466}
+.ops-shell dialog.ops-check button{margin:4px;min-height:44px}
+
+.ops-tip [role=tooltip]{position:fixed;left:50%;bottom:10vh;transform:translateX(-50%);z-index:20;box-sizing:border-box;width:min(320px,88vw);background:#14344d;color:white;padding:14px;border-radius:10px}
+@media(max-width:680px){.ops-shell .ops-record-list table[aria-label] th button{min-height:44px}}

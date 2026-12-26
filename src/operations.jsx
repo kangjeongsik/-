@@ -59,18 +59,18 @@ function download(rows,settlement){
   const link=document.createElement("a");link.href=url;link.download=settlement?"fortune-settlement.csv":"fortune-sales.csv";link.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-function Table({columns,rows,label}){
+function Table({columns,rows,label,compact=false}){
   const [sort,setSort]=useState(null);
   const values=sort?[...rows].sort((a,b)=>{
     const x=a[sort.key],y=b[sort.key];
     if(x==null||y==null)return x==null?(y==null?0:1):-1;
     return sort.direction*(typeof x==="number"&&typeof y==="number"?x-y:String(x).localeCompare(String(y),"ko",{numeric:true}));
   }):rows;
-  return <div className="ops-table-scroll"><table aria-label={label}><thead><tr>
+  return <div className={"ops-table-scroll"+(compact?" ops-record-list":"")}><table role="table" aria-label={label}><thead><tr role="row">
     {columns.map(([title,key])=><th key={key} scope="col" aria-sort={sort?.key===key?sort.direction===1?"ascending":"descending":"none"}>
       <button type="button" onClick={()=>setSort({key,direction:sort?.key===key?-sort.direction:1})}>{title}<span aria-hidden="true">{sort?.key===key?sort.direction===1?" ↑":" ↓":" ↕"}</span></button></th>)}
   </tr></thead><tbody>
-    {values.map((row,index)=><tr key={row.orderId??row.key??index}>{columns.map(([,key,format])=><td key={key}>{format?format(row[key],row):row[key]??"—"}</td>)}</tr>)}
+    {values.map((row,index)=><tr role="row" key={row.orderId??row.key??index}>{columns.map(([heading,key,format])=><td role="cell" key={key} data-heading={compact?heading:undefined}>{format?format(row[key],row):row[key]??"—"}</td>)}</tr>)}
     {!values.length&&<tr><td colSpan={columns.length} className="ops-empty">조건에 맞는 기록이 없습니다.</td></tr>}
   </tbody></table></div>;
 }
@@ -151,9 +151,39 @@ function Select({label,values,value,onChange,disabled}){
   </select></label>;
 }
 const unique=(rows,key)=>[...new Set(rows.map(row=>row[key]).filter(Boolean))].sort();
+function RecordAction({action,row,disabled,apply,detail,reference}){
+  const box=React.useRef(null);
+  const prompt=action!=="schedule"&&action!=="simulate_refund";
+  return <>
+    <button type="button" disabled={disabled} onClick={()=>prompt?box.current.showModal():apply()}>{actions[action]}</button>
+    {prompt&&<dialog className="ops-check" ref={box} aria-label={actions[action]+" 확인"}>
+      <strong>{actions[action]} 처리를 진행할까요?</strong>
+      <p>{row.storeId} · {row.orderId}</p><p>{detail}</p>{reference&&<p>참조 {reference}</p>}
+      <button type="button" onClick={()=>box.current.close()}>돌아가기</button>
+      <button type="button" disabled={disabled} onClick={()=>{box.current.close();apply();}}>{actions[action]} 진행</button>
+    </dialog>}
+  </>;
+}
 function Records({data,settlement,request,run,busy,refresh,initialFilters}){
   const hq=data.role==="hq";
   const [filters,setFilters]=useState(()=>({...blankFilters,...initialFilters})),[ledger,setLedger]=useState(null);
+  const drawer=React.useRef(null);
+  const [tip,setTip]=useState(false);
+  const [mobile,setMobile]=useState(()=>!!window.matchMedia?.("(max-width:680px)").matches);
+  useEffect(()=>{
+    if(!window.matchMedia)return;
+    const media=window.matchMedia("(max-width:680px)");
+    const sync=()=>setMobile(media.matches);
+    media.addEventListener("change",sync);
+    return ()=>media.removeEventListener("change",sync);
+  },[]);
+  const useDrawer=hq&&mobile;
+  const [notice,setNotice]=useState(0);
+  useEffect(()=>{
+    if(!notice)return;
+    const timer=setTimeout(()=>setNotice(0),2500);
+    return ()=>clearTimeout(timer);
+  },[notice]);
   const [reference,setReference]=useState(""),[amount,setAmount]=useState("");
   const [refund,setRefund]=useState(""),[period,setPeriod]=useState({start:data.today,end:data.today,due:""});
   const all=data.transactions??[];
@@ -193,16 +223,29 @@ function Records({data,settlement,request,run,busy,refresh,initialFilters}){
       }
       options.push("invoice");
     }
-    return <div className="ops-inline">{options.map(action=><button key={action} type="button"
+    return <div className="ops-inline">{options.map(action=><RecordAction key={action} row={row} action={action} reference={reference} detail={action==="invoice"?"청구 "+usd(Number(amount)):action==="refund"?"환불 "+won(Number(refund)):action==="cancel"?"매출 "+won(row.amount):"정산 반영액 "+won(row.appliedShare)}
       disabled={busy||!["confirm","schedule"].includes(action)&&!reference||action==="confirm"&&row.storeShare==null||
         action==="invoice"&&amount===""||["refund","simulate_refund"].includes(action)&&!(Number(refund)>0)}
-      onClick={()=>act(action,row)}>{actions[action]}</button>)}</div>;
+      apply={()=>act(action,row)}/>)}</div>;
   }]);
   const applicable=value=>settlementAmount(real,value);
   return <>
     {settlement&&<Metrics items={[["정산 예정",won(applicable("pending"))],["확정",won(applicable("confirmed"))],["지급 완료",won(applicable("paid"))]]}/>}
     {!settlement&&<Metrics items={[["조회 매출",won(gross(real))],["조회 순매출",won(real.reduce((sum,row)=>sum+row.net,0))],["조회 건수",number(real.length)]]}/>}
-    <Panel title={settlement?"정산 거래":"판매 거래"} tools={<button type="button" onClick={()=>download(rows,settlement)} disabled={!rows.length}>CSV 다운로드</button>}>
+    <Panel title={settlement?"정산 거래":"판매 거래"} tools={<button type="button" title="현재 필터에 해당하는 거래만 저장합니다" onClick={()=>download(rows,settlement)} disabled={!rows.length}>CSV 다운로드</button>}>
+      {hq&&<div className="ops-record-tools">
+        {useDrawer&&<button type="button" aria-haspopup="dialog" onClick={()=>drawer.current.showModal()}>필터 · {Object.values(filters).filter(Boolean).length}</button>}
+        {"showPopover" in HTMLElement.prototype&&<button type="button" popovertarget="record-help">금액 안내</button>}
+        <span className="ops-tip"><button aria-label="CSV 도움말" aria-describedby="csv-tip" type="button" onBlur={()=>setTip(false)} onKeyDown={e=>{if(e.key==="Escape")setTip(false)}} onClick={()=>setTip(!tip)}>?</button>
+          <span role="tooltip" id="csv-tip" hidden={!tip}>현재 필터에 해당하는 거래만 저장합니다. 모의 거래도 포함합니다.</span>
+        </span>
+        <aside id="record-help" popover="auto">조회 합계는 모의 거래를 제외합니다. 순매출은 환불·취소 금액을 뺀 값입니다.{settlement&&" 정산 합계는 정산 반영액 기준입니다."}</aside>
+        <span role="status">표시 {rows.length}건{rows.length!==real.length&&" · 모의 "+(rows.length-real.length)+"건 포함"}</span>
+        <small style={{overflowWrap:"anywhere"}}>{[filters.store,filters.device,filters.product&&productLabel(filters.product),states[filters.status],filters.start&&filters.start+"부터",filters.end&&filters.end+"까지",filters.search&&"검색 "+filters.search].filter(Boolean).join(" · ")}</small>
+        <span role="status">{notice>0&&<span className="ops-toast">필터를 초기화했습니다.</span>}</span>
+      </div>}
+      {React.createElement(useDrawer?"dialog":"div",useDrawer?{ref:drawer,className:"ops-drawer","aria-label":"거래 필터"}:{},<>
+      {useDrawer&&<button type="button" onClick={()=>drawer.current.close()}>필터 닫기</button>}
       <div className="ops-filters">
         <label>검색<input value={filters.search} onChange={e=>change("search",e.target.value)} placeholder="상품, 매장, 기기"/></label>
         <label>시작일<input type="date" value={filters.start} onChange={e=>change("start",e.target.value)}/></label>
@@ -214,8 +257,10 @@ function Records({data,settlement,request,run,busy,refresh,initialFilters}){
           setFilters(current=>({...current,store:value,device:""}));
           if(settlement&&value)void run(()=>load(value));
         }}/>}
-        <button type="button" onClick={()=>{setFilters(blankFilters);setLedger(null);}}>필터 초기화</button>
+        <button type="button" onClick={()=>{setFilters(blankFilters);setLedger(null);if(hq){drawer.current?.close();setNotice(Date.now());}}}>필터 초기화</button>
       </div>
+      {useDrawer&&<button type="button" disabled={busy} className="ops-primary" onClick={()=>drawer.current.close()}>{rows.length}건 보기</button>}
+      </>)}
       {settlement&&hq&&filters.store&&<div className="ops-filters">
         <label>기록 참조 번호<input value={reference} onChange={e=>setReference(e.target.value)}/></label>
         <label>공급자 청구액 (USD)<input type="number" min="0" step="any" value={amount} onChange={e=>setAmount(e.target.value)}/></label>
@@ -223,7 +268,7 @@ function Records({data,settlement,request,run,busy,refresh,initialFilters}){
         {[["start","정산 시작일"],["end","정산 종료일"],["due","지급 예정일"]].map(([key,label])=><label key={key}>{label}
           <input type="date" value={period[key]} onChange={e=>setPeriod({...period,[key]:e.target.value})}/></label>)}
       </div>}
-      <Table label={settlement?"정산 거래":"판매 거래"} columns={columns} rows={rows}/>
+      <Table compact={hq} label={settlement?"정산 거래":"판매 거래"} columns={columns} rows={rows}/>
       {settlement&&<p className="ops-note">확정 또는 지급 이후 환불의 정산 조정 정책은 검토 중입니다.</p>}
     </Panel>
     {settlement&&hq&&ledger?.store===filters.store&&ledger?.projection?.length>0&&<Panel title="정산 조정 모의 계산">
