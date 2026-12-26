@@ -306,3 +306,6 @@
  .consultation-film[data-film-product="couple"]:has(.film-scene[data-theme="summary"]) .film-stage>.film-scene{justify-content:flex-start;padding-inline-start:clamp(45px,5vw,96px);box-sizing:border-box}
  .consultation-film[data-film-product="couple"]:has(.film-scene[data-theme="summary"]) .film-copy{width:min(100%,680px);text-align:left}
 }
+
+/* Keep active tarot narration status readable over bright floor artwork without shifting controls. */
+.consultation-film[data-film-product="tarot"] .film-controls .film-voice-source{color:#ffe6aa;background:#1b1220;border-radius:3px;box-shadow:0 0 0 5px #1b1220}

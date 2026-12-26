@@ -320,3 +320,8 @@
   .time-theater.time-consultation .time-doors button,
   .time-theater.time-consultation .time-copy .time-actions button{min-height:48px;font-size:17px}
 }
+
+/* Portrait kiosk category, distinct from the consultation title and subtitle. */
+@media(max-aspect-ratio:1/1) and (min-width:601px){
+  .time-theater.time-consultation:not([data-annual-cue="closing"]):not([data-annual-cue="remembrance"]) .time-copy[data-caption-active="true"] .time-kicker{font-size:24px;line-height:1.2}
+}
