@@ -1806,7 +1806,14 @@ function startLocalSharing(){
   bind(port);
  });
 }
-app.use((err,req,res,next)=>{console.error("[STORAGE/ROUTE ERROR]",err.code||err.name||"route_error");if(!res.headersSent)res.status(503).json({ok:false,error:"서버 저장소 오류. 관리자에게 문의하세요."})});
+app.use((err,req,res,next)=>{
+ // Express decodes wildcard parameters before our SPA can handle a malformed QR URL.
+ // Only an invalid public view navigation may recover the same existing SPA; no API route changes.
+ if(err instanceof URIError&&!res.headersSent&&["GET","HEAD"].includes(req.method)&&req.path.startsWith("/view/")&&fs.existsSync(path.join(distPath,"index.html"))){
+   res.set({"Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex, nofollow"});
+   return res.sendFile(path.join(distPath,"index.html"));
+ }
+ console.error("[STORAGE/ROUTE ERROR]",err.code||err.name||"route_error");if(!res.headersSent)res.status(503).json({ok:false,error:"서버 저장소 오류. 관리자에게 문의하세요."})});
 async function start(){
  if(localReports&&pool)throw new Error("Local report server cannot use DATABASE_URL");
  const reconcileOrder=process.env.FORTUNE_RECONCILE_PHOTO_ORDER;
