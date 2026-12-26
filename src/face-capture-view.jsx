@@ -22,13 +22,14 @@ const guidance={
   lock:"지금 자세를 유지해 주세요.", sample:"여러 장을 확인해 가장 선명한 사진을 고르고 있습니다.",
   review:"이마·눈·턱이 잘 보이고 흔들림이 없는지 확인해 주세요."
 };
+function FaceProviderNotice(){return <p>분석 시작을 선택하면 정면 사진 한 장이 AI 공급자에게 전송됩니다. Opus 분석은 Anthropic, 기존 방식은 OpenAI를 사용합니다. Anthropic 표준 API는 사진을 포함한 입력 데이터를 최대 30일 보관할 수 있으며, 공급자별 정책이 적용됩니다. <a href="https://platform.claude.com/docs/en/models/opus-5-6/overview" target="_blank" rel="noreferrer">Anthropic 안내</a> · <a href="https://developers.openai.com/api/docs/guides/your-data" target="_blank" rel="noreferrer">OpenAI 정책</a></p>}
 function FaceConsent({diagnostic,rehearsalExample,offer,checked,setChecked}){
   return <div className="face-capture-consent">
     <div className="face-capture-policy">
       <b>사진 사용 안내</b>
       {rehearsalExample?<p>이 테스트에서 찍은 사진은 전송되지 않으며 결과는 가상 사례로 보여 드려요.</p>:diagnostic?<p>장비 점검용 사진은 이 화면에서만 확인합니다.</p>:<>
         <p>사진은 FORTUNE에 저장하지 않으며 QR·PDF에는 풀이만 담습니다.</p>
-        <p>촬영 후 <b>분석 시작</b>을 눌러야 정면 사진 한 장이 OpenAI로 전송됩니다. <a href="https://developers.openai.com/api/docs/guides/your-data" target="_blank" rel="noreferrer">공급자 정책</a></p>
+        <FaceProviderNotice/>
       </>}
     </div>
     {offer&&<label className="face-capture-portrait">
@@ -88,6 +89,7 @@ export function FaceCaptureView({consent,ready,cameraFailed,tracking,image,aspec
         {!consent&&(!ageGate||facePhotoAllowed(faceAudience))&&<FaceConsent diagnostic={diagnostic} rehearsalExample={rehearsalExample} offer={portraitOffered&&!rehearsalExample} checked={portraitConsent} setChecked={setPortraitConsent}/>}
 
         {image&&onAnalyze&&canAnalyze&&!diagnostic&&(offerFaceTransform||transformPanel)&&faceAudience==="adult"&&<FaceTransformConsent value={offerFaceTransform?faceTransform:null} onChange={onFaceTransform} busy={busy} status={offerFaceTransform?"ready":transformPanel} reason={transformReason} onRetry={onTransformRetry}/>}
+        {image&&!diagnostic&&!rehearsalExample&&<div className="face-capture-policy"><FaceProviderNotice/></div>}
         {image&&readinessText&&<p className="face-capture-readiness" role="status">{readinessText}</p>}
         {!consent&&ageGate&&facePhotoAllowed(faceAudience)&&<label className="face-capture-portrait"><input type="checkbox" checked={photoConsent} onChange={event=>setPhotoConsent(event.target.checked)}/><span>얼굴 사진 수집·이용 및 안내된 AI 분석을 위한 처리에 동의합니다.</span></label>}
         <div className="face-capture-actions">
