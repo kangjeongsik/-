@@ -99,3 +99,13 @@
   .ops-pos-card strong{font-size:clamp(14px,4.8vw,22px)}
   .ops-pos-card span,.ops-pos-card small{font-size:12px}
 }
+
+/* Settlement records: keep the existing horizontal table scroll and a single action row. */
+.ops-shell table[aria-label="정산 거래"]{width:max-content;min-width:100%}
+.ops-shell table[aria-label="정산 거래"] td{padding:5px 6px}
+.ops-shell table[aria-label="정산 거래"] th button{padding:6px 7px;white-space:nowrap}
+.ops-shell table[aria-label="정산 거래"] .ops-inline{flex-wrap:nowrap;align-items:center;gap:4px;width:max-content}
+.ops-shell table[aria-label="정산 거래"] .ops-inline button{flex:0 0 auto;min-width:44px;min-height:36px;padding:4px 7px;white-space:nowrap}
+@media(max-width:680px){
+  .ops-shell table[aria-label="정산 거래"] .ops-inline button{min-height:44px}
+}
