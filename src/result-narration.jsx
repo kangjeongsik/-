@@ -6,7 +6,7 @@ import {bomisoriScriptPages,bomisoriSceneCharacterLimit,startBomisoriSequence} f
 export function useResultNarration({order,result,premium,sceneVoice=false,preferBrandVoice=false,enabled,volume,rate,onActive,beforePlay}){
   const [state,setState]=useState("idle");
   const [sceneId,setSceneId]=useState(null);
-  const progressTimer=useRef(null);
+  const progressTimer=useRef(null),remotePaused=useRef(false),remoteIntent=useRef(0),remoteAttempt=useRef(0);
   const [fallback,setFallback]=useState(false);
   const audio=useRef(null);
   const objectUrl=useRef(null);
@@ -36,7 +36,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     if(id===token.current)sceneFinished.current?.();
   }
   const stop=()=>{
-    token.current++;
+    token.current++;remotePaused.current=false;remoteIntent.current++;
   failedAnnualClip.current=null;
     clearTimeout(progressTimer.current);progressTimer.current=null;
     setSceneId(null);sceneFinished.current=null;
@@ -102,31 +102,31 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     let started=false,finished=false,usedRecovery=false,lastPosition=-1;
     const current=()=>id===token.current&&!finished;
     const disarm=()=>{clearTimeout(progressTimer.current);progressTimer.current=null;};
-    const fail=()=>{if(current()){disarm();finished=true;player.pause();onActive(false);setState("unavailable");}};
+    const fail=()=>{if(current()&&!remotePaused.current){disarm();finished=true;player.pause();onActive(false);setState("unavailable");}};
     async function recover(){
-      if(usedRecovery||!current())return false;
-      usedRecovery=true;disarm();onActive(false);setState("loading");
+      if(usedRecovery||!current()||remotePaused.current)return false;
+      usedRecovery=true;const intent=remoteIntent.current;disarm();onActive(false);setState("loading");
       await new Promise(resolve=>setTimeout(resolve,360));
-      if(!current())return true;
-      arm();await player.play();return true;
+      if(!current()||remotePaused.current||intent!==remoteIntent.current)return true;
+      const attempt=++remoteAttempt.current;arm();try{await player.play();}catch(error){if(!current()||remotePaused.current||intent!==remoteIntent.current||attempt!==remoteAttempt.current)return true;throw error;}return true;
     }
     function stall(){
-      if(!current())return;
+      if(!current()||remotePaused.current)return;
       player.pause();
-      void recover().then(ok=>{if(!ok)fail();},fail);
+      const intent=remoteIntent.current,onFailure=()=>{if(intent===remoteIntent.current)fail();};void recover().then(ok=>{if(!ok)onFailure();},onFailure);
     }
-    function arm(){if(current()&&progressTimer.current===null)progressTimer.current=setTimeout(stall,8500);}
-    player.onplaying=()=>{if(current()){started=true;disarm();onActive(true);setState("playing");if(watchProgress){lastPosition=player.currentTime;arm();}}};
+    function arm(){if(current()&&!remotePaused.current&&progressTimer.current===null)progressTimer.current=setTimeout(stall,8500);}
+    player.onplaying=()=>{if(current()&&remotePaused.current){player.pause();return;}if(current()){started=true;disarm();onActive(true);setState("playing");if(watchProgress){lastPosition=player.currentTime;arm();}}};
     player.ontimeupdate=watchProgress?()=>{
-      if(!current()||!started||player.paused||player.currentTime<=lastPosition)return;
+      if(!current()||remotePaused.current||!started||player.paused||player.currentTime<=lastPosition)return;
       lastPosition=player.currentTime;disarm();arm();
     }:null;
     player.onwaiting=arm;player.onstalled=arm;player.onerror=fail;
-    player.onended=()=>{if(current()){if(!started){fail();return;}finished=true;disarm();onActive(false);setState("ended");finishScene(id);}};
+    player.onended=()=>{if(current()&&!remotePaused.current){if(!started){fail();return;}finished=true;disarm();onActive(false);setState("ended");finishScene(id);}};
     if(player.src!==url)player.src=url;
-    player.volume=volume;player.playbackRate=playbackRate;arm();
+    player.volume=volume;player.playbackRate=playbackRate;const initialIntent=remoteIntent.current,initialAttempt=++remoteAttempt.current;arm();
     try{await player.play();}
-    catch(error){try{if(await recover())return;}catch{}if(current()){finished=true;disarm();}throw error;}
+    catch(error){if(!current()||remotePaused.current||initialIntent!==remoteIntent.current||initialAttempt!==remoteAttempt.current)return;try{if(await recover())return;}catch{}if(!current()||remotePaused.current||initialIntent!==remoteIntent.current)return;if(current()){finished=true;disarm();}throw error;}
   }
 
   async function playDecoded(blob,id,{cue=null,allowRetry=true}={}){
@@ -307,8 +307,11 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     if(!enabled||state==="loading")return;
     if(state==="paused"){
       if(currentMode.current==="remote"&&audio.current){
-        const id=token.current;
-        void audio.current.play().catch(()=>{if(id===token.current){onActive(false);setState("unavailable");}});
+        if(!remotePaused.current)return;
+        const id=token.current,player=audio.current;remotePaused.current=false;
+        const intent=++remoteIntent.current,attempt=++remoteAttempt.current;
+        setState("loading");player.onwaiting?.();
+        void player.play().catch(()=>{if(id===token.current&&intent===remoteIntent.current&&attempt===remoteAttempt.current&&!remotePaused.current){remoteIntent.current++;clearTimeout(progressTimer.current);progressTimer.current=null;player.pause();onActive(false);setState("unavailable");}});
       }else if(currentMode.current==="local")local.current?.resume();
       return;
     }
@@ -341,6 +344,9 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   function pause(){
     if(currentMode.current==="local"){local.current?.pause();return;}
     if(currentMode.current!=="remote"||!audio.current)return;
+    // A customer pause is not a stalled player. Cancel its watchdog and invalidate any delayed recovery.
+    remotePaused.current=true;remoteIntent.current++;
+    clearTimeout(progressTimer.current);progressTimer.current=null;
     audio.current.pause();
     onActive(false);
     setState("paused");
