@@ -11,6 +11,7 @@ const chapters={
     group("cards","세 카드의 이야기","과거와 현재, 앞으로의 가능성을 차례로 볼 수 있어요.",["past","present","direction","connection"]),
     group("choice","카드가 남기는 질문","마지막으로 카드가 건넨 질문과 조언을 읽어요.",["caution","advice","choice","choices","closing"]),
     group("ending","내가 선택한 문","상담에서 직접 고른 문에 담긴 메시지예요.",["selected-door"]),
+    group("alternative-endings","나머지 선택의 이야기","현장에서 듣지 않은 선택의 해석도 읽을 수 있어요.",[/^alternative-door-(advance|refine|pause)$/u]),
   ],
   couple:[
     group("people","두 사람의 성향","각자의 성향과 함께 있을 때의 특징을 읽어요.",["summary","first","second","elements","strengths"]),

@@ -3,7 +3,7 @@ import {overviewRows} from "./mobile-report-overview.js";
 
 const text=value=>typeof value==="string"?value.trim():"";
 const comparable=value=>text(value).normalize("NFKC").replace(/\s+/gu," ").trim();
-const tarotOrder=["summary","answer","past","present","direction","connection","caution","advice","choice","choices","closing","selected-door"];
+const tarotOrder=["summary","answer","past","present","direction","connection","caution","advice","choice","choices","closing","selected-door","alternative-door-advance","alternative-door-refine","alternative-door-pause"];
 const invitation="세 장을 따라, 지금 고를 수 있는 길을 찾아볼게요.";
 
 export function mobileReportStory(result){

@@ -30,6 +30,11 @@ export function projectTarotPublic(result,key=""){
  if(key&&!selected)return null;
  const sections=result.report.sections.map(({key,title,body,qrBody})=>({key,title,body:key==="summary"?body:qrBody||body}));
  if(selected?.qrBody)sections.push({key:"selected-door",title:"내가 선택한 길 · "+selected.title,body:selected.qrBody});
+ if(result.report.qrAlternativesVersion==="all-three-v1"){
+   const endings=result.report.tarotEndings;
+   if(!Array.isArray(endings)||endings.length!==3||new Set(endings.map(d=>d?.id)).size!==3||ids.some(id=>!endings.some(d=>d?.id===id&&typeof d.title==="string"&&d.title.trim()&&typeof d.qrBody==="string"&&d.qrBody.trim())))return null;
+   for(const id of ids){if(selected?.id===id)continue;const d=endings.find(v=>v.id===id);sections.push({key:"alternative-door-"+id,title:"다른 선택 · "+d.title,body:d.qrBody});}
+ }
  return {mode:result.report.mode,editorialVersion:tarotLiveEdition,tarotQuestion:result.report.tarotQuestion,sections};
 }
 export function tarotReceiptLimits(base,{paid=false}={}){

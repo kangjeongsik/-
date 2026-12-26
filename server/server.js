@@ -9,6 +9,7 @@ import {createVoiceMetadataCheck,paidVoiceConfigured} from "./paid-voice-readine
 import {facePhotoGatePassed} from "../src/face-age-gate.js";
 import {faceRetakeDetails} from "../src/face-analysis-status.js";
 import {createLiveTarot} from "./tarot-live.js";
+import {tarotOpusRequested,tarotOpusPaymentReady,tarotOpusAtPayment,tarotOpusForOrder,tarotOpusModel,tarotOpusPolicy,createOpusTarotReport,markTarotOpusDelivered} from "./tarot-opus-production.js";
 import {newTarotReceipt,projectTarotPublic,tarotLiveEdition,tarotLivePolicy,tarotReceiptLimits,tarotShareKeys,tarotStarter} from "./tarot-release.js";
 import express from "express";
 import {makeFaceTransform} from "./face-transform.js";
@@ -910,6 +911,8 @@ app.post("/api/payment/confirm",asyncRoute(async(q,s)=>{
      return {status:503,body:{ok:false,status:"AI_NOT_READY",message:"신년운세 분석 준비가 아직 완료되지 않았습니다. 결제되지 않았습니다."}};
    if(productKey==="premium"&&premiumOpusRequested()&&(!pool||!premiumOpusPaymentReady({ledger:await getData("aiBudget")??{},sales,policy:reportPolicy(cfg,"premium",orderId,false)})))
      return {status:503,body:{ok:false,status:"AI_NOT_READY",message:"프리미엄 상담 준비가 아직 완료되지 않았습니다. 결제되지 않았습니다."}};
+   if(productKey==="tarot"&&tarotOpusRequested()&&(!tarotLiveEnabled||!pool||!tarotOpusPaymentReady({ledger:await getData("aiBudget")??{},sales,policy:reportPolicy(cfg,"tarot",orderId,false)})))
+     return {status:503,body:{ok:false,status:"AI_NOT_READY",message:"타로 분석 준비가 완료되지 않았습니다."}};
    if(productKey==="couple"&&coupleOpusRequested()&&(!pool||!coupleOpusPaymentReady({ledger:await getData("aiBudget")??{},sales,policy:reportPolicy(cfg,"couple",orderId,false)})))
       return {status:503,body:{ok:false,status:"AI_NOT_READY",message:"궁합 상담 준비가 완료되지 않았습니다. 결제되지 않았습니다."}};
     const fxSnapshot=await orderCostFx(cfg);
@@ -921,7 +924,7 @@ app.post("/api/payment/confirm",asyncRoute(async(q,s)=>{
      reportModelAtPayment:productKey==="tarot"&&tarotLiveEnabled?tarotStarter:reportModel(cfg,productKey),
      ...(annualSonnetAtPayment(productKey)??{}),
      ...(coupleOpusAtPayment(productKey)??{}),
-     ...(productKey==="tarot"&&tarotLiveEnabled?{tarotPolicyAtPayment:tarotLivePolicy}:{}),
+     ...(productKey==="tarot"&&tarotLiveEnabled?(tarotOpusAtPayment(productKey)??{tarotPolicyAtPayment:tarotLivePolicy}):{}),
      ...(productKey==="premium"?(premiumOpusAtPayment(productKey)??{premiumPolicyAtPayment:premiumHybridPolicy}):{}),
      annualYear:productKey==="annual"?annualSaleYear(day,offer.annualMode):undefined,
      settlement:{...settlementSnapshot(amount,cfg.stores?.[configuredStore]?.contract,fxSnapshot.rate),...(fxSnapshot.rate?{fxSnapshot}:{})},
@@ -1136,7 +1139,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
      releaseReceipt=await claimPremiumReceipt("couple:"+orderId);
      if(!releaseReceipt)return s.status(409).json({code:"reading_in_progress"});
    }
-   if(kind==="tarot"&&sale?.tarotPolicyAtPayment===tarotLivePolicy){
+   if(kind==="tarot"&&[tarotLivePolicy,tarotOpusPolicy].includes(sale?.tarotPolicyAtPayment)){
     releaseReceipt=await claimPremiumReceipt("tarot:"+orderId);
     if(!releaseReceipt)return s.status(409).json({code:"reading_in_progress"});
   }
@@ -1151,6 +1154,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
         saved={...saved,detailToken:randomBytes(24).toString("hex")};
         await saveReport(saved);
       }
+      if(kind==="tarot"&&sale?.tarotPolicyAtPayment===tarotOpusPolicy)await budgetTransaction(ledger=>markTarotOpusDelivered(ledger,orderId)).catch(()=>console.error("[TAROT] delivery ledger pending"));
       return s.json(saved);
     }
     if(input===undefined)return s.status(404).json({code:"report_not_ready"});
@@ -1262,7 +1266,8 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     if(kind==="annual"&&progressive===true&&mode==="live")prepared.progressiveAnnual=true;
     if(kind==="premium"&&mode==="live")prepared.compactPremium=!saved?.draftVersion||[19,20].includes(saved.draftVersion);
   }catch{return s.status(400).json({code:"invalid_input"});}
-  const liveTarot=newTarotReceipt({kind,mode,prepared,sale,rehearsal,isolated:dev&&Boolean(isolatedDir)&&process.env.FORTUNE_TAROT_TEST_LIVE==="1",enabled:tarotLiveEnabled});
+  const opusTarot=tarotOpusForOrder({kind,mode,sale,rehearsal});
+  const liveTarot=opusTarot||newTarotReceipt({kind,mode,prepared,sale,rehearsal,isolated:dev&&Boolean(isolatedDir)&&process.env.FORTUNE_TAROT_TEST_LIVE==="1",enabled:tarotLiveEnabled});
   const hybrid=!opusPremium&&usePremiumHybrid({kind,mode,compact:prepared.compactPremium,saved,sale,rehearsal,isolated:dev&&Boolean(isolatedDir)});
   if(hybrid&&!dev&&!benchmark&&prepared.adaptation?.minor===false&&(!resume||saved.premiumSpokenFlow===premiumSpokenFlowVersion))
     prepared.premiumSpokenFlow=premiumSpokenFlowVersion;
@@ -1271,10 +1276,10 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
   const reportSettings=await readSettings();
    const sonnetAnnual=annualSonnetForOrder({kind,mode,sale,rehearsal,resume});
    const opusCouple=coupleOpusForOrder({kind,mode,sale,rehearsal,resume,staffValidation:rehearsal&&customerValidation&&!benchmark&&!scopedLocale});
-  const configured=opusCouple?coupleOpusModel:opusPremium?premiumOpusModel:sonnetAnnual?annualSonnetModel:rehearsal&&!customerValidation?resolveReportModel(reportSettings,kind,{local:true,environment:process.env.OPENAI_MODEL}):reportModel(reportSettings,kind);
-  const selected=opusCouple?coupleOpusModel:opusPremium?premiumOpusModel:sonnetAnnual?annualSonnetModel:liveTarot?tarotStarter:hybrid?premiumStarterModel:orderReportModel(kind==="premium"?premiumReportModel:configured,{paidModel:sale?.reportModelAtPayment,comparison});
+  const configured=opusTarot?tarotOpusModel:opusCouple?coupleOpusModel:opusPremium?premiumOpusModel:sonnetAnnual?annualSonnetModel:rehearsal&&!customerValidation?resolveReportModel(reportSettings,kind,{local:true,environment:process.env.OPENAI_MODEL}):reportModel(reportSettings,kind);
+  const selected=opusTarot?tarotOpusModel:opusCouple?coupleOpusModel:opusPremium?premiumOpusModel:sonnetAnnual?annualSonnetModel:liveTarot?tarotStarter:hybrid?premiumStarterModel:orderReportModel(kind==="premium"?premiumReportModel:configured,{paidModel:sale?.reportModelAtPayment,comparison});
   modelSelection={atPayment:sale?.reportModelAtPayment??null,atReading:configured,requested:selected};
-  if(!(dev&&mode==="demo")&&!sonnetAnnual&&!opusPremium&&!opusCouple&&!ai){
+  if(!(dev&&mode==="demo")&&!sonnetAnnual&&!opusPremium&&!opusCouple&&!opusTarot&&!ai){
     noteAi(kind,mode,"ai_key_missing");
     console.warn("[REPORT]",{version,port:PORT,orderId,kind,code:"ai_key_missing"});
     if(!dev&&!rehearsal)await recordReportAudit(orderId,"ai_key_missing",null,modelSelection);
@@ -1317,8 +1322,8 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     streamHeartbeat.unref();
     s.once("close",()=>clearInterval(streamHeartbeat));
   }
-  const standardPolicy=()=>liveTarot?tarotReceiptLimits(policyFor(reportSettings),{paid:Boolean(sale)}):policyFor(reportSettings);
-  const provider=mode==="live"&&!sonnetAnnual&&!opusPremium&&!opusCouple?guardedProvider(ai,budget,scopedLocale?foreignQaReadingPolicy(standardPolicy(),foreignQa,kind):standardPolicy()):null;
+  const standardPolicy=()=>liveTarot&&!opusTarot?tarotReceiptLimits(policyFor(reportSettings),{paid:Boolean(sale)}):policyFor(reportSettings);
+  const provider=mode==="live"&&!sonnetAnnual&&!opusPremium&&!opusCouple&&!opusTarot?guardedProvider(ai,budget,scopedLocale?foreignQaReadingPolicy(standardPolicy(),foreignQa,kind):standardPolicy()):null;
   async function hybridReport(){
     const checkpoint=resume?saved.draft:null;
     let journal=checkpoint?.journal??{};
@@ -1343,7 +1348,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     if(!outcome.report)throw Object.assign(Error(outcome.error),{code:outcome.error,reportUsage:usage});
     return {...outcome.report,usage};
   }
-  const report=dev&&mode==="demo"?demoReport(prepared):opusCouple?await createOpusCoupleReport({prepared,transaction:budgetTransaction,reserveTransaction:rehearsal?work=>withSalesLock(sales=>budgetTransaction(ledger=>reserveStaffCoupleOpus(ledger,sales,work))):budgetTransaction,policy:standardPolicy(),signal:AbortSignal.timeout(110000)}):opusPremium?await createOpusPremiumReport({prepared,transaction:budgetTransaction,reserveTransaction:rehearsal?work=>withSalesLock(sales=>budgetTransaction(ledger=>reserveStaffPremiumOpus(ledger,sales,work))):budgetTransaction,policy:standardPolicy(),signal:AbortSignal.timeout(110000),onOpening:async partial=>onCheckpoint({providerStarted:true},partial.sections,["identity"],partial)}):sonnetAnnual?await createSonnetAnnualReport({prepared,transaction:budget,policy:standardPolicy(),signal:AbortSignal.timeout(110000)}):hybrid?await hybridReport():liveTarot?
+  const report=dev&&mode==="demo"?demoReport(prepared):opusTarot?await createOpusTarotReport({prepared,transaction:budgetTransaction,policy:standardPolicy(),signal:AbortSignal.timeout(110000)}):opusCouple?await createOpusCoupleReport({prepared,transaction:budgetTransaction,reserveTransaction:rehearsal?work=>withSalesLock(sales=>budgetTransaction(ledger=>reserveStaffCoupleOpus(ledger,sales,work))):budgetTransaction,policy:standardPolicy(),signal:AbortSignal.timeout(110000)}):opusPremium?await createOpusPremiumReport({prepared,transaction:budgetTransaction,reserveTransaction:rehearsal?work=>withSalesLock(sales=>budgetTransaction(ledger=>reserveStaffPremiumOpus(ledger,sales,work))):budgetTransaction,policy:standardPolicy(),signal:AbortSignal.timeout(110000),onOpening:async partial=>onCheckpoint({providerStarted:true},partial.sections,["identity"],partial)}):sonnetAnnual?await createSonnetAnnualReport({prepared,transaction:budget,policy:standardPolicy(),signal:AbortSignal.timeout(110000)}):hybrid?await hybridReport():liveTarot?
     await createLiveTarot(provider,prepared,{withProviderSlot,reportFailure}):await createReport(
     provider,selected,prepared,
     {onCheckpoint,checkpoint:resume?saved.draft:undefined,premiumTimingSplit:kind==="premium"&&(rehearsal||process.env.FORTUNE_PREMIUM_TIMING_SPLIT==="1")});
@@ -1359,6 +1364,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
   }
   if(mode==="live")await saveReport(result);
   else localResultCache.store(result,reportRetentionDays(await readSettings()));
+  if(opusTarot)await budgetTransaction(ledger=>markTarotOpusDelivered(ledger,orderId));
   await finishTest(report);
   noteAi(kind,mode,null,report.usage);
   if(report.usage)console.info("[REPORT USAGE]",{version,port:PORT,orderId,kind,...report.usage});
@@ -1366,7 +1372,8 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
   if(s.headersSent)return s.end(JSON.stringify({result})+"\n");
   if(!s.destroyed)return s.json(result);
  }catch(e){
-  const reason=["photo_retake","palm_more_detail","invalid_input"].includes(e.message)?e.message:reportFailure(e);
+  const isOpusTarotReceipt=kind==="tarot"&&sale?.tarotPolicyAtPayment===tarotOpusPolicy;
+  const reason=isOpusTarotReceipt&&e.code==="ai_key_missing"?"ai_key_missing":["photo_retake","palm_more_detail","invalid_input"].includes(e.message)?e.message:reportFailure(e);
   const retake=faceRetakeDetails(kind,reason,e.retakeHint);
   noteAi(kind,mode,reason,e.reportUsage);
   if(dev&&isPhotoProduct(kind))await auditPhoto(orderId,kind,e.reportUsage,reason);
@@ -1374,7 +1381,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
   if(!dev&&!rehearsal)await recordReportAudit(orderId,reason,e.reportUsage,modelSelection);
   const diagnostic=dev&&localReports&&e.reportUsage?{usage:e.reportUsage}:undefined;
   if(s.headersSent)return s.end(JSON.stringify({code:reason,...retake,...diagnostic})+"\n");
-  if(!s.destroyed)return s.status(["photo_retake","palm_more_detail","invalid_input"].includes(reason)?422:502).json({code:reason,...retake,...diagnostic});
+  if(!s.destroyed)return s.status(isOpusTarotReceipt&&reason==="ai_attempt_limit"?409:isOpusTarotReceipt&&["ai_key_missing","ai_budget_unconfigured","ai_budget_exceeded","ai_price_unverified"].includes(reason)?503:["photo_retake","palm_more_detail","invalid_input"].includes(reason)?422:502).json({code:reason,...retake,...diagnostic});
  }finally{clearInterval(streamHeartbeat);try{await finishTest(null);}catch{console.warn("[TEST TRANSACTIONS] update unavailable");}
    try{await releaseReceipt?.();}catch{console.warn("[PREMIUM] receipt lease release failed");}
    inFlightReports.delete(id);annualVoiceDrafts.delete(id);}
