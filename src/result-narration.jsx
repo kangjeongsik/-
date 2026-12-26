@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from "react";
 import {annualClipProgress} from './annual-caption-pacing.js';
+import {validatedTiming} from './bomisori-alignment.js';
 import {armAnnualDecodedWatch} from "./annual-decoded-watch.mjs";
 import {createLocalNarration} from "./result-narration-local.js";
 import {bomisoriScriptPages,bomisoriSceneCharacterLimit,startBomisoriSequence} from "./bomisori-script-pages.js";
@@ -20,7 +21,8 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   const token=useRef(0);
   const annualContext=useRef(null),annualNode=useRef(null),annualCleanup=useRef(null),sceneFinished=useRef(null);
  const failedAnnualClip=useRef(null),retryOwner=useRef(null);
- const annualCaptionPlan=useRef(null),annualCaptionClock=useRef(null);
+ const captionEligible=["annual","premium","couple","tarot"].includes(result?.type);
+ const annualCaptionPlan=useRef(null),annualCaptionClock=useRef(null),sceneTiming=useRef(new WeakMap());
  function annualCaptionProgress(cue){
    const c=annualCaptionClock.current;if(!c||c.token!==token.current||c.cue!==cue)return null;
    const position=c.kind==="decoded"?(c.context.currentTime-c.start)*c.speed:c.player.currentTime;
@@ -107,7 +109,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     const player=audio.current??new Audio();
     audio.current=player;
     currentMode.current="remote";
-    const caption=annualCaptionPlan.current;if(result?.type==="annual"&&caption?.token===id)annualCaptionClock.current={...caption,kind:"remote",player};
+    const caption=annualCaptionPlan.current;if(captionEligible&&caption?.token===id)annualCaptionClock.current={...caption,kind:"remote",player};
     let started=false,finished=false,usedRecovery=false,lastPosition=-1;
     const current=()=>id===token.current&&!finished;
     const disarm=()=>{clearTimeout(progressTimer.current);progressTimer.current=null;};
@@ -166,7 +168,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
    if(same){onActive(false);setState("ended");finishScene(id);}
   };
   try{node.start();}catch(error){dispose(true);throw error;}
-  const caption=annualCaptionPlan.current;if(result?.type==="annual"&&caption?.token===id)annualCaptionClock.current={...caption,kind:"decoded",context:ctx,start:ctx.currentTime,speed,duration:decoded.duration};
+  const caption=annualCaptionPlan.current;if(captionEligible&&caption?.token===id)annualCaptionClock.current={...caption,kind:"decoded",context:ctx,start:ctx.currentTime,speed,duration:decoded.duration};
   if(result?.type==="annual")disarm=armAnnualDecodedWatch({
    seconds:decoded.duration,rate:speed,owns:()=>owns()&&!document.hidden,
    onStall:()=>{
@@ -202,18 +204,20 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   const canUseBrand=text=>useBomisori&&!(order?.rehearsalLive&&result?.staffVoicePaging===true&&result?.staffVoicePlan?.ready!==true)&&brandPages(text).length>0&&globalThis.crypto?.subtle;
   async function fetchScene(hash,signal){
     const response=await fetch(result?.type==="tarot"&&result.report?.editorialVersion==="card-answers-v3-live"?"/api/tarot/bomisori-voice":"/api/bomisori-voice",{method:"POST",credentials:"same-origin",
-      headers:{"Content-Type":"application/json"},body:JSON.stringify({orderId:order.id,
+      headers:{"Content-Type":"application/json",...(captionEligible?{Accept:"application/json"}:{})},body:JSON.stringify({orderId:order.id,
         ...(order.rehearsalLive?{}:{reportProof:order.proof}),scriptHash:hash}),
       signal:AbortSignal.any([signal,AbortSignal.timeout(["annual","premium"].includes(result?.type)?34000:14000)])});
-    if(!response.ok||!response.headers.get("content-type")?.startsWith("audio/mpeg")){
+    const timed=captionEligible&&response.ok&&response.headers.get("content-type")?.startsWith("application/json");
+    if(!response.ok||!timed&&!response.headers.get("content-type")?.startsWith("audio/mpeg")){
       const code=!response.ok&&(response.headers.get("content-type")??"").startsWith("application/json")?(await response.json().catch(()=>null))?.code:null;
       throw Error(typeof code==="string"&&/^bomisori_[a-z0-9_]{1,50}$/u.test(code)?code:"bomisori_unavailable");
     }
-    const blob=await response.blob();
+    let blob,timing=null;
+    if(timed){const payload=await response.json();const encoded=payload?.audioBase64;if(payload?.mime!=="audio/mpeg"||payload?.scriptHash!==hash||typeof encoded!=="string"||encoded.length>1048576||!/^[A-Za-z0-9+/]+={0,2}$/u.test(encoded))throw Error("bomisori_unavailable");const binary=atob(encoded);blob=new Blob([Uint8Array.from(binary,c=>c.charCodeAt(0))],{type:"audio/mpeg"});timing=payload.timing;}else blob=await response.blob();
     if(blob.size<512||blob.size>768*1024)throw Error("bomisori_unavailable");
     if(!signal.aborted){
       if(sceneCache.current.size>=18)sceneCache.current.delete(sceneCache.current.keys().next().value);
-      sceneCache.current.set(hash,blob);
+      sceneCache.current.set(hash,blob);if(timing)sceneTiming.current.set(blob,timing);
     }
     return blob;
   }
@@ -279,6 +283,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
         else blob=await fetchScene(scriptHash,controller.signal);
         if(id!==token.current)return;
       }
+      if(captionEligible&&annualCaptionPlan.current?.token===id)annualCaptionPlan.current={...annualCaptionPlan.current,timing:validatedTiming(sceneTiming.current.get(blob),Array.from(text).length)};
       if(result?.type==="annual"||exactTarotVoice){
         try{if(await playDecoded(blob,id,{cue}))return;}catch{}
         if(id!==token.current)return;
@@ -305,7 +310,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   async function brandedSequence(id,text,readyOnly=false,cue=null){
     const parts=brandPages(text);
     const total=Array.from(text??"").length;let offset=0;
-    const captionPart=part=>{if(result?.type==="annual"&&cue){const length=Array.from(part).length;annualCaptionPlan.current={token:id,cue,offset,length,total};offset+=length;}};
+    const captionPart=part=>{if(captionEligible&&cue){const length=Array.from(part).length;annualCaptionPlan.current={token:id,cue,offset,length,total};offset+=length;}};
     if(parts.length<=1){captionPart(text);return brandedSpeech(id,text,readyOnly,cue);}
     const finished=sceneFinished.current;
     return startBomisoriSequence(parts,{
@@ -389,7 +394,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   },fail).catch(fail);
   return true;
  }
-  return {state,sceneId,enabled,brandScene:useBomisori,play,pause,stop,playScene,playTarotOpening,prepareScene,prepareTarotScene,canRetryAnnualClip,retryAnnualClip,unlock,audioContext:()=>annualContext.current,annualCaptionProgress,fallback};
+  return {state,sceneId,enabled,brandScene:useBomisori,play,pause,stop,playScene,playTarotOpening,prepareScene,prepareTarotScene,canRetryAnnualClip,retryAnnualClip,unlock,audioContext:()=>annualContext.current,annualCaptionProgress,captionProgress:annualCaptionProgress,fallback};
 }
 
 export function ResultNarrationControls({narration}){

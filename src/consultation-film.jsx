@@ -1,7 +1,9 @@
 import {armPremiumLongWait,pendingPremiumVoice,premiumLongWaitPresentation} from "./premium-long-wait.mjs";
 import {premiumBranchHandoff, premiumBranchVoiceLoading, PREMIUM_BRANCH_STATUS_DELAY_MS} from "./premium-branch-handoff.js";
 import {filmVoiceDeadline,filmVoiceGate,filmVoiceStartDeadlineMs} from "./film-voice-lifecycle.js";
+import {filmCaptionDisplay,filmCaptionEligible,filmCaptionHoldMs,filmCaptionIndex,filmCaptionPages} from "./film-caption-pacing.js";
 import {AnalysisWaitLoop} from "./analysis-wait-loop.jsx";
+import {FilmBackdrop} from "./film-backdrop.jsx";
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import {artwork,TarotFace} from "./kiosk-design";
 import {ReportQrDialog,ReportQrCode} from "./report-qr";
@@ -297,6 +299,51 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
     expectsVoice,voiceCue,sceneId:narration.sceneId,enabled:narration.enabled,state:narration.state,
     finishedCue:finishedVoiceCue,expiredCue:voiceStartExpiredCue
   });
+  const captionMode=filmCaptionEligible({kind:result.type,scene,script,voice,brandScene:narration.brandScene,clockAvailable:typeof narration.captionProgress==="function",tarotDoorReady});
+  const captionPages=useMemo(()=>captionMode?filmCaptionPages(script):[],[captionMode,script]);
+  const captionActive=captionPages.length>0;
+  const [captionState,setCaptionState]=useState({cue:null,script:null,page:0,started:false,voice:false});
+  const priorCaption=captionState.cue===voiceCue&&captionState.script===script?captionState:{page:0,started:false};
+  const captionStarted=captionActive&&(!expectsVoice||speaking||voiceFinished||priorCaption.started&&priorCaption.voice===true);
+  const captionIndex=filmCaptionIndex({pages:captionPages,previous:priorCaption.page,voiceExpected:expectsVoice,finished:voiceFinished,
+    elapsed,duration,visible:!document.hidden});
+  const currentCaptionPage=captionIndex>=0?filmCaptionDisplay(captionPages[captionIndex].trim()):"";
+  useEffect(()=>{
+    if(!captionActive||!voiceCue)return;
+    if(!expectsVoice){
+      setCaptionState(previous=>{
+        const same=previous.cue===voiceCue&&previous.script===script;
+        const page=filmCaptionIndex({pages:captionPages,previous:same?previous.page:0,voiceExpected:false,elapsed,duration,visible:!document.hidden});
+        return same&&previous.page===page&&previous.started&&previous.voice===expectsVoice?previous:{cue:voiceCue,script,page,started:true,voice:expectsVoice};
+      });
+      return;
+    }
+    if(!speaking&&!voiceFinished)return;
+    function tick(){
+      if(document.hidden)return;
+      const progress=speaking?callbacks.current.captionProgress?.(voiceCue):null;
+      setCaptionState(previous=>{
+        const same=previous.cue===voiceCue&&previous.script===script;
+        const page=filmCaptionIndex({pages:captionPages,previous:same?previous.page:0,voiceExpected:true,finished:voiceFinished,progress});
+        return same&&previous.page===page&&previous.started&&previous.voice===expectsVoice?previous:{cue:voiceCue,script,page,started:true,voice:expectsVoice};
+      });
+    }
+    tick();
+    if(voiceFinished)return;
+    const timer=setInterval(tick,80);return()=>clearInterval(timer);
+  },[captionActive,voiceCue,script,captionPages,expectsVoice,speaking,voiceFinished,elapsed,duration]);
+  const captionComplete=captionActive&&(expectsVoice?voiceFinished:elapsed>=duration);
+  const [captionSettled,setCaptionSettled]=useState(null);
+  useEffect(()=>{
+    if(!captionComplete||!voiceCue)return;
+    let timer=null;
+    function hold(){
+      clearTimeout(timer);
+      if(!document.hidden)timer=setTimeout(()=>setCaptionSettled({cue:voiceCue,script,voice:expectsVoice}),filmCaptionHoldMs);
+    }
+    hold();document.addEventListener("visibilitychange",hold);
+    return()=>{clearTimeout(timer);document.removeEventListener("visibilitychange",hold);};
+  },[captionComplete,voiceCue,script,expectsVoice]);
   useEffect(()=>{
     if(!premium||!playing||!expectsVoice||!voiceCue||speaking||voiceFinished||voiceFailed)return;
     const timer=setTimeout(()=>{
@@ -327,7 +374,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const unresolvedFork=firstDoor?-1:scenes.findIndex(item=>item.fork);
   const upcoming=(unresolvedFork>=current?scenes.slice(current+1,unresolvedFork):scenes.slice(current+1)).find(item=>item.clip);
   const upcomingClip=upcoming&&(upcoming.source??videoSource(upcoming.clip));
-  const finishedReading=expectsVoice?voiceFinished:elapsed>=duration;
+  const finishedReading=(expectsVoice?voiceFinished:elapsed>=duration)&&(!captionActive||captionSettled?.cue===voiceCue&&captionSettled?.script===script&&captionSettled?.voice===expectsVoice);
   const atBoundary=waiting&&(routeSelectionPending||finishedReading);
   const bridge=atBoundary&&!scene?.fork&&!result.failed&&playing&&result.type==="premium"&&!scene?.clip;
   const activePeriod=result.timing?.periods?.find(period=>period.key===result.timing.current);
@@ -407,7 +454,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
     return ()=>{clearTimeout(timer);clearInterval(countdown);clearInterval(ticking);};
   },[playing,waitingForChoice,scene?.key,tarotDoors,next?.key,share,result.partial,premium,tarotV3,selectionScope]);
   useEffect(()=>{
-    if(!playing||!expectsVoice||!narration.enabled||!voiceCue)return;
+    if(!playing||!expectsVoice||!narration.enabled||!voiceCue||finishedVoiceCue===voiceCue)return;
     const run=++voiceRun.current;
     const play=()=>{
       if(document.hidden||!canNarrate.current||movedFrom.current===scene.key||run!==voiceRun.current)return;
@@ -522,18 +569,21 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const phase=scene?.fork?"choice":visualization?"visualization":"consultation";
   const endingVista=scene?.finale&&activeDoorVisit?.revealed?tarotDoorVista(tarotEnding):null;
   const background=endingVista||(!visualization&&!scene?.fork&&(scene?.still??(result.type!=="premium"&&scene?.art?"/fortune-art/"+scene.art:null)));
-  return <main className="consultation-film continuity-film" data-tarot-v3={tarotV3||undefined} data-premium={premium||undefined} data-phase={phase} data-tarot-door-choice={tarotDoorChoice||undefined} data-speaking={speaking||undefined} style={{"--film-accent":scene?.color,"--element-light":strongest?.[1]>0?colors[strongest[0]]:undefined}}>
+  const showFilmCaption=captionActive&&!bridge;
+  const doorCaption=showFilmCaption&&tarotDoors&&tarotDoorReady;
+  const doorDisplay=doorCaption?tarotChoices.map(choice=>({...choice,body:choice.id===tarotEnding.id&&captionStarted?currentCaptionPage:""})):(revealReading?tarotChoices:tarotChoices.map(choice=>({...choice,body:""})));
+  return <main className="consultation-film continuity-film" data-film-product={result.type} data-film-caption={showFilmCaption||undefined} data-film-caption-door={doorCaption||undefined} data-film-caption-card={showFilmCaption&&Boolean(scene?.card)||undefined} data-tarot-v3={tarotV3||undefined} data-premium={premium||undefined} data-phase={phase} data-tarot-door-choice={tarotDoorChoice||undefined} data-speaking={speaking||undefined} style={{"--film-accent":scene?.color,"--element-light":strongest?.[1]>0?colors[strongest[0]]:undefined}}>
     <div className="film-world" aria-hidden="true">
       {bridge&&<AnalysisWaitLoop kind="premium-bridge"/>}
       {tarotDoorChoice&&<div className="tarot-door-bleed"/>}
-      {background&&<div key={background} className="film-art" style={{backgroundImage:`url("${background}")`}}/>}
+      {background&&(premium?<div key={background} className="film-art" style={{backgroundImage:`url("${background}")`}}/>:<FilmBackdrop source={background}/>)}
       {!!background&&<div className="continuity-vignette"/>}
       {outgoing&&<div key={scene?.key} className="premium-outgoing" style={{backgroundImage:`url("${outgoing}")`}}/>}
       {!scene?.fork&&<div className="film-dust"/>}
     </div>
     <header className="film-header"><span>FORTUNE · 운명의 문 <small>{result.report.editorialVersion==="card-answers-v3-preview"?"타로 테스트판":"V"+packageInfo.version}</small></span><span>{result.report.mode==="demo"?"개발 예시 · AI 해석 없음":result.certificate?.names?.join(" · ")??(result.displayName&&result.displayName+" 님")}</span>{!premiumEnd&&!tarotEnd&&narrationControl}</header>
     <div className={scene?.fork?"film-stage adventure-crossroads":"film-stage"}>
-      {tarotDoors?<TarotDoors cinematic={tarotV3} secondsLeft={tarotV3&&waitingForChoice?tarotSeconds:undefined} choices={revealReading?tarotChoices:tarotChoices.map(choice=>({...choice,body:""}))} question={result.report.tarotQuestion?.title} selectedId={tarotEnding?.id} revealed={tarotDoorReady} playbackActive={playing}
+      {tarotDoors?<TarotDoors cinematic={tarotV3} secondsLeft={tarotV3&&waitingForChoice?tarotSeconds:undefined} choices={doorDisplay} question={result.report.tarotQuestion?.title} selectedId={tarotEnding?.id} revealed={tarotDoorReady} playbackActive={playing}
         onSelect={chooseTarotDoor} onReveal={revealTarotDoor}/>:bridge&&(bridgeTimeline?.length||bridgeElements?.length)?<section className="film-scene film-bridge" aria-label="명리 계산 보기">
         <div className="film-copy">
           <h1>{bridgeTimeline?.length?"인생을 잇는 흐름":"태어난 날의 오행"}</h1>
@@ -550,17 +600,17 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
           <h1>{tarotV3&&scene.finale?(share?"나의 타로 상담서":"타로 상담이 끝났습니다"):scene.title}</h1>
           {scene.category&&<p className="film-category">{scene.category}</p>}
           {chapterStill&&expectsVoice&&<div className="premium-branch-voice-prep" role="status">{showBranchStatus||longVoiceWait?voicePrepLabel:null}</div>}
-          {revealReading&&scene.bridge&&<p className="premium-scene-link">{scene.bridge}</p>}
+          {revealReading&&!showFilmCaption&&scene.bridge&&<p className="premium-scene-link">{scene.bridge}</p>}
           {scene.year&&<p className="adventure-year">{scene.year}년</p>}
           {scene.boundary&&<p className="premium-time-boundary">새로운 대운 시작 · {scene.boundary}</p>}
-          {revealReading&&!(tarotV3&&scene.finale)&&scene.heading&&scene.heading!==scene.title&&!(scene.finale&&result.type==="premium")&&<h2>{scene.heading}</h2>}
+          {revealReading&&!(showFilmCaption&&scene.spokenPremiumHeadline)&&!(tarotV3&&scene.finale)&&scene.heading&&scene.heading!==scene.title&&!(scene.finale&&result.type==="premium")&&<h2>{scene.heading}</h2>}
           {(scene.pillars||scene.elements)&&<BirthDiagram pillars={scene.pillars} elements={scene.elements}/>}
           {scene.period&&<div className="premium-period">
             <strong>{scene.period.range}</strong>
             {scene.period.progress!==null&&<progress value={scene.period.progress} max={1} aria-label={`${scene.year}년, 현재 대운의 위치`}/>}
             <small>남은 대운 · {scene.period.remaining} 교체 시각까지</small>
           </div>}
-          {revealReading&&scene.text&&!scene.clock&&!scene.timeReading&&<p className="film-reading" data-long={scene.text.length>210||undefined}>{scene.text}</p>}
+          {revealReading&&!showFilmCaption&&scene.text&&!scene.clock&&!scene.timeReading&&<p className="film-reading" data-long={scene.text.length>210||undefined}>{scene.text}</p>}
           {revealReading&&scene.facts?.length>0&&<SceneFacts facts={scene.facts} kind={scene.theme==="seasons"||scene.key==="eras"?"film-timeline film-past-dates":scene.theme==="strength"?"film-elements":undefined}/>}
           {scene.clock&&<div className="journey-clock">
             <div className="journey-clock-ring" aria-hidden="true"/>
@@ -597,6 +647,9 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
           </div>}
         </div>
       </section>:<p role="status">첫 장면을 준비하고 있습니다.</p>}
+      {showFilmCaption&&!doorCaption&&<div className="film-caption-band" data-caption-visible={captionStarted?"true":"false"} aria-live={expectsVoice?"off":"polite"} aria-hidden={!captionStarted||undefined}>
+        <p data-caption-page={captionIndex+1} data-caption-total={captionPages.length}>{captionStarted?currentCaptionPage:""}</p>
+      </div>}
     </div>
     <footer className="film-controls">
       {!scene?.fork&&!tarotDoors&&<div className="film-progress" role="progressbar" aria-label="현재 장면 읽기 진행" aria-valuenow={scene?.finale?100:Math.floor(Math.min(1,elapsed/duration)*100)}><span style={{transform:`scaleX(${scene?.finale?1:Math.min(1,elapsed/duration)})`}}/></div>}

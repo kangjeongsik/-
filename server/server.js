@@ -1663,8 +1663,9 @@ app.post(["/api/bomisori-voice","/api/tarot/bomisori-voice"],asyncRoute(async(q,
  }
  if(!result||tarotOnly!==Boolean(result.type==="tarot"&&result.report?.editorialVersion===tarotLiveEdition))return s.sendStatus(404);
  try{
-   const bytes=await service.get(id,result,scriptHash,expiresAt,{commercialPaid});
-   if(!s.destroyed)s.type("audio/mpeg").send(bytes);
+   const withTiming=["annual","premium","couple","tarot"].includes(result.type)&&q.get("accept")==="application/json";
+   const voice=await service.get(id,result,scriptHash,expiresAt,{commercialPaid,withTiming});
+   if(!s.destroyed){if(withTiming)s.json({mime:"audio/mpeg",scriptHash,audioBase64:voice.bytes.toString("base64"),timing:voice.timing});else s.type("audio/mpeg").send(voice);}
  }catch(e){
    if(!s.destroyed)s.status(e.status??502).json({code:e.code?.startsWith("bomisori_")?e.code:"bomisori_unavailable"});
  }finally{

@@ -106,3 +106,27 @@ test("a fully transient failure allows one explicit retry; a success remains cac
  assert.equal(returned,await service.get("transient",result("female")));
  assert.equal(calls,2);
 });
+
+test("preserve optional exact provider alignment without additional requests, omit altered punctuation or invalid clocks",async()=>{
+ const input=result("female",6);let calls=0;
+ function alignment(body,alter){
+  const characters=[],character_start_times_seconds=[],character_end_times_seconds=[];
+  for(const [i,row] of body.inputs.entries()){
+   const chars=Array.from(row.text);
+   chars.forEach((ch,j)=>{characters.push(ch);character_start_times_seconds.push(i*2+j*.02);character_end_times_seconds.push(i*2+j*.02+.01);});
+  }
+  if(alter==="punctuation")characters[characters.indexOf(".")]="!";
+  if(alter==="clock")character_start_times_seconds[1]=-1;
+  return {characters,character_start_times_seconds,character_end_times_seconds};
+ }
+ for(const alter of [null,"punctuation","clock"]){
+  const service=createFaceVoiceService({env,transaction:async f=>f({}),fetcher:async (_url,opts)=>{
+   calls++;const body=JSON.parse(opts.body),resp=await responses(body).json();
+   return new Response(JSON.stringify({...resp,alignment:alignment(body,alter)}));
+  }});
+  const one=await service.get("mock-"+alter,input),two=await service.get("mock-"+alter,input);
+  assert.strictEqual(one,two);assert.equal(one.clips[0].cues.length,6);
+  assert.equal(one.clips[0].cues.every(c=>Array.isArray(c.tokenStarts)),alter===null);
+ }
+ assert.equal(calls,3);
+});

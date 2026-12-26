@@ -1,3 +1,4 @@
+import {alignedCharPosition} from "./bomisori-alignment.js";
 // Display only: preserve every original character and provider request boundary.
 const widthOf=g=>/^\s+$/u.test(g)?.34:/^[\x20-\x7e]$/u.test(g)?.58:1;
 const awkwardEnd=/(?:의|은|는|이|가|을|를|과|와|에서|으로|로|에게|부터|까지|이런|그런|어떤|새로운|다른|많은|여러|모든|그|또는|그리고|하지만|있는|없는|하는|되는|할|될|된|맡고|함께|먼저|다시|충분히|차분하게)$/u;
@@ -51,8 +52,10 @@ export function annualCaptionAt(pages,progress){
  const target=Math.min(total-1,Math.max(0,Math.floor(total*Math.min(1,Math.max(0,Number.isFinite(progress)?progress:0)))));
  let offset=0;return lens.findIndex(n=>{offset+=n;return target<offset;});
 }
-// Audio-clock ratio is estimated within a provider clip; not word-level alignment.
-export function annualClipProgress({offset,length,total,position,duration}){
+// Original aligned character position when validated; otherwise estimated audio-clock ratio.
+export function annualClipProgress({offset,length,total,position,duration,timing}){
  if(![offset,length,total,position,duration].every(Number.isFinite)||total<=0||length<=0||duration<=0)return null;
+ const aligned=alignedCharPosition(timing,length,position,duration);
+ if(aligned!==null)return Math.min(1,Math.max(0,(offset+aligned+.5)/total));
  return Math.min(1,Math.max(0,(offset+length*Math.min(1,Math.max(0,position/duration)))/total));
 }

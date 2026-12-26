@@ -1,3 +1,4 @@
+import {verifiedBomisoriAlignment} from "../src/bomisori-alignment.js";
 import {PREMIUM_QR_SPOKEN} from "../src/consultation-playback-timing.js";
 import {createHash} from "node:crypto";
 import {annualNarrationText,annualTheaterProgram,annualTimeline,annualCinematicSpeech,annualHighlightTimeline} from "../src/annual-theater.js";
@@ -8,6 +9,7 @@ import {bomisoriScriptPages,bomisoriSceneCharacterLimit} from "../src/bomisori-s
 
 const model="eleven_v4";
 const voiceId=faceAdvisors.female.voiceId; // Bomisori - Warm and Clear, winning audition.
+const timingProducts=new Set(["annual","premium","couple","tarot"]);
 const supported=new Set(["tarot","annual","premium","saju","couple"]);
 export const bomisoriUsageLimits=Object.freeze({scene:bomisoriSceneCharacterLimit,order:4800,productionDay:12000,calls:18});
 const maxAudio=768*1024;
@@ -154,7 +156,7 @@ async function readBounded(response){
   }finally{await reader.cancel().catch(()=>{});}
   try{return JSON.parse(Buffer.concat(parts).toString("utf8"));}catch{throw err("bomisori_invalid_audio",502);}
 }
-export async function synthesizeBomisori({key,text,fetcher=globalThis.fetch}){
+export async function synthesizeBomisori({key,text,fetcher=globalThis.fetch,includeAlignment=false}){
   const response=await fetcher("https://api.elevenlabs.io/v1/text-to-dialogue/with-timestamps?output_format=mp3_22050_32",{
     method:"POST",redirect:"error",signal:AbortSignal.timeout(28000),
     headers:{"xi-api-key":key,"Content-Type":"application/json",accept:"application/json"},
@@ -167,7 +169,7 @@ export async function synthesizeBomisori({key,text,fetcher=globalThis.fetch}){
   const bytes=Buffer.from(encoded,"base64");
   if(bytes.length<512||bytes.length>maxAudio||!(bytes.subarray(0,3).toString()==="ID3"||
     bytes[0]===255&&(bytes[1]&224)===224))throw err("bomisori_invalid_audio",502);
-  return bytes;
+  return includeAlignment?{bytes,timing:verifiedBomisoriAlignment(value.alignment,text)}:bytes;
 }
 export function createBomisoriVoice({scope,env=process.env,transaction,synthesize=synthesizeBomisori,fallbackVoice,onProviderAudio}){
   if(scope!=="rehearsal"&&scope!=="production")throw Error("unknown-voice-scope");
@@ -175,7 +177,7 @@ export function createBomisoriVoice({scope,env=process.env,transaction,synthesiz
   const enabled=Boolean((key||typeof fallbackVoice==="function")&&typeof transaction==="function"&&
     (scope==="rehearsal"?env.FORTUNE_BOMISORI_REHEARSAL_VOICE!=="0":env.FORTUNE_BOMISORI_PAID_VOICE==="1"));
   const cache=new Map(),pending=new Map();
-  async function get(orderId,result,hash,expiresAt,{commercialPaid=false}={}){
+  async function get(orderId,result,hash,expiresAt,{commercialPaid=false,withTiming=false}={}){
     const strictStaff=scope==="rehearsal"&&result?.staffVoicePaging===true;
     if(!enabled||(result?.type==="tarot"||strictStaff)&&!key)throw err("bomisori_disabled",503);
     if(!/^[a-f0-9]{64}$/u.test(hash)||!Number.isFinite(expiresAt)||expiresAt<=Date.now())throw err("bomisori_missing",404);
@@ -185,8 +187,9 @@ export function createBomisoriVoice({scope,env=process.env,transaction,synthesiz
     if(strictStaff&&!activeText)throw err("bomisori_missing",404);
     const entryId=digest(orderId+":"+hash);
     for(const [k,v] of cache)if(v.expiresAt<=Date.now())cache.delete(k);
-    if(cache.has(entryId))return cache.get(entryId).bytes;
-    if(pending.has(entryId))return pending.get(entryId);
+    const deliver=v=>withTiming&&timingProducts.has(result.type)?{bytes:v.bytes,timing:v.timing??null}:v.bytes;
+    if(cache.has(entryId))return deliver(cache.get(entryId));
+    if(pending.has(entryId))return deliver(await pending.get(entryId));
     if(pending.size>=3)throw err("bomisori_busy",429);
     let text=activeText;
     if(!strictStaff)try{text=bomisoriAllowedScripts(result,{commercialPaid:scope==="production"&&commercialPaid===true}).get(hash);}catch{throw err("bomisori_missing",404); }
@@ -194,19 +197,19 @@ export function createBomisoriVoice({scope,env=process.env,transaction,synthesiz
     const job=(async()=>{
       const outcome=await transaction(ledger=>reserveBomisori(ledger,{scope,orderId,hash,characters:count(text),product:result.type,commercialPaid:scope==="production"&&commercialPaid===true,premiumQrNudge:result.type==="premium"&&text===PREMIUM_QR_SPOKEN,staffPaths:routes}));
       if(outcome!=="ok")throw err("bomisori_"+outcome,outcome==="already_requested"?409:429);
-      let bytes,providerAudio=false;
-      if(key){try{bytes=await synthesize({key,text});providerAudio=Boolean(bytes);}catch(error){if(result?.type==="tarot"||strictStaff||!fallbackVoice)throw error;}}
+      let bytes,timing=null,providerAudio=false;
+      if(key){try{const generated=await synthesize({key,text,includeAlignment:timingProducts.has(result.type)});bytes=Buffer.isBuffer(generated)?generated:generated?.bytes;timing=Buffer.isBuffer(generated)?null:generated?.timing??null;providerAudio=Boolean(bytes);}catch(error){if(result?.type==="tarot"||strictStaff||!fallbackVoice)throw error;}}
       if(!bytes&&!strictStaff&&fallbackVoice)bytes=await fallbackVoice(text);
       if(!bytes||bytes.length<512||bytes.length>maxAudio)throw err("bomisori_invalid_audio",502);
       while(cache.size>=entriesLimit)cache.delete(cache.keys().next().value);
-      cache.set(entryId,{bytes,expiresAt:Math.min(expiresAt,Date.now()+15*60000)});
+      cache.set(entryId,{bytes,timing,expiresAt:Math.min(expiresAt,Date.now()+15*60000)});
       if(providerAudio&&typeof onProviderAudio==="function")void Promise.resolve()
         .then(()=>onProviderAudio(orderId,{scene:hash,characters:count(text),provider:"ElevenLabs",model}))
         .catch(()=>console.error("[VOICE COST] audit unavailable"));
-      return bytes;
+      return {bytes,timing};
     })();
     pending.set(entryId,job);
-    try{return await job;}finally{pending.delete(entryId);}
+    try{return deliver(await job);}finally{pending.delete(entryId);}
   }
   return {enabled,get};
 }

@@ -4,6 +4,7 @@ import {faceAdvisors} from "./face-advisors.js";
 import {decodeFaceVoice} from "./face-advisor-audio.js";
 import {PhotoConsultationTheater} from "./photo-consultation-theater.jsx";
 import {photoStoryCaptionSchedule} from "./photo-stage-cues.js";
+import {faceCaptionAt} from "./face-caption-clock.js";
 import {speakPhotoNarration} from "./photo-narration-voice.js";
 
 const playbackStartLimitMs=10000;
@@ -11,6 +12,7 @@ const unexpectedPauseGraceMs=700;
 
 export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portrait,capturedPhoto,sound,onVoiceChange,volume,advisor,onReport,onVoiceUnavailableReport=onReport,onComplete=onReport,onPlaybackComplete=onComplete,focusRef}){
   const [shown,setShown]=useState(0),[playing,setPlaying]=useState(false),[mode,setMode]=useState(request?"idle":"unavailable");
+  const [captionFrame,setCaptionFrame]=useState(null);
   const [reason,setReason]=useState(""),[slow,setSlow]=useState(false);
   const [captionOnly,setCaptionOnly]=useState(false),[voiceStarted,setVoiceStarted]=useState(false),[visible,setVisible]=useState(()=>!document.hidden);
   const media=useRef(null),sharedHost=useRef(null),eventHandlers=useRef({}),loaded=useRef([]),pending=useRef(null),clipIndex=useRef(-1),seekTarget=useRef(null);
@@ -27,6 +29,10 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
     if(deviceVoice.current)playLocal();else if(loaded.current.length)playCurrent({resume:true});else if(mode==="idle")void prepare();
   }};
   function move(index){active.current=index;setShown(index);}
+  function presentCaption(index,point,seconds){
+    const frame=faceCaptionAt(scenes[index]?.text,point,seconds);
+    if(frame)setCaptionFrame(old=>old?.index===index&&old.page===frame.page&&old.raw===frame.raw&&old.timing===frame.timing?old:{...frame,index});
+  }
   function stopAudio(){
     run.current++;confirmedRun.current=null;clearTimeout(pauseRecovery.current);pauseRecovery.current=null;
     clearTimeout(startup.current);startup.current=null;clearTimeout(localTimer.current);localTimer.current=null;
@@ -52,7 +58,7 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
       move(index+1);localTimer.current=setTimeout(()=>{if(current())playLocal();},250);
     },Number.isFinite(volume)?volume:.9,{onStart:()=>{
       if(!current())return;
-      started=true;clearTimeout(localTimer.current);setVoiceStarted(true);setPlaying(true);setMode("device");
+      started=true;presentCaption(index,{start:0,end:1},0);clearTimeout(localTimer.current);setVoiceStarted(true);setPlaying(true);setMode("device");
       localTimer.current=setTimeout(fail,Math.max(14000,Array.from(scene.text).length*350));
     },onError:fail});
     if(!submitted)fail();
@@ -213,13 +219,24 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
     if(!scene)return;
     const plan=photoStoryCaptionSchedule(scenes,consultation.readingTargetMs);
     const delay=plan?.[shown]??Math.min(45000,Math.max(3800,Array.from(scene.text).length*150));
+    const began=performance.now();
+    const tick=()=>{if(!document.hidden&&active.current===shown&&!wantsVoice.current)
+      presentCaption(shown,{start:0,end:delay/1000},(performance.now()-began)/1000);};
+    tick();const captions=setInterval(tick,120);
     const t=setTimeout(()=>{
       if(document.hidden||active.current!==shown||!media.current?.paused||wantsVoice.current)return;
       if(shown+1<scenes.length)move(shown+1);
       else callbacks.current.onComplete?.();
     },delay);
-    return()=>clearTimeout(t);
+    return()=>{clearTimeout(t);clearInterval(captions);};
   },[enabled,shown,playing,visible,request,scenes,consultation.readingTargetMs]);
+  useEffect(()=>{
+    if(!playing||!deviceVoice.current||!visible)return;
+    const began=performance.now(),duration=Math.max(4,Array.from(scenes[shown]?.text??"").length*.19);
+    const tick=()=>{if(!document.hidden&&active.current===shown&&deviceVoice.current)
+      presentCaption(shown,{start:0,end:duration},(performance.now()-began)/1000);};
+    tick();const timer=setInterval(tick,120);return()=>clearInterval(timer);
+  },[shown,playing,visible,mode,scenes]);
   useEffect(()=>{
     if(!playing||deviceVoice.current)return;
     const el=media.current;
@@ -242,7 +259,7 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
     confirmedRun.current=run.current;clearTimeout(pauseRecovery.current);pauseRecovery.current=null;
     setPlaying(true);
     const point=clip.points.findLast(cue=>cue.start<=el.currentTime);
-    if(point&&active.current!==point.index)move(point.index);
+    if(point){if(active.current!==point.index)move(point.index);presentCaption(point.index,point,el.currentTime);}
   }
   function handlePause(){
     const el=media.current,token=run.current,file=clipIndex.current;
@@ -286,7 +303,7 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
       onPause={eventHandlers.current.pause} onCanPlay={eventHandlers.current.canplay} onError={eventHandlers.current.error} onLoadedMetadata={eventHandlers.current.loadedmetadata}/>}
     <PhotoConsultationTheater kind="face" report={report} consultation={consultation} portrait={portrait} capturedPhoto={capturedPhoto}
       scene={holdForVoice?undefined:scenes[shown]} index={holdForVoice?-1:shown}
-      holdForVoice={holdForVoice} voiceUnavailable={voiceUnavailableMode} playing={!holdForVoice&&!voiceUnavailableMode&&shown>=0&&visible} audio={!holdForVoice&&playing}
+      stableFaceCaptions captionFrame={captionFrame} holdForVoice={holdForVoice} voiceUnavailable={voiceUnavailableMode} playing={!holdForVoice&&!voiceUnavailableMode&&shown>=0&&visible} audio={!holdForVoice&&playing}
       canStart={false} toggle={()=>go(0)} go={go} onReport={voiceUnavailableMode?onVoiceUnavailableReport:onReport} onComplete={voiceUnavailableMode?onVoiceUnavailableReport:onComplete} advisor={advisor} focusRef={focusRef}
       voiceEnabled={enabled} onMute={onVoiceChange?selectCaption:undefined} onEnable={onVoiceChange?selectVoice:undefined}
       voiceOptions={note||report.faceConsultationStatus==="shortened"?<div className="photo-story-voice-options">

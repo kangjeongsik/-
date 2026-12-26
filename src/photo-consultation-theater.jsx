@@ -8,10 +8,12 @@ import {CapturedFaceFrame} from "./captured-face-frame.jsx";
 import {PhotoConsultationFigure} from "./photo-consultation-figure";
 import {photoStageChapters,photoStageCue} from "./photo-stage-cues";
 import "./photo-consultation-theater.css";
+import {faceCaptionAt} from "./face-caption-clock.js";
 import {FaceWaitVisual} from "./face-wait-visual.jsx";
 
 export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,consultation,scene,index,playing,audio,
-  toggle,go,onReport,onComplete=onReport,sample,focusRef,advisor,voiceOptions,voiceEnabled,onMute,onEnable,canStart=true,holdForVoice=false,voiceUnavailable=false}){
+  toggle,go,onReport,onComplete=onReport,sample,focusRef,advisor,voiceOptions,voiceEnabled,onMute,onEnable,canStart=true,holdForVoice=false,voiceUnavailable=false,stableFaceCaptions=false,captionFrame=null}){
+  const stable=kind==="face"&&stableFaceCaptions;
   const titleId=useId(),{regions,details}=scene?photoStageCue(kind,scene):{regions:[],details:[]};
   const [usePortrait,setUsePortrait]=useState(false);
   const useLivePhoto=kind==="face"&&!sample;
@@ -30,6 +32,7 @@ export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,con
   const transcript=useRef(null),following=useRef(true),lastChapter=useRef(first),topics=useRef(null);
   useLayoutEffect(()=>{
     const panel=transcript.current;
+    if(!panel||stable)return;
     if(lastChapter.current!==first){
       lastChapter.current=first;
       following.current=true;
@@ -41,12 +44,13 @@ export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,con
           panel.scrollTop=Math.min(line.offsetTop,Math.max(0,line.offsetTop+line.offsetHeight-panel.clientHeight));
       }else panel.scrollTop=panel.scrollHeight;
     }
-  },[first,index,kind]);
+  },[first,index,kind,stable]);
   const last=index===consultation.scenes.length-1;
   const stageTitle=kind==="face"?"운명의 거울":"손금의 비밀";
   const speaker=advisor??(kind==="face"?"관상가양반":"손금 보는 명인");
   const StoryBoard=holdForVoice&&kind==="face"?"div":"figure";
-  return <main className="photo-story-theater" data-kind={kind} aria-labelledby={titleId}>
+  const page=ready&&stable?(captionFrame?.index===index?captionFrame:faceCaptionAt(scene?.text,{start:0,end:1},0)):null;
+  return <main className="photo-story-theater" data-kind={kind} data-stable-face-captions={stable||undefined} aria-labelledby={titleId}>
     <header className="photo-story-header">
       <div className="photo-story-brand"><b>FORTUNE</b><h1 id={titleId} tabIndex={-1} ref={focusRef}>{stageTitle}</h1></div>
       <div className="photo-story-header-actions">
@@ -100,6 +104,7 @@ export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,con
                 onClick={()=>topic&&go(topic.start)}>{label}{!topic?" · 미확인":""}</button>;
             })}
           </nav>}
+          {stable&&<h2 className="face-current-topic">{ready?(scene?.label??"관상 상담"):"상담 준비"}</h2>}
           <ul className="photo-story-legend" aria-label="지금 비추는 부위">
             {details.map(({key,term,part,description})=><li key={key}><span><strong>{term}</strong> <span className="photo-story-part">· {part}</span></span><small>{description}</small></li>)}
           </ul>
@@ -107,7 +112,10 @@ export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,con
           {voiceOptions}
           <div className="photo-story-dialogue" data-ready={ready}>
             {ready&&<div className="photo-story-speaker"><span aria-hidden="true">✦</span>{speaker}</div>}
-            <div className="photo-story-transcript" ref={transcript} tabIndex={ready?0:-1} role="region" aria-label={speaker+"의 이야기"}
+            {stable?<div className="face-caption-panel" role="region" aria-label="현재 상담 자막"
+              data-caption-timing={page?.timing??"unavailable"} aria-live={audio?"off":"polite"} aria-atomic="true">
+              {page?.lines.map((line,i)=><span key={i} className="face-caption-line">{line}</span>)}
+            </div>:<div className="photo-story-transcript" ref={transcript} tabIndex={ready?0:-1} role="region" aria-label={speaker+"의 이야기"}
               onScroll={event=>{
                 const panel=event.currentTarget;
                 following.current=panel.scrollHeight-panel.scrollTop-panel.clientHeight<24;
@@ -116,7 +124,7 @@ export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,con
                 {lines.map((line,i)=><li className="photo-story-caption" key={first+i}
                   data-current={first+i===index||undefined}><p>{line.text}</p></li>)}
               </ol>
-            </div>
+            </div>}
           </div>
         </div>
       </section>

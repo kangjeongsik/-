@@ -80,7 +80,8 @@ function alignedCues(response,chunk){
   return chunk.map(text=>{
     const length=count(captionContent(text));
     if(!length)return null;
-    const cue={start:tokens[offset].start,end:tokens[offset+length-1].end};
+    const marks=tokens.slice(offset,offset+length).map(x=>x.start);
+    const cue={start:tokens[offset].start,end:tokens[offset+length-1].end,tokenStarts:marks};
     offset+=length;return cue;
   });
 }
@@ -124,12 +125,26 @@ async function generateChunk(fetcher,key,advisor,chunk,campaign){
   if(bytes.length<8||bytes.length>audioLimit||!(bytes.subarray(0,3).toString()==="ID3"||bytes[0]===0xff&&(bytes[1]&0xe0)===0xe0))
     throw error("face_voice_bad_response",502);
   let cues=indexedCues(data,chunk,advisor.voiceId);
+  const aligned=alignedCues(data,chunk);
   if(!validCues(cues)){
     // Do not use alignment to accept an explicitly reported different voice.
     if(Array.isArray(data.voice_segments)&&data.voice_segments.some(x=>x?.voice_id!==advisor.voiceId))throw error("face_voice_wrong_profile",502);
-    cues=alignedCues(data,chunk);
+    cues=aligned;
   }
   if(!validCues(cues)||campaign&&cues.some(cue=>cue.end>campaign.maxCueSeconds))throw error("face_voice_alignment_unavailable",502);
+  // Attach offsets only when the exact normalized spoken characters match the
+  // submitted script and their times fall within the already accepted scene.
+  // Existing indexed-only/cache responses remain valid; no extra provider call.
+  const exactAlignment=Array.isArray(aligned)&&Array.isArray(data.alignment?.characters)&&
+    data.alignment.characters.every(c=>typeof c==="string")&&
+    data.alignment.characters.join("").normalize("NFC").replace(/\s/gu,"")===
+      chunk.join("").normalize("NFC").replace(/\s/gu,"");
+  cues=cues.map(({start,end},i)=>{
+    const a=aligned?.[i],marks=a?.tokenStarts;
+    const accepted=exactAlignment&&Array.isArray(marks)&&marks.length===count(captionContent(chunk[i]))
+      &&marks.length>0&&a.start>=start&&a.end<=end&&marks.every((v,j)=>Number.isFinite(v)&&v>=start&&v<=end&&(!j||v>=marks[j-1]));
+    return {start,end,...(accepted?{tokenStarts:marks}:{})};
+  });
   return {audio:encoded,cues};
 }
 
