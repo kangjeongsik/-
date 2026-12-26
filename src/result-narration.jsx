@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from "react";
+import {annualClipProgress} from './annual-caption-pacing.js';
 import {armAnnualDecodedWatch} from "./annual-decoded-watch.mjs";
 import {createLocalNarration} from "./result-narration-local.js";
 import {bomisoriScriptPages,bomisoriSceneCharacterLimit,startBomisoriSequence} from "./bomisori-script-pages.js";
@@ -19,6 +20,13 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   const token=useRef(0);
   const annualContext=useRef(null),annualNode=useRef(null),annualCleanup=useRef(null),sceneFinished=useRef(null);
  const failedAnnualClip=useRef(null),retryOwner=useRef(null);
+ const annualCaptionPlan=useRef(null),annualCaptionClock=useRef(null);
+ function annualCaptionProgress(cue){
+   const c=annualCaptionClock.current;if(!c||c.token!==token.current||c.cue!==cue)return null;
+   const position=c.kind==="decoded"?(c.context.currentTime-c.start)*c.speed:c.player.currentTime;
+   const duration=c.kind==="decoded"?c.duration:c.player.duration;
+   return annualClipProgress({...c,position,duration});
+ }
  retryOwner.current={enabled,orderId:order?.id,proof:order?.proof,resultId:result?.id,kind:result?.type};
  const matchesAnnualRetryOwner=entry=>{const v=retryOwner.current;return Boolean(entry&&v.enabled&&v.kind==="annual"&&entry.orderId&&entry.proof&&v.orderId===entry.orderId&&v.resultId===entry.orderId&&v.proof===entry.proof);};
  const canRetryAnnualClip=cue=>{const e=failedAnnualClip.current;return Boolean(e&&e.cue===cue&&e.token===token.current&&matchesAnnualRetryOwner(e)&&!document.hidden);};
@@ -37,7 +45,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   }
   const stop=()=>{
     token.current++;remotePaused.current=false;remoteIntent.current++;
-  failedAnnualClip.current=null;
+  failedAnnualClip.current=null;annualCaptionPlan.current=null;annualCaptionClock.current=null;
     clearTimeout(progressTimer.current);progressTimer.current=null;
     setSceneId(null);sceneFinished.current=null;
     annualCleanup.current?.(true);
@@ -99,6 +107,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     const player=audio.current??new Audio();
     audio.current=player;
     currentMode.current="remote";
+    const caption=annualCaptionPlan.current;if(result?.type==="annual"&&caption?.token===id)annualCaptionClock.current={...caption,kind:"remote",player};
     let started=false,finished=false,usedRecovery=false,lastPosition=-1;
     const current=()=>id===token.current&&!finished;
     const disarm=()=>{clearTimeout(progressTimer.current);progressTimer.current=null;};
@@ -157,6 +166,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
    if(same){onActive(false);setState("ended");finishScene(id);}
   };
   try{node.start();}catch(error){dispose(true);throw error;}
+  const caption=annualCaptionPlan.current;if(result?.type==="annual"&&caption?.token===id)annualCaptionClock.current={...caption,kind:"decoded",context:ctx,start:ctx.currentTime,speed,duration:decoded.duration};
   if(result?.type==="annual")disarm=armAnnualDecodedWatch({
    seconds:decoded.duration,rate:speed,owns:()=>owns()&&!document.hidden,
    onStall:()=>{
@@ -294,11 +304,13 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   // Same-result cache and server reservation keyed by exact chunk hash avoid duplicate synthesis.
   async function brandedSequence(id,text,readyOnly=false,cue=null){
     const parts=brandPages(text);
-    if(parts.length<=1)return brandedSpeech(id,text,readyOnly,cue);
+    const total=Array.from(text??"").length;let offset=0;
+    const captionPart=part=>{if(result?.type==="annual"&&cue){const length=Array.from(part).length;annualCaptionPlan.current={token:id,cue,offset,length,total};offset+=length;}};
+    if(parts.length<=1){captionPart(text);return brandedSpeech(id,text,readyOnly,cue);}
     const finished=sceneFinished.current;
     return startBomisoriSequence(parts,{
       isCurrent:()=>id===token.current&&!document.hidden,
-      onPage:(part,next)=>{sceneFinished.current=next;return brandedSpeech(id,part,readyOnly,null);},
+      onPage:(part,next)=>{captionPart(part);sceneFinished.current=next;return brandedSpeech(id,part,readyOnly,null);},
       onRelease:()=>{if(sceneObjectUrl.current){URL.revokeObjectURL(sceneObjectUrl.current);sceneObjectUrl.current=null;}},
       onEnd:()=>{sceneFinished.current=finished;finishScene(id);}
     });
@@ -363,9 +375,10 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   }
  function retryAnnualClip(cue,onFinished){
   if(!canRetryAnnualClip(cue))return false;
-  const entry=failedAnnualClip.current;
+  const entry=failedAnnualClip.current,caption=annualCaptionPlan.current;
   stop();
   const id=token.current;
+  if(caption?.cue===cue)annualCaptionPlan.current={...caption,token:id};
   setSceneId(cue);setState("loading");setFallback(false);
   sceneFinished.current=onFinished;
   beforePlay();
@@ -376,7 +389,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   },fail).catch(fail);
   return true;
  }
-  return {state,sceneId,enabled,brandScene:useBomisori,play,pause,stop,playScene,playTarotOpening,prepareScene,prepareTarotScene,canRetryAnnualClip,retryAnnualClip,unlock,audioContext:()=>annualContext.current,fallback};
+  return {state,sceneId,enabled,brandScene:useBomisori,play,pause,stop,playScene,playTarotOpening,prepareScene,prepareTarotScene,canRetryAnnualClip,retryAnnualClip,unlock,audioContext:()=>annualContext.current,annualCaptionProgress,fallback};
 }
 
 export function ResultNarrationControls({narration}){

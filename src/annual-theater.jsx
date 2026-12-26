@@ -5,6 +5,7 @@ import {KeepsakeOffer} from "./keepsake-offer.jsx";
 import {eligibleKeepsake} from "./keepsake-offer-policy.js";
 import "./annual-theater.css";
 import {ConsultationSkip,NarrationMute} from "./consultation-playback-controls.jsx";
+import {annualCaptionAt,annualCaptionPages} from './annual-caption-pacing.js';
 import {annualReadLimit,CONSULTATION_CHOICE_MS} from "./consultation-playback-timing.js";
 import {AnnualMedia} from "./annual-theater-media.jsx";
 import {useAnnualScore} from "./use-annual-score.jsx";
@@ -159,7 +160,31 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
   const [inPlaceRecoveryCue,setInPlaceRecoveryCue]=useState(null);
   const canRetryCurrentVoice=Boolean(voiceFailed&&!demoExit&&narration?.canRetryAnnualClip?.(voiceCue));
   const finished=voiced&&!voiceFailed&&readKey===key;
-  const revealReading=!voiceFailed&&(!voiced||finished||sameVoiceCue&&narration?.state==="playing");
+  const [captionStarted,setCaptionStarted]=useState(null);
+  useEffect(()=>setCaptionStarted(null),[key,speech]);
+  useEffect(()=>{if(sameVoiceCue&&narration?.state==="playing")setCaptionStarted(key);},[key,sameVoiceCue,narration?.state]);
+const revealReading=!voiceFailed&&(!voiced||finished||captionStarted===key||sameVoiceCue&&narration?.state==="playing");
+  const captionPages=useMemo(()=>annualCaptionPages(speech),[speech]);
+  const [caption,setCaption]=useState({cue:null,page:0});
+  const captionPage=caption.cue===key?caption.page:0;
+  const textWindow=Math.max(annualReadLimit({body:speech||scene?.body}),captionPages.length*3500);
+  useEffect(()=>{setCaption({cue:key,page:0});},[key,speech,voice]);
+  useEffect(()=>{
+    if(!key||!captionPages.length||!visible||voiceFailed)return;
+    if(voiced&&finished){setCaption({cue:key,page:captionPages.length-1});return;}
+    if(voiced&&(!sameVoiceCue||narration?.state!=="playing"))return;
+    const started=performance.now();
+    const sync=()=>{
+      if(document.hidden)return;
+      const progress=voiced?voiceApi.current?.annualCaptionProgress?.(voiceCue):Math.min(1,(performance.now()-started)/textWindow);
+      if(progress==null)return;
+      const page=annualCaptionAt(captionPages,progress);if(page>=0)setCaption(prior=>prior.cue===key&&prior.page===page?prior:{cue:key,page});
+    };
+    sync();const timer=setInterval(sync,100);return()=>clearInterval(timer);
+  },[key,voiceCue,captionPages,visible,voiceFailed,voiced,finished,sameVoiceCue,narration?.state,textWindow]);
+  const rawCaption=captionPages[captionPage]??speech??"";
+  const monthLead=month&&captionPage===0?scene.title+String.fromCharCode(46,32):null;
+  const captionText=monthLead&&rawCaption.startsWith(monthLead)&&rawCaption.length>monthLead.length?rawCaption.slice(monthLead.length):rawCaption;
   useLayoutEffect(()=>{
     if(!voiceFailed||failedVoiceCue===voiceCue)return;
     // Freeze this cue before stale completion callbacks can reveal a caption or QR.
@@ -172,12 +197,12 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
   },[voiceFailed,voiceCue,failedVoiceCue]);
   useEffect(()=>{
     if(!visible||(!canAdvance&&!closing)||closingReady||voiced&&!finished)return;
-    const delay=finished?1000:annualReadLimit({body:speech||scene?.body})+(scenicIntro?sceneryLeadMs:250);
+    const delay=finished?1000:textWindow+(scenicIntro?sceneryLeadMs:250);
     const timer=setTimeout(()=>{
       if(closing)setClosingReady(true);else go(index+1);
     },delay);
     return()=>clearTimeout(timer);
-  },[visible,canAdvance,closing,closingReady,voiced,finished,speech,key,index,scenicIntro]);
+  },[visible,canAdvance,closing,closingReady,voiced,finished,speech,key,index,scenicIntro,textWindow]);
   useEffect(()=>{
     if(!visible||!waitingForChoice)return;
     const deadline=Date.now()+CONSULTATION_CHOICE_MS;
@@ -208,14 +233,14 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
       {narration&&!voiceFailed&&<NarrationMute voice={voice} onMute={()=>{voiceApi.current.stop();setVoice(false);onVoiceChange?.(false);}} onEnable={onVoiceChange?()=>{onVoiceChange(true);setVoice(true);}:undefined}/>}
       {voiced&&!revealReading&&<p role="status">{voiceFailed?(canRetryCurrentVoice?"상담 음성이 멈췄어요. 아래 버튼을 누르면 이 장면부터 다시 들을 수 있어요. 다시 결제할 필요는 없어요.":"상담 음성을 불러오지 못했어요. 종료해도 접수는 보존됩니다. 다시 진행하려면 운영자에게 확인해 주세요. 결제를 다시 하지 마세요."):"상담 음성을 준비하고 있어요."}</p>}
     </header>
-    <section key={key??"topic"} className="time-copy" aria-label="신년운세 이야기">
+    <section key={key??"topic"} className="time-copy" data-caption-active={Boolean(scene&&!remembrance&&captionPages.length)||undefined} aria-label="신년운세 이야기">
       <p className="time-kicker">{month?scene.phase:scene?.label??"한 해 돌아보기"}</p>
       <h1 ref={heading} tabIndex={-1}>{title}</h1>
       {door&&index===choiceIndex&&<p className="time-selection">선택한 이야기 · {scene?.label}</p>}
       {revealReading&&(remembrance?<ul className="time-remember-cards" aria-label="기억할 달과 장면">
         {scene.cards.map(card=><li key={card.month}><strong>{card.month}월</strong><p>{card.text}</p></li>)}
       </ul>:scene&&<div className="time-reading">
-        <p>{month?speech.slice(scene.title.length+2)||scene.body:speech||scene.body}</p>
+        <p data-caption-page={captionPage+1} data-caption-total={captionPages.length}>{captionText.trim()}</p>
       </div>)}
       {index===choiceIndex&&!door&&<div className="time-doors" aria-label="관심 분야">
         {program.branches.map(x=><button key={x.id} type="button" onClick={()=>{setReadKey(null);setDoor(selected=>selected??x.id);}}><span>{x.mark} · {x.label}</span><strong>{x.title}</strong></button>)}
