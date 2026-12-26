@@ -51,7 +51,7 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
        items.size>=150||items.has(id))return;
     const end=Date.parse(result.expiresAt);
     if(!(end>now()))return;
-    const item={id,digest,view:hash(result.viewToken),end,ownerFace:continuing&&ownerFace===true,isSingle,choice};
+    const item={id,digest,view:hash(result.viewToken),end,ownerFace:continuing&&ownerFace===true,isSingle,choice,operatorCase:result.staffFaceOperatorCaseId??null};
     items.set(id,item);expire(item,Math.min(now()+30*min,end));
   }
   async function availability(q){
@@ -59,7 +59,7 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
     const unavailable=reason=>trial?{enabled:false,reason}:{enabled:false};
     if(singleSession(q)){
       if(!enabled(true)||!await menu())return unavailable("setup");
-      return singleFaceEditReady(single.config,await single.rate(),await single.ledger())?{enabled:true,singleRecording:true,dailyLimit:null}:unavailable("limit");
+      return singleFaceEditReady(single.config,await single.rate(),await single.ledger(q))?{enabled:true,singleRecording:true,dailyLimit:null}:unavailable("limit");
     }
     if(!enabled())return unavailable("setup");
     if(trial&&!await menu())return unavailable("menu");
@@ -93,7 +93,7 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
       const rate=await single.rate();
       return single.transaction(state=>{if(!enabled(true)||!singleFaceEditReady(single.config,rate,state))throw Error("single_edit_closed");
         const id="face-edit:"+hash(item.id),amount=single.config.ceiling;
-        reserveBudget(state,{id,orderId:item.id,scope:oneEditScope,orderLimit:amount,scopeLimit:amount,attemptLimit:1,amount});return id;});
+        reserveBudget(state,{id,orderId:item.id,scope:oneEditScope,orderLimit:amount,scopeLimit:amount,attemptLimit:1,amount});return id;},item,"reserve");
     }
     const cfg=await settings(),day=seoulDay(new Date(now()));
     if(!trial&&cfg.salesEnabled!==true)throw Error("sales_disabled");
@@ -162,7 +162,7 @@ export function makeFaceTransform({trial,active,session,origin,menu,settings,sal
       forget(item.id);return denied(s,503);
     }finally{
       bytes.fill(0);
-      if(attempt)await (item.isSingle?single.transaction:transaction)(state=>{
+      if(attempt)await (item.isSingle?work=>single.transaction(work,item,"settle"):transaction)(state=>{
         const cost=output?.estimate;
         if(cost>(item.isSingle?single.config.ceiling:config.ceiling))state.faceEditFrozen=true;
         settleBudget(state,attempt,cost??null);

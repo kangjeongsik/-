@@ -1,5 +1,6 @@
 ﻿import React,{useEffect,useState} from "react";
 import {catalogFor,isPhotoProduct,kioskId} from "./product-catalog";
+import {saleHeld} from "./catalog-policy.js";
 
 export function CatalogAdmin({api,pin,onSaved,operationsRequest}){
   const [config,setConfig]=useState(null),[scope,setScope]=useState(""),[notice,setNotice]=useState("");
@@ -7,7 +8,7 @@ export function CatalogAdmin({api,pin,onSaved,operationsRequest}){
   const [device,setDevice]=useState(""),[newDevice,setNewDevice]=useState("");
   const request=(path,body)=>fetch(api+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin,...body})});
   useEffect(()=>{let pending=true;(operationsRequest?operationsRequest("catalog"):request("/api/admin/catalog").then(r=>{if(!r.ok)throw Error();return r.json();}))
-    .then(value=>{if(pending)setConfig(value);}).catch(()=>{if(pending)setNotice("상품 설정을 불러오지 못했습니다.");});
+    .then(value=>{if(pending){setConfig(value);if(value.stores?.[value.storeId]){setScope(value.storeId);if(value.stores[value.storeId].devices?.[value.deviceId])setDevice(value.deviceId);}}}).catch(()=>{if(pending)setNotice("상품 설정을 불러오지 못했습니다.");});
     return()=>{pending=false;};},[api,pin]);
   if(!config)return <p role="status">{notice||"상품 설정을 불러오는 중입니다."}</p>;
   const store=config.stores[scope];
@@ -25,17 +26,21 @@ export function CatalogAdmin({api,pin,onSaved,operationsRequest}){
     try{
       const {catalog,stores,exchangeRate,aiBudgetByProduct}=config;
       const settings={catalog,stores,exchangeRate,aiBudgetByProduct};
-      if(operationsRequest)await operationsRequest("catalog",{settings});
+      if(operationsRequest)await operationsRequest("catalog",{settings,catalogRevision:config.catalogRevision});
       else{
-        const response=await request("/api/admin/settings",{settings});
+        const response=await request("/api/admin/settings",{settings,catalogRevision:config.catalogRevision});
         if(!response.ok){const body=await response.json();throw Error(body.error||"저장 실패");}
-        onSaved(await fetch(api+"/api/settings").then(r=>r.json()));
+        onSaved(await fetch(api+"/api/settings",{cache:"no-store"}).then(r=>r.json()));
       }
-      setNotice("저장했습니다.");
+      const updated=operationsRequest?await operationsRequest("catalog"):await request("/api/admin/catalog").then(r=>{if(!r.ok)throw Error("재조회 실패");return r.json();});
+      setConfig(updated);setNotice("저장 후 서버 확인 완료");
     }catch(error){setNotice(error.message);}
   };
   return <section>
     <h2>상품 판매와 매장 설정</h2><p>현재 설치 매장 {config.storeId} · 기기 {config.deviceId}</p>
+    <p>가격 및 활성화 우선순위: 기기 → 매장 → 본사 공통 → 이전 설정. 기기 또는 매장 값이 있으면 공통 변경만으로 덮어쓰지 않습니다. 아래 실제 배정 기기의 서버 적용 내역을 먼저 확인하세요.</p>
+    <h3>실제 배정 기기 · 고객 판매와 직원 검증</h3>
+    <ul>{config.runtimeOffers?.map(row=><li key={row.key}>{row.name} · {row.price.toLocaleString("ko-KR")}원 ({row.priceSource}) · 설정 {row.configuredSellable?"허용":"중지"} ({row.enabledSource}) · 고객 {row.customerSellable?"설정상 가능":row.saleBlockReason} · 요청 모델 {row.requestedModel??"미설정"}{row.staffTestEligible?" · 직원 TEST 대상 ("+(row.staffModel??"별도 준비 확인")+")":""}</li>)}</ul>
     {config.lastDeviceContact&&<p>마지막 접속 {new Date(config.lastDeviceContact).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"})}</p>}
     <label>설정 범위<select aria-label="설정 범위" value={scope} onChange={event=>{setScope(event.target.value);setDevice("");}}><option value="">공통 상품</option>
       {Object.keys(config.stores).map(id=><option key={id}>{id}</option>)}</select></label>
@@ -61,11 +66,11 @@ export function CatalogAdmin({api,pin,onSaved,operationsRequest}){
     </fieldset>}
     <label>원가 환율 (USD당 KRW)<input type="number" min="1" value={config.exchangeRate??""}
       onChange={e=>setConfig({...config,exchangeRate:e.target.value===""?null:Number(e.target.value)})}/></label>
-    {catalogFor(config,scope,day,true,device).map(item=><details key={item.key}><summary>{item.name} · {operationsRequest&&isPhotoProduct(item.key)?"운영 판매 잠금":item.sellable?"판매 중":"판매 중지"}</summary>
+    {catalogFor(config,scope,day,true,device).map(item=><details key={item.key}><summary>{item.name} · {saleHeld(item.key)?"판매 중지 · 운영 정책":isPhotoProduct(item.key)?"운영 판매 잠금":item.sellable?"범위 설정 허용":"범위 설정 중지"}</summary>
       {[["name","상품명","text"],["description","설명","text"],["image","대표 이미지 경로","text"],["price","가격","number"],["order","표시 순서","number"],
         ["starts","판매 시작일","date"],["ends","판매 종료일","date"]].filter(([key])=>!operationsRequest||["price","starts","ends"].includes(key)).map(([key,label,type])=>
         <label key={key}>{label}<input type={type} value={item[key]??""} onChange={e=>change(item.key,key,type==="number"?Number(e.target.value):e.target.value)}/></label>)}
-      {[["enabled","판매 활성화"],["recommended","추천 상품"]].filter(([key])=>!operationsRequest||key==="enabled"&&!isPhotoProduct(item.key)).map(([key,label])=>
+      {[["enabled","판매 활성화"],["recommended","추천 상품"]].filter(([key])=>key!=="enabled"||!isPhotoProduct(item.key)&&!saleHeld(item.key)).filter(([key])=>!operationsRequest||key==="enabled").map(([key,label])=>
         <label key={key}><input type="checkbox" checked={Boolean(item[key])} onChange={e=>change(item.key,key,e.target.checked)}/>{label}</label>)}
       {!operationsRequest&&item.key==="annual"&&<label>연간 판매 표기<select value={item.annualMode??"year"} onChange={e=>change(item.key,"annualMode",e.target.value)}>
         <option value="year">올해의 운세</option><option value="seasonal">연말·연초 신년운세</option></select></label>}
@@ -80,7 +85,7 @@ export function CatalogAdmin({api,pin,onSaved,operationsRequest}){
             }}/></label>)}
       </fieldset>}
     </details>)}
-    <p>판매 미리보기 {catalogFor(config,scope,day,false,device).filter(item=>!operationsRequest||!isPhotoProduct(item.key)).map(item=>item.name+" "+item.price.toLocaleString("ko-KR")+"원").join(" · ")||"판매 상품 없음"}</p>
+    <p>선택 범위의 설정상 미리보기 (실제 결제 상태와 별도) {catalogFor(config,scope,day,false,device).filter(item=>!isPhotoProduct(item.key)&&!saleHeld(item.key)).map(item=>item.name+" "+item.price.toLocaleString("ko-KR")+"원").join(" · ")||"판매 상품 없음"}</p>
     <button type="button" onClick={save}>상품 및 매장 설정 저장</button><p role="status">{notice}</p>
   </section>;
 }

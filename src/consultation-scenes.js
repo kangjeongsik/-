@@ -325,6 +325,44 @@ function coupleHighlights(selected,lastWord){
   });
 }
 
+
+// Only the known participant labels are replaced in the shared spoken scenes.
+// The report and certificate themselves keep their original personalized text.
+// Unmatched names, dates, contact details and other private patterns still fail
+// the server's existing exact-script privacy check.
+const coupleFold=value=>String(value??"").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");
+const coupleEscape=value=>value.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+export function privateCoupleSpokenScenes(scenes,names){
+ const values=Array.isArray(names)?names.map(n=>typeof n==="string"?n.trim():""):[];
+ const privateNames=values.map(coupleFold).filter(x=>x.length>=2);
+ const alternatives=[["첫 번째 분","먼저 소개한 분","한쪽 분"],["두 번째 분","다음에 소개한 분","다른 쪽 분"]];
+ const labels=alternatives.map(list=>list.find(label=>!privateNames.some(n=>coupleFold(label).includes(n))));
+ const entries=values.flatMap((name,i)=>name&&coupleFold(name).length>=2&&labels[i]?[{name,label:labels[i]}]:[])
+   .sort((x,y)=>y.name.length-x.name.length);
+ if(!entries.length)return scenes;
+ const byName=new Map();
+ for(const entry of entries)byName.set(entry.name,byName.has(entry.name)?"상대방":entry.label);
+ // Match exact labels at a word boundary, allowing Korean honorifics and
+ // grammatical suffixes. Never guess that an unrelated word is a name.
+ const patterns=[...byName.keys()].map(coupleEscape).join("|");
+ const expression=new RegExp("(?<![\\p{L}\\p{N}])("+patterns+")(?:\\s*(?:님|씨))?(?=$|[^\\p{L}\\p{N}]|(?:께서는|에게는|에게|에서는|에서|으로|께서|은|는|이|가|을|를|의|에|께|와|과|도|만|보다|처럼|부터|까지|로|랑)(?:는|도|만)?(?=$|[^\\p{L}\\p{N}]))","gu");
+ const clean=value=>{
+   if(typeof value!=="string")return value;
+   const adjusted=new RegExp("(?<![\\p{L}\\p{N}])("+patterns+")(?:\\s*(?:님|씨))?(는|가|를|와|로|랑)(?=$|[^\\p{L}\\p{N}])","gu");
+   const particles={는:"은",가:"이",를:"을",와:"과",로:"으로",랑:"이랑"};
+   // Use one combined matcher with the optional particle so replacement labels
+   // are never fed back through a second name matcher.
+   const composite=new RegExp(adjusted.source+"|"+expression.source,"gu");
+   return value.replace(composite,(_match,withParticle,particle,name)=>withParticle?byName.get(withParticle)+particles[particle]:byName.get(name));
+ };
+ return scenes.map(scene=>{
+  if(!scene||scene.clip||scene.finale)return scene;
+  const next={...scene};
+  for(const key of ["text","bridge","heading","title"])if(typeof next[key]==="string")next[key]=clean(next[key]);
+  return next;
+ });
+}
+
 export function consultationScenes(result,firstDoor){
   const {type,report}=result;
   const premium=type==="premium";
@@ -494,6 +532,7 @@ export function consultationScenes(result,firstDoor){
     if(scene.clip)scene.previewLimitMs=4000;
     else if(!scene.fork&&!scene.finale)scene.fiveMinute=true;
   }
+  if(type==="couple")return privateCoupleSpokenScenes(scenes,result.certificate?.names);
   if(!premium||!report.plainLanguage)return scenes;
   return scenes.map(scene=>{
     const {pillars,elements,...view}=scene;

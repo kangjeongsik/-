@@ -56,13 +56,13 @@ export async function createOpusFaceReport({input,orderId,transaction,staffCampa
  const adapter={responses:{create:body=>{const work=(async()=>{
    if(used)throw budgetError("ai_attempt_limit");used=true;const spec=faceOpusRequest(body),id=randomUUID();
    const scope=staffCampaign?staffScope:paidScope, scopeLimit=staffCampaign?Math.min(staffCampaign.limit,fund(env)):fund(env);
-   await transaction(ledger=>{if(ledger.faceOpusFrozen)throw budgetError("ai_price_unverified");if(Object.hasOwn(ledger.orders??{},orderId)||staffCampaign?.singleRecording&&Object.keys(ledger.orders??{}).length)throw budgetError("ai_attempt_limit");if(staffCampaign&&!staffFaceHasCapacity(ledger,staffCampaign))throw budgetError("ai_budget_exceeded");return reserveBudget(ledger,{id,orderId,scope,amount:spec.amount,orderLimit:faceOpusOrderReserve,scopeLimit,attemptLimit:1});});
+   await transaction(ledger=>{if(ledger.faceOpusFrozen)throw budgetError("ai_price_unverified");if(Object.hasOwn(ledger.orders??{},orderId)||staffCampaign?.singleRecording&&Object.keys(ledger.orders??{}).length)throw budgetError("ai_attempt_limit");if(staffCampaign&&!staffFaceHasCapacity(ledger,staffCampaign))throw budgetError("ai_budget_exceeded");return reserveBudget(ledger,{id,orderId,scope,amount:spec.amount,orderLimit:faceOpusOrderReserve,scopeLimit,attemptLimit:1});},"reserve");
    let raw,requestId;
    try{({payload:raw,requestId}=await (transport??((req,abort)=>transportDefault(req,abort,env.ANTHROPIC_API_KEY.trim())))(spec.request,signal));}
-   catch(e){await transaction(ledger=>{ledger.faceOpusFrozen=true;settleBudget(ledger,id,null);});throw Object.assign(budgetError("provider_response_failed"),{requestID:e.requestID});}
+   catch(e){await transaction(ledger=>{ledger.faceOpusFrozen=true;settleBudget(ledger,id,null);},"settle");throw Object.assign(budgetError("provider_response_failed"),{requestID:e.requestID});}
    const u=raw?.usage,valid=raw?.model===faceOpusModel&&int(u?.input_tokens)&&int(u?.output_tokens)&&u.input_tokens<=spec.inputBound&&u.output_tokens<=faceOpusMaxOutput&&(u.cache_creation_input_tokens??0)===0&&(u.cache_read_input_tokens??0)===0;
    const actual=valid?Math.ceil(1.1*(u.input_tokens*inputRate+u.output_tokens*outputRate)):null;
-   await transaction(ledger=>{if(!valid)ledger.faceOpusFrozen=true;settleBudget(ledger,id,actual);});
+   await transaction(ledger=>{if(!valid)ledger.faceOpusFrozen=true;settleBudget(ledger,id,actual);},"settle");
    if(!valid)throw budgetError("ai_price_unverified");
    const value=raw.content?.filter(x=>x.type==="text").map(x=>x.text??"").join("");
    let parsed;try{parsed=JSON.parse(value);}catch{}

@@ -248,7 +248,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   async function brandedSpeech(id,text,readyOnly=false,cue=null){
     const exactTarotVoice=result?.type==="tarot"&&result.report?.mode==="ai";
     const premiumBrand=preferBrandVoice&&result?.type==="premium";
-    const keepVoice=exactTarotVoice||preferBrandVoice;
+    const keepVoice=exactTarotVoice||preferBrandVoice||Boolean(order?.rehearsalLive&&result?.staffVoicePaging===true);
     if(!canUseBrand(text)||brandPages(text).length!==1){
       if(keepVoice){setState("unavailable");return;}
       localSpeech(id,text);return;
@@ -318,7 +318,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     stop();
     beforePlay();
     const id=token.current;
-    if(useBomisori||preferBrandVoice){await brandedSequence(id,result?.report?.overview?.hook||result?.report?.sections?.[0]?.body);return;}
+    if(useBomisori||preferBrandVoice||order?.rehearsalLive&&result?.staffVoicePaging===true){await brandedSequence(id,result?.report?.overview?.hook||result?.report?.sections?.[0]?.body);return;}
     if(!objectUrl.current&&premium&&order?.proof&&!fallback){
       const controller=new AbortController();
       request.current=controller;

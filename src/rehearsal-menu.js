@@ -1,5 +1,5 @@
-import {products} from "./product-catalog.js";
-export const rehearsalKeys=Object.freeze(products.map(item=>item.key));
+import {recordingKeys} from "./catalog-policy.js";
+export const rehearsalKeys=recordingKeys;
 export function isRehearsalSelection(value) {
   return Array.isArray(value)&&value.length<=rehearsalKeys.length&&value.every(key=>rehearsalKeys.includes(key))&&new Set(value).size===value.length;
 }

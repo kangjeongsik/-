@@ -4,6 +4,7 @@ import packageInfo from "../package.json";
 import {equipmentStates} from "./equipment-status.js";
 import {lobbyProductNames} from "./kiosk-catalog.js";
 import {catalogFor,isPhotoProduct} from "./product-catalog.js";
+import {saleHeld} from "./catalog-policy.js";
 import "./operations.css";
 import {TestTransactionHistory} from "./test-transaction-history.jsx";
 
@@ -291,8 +292,14 @@ function Catalog({data,run,busy,refresh}){
   const rows=catalogFor(config,storeId,data.today,true,deviceId);
   const reset=()=>{setChanges({});setSupply(undefined);setNotice("");};
   const change=(key,field,value)=>setChanges(current=>({...current,[key]:{...current[key],[field]:value}}));
-  return <Panel title="7개 상품 판매 설정"><form onSubmit={e=>{e.preventDefault();void run(async()=>{
-    await request("catalog",{changes:{storeId,deviceId,catalog:changes,supply}});await load();await refresh();reset();setNotice("저장했습니다.");
+  return <Panel title="7개 상품 판매 설정"><p>현재 배정 기기 {config.storeId} / {config.deviceId}. 기기 → 매장 → 본사 공통 → 이전 설정 순서로 적용됩니다. 선택 범위와 실제 적용 결과를 구분합니다.</p>
+    <Table label="실제 배정 기기 고객 판매·직원 시험" rows={config.runtimeOffers??[]} columns={[
+      ["상품","name",(_,row)=>productLabel(row.key)],["적용 가격","price",won],["가격 출처","priceSource"],
+      ["설정 허용","configuredSellable",(value,row)=>(value?"허용":"중지")+" ("+row.enabledSource+")"],
+      ["고객 판매","customerSellable",(value,row)=>value?"설정상 가능":row.saleBlockReason],
+      ["요청 모델","requestedModel",value=>value??"미설정"],["직원 TEST","staffTestEligible",(value,row)=>value?(row.staffModel??"별도 준비 확인"):"대상 아님"]
+    ]}/><form onSubmit={e=>{e.preventDefault();void run(async()=>{
+    await request("catalog",{catalogRevision:config.catalogRevision,changes:{storeId,deviceId,catalog:changes,supply}});await load();await refresh();reset();setNotice("저장했습니다.");
   });}}>
     <div className="ops-filters">
       <Select label="적용 매장" values={Object.keys(config.stores)} value={storeId} onChange={value=>{setStore(value);setDevice("");reset();}}/>
@@ -304,11 +311,11 @@ function Catalog({data,run,busy,refresh}){
       ["적용 가격","price",won],["저장할 판매가","editedPrice",(_,row)=><input type="number" min="1" required aria-label={productLabel(row.key)+" 판매가"}
         value={changes[row.key]?.price??row.price} onChange={e=>change(row.key,"price",e.target.value===""?"":Number(e.target.value))}/>],
       ["계약 공급가","supply",()=>won(supply===undefined?store?.contract?.supply:supply)],
-      ["판매 허용","enabled",(value,row)=>isPhotoProduct(row.key)?"운영 잠금":<input type="checkbox" aria-label={productLabel(row.key)+" 판매 허용"}
+      ["판매 허용","enabled",(value,row)=>saleHeld(row.key)?"판매 중지 · 운영 정책":isPhotoProduct(row.key)?"운영 잠금":<input type="checkbox" aria-label={productLabel(row.key)+" 판매 허용"}
         checked={changes[row.key]?.enabled??value} onChange={e=>change(row.key,"enabled",e.target.checked)}/>],
       ...[["판매 시작일","starts"],["판매 종료일","ends"]].map(([label,key])=>[label,key,(value,row)=><input type="date" aria-label={productLabel(row.key)+" "+label}
         value={changes[row.key]?.[key]??value??""} onChange={e=>change(row.key,key,e.target.value)}/>]),
-      ["현재 판매","sellable",(value,row)=>!isPhotoProduct(row.key)&&value?"판매 중":"판매 중지"]]}/>
+      ["선택 범위 설정","sellable",(value,row)=>!isPhotoProduct(row.key)&&!saleHeld(row.key)&&value?"설정 허용":"판매 중지"]]}/>
     <p className="ops-note">수정한 항목만 선택한 범위에 저장합니다. 공급가는 매장 계약의 건별 단가입니다.</p>
     <button disabled={busy||!Object.keys(changes).length&&supply===undefined}>상품 설정 저장</button>
     {notice&&<p role="status">{notice}</p>}

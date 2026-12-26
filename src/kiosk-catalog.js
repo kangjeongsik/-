@@ -10,7 +10,7 @@ export function kioskCatalog(settings,rehearsal=false){
     item&&(rehearsal||!isPhotoProduct(item.key))&&Object.hasOwn(lobbyProductNames,item.key)&&item.sellable!==false):[];
   const menu=new Map([...(Array.isArray(settings.menuOffers)?settings.menuOffers:[]),...saleOffers]
     .filter(Boolean).map(item=>[item.key,item]));
-  const cards=products.filter(base=>!rehearsal||saleOffers.some(item=>item.key===base.key)).map((base,index)=>({
+  const cards=products.filter(base=>settings.catalogPolicy===1?menu.has(base.key):!rehearsal||saleOffers.some(item=>item.key===base.key)).map((base,index)=>({
     ...base,price:settings.prices?.[base.key]??base.price,order:index,...menu.get(base.key)
   })).sort((a,b)=>a.order-b.order).map(item=>[item.key,item.name,item.price,item]);
   return {cards,available:new Set(saleOffers.map(({key})=>key)),saleOffers};

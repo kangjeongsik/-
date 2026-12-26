@@ -15,7 +15,8 @@ import express from "express";
 import {makeFaceTransform} from "./face-transform.js";
 import {staffFaceContinuingConfig} from "./staff-face-continuing.js";
 import {staffFaceTransformConfig} from "./staff-face-transform-config.js";
-import {singleFaceEditConfig,singleFaceEditChoice} from "./staff-face-one-edit.js";
+import {singleFaceEditConfig,singleFaceEditChoice,singleFaceEditReady} from "./staff-face-one-edit.js";
+import {authorizeRecording,claimRecording,closeRecording,withRecordingLedger,currentRecording,recordingRollup,recordingView} from "./staff-face-operator-recording.mjs";
 import {acceptsCustomerFaceKey,customerFaceOnly,ownerFaceBudget} from "./customer-face-preview.js";
 import fs from "fs";import path from "path";import OpenAI from "openai";
 import pg from "pg";
@@ -158,7 +159,7 @@ const operationsFixture=Boolean(isolatedDir&&process.env.FORTUNE_OPERATIONS_FIXT
 const fieldCheck=operationsFixture&&process.env.FORTUNE_ENABLE_FIELD_CHECK==="1"&&!process.env.RENDER;
 if(isolatedDir)fs.mkdirSync(isolatedDir,{recursive:true});
 const filePath=name=>path.resolve(isolatedDir??"server",name+".json");
-const defaults={settings:defaultSettings,rehearsalMenu:null,sales:[],results:{},leads:{},deviceStatus:{},aiBudget:{},rehearsalAiBudget:{},staffFaceAiBudget:{},staffFaceContinuingAiBudget:{},staffFaceContinuingBomiBudget:{},staffFaceOpusRecordingAiBudget:{},staffFaceOpusRecordingBomiBudget:{},staffFaceOpusRecordingEditBudget:{},staffFaceTransformBudget:{},staffFaceContinuingTransformBudget:{},tarotRehearsalVoiceBudget:{},operationsAuth:{},photoAudits:{},costFxEcos:{},costFxEcbReference:{}};
+const defaults={settings:defaultSettings,rehearsalMenu:null,sales:[],results:{},leads:{},deviceStatus:{},aiBudget:{},rehearsalAiBudget:{},staffFaceAiBudget:{},staffFaceBomiBudget:{},staffFaceContinuingAiBudget:{},staffFaceContinuingBomiBudget:{},staffFaceOpusRecordingAiBudget:{},staffFaceOpusRecordingBomiBudget:{},staffFaceOpusRecordingEditBudget:{},staffFaceOperatorCases:{},staffFaceTransformBudget:{},staffFaceContinuingTransformBudget:{},tarotRehearsalVoiceBudget:{},operationsAuth:{},photoAudits:{},costFxEcos:{},costFxEcbReference:{}};
 let operators={};
 try{operators=JSON.parse(process.env.FORTUNE_OPERATORS_JSON??"{}")??{};}
 catch{console.error("[OPERATIONS] invalid role configuration");}
@@ -194,8 +195,8 @@ function budgetTransaction(work,field=false){
    const client=await pool.connect();
    try{
      await client.query("BEGIN");
-     await client.query("SELECT pg_advisory_xact_lock($1)",[field==="tarotVoice"?270052:field==="tarotRehearsalVoice"?270053:field==="rehearsal"?270034:field==="staffFace"?270055:field==="staffFaceBomi"?270056:field==="staffFaceContinuing"?270058:field==="staffFaceContinuingBomi"?270059:field==="staffFaceOpusRecording"?270063:field==="staffFaceOpusRecordingBomi"?270064:field==="staffFaceOpusRecordingEdit"?270065:field==="staffFaceTransform"?270057:field==="staffFaceContinuingTransform"?270060:field?270027:270014]);
-     const name=field==="tarotVoice"?"tarotVoiceBudget":field==="tarotRehearsalVoice"?"tarotRehearsalVoiceBudget":field==="rehearsal"?"rehearsalAiBudget":field==="staffFace"?"staffFaceAiBudget":field==="staffFaceBomi"?"staffFaceBomiBudget":field==="staffFaceContinuing"?"staffFaceContinuingAiBudget":field==="staffFaceContinuingBomi"?"staffFaceContinuingBomiBudget":field==="staffFaceOpusRecording"?"staffFaceOpusRecordingAiBudget":field==="staffFaceOpusRecordingBomi"?"staffFaceOpusRecordingBomiBudget":field==="staffFaceOpusRecordingEdit"?"staffFaceOpusRecordingEditBudget":field==="staffFaceTransform"?"staffFaceTransformBudget":field==="staffFaceContinuingTransform"?"staffFaceContinuingTransformBudget":field?"renderFieldAiBudget":"aiBudget";
+     await client.query("SELECT pg_advisory_xact_lock($1)",[field==="tarotVoice"?270052:field==="tarotRehearsalVoice"?270053:field==="rehearsal"?270034:field==="staffFace"?270055:field==="staffFaceBomi"?270056:field==="staffFaceContinuing"?270058:field==="staffFaceContinuingBomi"?270059:field==="staffFaceOpusRecording"?270063:field==="staffFaceOpusRecordingBomi"?270064:field==="staffFaceOpusRecordingEdit"?270065:field==="staffFaceOperatorCases"?270066:field==="staffFaceTransform"?270057:field==="staffFaceContinuingTransform"?270060:field?270027:270014]);
+     const name=field==="tarotVoice"?"tarotVoiceBudget":field==="tarotRehearsalVoice"?"tarotRehearsalVoiceBudget":field==="rehearsal"?"rehearsalAiBudget":field==="staffFace"?"staffFaceAiBudget":field==="staffFaceBomi"?"staffFaceBomiBudget":field==="staffFaceContinuing"?"staffFaceContinuingAiBudget":field==="staffFaceContinuingBomi"?"staffFaceContinuingBomiBudget":field==="staffFaceOpusRecording"?"staffFaceOpusRecordingAiBudget":field==="staffFaceOpusRecordingBomi"?"staffFaceOpusRecordingBomiBudget":field==="staffFaceOpusRecordingEdit"?"staffFaceOpusRecordingEditBudget":field==="staffFaceOperatorCases"?"staffFaceOperatorCases":field==="staffFaceTransform"?"staffFaceTransformBudget":field==="staffFaceContinuingTransform"?"staffFaceContinuingTransformBudget":field?"renderFieldAiBudget":"aiBudget";
      const {rows}=await client.query("SELECT value FROM kiosk_data WHERE name=$1",[name]);
      const ledger=rows[0]?.value??{};
      const result=work(ledger);
@@ -334,24 +335,44 @@ const saleVoiceConfigured=(product,settings)=>paidVoiceConfigured(product,{
   tarotEnabled:tarotLiveEnabled&&tarotPaidBomisori.enabled,handbookEnabled:settings.consultantVoiceEnabled
 });
 const confirmVoiceProvider=createVoiceMetadataCheck({apiKey:process.env.ELEVENLABS_VOICE_READ_KEY||process.env.ELEVENLABS_API_KEY,voiceId:faceAdvisors.female.voiceId});
+function requestedCatalogModel(settings,key){
+ const vision=photoVisionConfig();
+ if(key==="premium")return premiumOpusRequested()?premiumOpusModel:"gpt-6.2-sol → 필요한 경우 Astra";
+ if(key==="couple")return coupleOpusRequested()?coupleOpusModel:reportModel(settings,key);
+ if(key==="annual")return annualOpusRequested()?annualOpusModel:annualSonnetRequested()?annualSonnetModel:reportModel(settings,key);
+ if(key==="tarot")return tarotOpusRequested()?tarotOpusModel:tarotLiveEnabled?tarotStarter:reportModel(settings,key);
+ if(key==="face")return faceOpusRequested()?faceOpusModel:vision?.model??null;
+ if(key==="palm")return vision?.model??null;
+ return reportModel(settings,key);
+}
+function runtimeCatalog(settings){
+ const provider=settings.paymentProvider??"mock",ready=paymentReadiness(provider,mockPayments)!=="unavailable";
+ const rows=catalogFor(settings,configuredStore,saleDay(),true,configuredDevice);
+ return effectiveCatalog(rows,{prelaunch:publicPrelaunch||localReports,paymentReady:ready,voiceReady:key=>mockPayments||!localReports&&saleVoiceConfigured(key,settings),
+ modelReady:key=>!requiresOpusNewReceipt(key)||newOpusSnapshotReady(key,requestedOpusSnapshot(key,paidBillingPolicy(reportPolicy(settings,key,"offer-model-read-only",false),prospectivePaidBilling({kind:key,provider,ready}))))})
+ .map(item=>({...item,requestedModel:requestedCatalogModel(settings,item.key),staffModel:customerValidation&&item.staffTestEligible?(requestedCatalogModel(settings,item.key)==="claude-opus-5-6"?"claude-opus-5-6":"claude-opus-5-6 (준비 보류)"):null}));
+}
+const catalogFields=["catalog","stores","exchangeRate","aiBudgetByProduct"];
+function stableCatalog(value){if(Array.isArray(value))return value.map(stableCatalog);if(value&&typeof value==="object")return Object.fromEntries(Object.keys(value).sort().map(key=>[key,stableCatalog(value[key])]));return value;}
+const catalogRevision=settings=>createHash("sha256").update(JSON.stringify(stableCatalog(Object.fromEntries(catalogFields.map(key=>[key,settings[key]??null]))))).digest("hex");
+function catalogAdminPayload(settings){
+ const {catalog={},stores={},prices,salesEnabled,exchangeRate=null,aiBudgetByProduct={}}=settings;
+ return {catalog,stores,prices,salesEnabled,exchangeRate,aiBudgetByProduct,storeId:configuredStore,deviceId:configuredDevice,lastDeviceContact,catalogRevision:catalogRevision(settings),runtimeOffers:runtimeCatalog(settings),catalogPolicy:1};
+}
 app.get("/api/settings",asyncRoute(async(q,s)=>{
  const settings=await readSettings();
- const allOffers=catalogFor(settings,configuredStore,saleDay(),true,configuredDevice)
-   .map(item=>{
-      if(isPhotoProduct(item.key))return {...item,sellable:false};
-      if(publicPrelaunch||!requiresOpusNewReceipt(item.key))return item;
-      const provider=settings.paymentProvider??"mock",ready=paymentReadiness(provider,mockPayments)!=="unavailable";
-      const policy=paidBillingPolicy(reportPolicy(settings,item.key,"offer-model-read-only",false),prospectivePaidBilling({kind:item.key,provider,ready}));
-      return ready&&newOpusSnapshotReady(item.key,requestedOpusSnapshot(item.key,policy))?item:{...item,sellable:false};
-    });
- const menuOffers=publicPrelaunch?rehearsalOffers(allOffers,
-   customerValidation?rehearsalKeys:(await getData("rehearsalMenu"))??rehearsalKeys,
-   annualSaleYear(saleDay(),"seasonal")):allOffers;
+ const allOffers=runtimeCatalog(settings);
+ const ownerFace=Boolean(customerFaceSession(q));
+ const authorizedStaff=publicPrelaunch&&Boolean(ownerFace||rehearsalSessionsActive.get(q));
+ // Old persisted selections are preserved but cannot enable excluded products.
+ const selection=ownerFace?["face"]:customerValidation?rehearsalKeys:((await getData("rehearsalMenu"))??rehearsalKeys);
+ const menuOffers=catalogMenu(allOffers,{prelaunch:publicPrelaunch,staff:authorizedStaff,selection,ownerFace,annualYear:annualSaleYear(saleDay(),"seasonal")});
  const offers=menuOffers.filter(item=>item.sellable);
+ s.set("Cache-Control","no-store");
  if(q.headers["x-fortune-kiosk"]==="1")lastDeviceContact=new Date().toISOString();
  const {stores,catalog,exchangeRate,technicalCosts,aiBudgetByProduct,...publicSettings}=settings;
  s.json({...publicSettings,faceFinaleMode:publicFaceFinaleMode(settings.faceFinaleMode),storeName:stores?.[configuredStore]?.name??settings.storeName,offers,menuOffers,
-   kioskBuildVersion:version,shareOrigin:configuredShareOrigin,shareStatus,mockPayments,
+   kioskBuildVersion:version,shareOrigin:configuredShareOrigin,shareStatus,mockPayments,catalogPolicy:1,staffTestMode:authorizedStaff,
    saleVoiceReady:Object.fromEntries(allOffers.map(item=>[item.key,!localReports&&!publicPrelaunch&&saleVoiceConfigured(item.key,settings)])),
    paymentStatus:customerValidation?"unavailable":paymentReadiness(settings.paymentProvider??"mock",mockPayments),
    resultVoiceAvailable:Boolean(!localReports&&resultVoice(settings)),
@@ -378,13 +399,21 @@ const staffFaceVisionLedger=staffFaceQa?.continuing?"staffFaceContinuingAiBudget
 const singleStaffFace=singleOpusFaceRecordingRequested();
 const singleStaffFaceVision=singleOpusFaceCampaign(staffFaceQa),singleStaffFaceBomi=singleOpusBomiCampaign(staffFaceBomiQa);
 const faceBomiService=(owner,single=false)=>owner?ownerCustomerFaceBomi:single?singleOpusRecordingBomi:rehearsalScopedFaceBomi;
-async function staffOpusFaceReady(){
+const operatorRecordingRequested=()=>Boolean(customerValidation&&process.env.FORTUNE_STAFF_FACE_OPERATOR_CASES==="1");
+const operatorRecordingEnabled=()=>Boolean(operatorRecordingRequested()&&singleStaffFace&&pool);
+const operatorIdentity=q=>{const token=rehearsalSessionsActive.get(q),device=token?rehearsalSessionsActive.device(q):null;return token&&device&&!customerFaceSession(q)?{sessionHash:proofHash(token),deviceHash:proofHash(device.key)}:null;};
+async function operatorCurrent(q){const who=q&&operatorIdentity(q);return operatorRecordingEnabled()&&who?currentRecording(await getData("staffFaceOperatorCases")??{},who):null;}
+async function operatorStatus(q){const row=await operatorCurrent(q);return {operatorRecordingEnabled:operatorRecordingEnabled(),operatorRecording:row?{id:row.id,status:row.status,until:row.until,bounds:row.bounds}:null};}
+const operatorBudget=(bound,scope,work,phase="reserve")=>budgetTransaction(state=>withRecordingLedger(state,{...bound,scope,phase},work),"staffFaceOperatorCases");
+async function staffOpusFaceReady(q){
  const fx=await orderCostFx(await readSettings()),cap=staffFaceRecordingVoiceCap(fx.rate);
+ if(operatorRecordingRequested()&&!operatorRecordingEnabled())return false;
+ if(operatorRecordingEnabled()){const row=await operatorCurrent(q);return Boolean(row?.status==="authorized"&&faceBomiService(false,true)?.enabled&&cap&&singleFaceEdit&&singleOpusFaceRecordingReady(row.ledgers.vision,row.ledgers.voice,singleStaffFaceVision,singleStaffFaceBomi,Math.min(cap,row.bounds.voice))&&singleFaceEditReady(singleFaceEdit,fx.rate,row.ledgers.edit));}
  if(singleStaffFace)return Boolean(faceBomiService(false,true)?.enabled&&singleOpusFaceRecordingReady(await getData("staffFaceOpusRecordingAiBudget")??{},await getData("staffFaceOpusRecordingBomiBudget")??{},singleStaffFaceVision,singleStaffFaceBomi,cap));
  return Boolean(faceOpusStaffActive(staffFaceQa)&&cap&&faceOpusVoiceBudgetReady(await getData("staffFaceContinuingBomiBudget")??{},staffFaceBomiQa,cap));
 }
-const staffFaceReady=async (enabled,owner=false)=>Boolean(enabled&&(!customerValidation||(rehearsalLiveReady()&&
- (!owner?faceOpusRequested()&&await staffOpusFaceReady():staffFaceActive(staffFaceQa,photoVisionConfig()))&&(!(staffFaceQa.pilot||staffFaceQa.continuing)||faceBomiService(owner,!owner&&singleStaffFace)?.enabled)&&(!owner&&singleStaffFace||staffFaceHasCapacity(await getData(staffFaceVisionLedger)??{},ownerFaceBudget(staffFaceQa,owner))))));
+const staffFaceReady=async (enabled,owner=false,q=null)=>Boolean(enabled&&(!customerValidation||(rehearsalLiveReady()&&
+ (!owner?faceOpusRequested()&&await staffOpusFaceReady(q):staffFaceActive(staffFaceQa,photoVisionConfig()))&&(!(staffFaceQa.pilot||staffFaceQa.continuing)||faceBomiService(owner,!owner&&singleStaffFace)?.enabled)&&(!owner&&singleStaffFace||staffFaceHasCapacity(await getData(staffFaceVisionLedger)??{},ownerFaceBudget(staffFaceQa,owner))))));
 const foreignQaBatched=process.env.FORTUNE_FOREIGN_QA_BATCH_NARRATION==="1";
 const foreignQaKey=(process.env.FORTUNE_FOREIGN_QA_ELEVEN_API_KEY||process.env.ELEVENLABS_API_KEY)?.trim();
 const foreignQaModel=process.env.FORTUNE_FOREIGN_QA_TRANSLATION_MODEL||"gpt-6.3-astra";
@@ -426,8 +455,9 @@ app.post("/api/rehearsal/foreign-narration",asyncRoute(async(q,s)=>{
 const testDevice=q=>{const d=rehearsalSessionsActive.device(q);return d?{key:proofHash(d.key),label:d.label}:null;};
 async function rehearsalTransactionView(filter={}){
  const [ledger,voice,faceVoice,faceVision]=await Promise.all([getData("rehearsalAiBudget"),getData("tarotRehearsalVoiceBudget"),getData(staffFaceBomiQa?.continuing?"staffFaceContinuingBomiBudget":"staffFaceBomiBudget"),getData(staffFaceVisionLedger)]);
- const [oneVision,oneVoice,oneEdit]=await Promise.all([getData("staffFaceOpusRecordingAiBudget"),getData("staffFaceOpusRecordingBomiBudget"),getData("staffFaceOpusRecordingEditBudget")]);
- return testTransactions(ledger,{...filter,auxVoiceLedger:voice,scopedFaceVoiceLedger:mergeRecordingLedger(faceVoice,oneVoice,"reservations"),scopedFaceVisionLedger:mergeRecordingLedger(mergeRecordingLedger(faceVision,oneVision,"entries"),oneEdit,"entries")});
+ const [oneVision,oneVoice,oneEdit,operatorState]=await Promise.all([getData("staffFaceOpusRecordingAiBudget"),getData("staffFaceOpusRecordingBomiBudget"),getData("staffFaceOpusRecordingEditBudget"),getData("staffFaceOperatorCases")]);
+ const roll=recordingRollup(operatorState??{});
+ return testTransactions(ledger,{...filter,auxVoiceLedger:voice,scopedFaceVoiceLedger:mergeRecordingLedger(mergeRecordingLedger(faceVoice,oneVoice,"reservations"),roll.voice,"reservations"),scopedFaceVisionLedger:mergeRecordingLedger(mergeRecordingLedger(mergeRecordingLedger(mergeRecordingLedger(faceVision,oneVision,"entries"),oneEdit,"entries"),roll.vision,"entries"),roll.edit,"entries")});
 }
 app.get("/api/rehearsal/transactions",asyncRoute(async(q,s)=>{
  s.set({"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"});
@@ -449,7 +479,7 @@ app.get("/api/rehearsal/session",asyncRoute(async(q,s)=>{
  const customerFacePreview=Boolean(customerFaceSession(q));
  const remainingMs=(customerFacePreview?customerFaceSessions:rehearsalSessionsActive).remainingMs(q);
  const enabled=remainingMs>0;
- s.json({enabled,remainingMs,ready:rehearsalLiveReady(),photoReady:enabled&&Boolean(photoVisionConfig()),faceReady:customerValidation?await staffFaceReady(enabled,customerFacePreview):enabled&&Boolean(photoVisionConfig()),staffFaceScoped:customerValidation,customerFacePreview,bomisoriReady:enabled&&(customerFacePreview?Boolean(faceBomiService(true)?.enabled):rehearsalBomisori.enabled),foreignQaReady:!customerFacePreview&&enabled&&foreignQaReady()});
+ s.json({enabled,remainingMs,ready:rehearsalLiveReady(),photoReady:enabled&&Boolean(photoVisionConfig()),faceReady:customerValidation?await staffFaceReady(enabled,customerFacePreview,q):enabled&&Boolean(photoVisionConfig()),staffFaceScoped:customerValidation,customerFacePreview,bomisoriReady:enabled&&(customerFacePreview?Boolean(faceBomiService(true)?.enabled):rehearsalBomisori.enabled),foreignQaReady:!customerFacePreview&&enabled&&foreignQaReady(),...(await operatorStatus(q))});
 }));
 
 app.post("/api/admin/rehearsal-menu",asyncRoute(async(q,s)=>{
@@ -468,6 +498,18 @@ app.post("/api/admin/rehearsal-menu",asyncRoute(async(q,s)=>{
    return s.sendStatus(401);
  }
  rehearsalPinAttempts.delete(client);
+ if(Object.hasOwn(q.body,"caseAction")){
+   if(!operatorRecordingEnabled()||!rehearsalOrigin(q)||!q.is("application/json")||Object.keys(q.body).some(k=>!["pin","caseAction","nonce","caseId"].includes(k)))return s.sendStatus(403);
+   const who=operatorIdentity(q),remainingMs=rehearsalSessionsActive.remainingMs(q);if(!who||remainingMs<60000)return s.sendStatus(403);
+   try{
+     if(q.body.caseAction==="prepare"&&q.body.caseId===undefined){const fx=await orderCostFx(await readSettings()),voice=staffFaceRecordingVoiceCap(fx.rate);
+       if(!voice||!faceOpusStaffActive(singleStaffFaceVision)||!faceBomiService(false,true)?.enabled||!singleFaceEditReady(singleFaceEdit,fx.rate,{}))return s.status(503).json({code:"ai_budget_unconfigured"});
+       await budgetTransaction(state=>authorizeRecording(state,{...who,nonce:q.body.nonce,bounds:{rate:fx.rate,vision:420000,voice,edit:singleFaceEdit.ceiling},ttlMs:Math.min(remainingMs,1800000)}),"staffFaceOperatorCases");
+     }else if(q.body.caseAction==="close"&&q.body.nonce===undefined)await budgetTransaction(state=>closeRecording(state,{...who,caseId:q.body.caseId}),"staffFaceOperatorCases");
+     else return s.sendStatus(400);
+   }catch(err){return s.status(409).json({code:err?.code??"recording_hold"});}
+   return s.json({enabled:true,remainingMs,ready:rehearsalLiveReady(),photoReady:Boolean(photoVisionConfig()),faceReady:await staffFaceReady(true,false,q),staffFaceScoped:customerValidation,bomisoriReady:rehearsalBomisori.enabled,foreignQaReady:foreignQaReady(),...(await operatorStatus(q))});
+ }
  if(Object.hasOwn(q.body,"live")){
    if(typeof q.body.live!=="boolean"||!rehearsalOrigin(q)||Object.hasOwn(q.body,"selection"))return s.sendStatus(403);
    if(q.body.live&&!rehearsalLiveReady())return s.status(503).json({code:"ai_budget_unconfigured"});
@@ -479,19 +521,23 @@ app.post("/api/admin/rehearsal-menu",asyncRoute(async(q,s)=>{
        rehearsalSessionsActive.start(q,s,{deviceLabel:q.body.deviceLabel});
        remainingMs=operatorSessionMs;
      }
-   }else rehearsalSessionsActive.stop(q,s);
-   return s.json({enabled:q.body.live,remainingMs,ready:rehearsalLiveReady(),photoReady:q.body.live&&Boolean(photoVisionConfig()),faceReady:customerValidation?await staffFaceReady(q.body.live):q.body.live&&Boolean(photoVisionConfig()),staffFaceScoped:customerValidation,bomisoriReady:q.body.live&&rehearsalBomisori.enabled,foreignQaReady:q.body.live&&foreignQaReady()});
+   }else{
+     // Explicitly ending the authenticated staff test closes its own permit without erasing or releasing recorded cost.
+     const who=operatorIdentity(q),row=who?await operatorCurrent(q):null;
+     if(row)await budgetTransaction(state=>closeRecording(state,{...who,caseId:row.id}),"staffFaceOperatorCases");
+     rehearsalSessionsActive.stop(q,s);
+   }
+   return s.json({enabled:q.body.live,remainingMs,ready:rehearsalLiveReady(),photoReady:q.body.live&&Boolean(photoVisionConfig()),faceReady:customerValidation?await staffFaceReady(q.body.live,false,q):q.body.live&&Boolean(photoVisionConfig()),staffFaceScoped:customerValidation,bomisoriReady:q.body.live&&rehearsalBomisori.enabled,foreignQaReady:q.body.live&&foreignQaReady(),operatorRecordingEnabled:operatorRecordingEnabled(),operatorRecording:null});
  }
  if(Object.hasOwn(q.body,"selection")){
    if(!isRehearsalSelection(q.body.selection))return s.sendStatus(400);
    await putData("rehearsalMenu",rehearsalKeys.filter(key=>q.body.selection.includes(key)));
  }
- return s.json({selection:(await getData("rehearsalMenu"))??rehearsalKeys});
+ return s.json({selection:((await getData("rehearsalMenu"))??rehearsalKeys).filter(key=>rehearsalKeys.includes(key))});
 }));
 app.post("/api/admin/catalog",asyncRoute(async(q,s)=>{
  if(!validPin(q.body.pin))return s.sendStatus(401);
- const {catalog={},stores={},exchangeRate=null,aiBudgetByProduct={}}=await readSettings();
- s.json({catalog,stores,exchangeRate,aiBudgetByProduct,storeId:configuredStore,deviceId:configuredDevice,lastDeviceContact});
+ s.json(catalogAdminPayload(await readSettings()));
 }));
 async function cleanupResults(){
  localResultCache.sweep();
@@ -499,15 +545,19 @@ async function cleanupResults(){
  return resultStore.change(results=>cleanResults(results,days),true);
 }
 const validRetention=days=>Number.isInteger(days)&&days>=1&&days<=365;
-async function updateRetention(days){
- return opsSettings.change(async settings=>{
-   const previous=reportRetentionDays(settings);
-   await resultStore.change(results=>{
-     for(const [id,result] of Object.entries(results))results[id]=stampResult(result,previous);
-   },true);
-   settings.resultRetentionDays=days;
-   settings.autoCleanup=true;
- });
+async function applyRetentionChange(settings,days){
+ const previous=reportRetentionDays(settings);
+ await resultStore.change(results=>{
+   for(const [id,result] of Object.entries(results))results[id]=stampResult(result,previous);
+ },true);
+ settings.resultRetentionDays=days;settings.autoCleanup=true;
+}
+async function updateRetention(days){return opsSettings.change(settings=>applyRetentionChange(settings,days));}
+async function applyAdminSettingsChange(settings,changes,{replacesCatalog,revision,expectedSettings}){
+ if(replacesCatalog&&revision!==catalogRevision(settings))throw Error("stale_catalog");
+ if(expectedSettings&&Object.entries(expectedSettings).some(([key,value])=>Object.hasOwn(changes,key)&&JSON.stringify(stableCatalog(settings[key]??null))!==JSON.stringify(stableCatalog(value))))throw Error("stale_catalog");
+ if(changes.resultRetentionDays!==undefined&&changes.resultRetentionDays!==reportRetentionDays(settings))await applyRetentionChange(settings,changes.resultRetentionDays);
+ Object.assign(settings,changes,{autoCleanup:true});return clone(settings);
 }
 app.post("/api/admin/change-pin",(q,s)=>{if(!validPin(q.body.pin))return s.status(401).json({ok:false});const np=String(q.body.newPin||"");if(!/^\d{4,8}$/.test(np))return s.status(400).json({ok:false,error:"PIN은 숫자 4~8자리"});return s.status(400).json({ok:false,error:"Render Environment의 ADMIN_PIN에서 변경하세요."})});
 app.post("/api/admin/restore",asyncRoute(async(q,s)=>{
@@ -548,7 +598,10 @@ function catalogSettingsError(changes){
 }
 app.post("/api/admin/settings",asyncRoute(async(q,s)=>{
  if(!validPin(q.body.pin))return s.status(401).json({ok:false});
- const {menuOffers:derivedMenu,...changes}=q.body.settings??{};
+ const changes=q.body.settings??{};
+ if(!changes||typeof changes!=="object"||Array.isArray(changes)||Object.keys(changes).some(key=>!catalogFields.includes(key)&&!allowedGeneralSetting(key)))
+   return s.status(409).json({ok:false,error:"이전 설정 화면입니다. 새로고침 후 상품 설정 메뉴에서 수정해 주세요."});
+ const replacesCatalog=Object.keys(changes).some(key=>catalogFields.includes(key));
  if(changes.faceFinaleMode!==undefined&&!isAvailableFaceFinaleMode(changes.faceFinaleMode))return s.status(400).json({ok:false,error:"지원하지 않거나 아직 열 수 없는 관상 엔딩입니다."});
  const catalogError=catalogSettingsError(changes);
  if(catalogError)return s.status(400).json({ok:false,error:catalogError});
@@ -562,11 +615,9 @@ app.post("/api/admin/settings",asyncRoute(async(q,s)=>{
       Object.entries(byProduct).some(([kind,model])=>!reportProductKeys.includes(kind)||(model!==""&&!reportModels.includes(model)))))){
    return s.status(400).json({ok:false,error:"지원하지 않는 상담 모델입니다."});
  }
- const cur=await readSettings();
  if(changes.resultRetentionDays!==undefined&&!validRetention(changes.resultRetentionDays))return s.sendStatus(400);
- if(changes.resultRetentionDays!==undefined&&changes.resultRetentionDays!==reportRetentionDays(cur))await updateRetention(changes.resultRetentionDays);
- const next={...cur,...changes,autoCleanup:true,prices:{...cur.prices,...(changes.prices||{})}};
- await writeSettings(next);
+ let next;
+ try{next=await opsSettings.change(settings=>applyAdminSettingsChange(settings,changes,{replacesCatalog,revision:q.body.catalogRevision,expectedSettings:q.body.expectedSettings}));}catch(error){if(error.message==="stale_catalog")return s.status(409).json({ok:false,error:"다른 관리자에서 상품 설정을 변경했습니다. 다시 불러와 수정해 주세요."});throw error;}
  s.json({ok:true,settings:next,resultVoiceAvailable:Boolean(!localReports&&resultVoice(next))});
 }));
 app.post("/api/admin/clear-results",asyncRoute(async(q,s)=>{if(!validPin(q.body.pin))return s.status(401).json({ok:false});await resultStore.change(results=>{for(const id of Object.keys(results))delete results[id];});s.json({ok:true})}));
@@ -778,8 +829,13 @@ app.post("/api/operations/catalog",asyncRoute(async(q,s)=>{
    return s.json({ok:true});
  }
  if(q.body?.changes!==undefined){
-   try{await opsSettings.change(settings=>editOperationsCatalog(settings,q.body.changes));}
-   catch(error){if(error.message==="invalid_settings")return s.status(400).json({error:"상품 가격 또는 적용 범위를 확인해 주세요."});throw error;}
+   try{await opsSettings.change(settings=>{
+     const change=q.body.changes;
+     const fxOnly=change&&typeof change==="object"&&Object.keys(change).every(key=>["catalog","exchangeRate"].includes(key))&&Object.keys(change.catalog??{}).length===0&&Object.hasOwn(change,"exchangeRate");
+     if(!fxOnly&&q.body.catalogRevision!==catalogRevision(settings))throw Error("stale_catalog");
+     editOperationsCatalog(settings,change);
+   });}
+   catch(error){if(error.message==="stale_catalog")return s.status(409).json({error:"상품 설정이 변경되었습니다. 다시 불러와 주세요."});if(error.message==="invalid_settings")return s.status(400).json({error:"상품 가격 또는 적용 범위를 확인해 주세요."});throw error;}
    return s.json({ok:true});
  }
  const input=q.body?.settings;
@@ -788,11 +844,13 @@ app.post("/api/operations/catalog",asyncRoute(async(q,s)=>{
      return s.sendStatus(400);
    const error=catalogSettingsError(input);
    if(error)return s.status(400).json({error});
-   await writeSettings({...current,...input});
+   try{await opsSettings.change(settings=>{
+     if(q.body.catalogRevision!==catalogRevision(settings))throw Error("stale_catalog");
+     Object.assign(settings,input);
+   });}catch(error){if(error.message==="stale_catalog")return s.status(409).json({error:"상품 설정이 변경되었습니다. 다시 불러와 주세요."});throw error;}
    return s.json({ok:true});
  }
- const {catalog={},stores={},prices,salesEnabled,exchangeRate,aiBudgetByProduct}=current;
- s.json({catalog,stores,prices,salesEnabled,exchangeRate,aiBudgetByProduct,storeId:configuredStore,deviceId:configuredDevice,lastDeviceContact});
+ s.json(catalogAdminPayload(current));
 }));
 app.post("/api/operations/directory",asyncRoute(async(q,s)=>{
  const actor=await operationsRole(q,s);
@@ -918,7 +976,7 @@ app.post("/api/payment/confirm",asyncRoute(async(q,s)=>{
    const day=saleDay();
    const offer=catalogFor(cfg,configuredStore,day,false,configuredDevice).find(item=>item.key===productKey);
    // Keep new camera sales blocked until the physical workflow and image cost ceiling are verified.
-   if(!offer||isPhotoProduct(productKey))
+   if(!offer||isPhotoProduct(productKey)||saleHeld(productKey))
      return {status:403,body:{ok:false,status:"SALE_UNAVAILABLE",message:"현재 선택하신 상담의 판매가 중지되었습니다."}};
    if(amount!==offer.price)
      return {status:400,body:{ok:false,status:"PRICE_CHANGED",message:"판매 가격이 변경되었습니다. 직원에게 문의해 주세요."}};
@@ -969,7 +1027,7 @@ const mockPayments=!publicPrelaunch&&process.env.FORTUNE_ENABLE_MOCK_PAYMENTS===
 const continuingImage=customerValidation&&staffFaceQa?.continuing===true;
 const singleFaceEdit=customerValidation&&singleStaffFace?singleFaceEditConfig():null;
 const faceTransform=makeFaceTransform({
- single:singleFaceEdit?{config:singleFaceEdit,rate:async()=> (await orderCostFx(await readSettings())).rate,ledger:async()=>await getData("staffFaceOpusRecordingEditBudget")??{},transaction:work=>budgetTransaction(work,"staffFaceOpusRecordingEdit")}:null,
+ single:singleFaceEdit?{config:singleFaceEdit,rate:async()=> (await orderCostFx(await readSettings())).rate,ledger:async q=>operatorRecordingRequested()?(await operatorCurrent(q))?.ledgers.edit??null:await getData("staffFaceOpusRecordingEditBudget")??{},transaction:(work,item,phase)=>item?.operatorCase?budgetTransaction(state=>{const row=state.cases?.[item.operatorCase];if(!row||row.key!==item.id||row.bounds.edit!==singleFaceEdit.ceiling)throw Error("recording_scope_invalid");return withRecordingLedger(state,{caseId:row.id,sessionHash:row.sessionHash,deviceHash:row.deviceHash,key:row.key,scope:"edit",phase},work);},"staffFaceOperatorCases"):budgetTransaction(work,"staffFaceOpusRecordingEdit")}:null,
  trial:publicPrelaunch,
  staffScoped:customerValidation,
  staffPilot:customerValidation&&(continuingImage||staffFaceQa?.pilot===true)?staffFaceTransformConfig(process.env,continuingImage?staffFaceContinuingConfig(process.env):null):null,
@@ -1082,7 +1140,7 @@ app.post("/api/admin/report-model",asyncRoute(async(q,s)=>{
  }
  modelRoutes.face.staff=customerValidation?(faceOpusRequested()?faceOpusModel:"claude-opus-5-6 (준비 보류)"):null;
  const staffFaceCap=staffFaceRecordingVoiceCap((await orderCostFx(settings)).rate);
- modelRoutes.face.staffCostReady=Boolean(customerValidation&&faceOpusRequested()&&staffFaceQa?.continuing&&staffFaceCap&&(singleStaffFace?await staffOpusFaceReady():faceBomiService(false)?.enabled&&faceOpusStaffActive(staffFaceQa)&&staffFaceHasCapacity(await getData(staffFaceVisionLedger)??{},staffFaceQa)&&faceOpusVoiceBudgetReady(await getData("staffFaceContinuingBomiBudget")??{},staffFaceBomiQa,staffFaceCap)));
+ modelRoutes.face.staffCostReady=Boolean(customerValidation&&faceOpusRequested()&&staffFaceQa?.continuing&&staffFaceCap&&(singleStaffFace?await staffOpusFaceReady(q):faceBomiService(false)?.enabled&&faceOpusStaffActive(staffFaceQa)&&staffFaceHasCapacity(await getData(staffFaceVisionLedger)??{},staffFaceQa)&&faceOpusVoiceBudgetReady(await getData("staffFaceContinuingBomiBudget")??{},staffFaceBomiQa,staffFaceCap)));
  if(customerValidation&&singleStaffFace){const [oldVision,oldVoice,newVision,newVoice]=await Promise.all([getData(staffFaceVisionLedger),getData("staffFaceContinuingBomiBudget"),getData("staffFaceOpusRecordingAiBudget"),getData("staffFaceOpusRecordingBomiBudget")]);modelRoutes.face.singleRecording={campaign:"face-opus-recording-20261226-1",ready:modelRoutes.face.staffCostReady,visionCapMicroUsd:420000,voiceCapMicroUsd:staffFaceCap,...recordingLedgerStatus(oldVision,oldVoice,newVision,newVoice)};}
  for(const kind of ["face","premium","couple","annual","tarot"]){if(modelRoutes[kind])modelRoutes[kind].newOpusRequired=requiresOpusNewReceipt(kind);}
  s.json({configured:!!ai,connection,selected:reportModel(settings),choices:reportModels,available,rates:reportModelRates,modelRoutes,allFiveOpusRequired:allFiveOpusRequired(),customerValidation,staffVoiceEnabled,paidChargingBlocked:publicPrelaunch,
@@ -1136,7 +1194,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
   // Not a paid receipt. Only authenticated staff validation can select the real provider route.
   const staffModelValidation=rehearsal&&customerValidation&&!ownerFaceSession&&!benchmark&&!scopedLocale&&["face","premium","couple","annual","tarot"].includes(kind);
   if(staffFace&&benchmark)return s.status(403).json({code:"benchmark_closed"});
-  let id=orderId, trialSale, budget=budgetTransaction, testRow, testDone=false, staffFaceVoiceCap=null, opusFace=false;
+  let id=orderId, trialSale, budget=budgetTransaction, testRow, testDone=false, staffFaceVoiceCap=null, opusFace=false,operatorBound=null;
  async function finishTest(report){
    if(!testRow||testDone)return;
    await budget(work=>finishTestTransaction(work,testRow,{complete:Boolean(report),estimatedUsd:report?.usage?.estimatedUsd}));
@@ -1229,6 +1287,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
       }
       if(kind==="tarot"&&sale?.tarotPolicyAtPayment===tarotOpusPolicy)await budgetTransaction(ledger=>markTarotOpusDelivered(ledger,orderId)).catch(()=>console.error("[TAROT] delivery ledger pending"));
       const paidVoicePaging=verifiedPaidBilling(sale,{kind,mode,dev,rehearsal});
+      if(staffModelValidation&&saved.staffVoicePaging===true&&!saved.partial)return s.json({...saved,staffVoicePlan:staffBomisoriPlan(saved)});
       return s.json(paidVoicePaging||Object.hasOwn(saved,"paidVoicePaging")?{...saved,paidVoicePaging}:saved);
     }
     if(paidAdvisory){
@@ -1258,7 +1317,17 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
        if(!facePhotoGatePassed(input))return rejectPhoto(403,"face_age_gate_required");
        if(faceAdvisorId(input?.faceAdvisorId)!==customerFaceAdvisor)return rejectPhoto(400,"invalid_input","pilot_requires_adult_bomi");
       staffFaceVoiceCap=staffFaceRecordingVoiceCap(fxSnapshot.rate);
-      if(!staffFaceBomiQa?.continuing||!staffFaceVoiceCap||!faceBomiService(false,singleStaffFace)?.enabled||(singleStaffFace?!singleOpusFaceRecordingReady(await getData("staffFaceOpusRecordingAiBudget")??{},await getData("staffFaceOpusRecordingBomiBudget")??{},singleStaffFaceVision,singleStaffFaceBomi,staffFaceVoiceCap):opusFace&&(!faceOpusStaffActive(staffFaceQa)||!faceOpusVoiceBudgetReady(await getData("staffFaceContinuingBomiBudget")??{},staffFaceBomiQa,staffFaceVoiceCap))))return s.status(503).json({code:"ai_budget_unconfigured"});
+      if(operatorRecordingRequested()&&!operatorRecordingEnabled())return s.status(503).json({code:"ai_budget_unconfigured"});
+      if(operatorRecordingEnabled()){
+        const who=operatorIdentity(q),row=await operatorCurrent(q);
+        if(!who||!row||row.status!=="authorized"||!staffFaceVoiceCap||!singleFaceEditReady(singleFaceEdit,fxSnapshot.rate,row.ledgers.edit)||row.bounds.edit!==singleFaceEdit.ceiling)return s.status(503).json({code:"ai_budget_unconfigured"});
+        staffFaceVoiceCap=Math.min(staffFaceVoiceCap,row.bounds.voice);
+        if(!singleOpusFaceRecordingReady(row.ledgers.vision,row.ledgers.voice,singleStaffFaceVision,singleStaffFaceBomi,staffFaceVoiceCap)||!faceBomiService(false,true)?.enabled)return s.status(503).json({code:"ai_budget_unconfigured"});
+        // Validate image dimensions before consuming the permit; no photo is stored in the journal.
+        const dimensions=photoImageMetrics(photoInput(input,"face"));if(!dimensions.width||!dimensions.height||Math.max(dimensions.width,dimensions.height)>photoImageBounds.face)return rejectPhoto(400,"invalid_input");
+        operatorBound={...who,caseId:row.id,key:id};
+        await budgetTransaction(state=>{const claimed=claimRecording(state,operatorBound);if(claimed.alreadyClaimed)throw budgetError("ai_attempt_limit");},"staffFaceOperatorCases");
+      }else if(!staffFaceBomiQa?.continuing||!staffFaceVoiceCap||!faceBomiService(false,singleStaffFace)?.enabled||(singleStaffFace?!singleOpusFaceRecordingReady(await getData("staffFaceOpusRecordingAiBudget")??{},await getData("staffFaceOpusRecordingBomiBudget")??{},singleStaffFaceVision,singleStaffFaceBomi,staffFaceVoiceCap):opusFace&&(!faceOpusStaffActive(staffFaceQa)||!faceOpusVoiceBudgetReady(await getData("staffFaceContinuingBomiBudget")??{},staffFaceBomiQa,staffFaceVoiceCap))))return s.status(503).json({code:"ai_budget_unconfigured"});
      }
      const ecbEstimateFx=await prospectiveEcbQuote(fxSnapshot);
     testRow=await budget(ledger=>{
@@ -1293,7 +1362,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     const maxDimension=photoImageBounds[kind];
     if(!width||!height||Math.max(width,height)>maxDimension)throw Error("invalid_input");
     modelSelection={atPayment:opusFace?sale?.reportModelAtPayment??null:null,atReading:vision,requested:vision};
-    if(staffModelValidation)await budget(ledger=>pinStaffModelRoute(ledger,testRow,{key:id,kind,model:vision,policy:opusFace?faceOpusPolicy:"photo-report-current",...(oneRecording?{campaign:"face-opus-recording-20261226-1"}:{})}));
+    if(staffModelValidation)await budget(ledger=>pinStaffModelRoute(ledger,testRow,{key:id,kind,model:vision,policy:opusFace?faceOpusPolicy:"photo-report-current",...(oneRecording?{campaign:"face-opus-recording-20261226-1",...(operatorBound?{operatorCase:operatorBound.caseId}:{})}:{})}));
     const policy=staffFace?staffFacePolicy(id,faceCampaign,config):{...policyFor(await readSettings()),verifiedImage:{model:vision,maxImageTokens}};
     const provider=opusFace?null:guardedProvider(ai,staffFace?work=>budgetTransaction(work,staffFaceVisionField):budget,policy,
       staffFace?ledger=>admitStaffFace(ledger,{orderId:id,config:faceCampaign,vision:config}):undefined);
@@ -1313,7 +1382,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     if(input&&typeof input==="object"){delete input.portraitImage;delete input.portraitConsent;}
     const voiceAdvisor=rehearsal&&kind==="face"?input?.faceAdvisorId:null;
     let report,sessionPalmTraces;
-    try{({report,sessionPalmTraces}=opusFace?await createOpusFaceReport({input,orderId:id,transaction:staffFace?work=>budgetTransaction(work,oneRecording?"staffFaceOpusRecording":staffFaceVisionField):budget,staffCampaign:staffFace?faceCampaign:null,signal:photoAbort.signal}):await createPhotoReport(provider,vision,kind,input,rates,photoAbort.signal,
+    try{({report,sessionPalmTraces}=opusFace?await createOpusFaceReport({input,orderId:id,transaction:operatorBound?(work,phase)=>operatorBudget(operatorBound,"vision",work,phase):staffFace?work=>budgetTransaction(work,oneRecording?"staffFaceOpusRecording":staffFaceVisionField):budget,staffCampaign:staffFace?faceCampaign:null,signal:photoAbort.signal}):await createPhotoReport(provider,vision,kind,input,rates,photoAbort.signal,
       {premium:true,locatablePalm:kind==="palm",faceConsultation:kind==="face",recoveredFace:kind==="face"}));}
     catch(error){portraitJob?.cancel();throw error;}
     finally{input=undefined;}
@@ -1329,7 +1398,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     }
     if(kind!=="face")report.consultation??=composePhotoConsultation(kind,report.sections,orderId);
     const result={type:kind,id:orderId,title:products.find(item=>item.key===kind).name,
-      ...(staffModelValidation&&staffFaceVoiceCap?{staffFaceRecordingVoiceCap:staffFaceVoiceCap,...(oneRecording?{staffFaceOpusSingleRecording:true}:{})}:{}),
+      ...(staffModelValidation&&staffFaceVoiceCap?{staffFaceRecordingVoiceCap:staffFaceVoiceCap,...(oneRecording?{staffFaceOpusSingleRecording:true,...(operatorBound?{staffFaceOperatorCaseId:operatorBound.caseId}:{})}:{})}:{}),
       ...(staffFace?{staffFaceAnalysisOnly:true,...(staffFaceQa.pilot?{staffFaceSinglePilot:true}:{}),...(staffFaceQa.continuing?{staffFaceContinuing:true}:{}),staffFaceBomiVoice:Boolean(staffFaceBomiQa&&
         Date.now()<staffFaceBomiQa.expires&&faceVoice?.enabled&&faceAdvisorId(report.faceAdvisorId??voiceAdvisor)==="female")}:{}),viewToken:randomBytes(24).toString("hex"),createdAt:new Date().toISOString(),charts:[],report};
     if(rehearsal&&kind==="face"&&report.faceConsultationStatus==="shortened"){
@@ -1505,6 +1574,13 @@ const rehearsalFaceVoice=createFaceVoiceService({
 const rehearsalScopedFaceBomi=staffFaceBomiQa?createFaceVoiceService({campaign:staffFaceBomiQa,
  env:{...process.env,FORTUNE_FACE_VOICE_ENABLED:"1"},transaction:work=>budgetTransaction(work,staffFaceBomiQa.continuing?"staffFaceContinuingBomi":"staffFaceBomi"),allowShortened:true,fullStaffValidation:true}):null;
 const singleOpusRecordingBomi=singleStaffFaceBomi?createFaceVoiceService({campaign:singleStaffFaceBomi,env:{...process.env,FORTUNE_FACE_VOICE_ENABLED:"1"},transaction:work=>budgetTransaction(work,"staffFaceOpusRecordingBomi"),allowShortened:true,fullStaffValidation:true}):null;
+const operatorVoiceServices=new Map();
+async function operatorVoiceService(q,result,key){
+ const who=operatorIdentity(q),caseId=result.staffFaceOperatorCaseId;if(!who||!operatorRecordingEnabled())return null;
+ const state=await getData("staffFaceOperatorCases")??{},row=state.cases?.[caseId];if(!row||row.key!==key||row.sessionHash!==who.sessionHash||row.deviceHash!==who.deviceHash||result.staffFaceRecordingVoiceCap>row.bounds.voice)return null;
+ if(!operatorVoiceServices.has(caseId)){while(operatorVoiceServices.size>=20)operatorVoiceServices.delete(operatorVoiceServices.keys().next().value);operatorVoiceServices.set(caseId,createFaceVoiceService({campaign:singleStaffFaceBomi,env:{...process.env,FORTUNE_FACE_VOICE_ENABLED:"1"},transaction:work=>operatorBudget({...who,caseId,key},"voice",work),allowShortened:false,fullStaffValidation:true}));}
+ return operatorVoiceServices.get(caseId);
+}
 const ownerCustomerFaceBomi=staffFaceBomiQa?.continuing?createFaceVoiceService({campaign:ownerFaceBudget(staffFaceBomiQa,true),
  env:{...process.env,FORTUNE_FACE_VOICE_ENABLED:"1"},transaction:work=>budgetTransaction(work,"staffFaceContinuingBomi"),allowShortened:true,uncappedRehearsal:true}):null;
 app.post("/api/rehearsal/face-voice",asyncRoute(async(q,s)=>{
@@ -1518,7 +1594,7 @@ app.post("/api/rehearsal/face-voice",asyncRoute(async(q,s)=>{
  const result=rehearsalResults.get(id);
  if(result?.type!=="face"||!(Date.parse(result.expiresAt)>Date.now()))return s.sendStatus(404);
  if(result.staffFaceAnalysisOnly){
-  const service=faceBomiService(Boolean(customerFaceSession(q)),result.staffFaceOpusSingleRecording===true);
+  const service=result.staffFaceOperatorCaseId?await operatorVoiceService(q,result,id):faceBomiService(Boolean(customerFaceSession(q)),result.staffFaceOpusSingleRecording===true);
   if(!result.staffFaceBomiVoice||!service||Date.now()>=staffFaceBomiQa.expires||
     Object.keys(q.body??{}).some(key=>key!=="orderId"))return s.sendStatus(404);
   try{s.json(await service.get(id,result));}
@@ -1959,4 +2035,5 @@ async function start(){
 start().catch(e=>{console.error("[DATABASE STARTUP ERROR]",e);process.exit(1)});
 import {products,catalogFor,kioskId,validCatalog,validContract,settlementSnapshot,annualSaleYear,isPhotoProduct} from "../src/product-catalog.js";
 import {isCustomerValidation,isPublicPrelaunch,seoulDay} from "../src/kiosk-review.js";
-import {rehearsalKeys,isRehearsalSelection,rehearsalOffers} from "../src/rehearsal-menu.js";
+import {rehearsalKeys,isRehearsalSelection} from "../src/rehearsal-menu.js";
+import {effectiveCatalog,catalogMenu,saleHeld,allowedGeneralSetting} from "../src/catalog-policy.js";

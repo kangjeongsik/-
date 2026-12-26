@@ -66,19 +66,52 @@ export function bomisoriAllowedScripts(result,{commercialPaid=false,staffPaging=
     for(const ending of result.report.tarotEndings)add(ending.body);
   return allowed;
 }
-// Staff preflight deliberately checks the complete union of all authorized scene/branch pages.
-// Every possible path fits the existing finite test ceiling or no audio starts.
-export function staffBomisoriPlan(result){
+// Staff validation uses the exact current film paths, never QR-only or retired annual player scripts.
+// Each selectable spoken path must fit the same finite order cap. All possible branches are not charged as one path.
+export function staffBomisoriRoutes(result){
+ if(!authorizedResult(result)||result.partial)return [];
+ const approved=bomisoriAllowedScripts(result,{staffPaging:true}),routes=[];
+ const add=(id,scripts)=>{
+   const pages=new Map();let omitted=0;
+   for(const text of scripts){
+     if(typeof text!=="string"||!text.trim())continue;
+     const chunks=bomisoriScriptPages(text);
+     if(!chunks.length){omitted++;continue;}
+     for(const page of chunks){const key=digest(page);if(approved.get(key)!==page){omitted++;continue;}pages.set(key,page);}
+   }
+   routes.push({id,pages,omitted,characters:[...pages.values()].reduce((n,text)=>n+count(text),0),calls:pages.size-(result.type==="premium"&&pages.has(digest(PREMIUM_QR_SPOKEN))?1:0)});
+ };
+ if(result.type==="annual"){
+   const program=annualTheaterProgram(result);
+   if(!program||program.partial)return []; const branchIds=program.branches.map(b=>b.id).sort().join(','); if(!['career,love,wealth','career,health,love,wealth'].includes(branchIds))return [];
+   const common=annualHighlightTimeline(program,result).filter(Boolean).map(scene=>annualCinematicSpeech(result,scene));
+   add("annual:none",common);
+   for(const branch of program.branches)add("annual:"+branch.id,[...common,annualCinematicSpeech(result,branch)]);
+ }else if(result.type==="premium"){
+   for(const door of [null,"prosperity","career","bonds"]){
+     const scripts=consultationScenes(result,door).map(vettedJourneyScene).filter(s=>s&&!s.clip&&!s.fork&&!s.finale).map(sceneNarrationText);
+     if(/^[a-f0-9]{48}$/u.test(result.viewToken??""))scripts.push(PREMIUM_QR_SPOKEN);
+     add("premium:"+(door??"default"),scripts);
+   }
+ }else{
+   const scenes=consultationScenes(result).map(vettedJourneyScene).filter(s=>s&&!s.clip&&!s.fork&&!s.finale&&!s.tarotDoors);
+   if(result.type==="tarot"&&Array.isArray(result.report.tarotEndings)&&result.report.tarotEndings.length===3){
+     const text=s=>[s.bridge,s.text].filter(Boolean).join(" ");
+     const common=scenes.filter(s=>!s.tarotNoChoice).map(text);
+     add("tarot:none",scenes.map(text));
+     for(const ending of result.report.tarotEndings)add("tarot:"+ending.id,[...common,ending.body]);
+   }else add(result.type+":main",scenes.map(s=>result.type==="tarot"?[s.bridge,s.text].filter(Boolean).join(" "):sceneNarrationText(s)));
+ }
+ return routes;
+}
+export function staffBomisoriPlan(result,routes=staffBomisoriRoutes(result)){
  const maxCalls=result?.type==="couple"?30:bomisoriUsageLimits.calls,maxCharacters=bomisoriUsageLimits.order;
  if(result?.partial||result?.report?.mode!=="ai")return {ready:false,reason:"complete_report_required",maxCalls,maxCharacters};
- const audit={expected:0,omitted:0};
- const pages=bomisoriAllowedScripts(result,{staffPaging:true,audit});
- const characters=[...pages.values()].reduce((n,text)=>n+count(text),0);
- const calls=pages.size-(result.type==="premium"&&pages.has(digest(PREMIUM_QR_SPOKEN))?1:0);
- const ready=pages.size>0&&audit.omitted===0&&Number.isSafeInteger(characters)&&characters<=maxCharacters&&calls<=maxCalls;
- return {ready,reason:ready?null:audit.omitted?"staff_voice_plan_incomplete":"staff_voice_plan_exceeds_budget",characters,calls,omitted:audit.omitted,maxCalls,maxCharacters};
+ const omitted=Math.max(0,...routes.map(r=>r.omitted)),characters=Math.max(0,...routes.map(r=>r.characters)),calls=Math.max(0,...routes.map(r=>r.calls));
+ const ready=routes.length>0&&routes.every(r=>r.pages.size>0&&r.omitted===0&&r.characters<=maxCharacters&&r.calls<=maxCalls);
+ return {ready,reason:ready?null:omitted||!routes.length?"staff_voice_plan_incomplete":"staff_voice_plan_exceeds_budget",characters,calls,omitted,maxCalls,maxCharacters};
 }
-export function reserveBomisori(ledger,{scope,orderId,hash,characters,product,premiumQrNudge=false,commercialPaid=false,now=Date.now(),date=day()}){
+export function reserveBomisori(ledger,{scope,orderId,hash,characters,product,premiumQrNudge=false,commercialPaid=false,staffPaths=null,now=Date.now(),date=day()}){
   if(!record(ledger)||ledger.bomisoriVoice!==undefined&&(!record(ledger.bomisoriVoice)||!record(ledger.bomisoriVoice.days)||!record(ledger.bomisoriVoice.orders)))return "budget_limit";
   const store=ledger.bomisoriVoice??={days:{},orders:{}};
   for(const d of Object.keys(store.days))if(d<date)delete store.days[d];
@@ -88,11 +121,18 @@ export function reserveBomisori(ledger,{scope,orderId,hash,characters,product,pr
   const batch=store.days[date]??={characters:0};
   if(!record(order)||!record(order.scenes)||!record(batch))return "budget_limit";
   if(order.scenes[hash])return "already_requested";
+  let eligible=null;
+  if(staffPaths){
+    if(!Array.isArray(staffPaths)||!staffPaths.length)return "staff_voice_route_hold";
+    eligible=staffPaths.filter(route=>route.pages.has(hash)&&Object.keys(order.scenes).every(h=>route.pages.has(h))&&(!Array.isArray(order.staffPathIds)||order.staffPathIds.includes(route.id))).map(route=>route.id);
+    if(!eligible.length)return "staff_voice_route_hold";
+  }
   if(!Number.isSafeInteger(characters)||characters<1||characters>bomisoriUsageLimits.scene||![order.calls,order.characters,batch.characters,order.calls+1,order.characters+characters,batch.characters+characters].every(x=>Number.isSafeInteger(x)&&x>=0))return "budget_limit";
   const isQrNudge=premiumQrNudge&&hash===digest(PREMIUM_QR_SPOKEN);
   const overLimit=(!isQrNudge&&order.calls>=(product==="couple"?30:bomisoriUsageLimits.calls))||order.characters+characters>bomisoriUsageLimits.order||scope==="production"&&batch.characters+characters>bomisoriUsageLimits.productionDay;
   if(overLimit&&!(scope==="production"&&commercialPaid===true))return "budget_limit";
   if(overLimit)order.localTargetExceeded=true;
+  if(eligible)order.staffPathIds=eligible;
   order.scenes[hash]=true;order.characters+=characters;if(!isQrNudge)order.calls++;batch.characters+=characters;
   return "ok";
 }
@@ -136,26 +176,27 @@ export function createBomisoriVoice({scope,env=process.env,transaction,synthesiz
     (scope==="rehearsal"?env.FORTUNE_BOMISORI_REHEARSAL_VOICE!=="0":env.FORTUNE_BOMISORI_PAID_VOICE==="1"));
   const cache=new Map(),pending=new Map();
   async function get(orderId,result,hash,expiresAt,{commercialPaid=false}={}){
-    if(!enabled||result?.type==="tarot"&&!key)throw err("bomisori_disabled",503);
+    const strictStaff=scope==="rehearsal"&&result?.staffVoicePaging===true;
+    if(!enabled||(result?.type==="tarot"||strictStaff)&&!key)throw err("bomisori_disabled",503);
     if(!/^[a-f0-9]{64}$/u.test(hash)||!Number.isFinite(expiresAt)||expiresAt<=Date.now())throw err("bomisori_missing",404);
+    const routes=strictStaff?staffBomisoriRoutes(result):null;
+    if(strictStaff&&!staffBomisoriPlan(result,routes).ready)throw err("bomisori_staff_voice_plan_hold",429);
+    const activeText=routes?.map(route=>route.pages.get(hash)).find(Boolean);
+    if(strictStaff&&!activeText)throw err("bomisori_missing",404);
     const entryId=digest(orderId+":"+hash);
     for(const [k,v] of cache)if(v.expiresAt<=Date.now())cache.delete(k);
     if(cache.has(entryId))return cache.get(entryId).bytes;
     if(pending.has(entryId))return pending.get(entryId);
     if(pending.size>=3)throw err("bomisori_busy",429);
-    if(scope==="rehearsal"&&result.staffVoicePaging===true){
-      const plan=staffBomisoriPlan(result);
-      if(!plan.ready)throw err("bomisori_staff_voice_plan_hold",429);
-    }
-    let text;
-    try{text=bomisoriAllowedScripts(result,{commercialPaid:scope==="production"&&commercialPaid===true,staffPaging:scope==="rehearsal"&&result.staffVoicePaging===true}).get(hash);}catch{throw err("bomisori_missing",404);}
+    let text=activeText;
+    if(!strictStaff)try{text=bomisoriAllowedScripts(result,{commercialPaid:scope==="production"&&commercialPaid===true}).get(hash);}catch{throw err("bomisori_missing",404); }
     if(!text)throw err("bomisori_missing",404);
     const job=(async()=>{
-      const outcome=await transaction(ledger=>reserveBomisori(ledger,{scope,orderId,hash,characters:count(text),product:result.type,commercialPaid:scope==="production"&&commercialPaid===true,premiumQrNudge:result.type==="premium"&&text===PREMIUM_QR_SPOKEN}));
+      const outcome=await transaction(ledger=>reserveBomisori(ledger,{scope,orderId,hash,characters:count(text),product:result.type,commercialPaid:scope==="production"&&commercialPaid===true,premiumQrNudge:result.type==="premium"&&text===PREMIUM_QR_SPOKEN,staffPaths:routes}));
       if(outcome!=="ok")throw err("bomisori_"+outcome,outcome==="already_requested"?409:429);
       let bytes,providerAudio=false;
-      if(key){try{bytes=await synthesize({key,text});providerAudio=Boolean(bytes);}catch(error){if(result?.type==="tarot"||!fallbackVoice)throw error;}}
-      if(!bytes&&fallbackVoice)bytes=await fallbackVoice(text);
+      if(key){try{bytes=await synthesize({key,text});providerAudio=Boolean(bytes);}catch(error){if(result?.type==="tarot"||strictStaff||!fallbackVoice)throw error;}}
+      if(!bytes&&!strictStaff&&fallbackVoice)bytes=await fallbackVoice(text);
       if(!bytes||bytes.length<512||bytes.length>maxAudio)throw err("bomisori_invalid_audio",502);
       while(cache.size>=entriesLimit)cache.delete(cache.keys().next().value);
       cache.set(entryId,{bytes,expiresAt:Math.min(expiresAt,Date.now()+15*60000)});

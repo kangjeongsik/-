@@ -21,13 +21,14 @@ export function catalogFor(settings,storeId,day,preview=false,deviceId){
   const device=Object.hasOwn(store?.devices??{},deviceId)?store.devices[deviceId]:undefined;
   return products.map((product,index)=>{
     const {key}=product;
-    const base=settings.catalog?.[key],override=store?.catalog?.[key];
+    const base=settings.catalog?.[key],override=store?.catalog?.[key],deviceOverride=device?.catalog?.[key];
+    const source=field=>Object.hasOwn(deviceOverride??{},field)?"기기":Object.hasOwn(override??{},field)?"매장":Object.hasOwn(base??{},field)?"본사 공통":Object.hasOwn((field==="price"?settings.prices:settings.salesEnabled)??{},key)?"이전 공통 설정":"기본값";
     const item={...product,enabled:settings.salesEnabled?.[key]??(!isPhotoProduct(key)&&key!=="annual"),order:index,
       price:settings.prices?.[key]??product.price,...base,...override,...device?.catalog?.[key]};
     if(key==="annual"&&item.annualMode==="seasonal"&&[12,1].includes(Number(day.slice(5,7))))
       item.name=base?.name||override?.name||device?.catalog?.[key]?.name?item.name:annualSaleYear(day,item.annualMode)+" 신년운세 · 시간의 극장";
     const sellable=item.enabled&&(!item.starts||item.starts<=day)&&(!item.ends||day<=item.ends);
-    return {...item,sellable};
+    return {...item,sellable,priceSource:source("price"),enabledSource:source("enabled")};
   }).filter(item=>preview||item.sellable).sort((a,b)=>a.order-b.order);
 }
 
