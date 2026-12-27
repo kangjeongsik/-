@@ -1,7 +1,7 @@
 import {consultationScenes,sceneNarrationText} from "./consultation-scenes.js";
 import {annualTheaterProgram,annualHighlightTimeline,annualCinematicSpeech} from "./annual-theater.js";
 import {premiumOpeningReady} from "./premium-chapter-state.js";
-import {tarotPriorityScripts} from "./tarot-voice.js";
+import {tarotNarrationText} from "./tarot-voice.js";
 
 // Prepare the first scripts actually used by the player, not a separate preview.
 export function openingVoiceScripts(result){
@@ -11,7 +11,9 @@ export function openingVoiceScripts(result){
     const program=annualTheaterProgram(result);
     if(program)scripts=(program.partial?[program.script[0]]:annualHighlightTimeline(program,result).slice(0,2)).map(scene=>annualCinematicSpeech(result,scene));
   }else if(result.type==="tarot"){
-    scripts=tarotPriorityScripts(consultationScenes(result)).slice(0,2);
+    // Reserve the first audible page before any speculative card request.
+    const first=consultationScenes(result).find(scene=>!scene.clip&&!scene.finale&&!scene.fork&&!scene.tarotDoors&&scene.text);
+    if(first)scripts=[tarotNarrationText(first)];
   }else if(["premium","saju","couple"].includes(result.type)){
     for(const scene of consultationScenes(result)){
       if(scene.fork||scene.finale)break;

@@ -66,7 +66,6 @@ import {rehearsalOffers} from "./rehearsal-menu.js";
 import { useResultNarration } from "./result-narration";
 import {consultationScenes} from "./consultation-scenes.js";
 import {canReleasePremiumOpening,canStartPremiumOpening,consultationPreludeDuration,openingVoiceScripts} from "./consultation-start.js";
-import {tarotPriorityScripts} from "./tarot-voice.js";
 import { ReportModelSettings } from "./report-model-settings";
 import { ConsultantSettings } from "./consultant-settings";
 import { guidanceClip, guidanceForScreen } from "./voice-guidance";
@@ -377,10 +376,6 @@ const [bufferedPremiumId,setBufferedPremiumId]=useState(null);
 const narration=useResultNarration({order:paidOrder,result,sceneVoice,preferBrandVoice,premium:!REHEARSAL&&settings.resultVoiceAvailable&&result?.report?.mode==="ai",
   enabled:(!mobileView&&(intro||screen==="result"||screen==="loading")?consultationVoice:voiceAllowed)&&voiceVolume>0,
   volume:voiceVolume,rate:voiceRate,onActive:setVoiceActive,beforePlay:stopFixedVoice});
-useEffect(()=>{
-  if(mobileView||result?.type!=="tarot"||result.report?.mode!=="ai"||!consultationVoice||!sceneVoice)return;
-  for(const text of tarotPriorityScripts(consultationScenes(result)))void narration.prepareTarotScene(text);
-},[result,mobileView,consultationVoice,sceneVoice]);
 // Warm only validated scripts from the existing voice caller; never play a draft.
 const warmNarration=useRef(narration);warmNarration.current=narration;
 useEffect(()=>{
