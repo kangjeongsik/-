@@ -2,10 +2,29 @@ import {clipOnset} from "./face-onset.js";
 import {mediaReady,playedSeconds,sampleWhileVisible} from "./scene-output-clock.js";
 import React,{useEffect,useRef,useState} from "react";
 import {annualClipProgress} from './annual-caption-pacing.js';
-import {validatedTiming} from './bomisori-alignment.js';
+import {alignedCharPosition,validatedTiming} from './bomisori-alignment.js';
 import {armAnnualDecodedWatch} from "./annual-decoded-watch.mjs";
 import {createLocalNarration} from "./result-narration-local.js";
 import {bomisoriScriptPages,bomisoriSceneCharacterLimit,startBomisoriSequence} from "./bomisori-script-pages.js";
+
+// Premium alignment is character-indexed, unlike face tokenStarts. The server
+// checks exact characters; fetchScene checks the script hash and keys timing
+// by the returned blob. Only the first page owns this scene's topic.
+function premiumSpeechAt(caption,duration,decoded){
+  if(caption?.product!=="premium"||caption.offset!==0||caption.page!==0||!caption.blob)return 0;
+  const {timing,length,script}=caption;
+  if(typeof script==="string"&&alignedCharPosition(timing,length,0,duration)!==null){
+    // The first page is an unchanged prefix of the script, at most 700 code points.
+    const chars=Array.from(script.slice(0,length*2)).slice(0,length);
+    const first=chars.findIndex(ch=>/[\p{L}\p{N}]/u.test(ch));
+    if(chars.length===length&&first>=0){
+      const mark=timing.starts[first];
+      if(mark>0&&mark<duration&&timing.ends[first]>mark)return mark;
+    }
+  }
+  // Missing, zero or implausible marks retain the bounded audio estimate.
+  return Number.isFinite(decoded)&&decoded>0&&decoded<duration?decoded:0;
+}
 
 export function useResultNarration({order,result,premium,sceneVoice=false,preferBrandVoice=false,enabled,volume,rate,onActive,beforePlay}){
   const [state,setState]=useState("idle");
@@ -178,13 +197,16 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     if(gate||seconds)player.preload="auto";
     if(player.src!==url)player.src=url;
     if(gate||seconds){
-      const [visible,ready,onset]=await Promise.all([gate?.ready??true,mediaReady(player,request.current?.signal),
+      const [visible,ready,decodedOnset]=await Promise.all([gate?.ready??true,mediaReady(player,request.current?.signal),
         gate?.premiumTopic&&caption?.token===id&&caption.blob&&!caption.offset?clipOnset(caption.blob):0]);
       if(!current())return;
       if(!visible||!ready||(gate&&!gate.valid())||player.readyState<3){fail();return}
       if(seconds>0)player.currentTime=seconds;
       const clock=annualCaptionClock.current;
-      const lateTopic=gate?.premiumTopic&&clock?.token===id&&clock.player===player&&onset>seconds;
+      const onset=gate?.premiumTopic&&clock?.token===id&&clock.player===player&&clock.blob===caption?.blob&&clock.cue===caption?.cue
+        ?premiumSpeechAt(caption,player.duration,decodedOnset):0;
+      // Fresh scenes have no saved resume point (undefined is not numeric zero).
+      const lateTopic=onset>(seconds??0);
       if(lateTopic)clock.speechAt=onset;
       if(gate?.caption&&!lateTopic){
         const shown=await gate.caption();
