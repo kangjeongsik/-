@@ -26,7 +26,12 @@ function premiumSpeechAt(caption,duration,decoded){
   return Number.isFinite(decoded)&&decoded>=0&&decoded<duration?decoded:null;
 }
 
+// Staff rehearsal only. Fixed labels and scalar measurements; never log payloads or errors.
+function staffTrace(stage,fields){
+  try{console.info("[TAROT QA]",JSON.stringify({ms:Math.round(performance.now()),scene:"tarot/summary-0",stage,hidden:document.hidden,...fields}))}catch{}
+}
 export function useResultNarration({order,result,premium,sceneVoice=false,preferBrandVoice=false,enabled,volume,rate,onActive,beforePlay}){
+  const firstTrace=order?.rehearsalLive===true&&/^TEST-K[0-9]{8,24}$/.test(order.id)&&result?.type==="tarot"&&result.staffVoicePaging===true&&result.report?.mode==="ai"?staffTrace:null;
   const [state,setState]=useState("idle");
   const [sceneId,setSceneId]=useState(null);
   const progressTimer=useRef(null),remotePaused=useRef(false),remoteIntent=useRef(0),remoteAttempt=useRef(0);
@@ -149,7 +154,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   }
   const useBomisori=sceneVoice&&["tarot","annual","premium","saju","couple"].includes(result?.type)&&
     result.report?.mode==="ai"&&(!result.partial||["annual","premium"].includes(result.type))&&order?.id===result.id;
-  async function playRemote(url,id,playbackRate,{watchProgress=false}={}){
+  async function playRemote(url,id,playbackRate,{watchProgress=false,diag}={}){
     if(id!==token.current)return;
     const player=audio.current??new Audio();
     audio.current=player;
@@ -158,7 +163,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     let started=false,finished=false,usedRecovery=false,lastPosition=-1;
     const current=()=>id===token.current&&!finished&&audio.current===player;
     const disarm=()=>{clearTimeout(progressTimer.current);progressTimer.current=null;};
-    const fail=()=>{if(current()&&!remotePaused.current){disarm();finished=true;player.pause();onActive(false);setState("unavailable");}};
+    const fail=()=>{if(current()&&!remotePaused.current){diag?.("media-failed",{ready:player.readyState});disarm();finished=true;player.pause();onActive(false);setState("unavailable");}};
     async function recover(){
       if(usedRecovery||!current()||remotePaused.current)return false;
       usedRecovery=true;const intent=remoteIntent.current;disarm();onActive(false);setState("loading");
@@ -185,7 +190,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
       lastPosition=player.currentTime;
       progressTimer.current=setTimeout(stall,8500);
     }
-    player.onplaying=()=>{if(current()&&remotePaused.current){player.pause();return;}if(current()){started=true;const clock=annualCaptionClock.current;if(clock?.player===player&&clock.token===id)clock.started=true;disarm();onActive(true);setState("playing");if(watchProgress)arm();}};
+    player.onplaying=()=>{if(current()&&remotePaused.current){player.pause();return;}if(current()){diag?.("media-playing");started=true;const clock=annualCaptionClock.current;if(clock?.player===player&&clock.token===id)clock.started=true;disarm();onActive(true);setState("playing");if(watchProgress)arm();}};
     player.ontimeupdate=renewOnProgress;
     // Preload stalls belong to mediaReady. Never retry play before the cue paints.
     let awaitingCaption=Boolean(visualGate.current?.caption);
@@ -224,9 +229,12 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   }
 
   async function playDecoded(blob,id,{cue=null,allowRetry=true}={}){
+    const diag=cue==="film:tarot:summary-0"?firstTrace:null;
     const ctx=annualContext.current;
     if(ctx?.state!=="running")return false;
-    const decoded=await ctx.decodeAudioData(await blob.arrayBuffer());
+    let decoded;
+    try{decoded=await ctx.decodeAudioData(await blob.arrayBuffer())}catch(error){diag?.("decode-failed");throw error}
+    diag?.("decoded",{context:ctx.state});
     if(id!==token.current)return true;
     if(ctx.state!=="running")return false;
     const gate=visualGate.current;
@@ -267,7 +275,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   };
   const caption=annualCaptionPlan.current,seconds=caption?.token===id?caption.seconds||0:0;
   const start=ctx.currentTime;
-  try{node.start(start,seconds);}catch(error){dispose(true);throw error;}
+  try{node.start(start,seconds);diag?.("play-start",{context:ctx.state});}catch(error){dispose(true);throw error;}
   if(captionEligible&&caption?.token===id)annualCaptionClock.current={...caption,kind:"decoded",context:ctx,start:start-seconds/speed,speed,duration:decoded.duration};
   if(result?.type==="annual")disarm=armAnnualDecodedWatch({
    seconds:decoded.duration,rate:speed,owns:()=>owns()&&!document.hidden,
@@ -310,11 +318,12 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   const fullPaidPaging=result?.paidVoicePaging===true&&!order?.rehearsalLive||result?.staffVoicePaging===true&&order?.rehearsalLive===true;
   const brandPages=text=>fullPaidPaging?bomisoriScriptPages(text):typeof text==="string"&&text.trim()&&Array.from(text).length<=bomisoriSceneCharacterLimit?[text]:[];
   const canUseBrand=text=>useBomisori&&!(order?.rehearsalLive&&result?.staffVoicePaging===true&&result?.staffVoicePlan?.ready!==true)&&brandPages(text).length>0&&globalThis.crypto?.subtle;
-  async function fetchScene(hash,signal){
+  async function fetchScene(hash,signal,diag){
     const response=await fetch(result?.type==="tarot"&&result.report?.editorialVersion==="card-answers-v3-live"?"/api/tarot/bomisori-voice":"/api/bomisori-voice",{method:"POST",credentials:"same-origin",
       headers:{"Content-Type":"application/json",...(captionEligible?{Accept:"application/json"}:{})},body:JSON.stringify({orderId:order.id,
         ...(order.rehearsalLive?{}:{reportProof:order.proof}),scriptHash:hash}),
       signal:AbortSignal.any([signal,AbortSignal.timeout(["annual","premium"].includes(result?.type)?34000:14000)])});
+    diag?.("http",{status:response.status,length:Number(response.headers.get("content-length"))||0});
     const timed=captionEligible&&response.ok&&response.headers.get("content-type")?.startsWith("application/json");
     if(!response.ok||!timed&&!response.headers.get("content-type")?.startsWith("audio/mpeg")){
       const code=!response.ok&&(response.headers.get("content-type")??"").startsWith("application/json")?(await response.json().catch(()=>null))?.code:null;
@@ -323,6 +332,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     }
     let blob,timing=null;
     if(timed){const payload=await response.json();const encoded=payload?.audioBase64;if(payload?.mime!=="audio/mpeg"||payload?.scriptHash!==hash||typeof encoded!=="string"||encoded.length>1048576||!/^[A-Za-z0-9+/]+={0,2}$/u.test(encoded))throw Error("bomisori_unavailable");const binary=atob(encoded);blob=new Blob([Uint8Array.from(binary,c=>c.charCodeAt(0))],{type:"audio/mpeg"});timing=payload.timing;}else blob=await response.blob();
+    diag?.("blob",{bytes:blob.size,aligned:Boolean(timing)});
     if(blob.size<512||blob.size>768*1024)throw Error("bomisori_unavailable");
     if(!signal.aborted){
       if(sceneCache.current.size>=18)sceneCache.current.delete(sceneCache.current.keys().next().value);
@@ -330,13 +340,15 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     }
     return blob;
   }
-  function loadPreparedScene(hash){
+  function loadPreparedScene(hash,diag){
+    diag?.(sceneCache.current.has(hash)?"cache-hit":tarotErrors.current.has(hash)?"cached-failure":sceneLoads.current.has(hash)?"in-flight":"fetch");
     if(sceneCache.current.has(hash))return Promise.resolve(sceneCache.current.get(hash));
     if(result.type==="tarot"&&tarotErrors.current.has(hash))return Promise.reject(tarotErrors.current.get(hash));
     const inFlight=sceneLoads.current.get(hash);
     if(inFlight)return inFlight.promise;
     const controller=new AbortController(),entry={controller,promise:null};
-    entry.promise=fetchScene(hash,controller.signal).catch(error=>{
+    entry.promise=fetchScene(hash,controller.signal,diag).catch(error=>{
+      diag?.(error?.busyBeforeReservation?"busy":error?.name==="TimeoutError"?"timeout":error?.name==="AbortError"?"aborted":"fetch-failure");
       // Preserve uncertain failures across prefetch, resume and rerenders. Never auto-charge again.
       if(result.type==="tarot"&&!controller.signal.aborted&&sceneLoads.current.get(hash)===entry)tarotErrors.current.set(hash,error);
       throw error;
@@ -354,7 +366,9 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     if(result?.type!=="tarot"||!enabled||!canUseBrand(text))return;
     if(brandPages(text).length>1)return preparePagedScene(text);
     const generation=sceneGeneration.current;
-    return sceneHash(text).then(hash=>generation===sceneGeneration.current?loadPreparedScene(hash):null).then(Boolean,()=>false);
+    const diag=firstTrace&&result.report.sections?.[0]?.body===text?firstTrace:null;
+    diag?.("prefetch");
+    return sceneHash(text).then(hash=>generation===sceneGeneration.current?loadPreparedScene(hash,diag):null).then(Boolean,()=>false);
   }
   function prepareScene(text){
     if(result?.type==="tarot")return prepareTarotScene(text);
@@ -375,6 +389,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     });
   }
   async function brandedSpeech(id,text,readyOnly=false,cue=null){
+    const diag=cue==="film:tarot:summary-0"?firstTrace:null;
     const exactTarotVoice=result?.type==="tarot"&&result.report?.mode==="ai";
     const premiumBrand=preferBrandVoice&&result?.type==="premium";
     const keepVoice=exactTarotVoice||preferBrandVoice||Boolean(order?.rehearsalLive&&result?.staffVoicePaging===true);
@@ -392,22 +407,24 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
       if(id!==token.current)return;
       const plan=annualCaptionPlan.current;
       let blob=(plan?.token===id&&plan.blob)||sceneCache.current.get(scriptHash);
+      if(blob)diag?.(plan?.blob===blob?"resume-hit":"cache-hit");
       if(!blob){
         if(readyOnly&&!keepVoice){setFallback(true);localSpeech(id,text);return;}
         // Reuse a prepared clip, or wait for that same bounded in-flight synthesis.
         // Do not issue another provider request on a slow response.
-        if(result?.type==="annual"||preferBrandVoice||keepVoice)blob=await loadPreparedScene(scriptHash);
+        if(result?.type==="annual"||preferBrandVoice||keepVoice)blob=await loadPreparedScene(scriptHash,diag);
         else blob=await fetchScene(scriptHash,controller.signal);
         if(id!==token.current)return;
       }
       if(captionEligible&&annualCaptionPlan.current?.token===id)annualCaptionPlan.current={...annualCaptionPlan.current,blob,timing:validatedTiming(sceneTiming.current.get(blob),Array.from(text).length)};
       if(result?.type==="annual"||exactTarotVoice){
+        diag?.("play-attempt",{context:annualContext.current?.state??"none"});
         try{if(await playDecoded(blob,id,{cue}))return;}catch{}
         if(id!==token.current)return;
       }
       sceneObjectUrl.current=URL.createObjectURL(blob);
       // v4 speed control is not available via the provider; match the audition on playback.
-      try{await playRemote(sceneObjectUrl.current,id,.94,{watchProgress:premiumBrand});}catch(error){
+      try{await playRemote(sceneObjectUrl.current,id,.94,{watchProgress:premiumBrand,diag});}catch(error){
         if(id===token.current&&error?.name==="NotAllowedError"){manualRemote.current=annualCaptionPlan.current;setState("unavailable");return;}
         throw error;
       }
@@ -529,7 +546,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     busyPage.current=null;
     return tarotErrors.current.delete(page.scriptHash);
   }
-  return {state,sceneId,enabled,tarotBusy:state==="unavailable"&&busyPage.current?.id===token.current,releaseBusyPage,brandScene:useBomisori,play,pause,stop,suspendScene,playScene,playTarotOpening,prepareScene,prepareTarotScene,canRetryAnnualClip,retryAnnualClip,unlock,audioContext:()=>annualContext.current,annualCaptionProgress,captionProgress:annualCaptionProgress,fallback};
+  return {firstTrace,state,sceneId,enabled,tarotBusy:state==="unavailable"&&busyPage.current?.id===token.current,releaseBusyPage,brandScene:useBomisori,play,pause,stop,suspendScene,playScene,playTarotOpening,prepareScene,prepareTarotScene,canRetryAnnualClip,retryAnnualClip,unlock,audioContext:()=>annualContext.current,annualCaptionProgress,captionProgress:annualCaptionProgress,fallback};
 }
 
 export function ResultNarrationControls({narration}){

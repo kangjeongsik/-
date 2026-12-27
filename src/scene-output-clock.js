@@ -1,7 +1,7 @@
 // Presentation and media readiness are independent. A deadline can only reject.
-export function scenePresentation(root, selector, win=window, doc=document, firstCue=false){
+export function scenePresentation(root, selector, win=window, doc=document, firstCue=false,diag){
   if(!root?.querySelector||!win.requestAnimationFrame)return {ready:Promise.resolve(false),valid:()=>false,cancel(){}};
-  let node,frame,observer,intersection,seen=false,settled=false,cancelled=false,painted=false,resolve;
+  let lastVisible=false,node,frame,observer,intersection,seen=false,settled=false,cancelled=false,painted=false,resolve;
   const ready=new Promise(done=>{resolve=done});
   function valid(){
     if(cancelled||doc.hidden||!root?.isConnected||!node?.isConnected||root.querySelector(selector)!==node)return false;
@@ -20,6 +20,7 @@ export function scenePresentation(root, selector, win=window, doc=document, firs
   }
   function finish(ok){
     if(settled)return;
+    diag?.(firstCue?"caption-finish":"panel-finish",{ok,seen,painted,cancelled,connected:Boolean(node?.isConnected),observer:Boolean(observer),visible:lastVisible});
     settled=true;win.clearTimeout(deadline);win.cancelAnimationFrame(frame);
     observer?.disconnect();intersection?.disconnect();resolve(ok);
   }
@@ -32,7 +33,7 @@ export function scenePresentation(root, selector, win=window, doc=document, firs
     win.cancelAnimationFrame(frame);
     const next=root?.querySelector(selector);
     if(node!==next){
-      node=next;seen=false;painted=false;intersection?.disconnect();
+      node=next;diag?.(firstCue?"caption-node":"panel-node",{present:Boolean(node)});seen=false;painted=false;intersection?.disconnect();
       if(node&&win.IntersectionObserver){
         const track="isVisible" in (win.IntersectionObserverEntry?.prototype??{});
         intersection=new win.IntersectionObserver(records=>{
@@ -43,7 +44,9 @@ export function scenePresentation(root, selector, win=window, doc=document, firs
     }
     if(Array.isArray(fresh))entries(fresh);
     entries(observer?.takeRecords?.()??[]);
-    if(valid()){
+    const visible=valid();
+    if(diag)lastVisible=visible;
+    if(visible){
       // Fallback for unsupported or missing element entries, without counting frames.
       let stable=true;
       for(let p=node;p;p=p.parentElement){
@@ -54,7 +57,7 @@ export function scenePresentation(root, selector, win=window, doc=document, firs
     }
     frame=win.requestAnimationFrame(check);
   }
-  const deadline=win.setTimeout(()=>finish(false),8500);
+  const deadline=win.setTimeout(()=>{diag?.(firstCue?"caption-timeout":"panel-timeout");finish(false)},8500);
   if(win.PerformanceObserver?.supportedEntryTypes?.includes("element")){
     try{
       observer=new win.PerformanceObserver(list=>check(list.getEntries()));
@@ -68,7 +71,7 @@ export function scenePresentation(root, selector, win=window, doc=document, firs
 // A fresh caption node is mounted only after the current clip is ready.
 // No timer can approve playback. A failed presentation uses normal retry UI.
 let firstCueSerial=0;
-export function withFirstCaption(base,root,reveal,win=window,doc=document){
+export function withFirstCaption(base,root,reveal,win=window,doc=document,diag){
   const id="cue-"+(++firstCueSerial);
   let view,cancelled=false;
   const valid=()=>!cancelled&&!doc.hidden&&root?.isConnected&&(!base||base.valid())&&(!view||view.valid());
@@ -76,7 +79,7 @@ export function withFirstCaption(base,root,reveal,win=window,doc=document){
     ready:base?.ready??Promise.resolve(true),valid,
     async caption(){
       if(!valid()||view)return false;
-      view=scenePresentation(root,'[data-first-cue="'+id+'"]',win,doc,true);
+      view=scenePresentation(root,'[data-first-cue="'+id+'"]',win,doc,true,diag);
       reveal(id);
       return await view.ready&&valid();
     },

@@ -314,7 +314,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const [panelId,setPanelId]=useState(null);
   useEffect(()=>{
     if(!stageFirstLayout||!firstId)return;
-    const panel=scenePresentation(filmRoot.current,".film-caption-band");
+    const panel=scenePresentation(filmRoot.current,".film-caption-band",undefined,undefined,false,tarotFirstLayout?narration.firstTrace:null);
     let active=true;
     panel.ready.then(ok=>{if(active&&ok&&panel.valid())setPanelId(firstId)});
     return ()=>{active=false;panel.cancel()};
@@ -491,7 +491,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
         presentation.premiumTopic=true;
       }
       if(scene.key==="summary-0"&&captionActive&&!tarotDoors&&!bridge&&["couple","tarot","premium"].includes(result.type)){
-        presentation=withFirstCaption(presentation,filmRoot.current,id=>setFirstCue({id,cue:voiceCue,script,run}));
+        presentation=withFirstCaption(presentation,filmRoot.current,id=>setFirstCue({id,cue:voiceCue,script,run}),undefined,undefined,tarotFirstLayout?narration.firstTrace:null);
       }
       callbacks.current.playScene(script,{presentation,sceneId:voiceCue,readyOnly:false,onFinished:()=>{
         if(run===voiceRun.current)setFinishedVoiceCue(voiceCue);
