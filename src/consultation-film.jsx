@@ -319,7 +319,9 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
     panel.ready.then(ok=>{if(active&&ok&&panel.valid())setPanelId(firstId)});
     return ()=>{active=false;panel.cancel()};
   },[stageFirstLayout,firstId]);
-  const captionStarted=captionActive&&(Boolean(firstId&&(!stageFirstLayout||panelId===firstId))||!expectsVoice||speaking||voiceFinished||priorCaption.started&&priorCaption.voice===true);
+  const [readyTitle,setReadyTitle]=useState(null);
+  const premiumBody=premium&&captionActive&&expectsVoice&&!premiumOpening;
+  const captionStarted=captionActive&&(Boolean(firstId&&(!stageFirstLayout||panelId===firstId))||!expectsVoice||(speaking&&!premiumBody)||voiceFinished||priorCaption.started&&priorCaption.voice===true);
   const captionIndex=filmCaptionIndex({pages:captionPages,previous:priorCaption.page,voiceExpected:expectsVoice,finished:voiceFinished,
     elapsed,duration,visible:!document.hidden});
   const currentCaptionPage=captionIndex>=0?filmCaptionDisplay(captionPages[captionIndex].trim()):"";
@@ -336,7 +338,9 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
     if(!speaking&&!voiceFinished)return;
     function tick(){
       if(document.hidden)return;
-      const progress=speaking?callbacks.current.captionProgress?.(voiceCue):null;
+      const progress=speaking?callbacks.current.captionProgress?.(voiceCue,premiumBody):null;
+      // The first playing event can precede decoder output during a stall.
+      if(premiumBody&&!voiceFinished&&!(progress>0))return;
       setCaptionState(previous=>{
         const same=previous.cue===voiceCue&&previous.script===script;
         const page=filmCaptionIndex({pages:captionPages,previous:same?previous.page:0,voiceExpected:true,finished:voiceFinished,progress});
@@ -345,7 +349,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
     }
     if(voiceFinished){tick();return;}
     return sampleWhileVisible(tick);
-  },[captionActive,voiceCue,script,captionPages,expectsVoice,speaking,voiceFinished,elapsed,duration]);
+  },[captionActive,voiceCue,script,captionPages,expectsVoice,speaking,voiceFinished,elapsed,duration,premiumBody]);
   const captionComplete=captionActive&&(expectsVoice?voiceFinished:elapsed>=duration);
   const [captionSettled,setCaptionSettled]=useState(null);
   useEffect(()=>{
@@ -476,8 +480,15 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
       if(document.hidden||!canNarrate.current||movedFrom.current===scene.key||run!==voiceRun.current)return;
       presentation?.cancel();
       presentation=undefined;
-      if(result.type==="couple"||premiumOpening){
+      if(result.type==="couple"||premiumOpening||(premiumBody&&!bridge)){
         presentation=scenePresentation(filmRoot.current,".film-scene .film-copy h1");
+      }
+      if(premiumBody&&!bridge){
+        // Keep the measured heading box mounted while the backdrop paints.
+        // A short clip presents the real title before play. For a long silent
+        // lead the title follows the same advancing media clock as the caption.
+        presentation=withFirstCaption(presentation,filmRoot.current,id=>setReadyTitle({id,cue:voiceCue,script,run}));
+        presentation.premiumTopic=true;
       }
       if(scene.key==="summary-0"&&captionActive&&!tarotDoors&&!bridge&&["couple","tarot","premium"].includes(result.type)){
         presentation=withFirstCaption(presentation,filmRoot.current,id=>setFirstCue({id,cue:voiceCue,script,run}));
@@ -598,6 +609,8 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const phase=scene?.fork?"choice":visualization?"visualization":"consultation";
   const endingVista=scene?.finale&&activeDoorVisit?.revealed?tarotDoorVista(tarotEnding):null;
   const background=endingVista||(!visualization&&!scene?.fork&&(scene?.still??(result.type!=="premium"&&scene?.art?"/fortune-art/"+scene.art:null)));
+  const titleId=readyTitle?.run===voiceRun.current&&readyTitle.cue===voiceCue&&readyTitle.script===script&&!voiceFailed?readyTitle.id:undefined;
+  const deferTopic=premiumBody&&!bridge&&!voiceFailed&&!captionStarted&&!titleId;
   const showFilmCaption=captionActive&&!bridge;
   const doorCaption=showFilmCaption&&tarotDoors&&tarotDoorReady;
   // Visual chronology only: no additional prediction, timing or report content.
@@ -629,7 +642,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
         </figure>}
         {scene.card&&<div className="film-card"><small>당신이 선택한 카드</small><TarotFace card={scene.card} className={scene.card.reversed?"film-reversed":undefined}/><strong className="film-card-name">{scene.card.name}</strong><small>{scene.card.reversed?"역방향":"정방향"}</small></div>}
         <div className="film-copy" data-branch-handoff={Boolean(chapterStill)||undefined}>
-          <h1 elementtiming={"film-title-"+scene.key}>{tarotV3&&scene.finale?(share?"나의 타로 상담서":"타로 상담이 끝났습니다"):scene.title}</h1>
+          <h1 elementtiming={deferTopic?undefined:"film-title-"+scene.key} data-first-cue={titleId}>{deferTopic?<span aria-hidden="true" style={{visibility:"hidden"}}>{scene.title}</span>:tarotV3&&scene.finale?(share?"나의 타로 상담서":"타로 상담이 끝났습니다"):scene.title}</h1>
           {scene.category&&<p className="film-category">{scene.category}</p>}
           {chapterStill&&expectsVoice&&<div className="premium-branch-voice-prep" role="status">{showBranchStatus||longVoiceWait?voicePrepLabel:null}</div>}
           {revealReading&&!showFilmCaption&&scene.bridge&&<p className="premium-scene-link">{scene.bridge}</p>}

@@ -42,13 +42,17 @@ export function firstSpeech(clip,point,text){
 
 // Poll only while the opening caption is waiting on advancing media.
 // A seek can re-arm it. A stalled, paused or hidden clock cannot run ahead.
+export function topicDue(position,at){
+  // Bound the media lead to 200 ms for decoder and paint latency.
+  return !(at>0)||position>=at||position>=Math.max(.01,at-.20);
+}
 export function followOnset(el,at,live,show,win=window){
   let frame,closed=false;
   function check(){
     win.cancelAnimationFrame(frame);
     if(closed||!live()||el.seeking)return;
     const reached=el.currentTime>=at;
-    show(reached);
+    show(reached,!el.paused&&!el.ended&&topicDue(el.currentTime,at));
     if(!reached&&!el.paused&&!el.ended)frame=win.requestAnimationFrame(check);
   }
   const events=["playing","seeked","timeupdate","pause"];

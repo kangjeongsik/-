@@ -12,7 +12,7 @@ import {faceCaptionAt} from "./face-caption-clock.js";
 import {FaceWaitVisual} from "./face-wait-visual.jsx";
 
 export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,consultation,scene,index,playing,audio,
-  toggle,go,onReport,onComplete=onReport,sample,focusRef,advisor,voiceOptions,voiceEnabled,onMute,onEnable,canStart=true,holdForVoice=false,voiceUnavailable=false,stableFaceCaptions=false,captionFrame=null,faceRoot,firstLine,waitingForSpeech=false}){
+  toggle,go,onReport,onComplete=onReport,sample,focusRef,advisor,voiceOptions,voiceEnabled,onMute,onEnable,canStart=true,holdForVoice=false,voiceUnavailable=false,stableFaceCaptions=false,captionFrame=null,faceRoot,pendingTitle=false,firstLine,waitingForSpeech=false}){
   const stable=kind==="face"&&stableFaceCaptions;
   const titleId=useId(),{regions,details}=scene?photoStageCue(kind,scene):{regions:[],details:[]};
   const [usePortrait,setUsePortrait]=useState(false);
@@ -46,6 +46,7 @@ export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,con
     }
   },[first,index,kind,stable]);
   const last=index===consultation.scenes.length-1;
+  const topicReady=ready&&!pendingTitle;
   const stageTitle=kind==="face"?"운명의 거울":"손금의 비밀";
   const speaker=advisor??(kind==="face"?"관상가양반":"손금 보는 명인");
   const StoryBoard=holdForVoice&&kind==="face"?"div":"figure";
@@ -79,9 +80,10 @@ export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,con
     </header>
     <div className="photo-story-grid">
       {stable&&<section className="face-story-focus" aria-label="현재 상담 주제">
-        <span className="face-story-focus-kicker">{ready?"현재 상담":"상담 준비 중"}</span>
-        <h2 className="face-current-topic">{ready?(scene?.label??"관상 상담"):"상담 준비"}</h2>
-        {details.length>0&&legend}
+        <span className="face-story-focus-kicker">{topicReady?"현재 상담":"상담 준비 중"}</span>
+        <h2 className="face-current-topic" key={topicReady?"topic":"preparing"}
+          elementtiming={topicReady&&firstLine&&index===0?"face-topic-"+firstLine:undefined}>{topicReady?(scene?.label??"관상 상담"):"상담 준비"}</h2>
+        {topicReady&&details.length>0&&legend}
       </section>}
       <StoryBoard className="photo-story-board" aria-label={holdForVoice?"상담 준비 화면":useLivePhoto?"분석에 사용한 촬영 사진과 초상":useLivePalm?"분석에 사용한 손바닥 촬영 사진":kind==="face"?"관상 부위 안내":"가상 손바닥"}>
         {holdForVoice?(kind==="face"&&capturedPhoto?.image?<FaceWaitVisual photo={capturedPhoto}/>:<div className="photo-story-photo-cleared" aria-hidden="true">FORTUNE</div>):useLivePhoto?<>

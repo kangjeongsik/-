@@ -7,7 +7,7 @@ import {photoStoryCaptionSchedule} from "./photo-stage-cues.js";
 import {faceCaptionAt} from "./face-caption-clock.js";
 import {speakPhotoNarration} from "./photo-narration-voice.js";
 
-import {firstSpeech,followOnset} from "./face-onset.js";
+import {firstSpeech,followOnset,topicDue} from "./face-onset.js";
 import {faceFirstPaint} from "./face-first-paint.js";
 
 const playbackStartLimitMs=10000;
@@ -45,7 +45,12 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
     const {token,index,at}=firstLine;
     return followOnset(media.current,at,
       ()=>!document.hidden&&wantsVoice.current&&run.current===token&&active.current===index,
-      reached=>setFirstLine(prev=>prev?.token===token&&prev.waiting===reached?{...prev,waiting:!reached}:prev));
+      (reached,near)=>setFirstLine(prev=>{
+        if(prev?.token!==token)return prev;
+        const pendingTitle=prev.pendingTitle&&!near;
+        return prev.waiting===reached||pendingTitle!==prev.pendingTitle?
+          {...prev,waiting:!reached,pendingTitle}:prev;
+      }));
   },[presented,visible,firstLine?.token]);
   function stopAudio(){
     firstCheck.current?.abort();run.current++;confirmedRun.current=null;clearTimeout(pauseRecovery.current);pauseRecovery.current=null;
@@ -144,7 +149,11 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
         if(!current()||document.hidden||check.signal.aborted)return;
         const ready=await faceFirstPaint(el,theater.current,token,check.signal,current,()=>{
           presentCaption(index,found.point,el.currentTime);
-          setFirstLine({token,index,at,waiting:el.currentTime<at});
+          // Keep the painted stage and speaker. Only defer the opening topic
+          // when the clip has a measured lead and playback is still before the topic.
+          const pendingTitle=index===0&&!topicDue(el.currentTime,at)&&
+            !(resume&&!fileChange&&firstLine?.index===index&&!firstLine.pendingTitle);
+          setFirstLine({token,index,at,waiting:el.currentTime<at,pendingTitle});
         });
         if(!current()||document.hidden||check.signal.aborted)return;
         if(!ready)throw Error("face_caption_unavailable");
@@ -348,7 +357,7 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
   return <>
     {voiceOutput?<span hidden ref={sharedHost}/>:<audio ref={media} preload="auto" hidden onTimeUpdate={updateCue} onEnded={finish}
       onPause={eventHandlers.current.pause} onCanPlay={eventHandlers.current.canplay} onError={eventHandlers.current.error} onLoadedMetadata={eventHandlers.current.loadedmetadata}/>}
-    <PhotoConsultationTheater faceRoot={theater} firstLine={presented?firstLine.token:undefined} waitingForSpeech={presented&&firstLine.waiting} kind="face" report={report} consultation={consultation} portrait={portrait} capturedPhoto={capturedPhoto}
+    <PhotoConsultationTheater faceRoot={theater} pendingTitle={presented&&firstLine.pendingTitle} firstLine={presented?firstLine.token:undefined} waitingForSpeech={presented&&firstLine.waiting} kind="face" report={report} consultation={consultation} portrait={portrait} capturedPhoto={capturedPhoto}
       scene={holdForVoice?undefined:scenes[shown]} index={holdForVoice?-1:shown}
       stableFaceCaptions captionFrame={captionFrame} holdForVoice={holdForVoice} voiceUnavailable={voiceUnavailableMode} playing={!preview&&!holdForVoice&&!voiceUnavailableMode&&shown>=0&&visible} audio={!holdForVoice&&playing}
       canStart={false} toggle={()=>go(0)} go={go} onReport={voiceUnavailableMode?onVoiceUnavailableReport:onReport} onComplete={voiceUnavailableMode?onVoiceUnavailableReport:onComplete} advisor={advisor} focusRef={focusRef}

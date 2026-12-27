@@ -1,3 +1,4 @@
+import {clipOnset} from "./face-onset.js";
 import {mediaReady,playedSeconds,sampleWhileVisible} from "./scene-output-clock.js";
 import React,{useEffect,useRef,useState} from "react";
 import {annualClipProgress} from './annual-caption-pacing.js';
@@ -25,10 +26,10 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
  const failedAnnualClip=useRef(null),retryOwner=useRef(null);
  const captionEligible=["annual","premium","couple","tarot"].includes(result?.type);
  const annualCaptionPlan=useRef(null),annualCaptionClock=useRef(null),sceneTiming=useRef(new WeakMap());
- function annualCaptionProgress(cue){
+ function annualCaptionProgress(cue,requireMotion=false){
    const c=annualCaptionClock.current;if(!c||c.token!==token.current||c.cue!==cue)return null;
    const position=playedSeconds(c);
-   if(position===null)return null;
+   if(position===null||requireMotion&&(position<=0||position<(c.speechAt??0)))return null;
    const plan=annualCaptionPlan.current;
    if(plan?.token===c.token&&plan.offset===c.offset)plan.lastPosition=position;
    const duration=c.kind==="decoded"?c.duration:c.player.duration;
@@ -177,11 +178,15 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     if(gate||seconds)player.preload="auto";
     if(player.src!==url)player.src=url;
     if(gate||seconds){
-      const [visible,ready]=await Promise.all([gate?.ready??true,mediaReady(player,request.current?.signal)]);
+      const [visible,ready,onset]=await Promise.all([gate?.ready??true,mediaReady(player,request.current?.signal),
+        gate?.premiumTopic&&caption?.token===id&&caption.blob&&!caption.offset?clipOnset(caption.blob):0]);
       if(!current())return;
       if(!visible||!ready||(gate&&!gate.valid())||player.readyState<3){fail();return}
       if(seconds>0)player.currentTime=seconds;
-      if(gate?.caption){
+      const clock=annualCaptionClock.current;
+      const lateTopic=gate?.premiumTopic&&clock?.token===id&&clock.player===player&&onset>seconds;
+      if(lateTopic)clock.speechAt=onset;
+      if(gate?.caption&&!lateTopic){
         const shown=await gate.caption();
         if(!current()||remotePaused.current)return;
         if(!shown||!gate.valid()||(!seconds&&player.readyState<3)){fail();return}

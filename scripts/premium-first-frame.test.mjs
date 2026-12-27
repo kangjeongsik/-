@@ -30,7 +30,7 @@ test('first layout is isolated and respects failure',()=>{
  }
 })
 test('title must precede first-cue gate and normal cancellation remains',()=>{
- const entry=code.slice(code.indexOf('if(result.type==="couple"||premiumOpening)'),code.indexOf('callbacks.current.playScene(script'))
+ const entry=code.slice(code.indexOf('if(result.type==="couple"||premiumOpening||(premiumBody&&!bridge))'),code.indexOf('callbacks.current.playScene(script'))
  assert.ok(entry.includes('presentation=scenePresentation('))
  assert.ok(entry.indexOf('presentation=withFirstCaption(')>entry.indexOf('presentation=scenePresentation('))
  assert.match(code,/clearTimeout\(timer\);presentation\?\.cancel\(\)/)
@@ -49,7 +49,7 @@ test('no empty panel or ghost glyphs while waiting for media',()=>{
 })
 
 test('panel visibility gates live text and stale paints cannot reveal it',async()=>{
- const block=code.slice(code.indexOf("  const [panelId"),code.indexOf("  const captionStarted="))
+ const block=code.slice(code.indexOf("  const [panelId"),code.indexOf("  const [readyTitle,"))
  assert.doesNotMatch(block,/setTimeout|playScene|voiceRun|audio\.play/)
  for(const scenario of ["normal","unmount","blocked","invalid"]){
    let effect,done,shown="",stopped=false
