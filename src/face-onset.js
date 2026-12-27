@@ -1,35 +1,40 @@
 // Only inspect a bounded prefix. A low confidence result keeps the original
 // first-caption gate. No sample is removed or written to the playback blob.
-const cache=new WeakMap();
-export function audibleStart(buffer){
+// Keep the face path unchanged. Premium needs to distinguish silence from
+// speech at zero. Bound that scan to 8 seconds and 320 KiB (including header
+// headroom at 320 kbps). Cache separately so the two policies cannot mix.
+const cache=new WeakMap(),premiumCache=new WeakMap();
+export function audibleStart(buffer,premium=false){
+  const unknown=premium?null:0;
   const rate=buffer.sampleRate,step=Math.round(rate/100);
-  if(!step||!buffer.numberOfChannels||buffer.numberOfChannels>2)return 0;
+  if(!Number.isFinite(step)||step<1||!buffer.numberOfChannels||buffer.numberOfChannels>2)return unknown;
   const channels=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i));
-  const end=Math.min(buffer.length,rate*2);
+  const end=Math.min(buffer.length,rate*(premium?8:2));
   let prior=false;
   for(let pos=0;pos+step<=end;pos+=step){
     let active=false;
     for(const data of channels){
       let power=0,count=0;
       for(let i=pos;i<pos+step;i+=4){power+=data[i]*data[i];count++;}
-      if(!Number.isFinite(power))return 0;
+      if(!Number.isFinite(power))return unknown;
       if(power/count>1e-9)active=true;
     }
     if(active&&prior)return pos<3*step?0:(pos-step)/rate;
     prior=active;
   }
-  return 0;
+  return unknown;
 }
-export function clipOnset(blob,Context=globalThis.OfflineAudioContext??globalThis.webkitOfflineAudioContext){
-  if(!Context)return Promise.resolve(0);
-  if(!cache.has(blob))cache.set(blob,(async()=>{
+export function clipOnset(blob,Context=globalThis.OfflineAudioContext??globalThis.webkitOfflineAudioContext,premium=false){
+  const memo=premium?premiumCache:cache,unknown=premium?null:0;
+  if(!Context)return Promise.resolve(unknown);
+  if(!memo.has(blob))memo.set(blob,(async()=>{
     try{
-      const data=await blob.slice(0,96*1024).arrayBuffer();
+      const data=await blob.slice(0,(premium?320:96)*1024).arrayBuffer();
       const context=new Context(1,1,24000);
-      return audibleStart(await context.decodeAudioData(data));
-    }catch{return 0;}
+      return audibleStart(await context.decodeAudioData(data),premium);
+    }catch{return unknown;}
   })());
-  return cache.get(blob);
+  return memo.get(blob);
 }
 export function firstSpeech(clip,point,text){
   if(clip.points[0]!==point)return Promise.resolve(0);

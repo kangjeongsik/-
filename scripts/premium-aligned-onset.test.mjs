@@ -57,3 +57,38 @@ test('absent timing uses decoded quiet prefix, immediate uses preplay gate',asyn
  for(const prefix of [0,.185,1.2]){const t=fixture({timing:null},prefix);await t.start();assert.equal(t.reveals(),Number(!prefix));assert.equal(t.plays(),1);assert.equal(t.ctx.annualCaptionClock.current.speechAt??0,prefix)}
 });
 test('cancel pending readiness before start',async()=>{const t=fixture();const done=t.start();t.ctx.token.current++;await done;assert.equal(t.plays(),0);assert.equal(t.reveals(),0)});
+import {clipOnset} from '../src/face-onset.js';
+function signal(seconds,level=.1){
+ const data=new Float32Array(24000*9);data.fill(level,Math.round(24000*seconds));
+ return {sampleRate:24000,length:data.length,numberOfChannels:1,getChannelData:()=>data}
+}
+for(const [seconds,level,expected] of [[0,.1,0],[.185,.1,.18],[.185,.0001,.18],[2.2,.1,2.2],[2.2,.0001,2.2],[7.95,.1,7.95],[8.2,.1,null],[0,0,null],[0,NaN,null]]){
+ test('premium waveform '+seconds+'s at '+level,()=>assert.equal(audibleStart(signal(seconds,level),true),expected));
+}
+test('same blob has a separate bounded premium cache and a single decode per policy',async()=>{
+ const reads=[];const blob={slice(a,b){reads.push(b);return new Blob()}};
+ class Decoder{async decodeAudioData(){return signal(2.2)}}
+ assert.equal(await clipOnset(blob,Decoder),0);
+ assert.deepEqual(await Promise.all([clipOnset(blob,Decoder,true),clipOnset(blob,Decoder,true)]),[2.2,2.2]);
+ assert.equal(await clipOnset(blob,Decoder),0);
+ assert.deepEqual(reads,[98304,327680]);
+ assert.equal(await clipOnset(new Blob(),class{decodeAudioData(){throw Error()}},true),null);
+ assert.equal(await clipOnset(new Blob(),null,true),null);
+});
+test('missing alignment at 2.2 s holds title and caption through advancing media and seek',async()=>{
+ const t=fixture({timing:null},audibleStart(signal(2.2),true));await t.start();
+ assert.equal(t.plays(),1);assert.equal(t.reveals(),0);
+ for(const now of [.02,2,2.19]){t.player.currentTime=now;assert.equal(t.read(),null)}
+ t.player.currentTime=2.21;t.player.seeking=true;assert.equal(t.read(),null);
+ t.player.seeking=false;assert.ok(t.read()>0);assert.equal(t.plays(),1);
+});
+test('unknown speech goes directly to unavailable without play, title or retry',async()=>{
+ for(const invalid of [null,{starts:[2,1],ends:[2,3]}]){
+ const t=fixture({timing:invalid},null),states=[];
+ t.ctx.setState=x=>states.push(x);
+ await t.start();assert.deepEqual(states,['unavailable']);assert.equal(t.plays(),0);assert.equal(t.reveals(),0);assert.equal(t.read(),null);
+ }
+});
+test('valid first mark wins over the measured prefix estimate',async()=>{
+ const t=fixture({},.185);await t.start();assert.equal(t.ctx.annualCaptionClock.current.speechAt,2.2);assert.equal(t.plays(),1);
+});

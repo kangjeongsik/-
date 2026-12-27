@@ -23,7 +23,7 @@ function premiumSpeechAt(caption,duration,decoded){
     }
   }
   // Missing, zero or implausible marks retain the bounded audio estimate.
-  return Number.isFinite(decoded)&&decoded>0&&decoded<duration?decoded:0;
+  return Number.isFinite(decoded)&&decoded>=0&&decoded<duration?decoded:null;
 }
 
 export function useResultNarration({order,result,premium,sceneVoice=false,preferBrandVoice=false,enabled,volume,rate,onActive,beforePlay}){
@@ -198,13 +198,16 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     if(player.src!==url)player.src=url;
     if(gate||seconds){
       const [visible,ready,decodedOnset]=await Promise.all([gate?.ready??true,mediaReady(player,request.current?.signal),
-        gate?.premiumTopic&&caption?.token===id&&caption.blob&&!caption.offset?clipOnset(caption.blob):0]);
+        gate?.premiumTopic&&caption?.token===id&&caption.blob&&!caption.offset?clipOnset(caption.blob,undefined,true):0]);
       if(!current())return;
       if(!visible||!ready||(gate&&!gate.valid())||player.readyState<3){fail();return}
       if(seconds>0)player.currentTime=seconds;
       const clock=annualCaptionClock.current;
       const onset=gate?.premiumTopic&&clock?.token===id&&clock.player===player&&clock.blob===caption?.blob&&clock.cue===caption?.cue
         ?premiumSpeechAt(caption,player.duration,decodedOnset):0;
+      // Unknown onset is not immediate speech. Use the existing unavailable
+      // path without starting playback, recovery or another synthesis.
+      if(onset===null){fail();return}
       // Fresh scenes have no saved resume point (undefined is not numeric zero).
       const lateTopic=onset>(seconds??0);
       if(lateTopic)clock.speechAt=onset;
