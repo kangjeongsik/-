@@ -23,6 +23,7 @@ export function createLobbyAudio() {
     return tracks.get(name);
   }
   return {
+    touchPlayer() { return track("touch"); },
     prepare() { track("touch"); track("choose"); track("energy"); track("orbit"); },
     cue(name) {
       const player = track(name);

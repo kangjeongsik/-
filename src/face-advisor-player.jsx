@@ -7,6 +7,9 @@ import {photoStoryCaptionSchedule} from "./photo-stage-cues.js";
 import {faceCaptionAt} from "./face-caption-clock.js";
 import {speakPhotoNarration} from "./photo-narration-voice.js";
 
+import {firstSpeech,followOnset} from "./face-onset.js";
+import {faceFirstPaint} from "./face-first-paint.js";
+
 const playbackStartLimitMs=10000;
 const unexpectedPauseGraceMs=700;
 
@@ -22,7 +25,11 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
   const {scenes}=consultation,profile=faceAdvisors[report.faceAdvisorId];
   const enabled=Boolean(sound&&!captionOnly);
   const voiceUnavailableMode=mode==="unavailable";
-  const holdForVoice=enabled&&!voiceStarted;
+  const theater=useRef(null),firstCheck=useRef(null);
+  const [firstLine,setFirstLine]=useState(null);
+  const presented=enabled&&shown===firstLine?.index&&firstLine.token===run.current;
+  const preview=visible&&presented&&!voiceStarted;
+  const holdForVoice=enabled&&!voiceStarted&&!preview;
   const voiceRequestKey=request?request.endpoint+":"+request.orderId:"";
   callbacks.current={prepare,onComplete:onPlaybackComplete,resume:()=>{
     if(!wantsVoice.current||mode==="blocked"||mode==="unavailable")return;
@@ -33,8 +40,15 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
     const frame=faceCaptionAt(scenes[index]?.text,point,seconds);
     if(frame)setCaptionFrame(old=>old?.index===index&&old.page===frame.page&&old.raw===frame.raw&&old.timing===frame.timing?old:{...frame,index});
   }
+  useEffect(()=>{
+    if(!presented||!visible||!firstLine.at||!media.current)return;
+    const {token,index,at}=firstLine;
+    return followOnset(media.current,at,
+      ()=>!document.hidden&&wantsVoice.current&&run.current===token&&active.current===index,
+      reached=>setFirstLine(prev=>prev?.token===token&&prev.waiting===reached?{...prev,waiting:!reached}:prev));
+  },[presented,visible,firstLine?.token]);
   function stopAudio(){
-    run.current++;confirmedRun.current=null;clearTimeout(pauseRecovery.current);pauseRecovery.current=null;
+    firstCheck.current?.abort();run.current++;confirmedRun.current=null;clearTimeout(pauseRecovery.current);pauseRecovery.current=null;
     clearTimeout(startup.current);startup.current=null;clearTimeout(localTimer.current);localTimer.current=null;
     if(deviceVoice.current)window.speechSynthesis?.cancel();
     media.current?.pause();setPlaying(false);
@@ -99,9 +113,12 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
     const el=media.current,found=locate(active.current);
     if(!el||!found||document.hidden||!wantsVoice.current)return;
     if(deviceVoice.current){stopAudio();deviceVoice.current=false;}
+    firstCheck.current?.abort();
     const token=++run.current;
     confirmedRun.current=null;clearTimeout(pauseRecovery.current);pauseRecovery.current=null;
-    if(!resume||clipIndex.current!==found.file){
+    const index=active.current;
+    const fileChange=clipIndex.current!==found.file;
+    if(!resume||fileChange){
       const start=restartAt??found.point.start;cueStart.current=start;setVoiceStarted(false);
       if(clipIndex.current!==found.file){
         clipIndex.current=found.file;seekTarget.current={file:found.file,time:start};
@@ -116,7 +133,25 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
     startup.current=setTimeout(()=>{
       if(token===run.current&&wantsVoice.current&&!document.hidden)recoverCurrent();
     },playbackStartLimitMs);
-    void el.play().then(()=>{
+    const start=async()=>{
+      // Each independent clip needs its own painted caption. Continuous cues
+      // within one playing file still advance exclusively from currentTime.
+      if(fileChange||(index===0&&!resume)||(resume&&(cueStart.current!==null||firstLine?.waiting))){
+        const check=new AbortController();
+        firstCheck.current=check;
+        const current=()=>token===run.current&&active.current===index&&wantsVoice.current&&media.current===el&&clipIndex.current===found.file;
+        const at=await firstSpeech(found.clip,found.point,scenes[index].text);
+        if(!current()||document.hidden||check.signal.aborted)return;
+        const ready=await faceFirstPaint(el,theater.current,token,check.signal,current,()=>{
+          presentCaption(index,found.point,el.currentTime);
+          setFirstLine({token,index,at,waiting:el.currentTime<at});
+        });
+        if(!current()||document.hidden||check.signal.aborted)return;
+        if(!ready)throw Error("face_caption_unavailable");
+      }
+      return el.play();
+    };
+    void start().then(()=>{
       if(token!==run.current)return;
       if(document.hidden||!wantsVoice.current){el.pause();return;}
       setPlaying(true);setMode("ready");
@@ -150,7 +185,7 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
       }
       const parts=decodeFaceVoice(await response.json(),scenes.length,report.faceAdvisorId);
       if(pending.current!==operation||operation.signal.aborted||!wantsVoice.current)return;
-      loaded.current=parts.map(({blob,points})=>({url:URL.createObjectURL(blob),points}));
+      loaded.current=parts.map(({blob,points})=>({url:URL.createObjectURL(blob),points,blob}));
       setMode("ready");
       playCurrent();
     }catch(error){
@@ -195,7 +230,7 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
     };
     document.addEventListener("visibilitychange",visibility);
     return ()=>{
-      clearTimeout(startup.current);clearTimeout(localTimer.current);clearTimeout(pauseRecovery.current);confirmedRun.current=null;run.current++;pending.current?.abort();pending.current=null;el?.pause();
+      firstCheck.current?.abort();clearTimeout(startup.current);clearTimeout(localTimer.current);clearTimeout(pauseRecovery.current);confirmedRun.current=null;run.current++;pending.current?.abort();pending.current=null;el?.pause();
       if(deviceVoice.current)window.speechSynthesis?.cancel();
       document.removeEventListener("visibilitychange",visibility);
       for(const clip of loaded.current)URL.revokeObjectURL(clip.url);
@@ -313,9 +348,9 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
   return <>
     {voiceOutput?<span hidden ref={sharedHost}/>:<audio ref={media} preload="auto" hidden onTimeUpdate={updateCue} onEnded={finish}
       onPause={eventHandlers.current.pause} onCanPlay={eventHandlers.current.canplay} onError={eventHandlers.current.error} onLoadedMetadata={eventHandlers.current.loadedmetadata}/>}
-    <PhotoConsultationTheater kind="face" report={report} consultation={consultation} portrait={portrait} capturedPhoto={capturedPhoto}
+    <PhotoConsultationTheater faceRoot={theater} firstLine={presented?firstLine.token:undefined} waitingForSpeech={presented&&firstLine.waiting} kind="face" report={report} consultation={consultation} portrait={portrait} capturedPhoto={capturedPhoto}
       scene={holdForVoice?undefined:scenes[shown]} index={holdForVoice?-1:shown}
-      stableFaceCaptions captionFrame={captionFrame} holdForVoice={holdForVoice} voiceUnavailable={voiceUnavailableMode} playing={!holdForVoice&&!voiceUnavailableMode&&shown>=0&&visible} audio={!holdForVoice&&playing}
+      stableFaceCaptions captionFrame={captionFrame} holdForVoice={holdForVoice} voiceUnavailable={voiceUnavailableMode} playing={!preview&&!holdForVoice&&!voiceUnavailableMode&&shown>=0&&visible} audio={!holdForVoice&&playing}
       canStart={false} toggle={()=>go(0)} go={go} onReport={voiceUnavailableMode?onVoiceUnavailableReport:onReport} onComplete={voiceUnavailableMode?onVoiceUnavailableReport:onComplete} advisor={advisor} focusRef={focusRef}
       voiceEnabled={enabled} onMute={onVoiceChange?selectCaption:undefined} onEnable={onVoiceChange?selectVoice:undefined}
       voiceOptions={note||report.faceConsultationStatus==="shortened"?<div className="photo-story-voice-options">

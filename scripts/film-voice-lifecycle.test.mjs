@@ -63,7 +63,7 @@ test("release uses the tested owner and bounded error; exit retains the receipt"
  const app=fs.readFileSync(new URL("../src/main.jsx",import.meta.url),"utf8");
  const film=fs.readFileSync(new URL("../src/consultation-film.jsx",import.meta.url),"utf8");
  assert.match(app,/const guidanceScreen=guidanceVoiceScreen\(\{screen,intro,premiumPlaying:premiumAlreadyPlaying\}\)/);
- assert.match(app,/\},\[guidanceScreen,p\?\.\[0\],voiceAllowed/);
+ assert.match(app,/\},\[entering,guidanceScreen,p\?\.\[0\],voiceAllowed/);
  assert.match(film,/setVoiceStartExpiredCue\(voiceCue\);\s+if\(deadline.stop\)now.stop\(\)/);
  assert.match(film,/premium&&voiceFailed&&<button[^>]*onClick=\{\(\)=>finish\(true\)\}/);
 });

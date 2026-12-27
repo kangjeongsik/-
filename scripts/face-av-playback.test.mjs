@@ -18,6 +18,9 @@ let resolvePlayback;
 const audio={paused:true,pause(){this.paused=true;},load:noop,play(){this.paused=false;return new Promise(resolve=>{resolvePlayback=resolve;});}};
 const compiled=await build({entryPoints:["src/face-advisor-player.jsx"],bundle:true,platform:"node",write:false,
  format:"cjs",external:["react"],loader:{".css":"empty"},plugins:[{name:"isolate-media",setup(b){
+  // This renderer has no DOM. The visibility contract has its own browser and unit tests.
+  b.onResolve({filter:/^\.\/face-first-paint\.js$/},({path})=>({path,namespace:"paint"}));
+  b.onLoad({filter:/.*/,namespace:"paint"},()=>({contents:'export const faceFirstPaint=async()=>true;'}));
   b.onResolve({filter:/^\.\/photo-consultation-theater.jsx$/},({path})=>({path,namespace:"mock"}));
   b.onLoad({filter:/.*/,namespace:"mock"},()=>({contents:'export const PhotoConsultationTheater="theater";'}));
  }}]});
@@ -115,7 +118,7 @@ test("face retries blocked playback once on the same loaded media without a retr
  tick(100);await new Promise(r=>setImmediate(r));renderer.flushPassiveEffects();
  const source=host.src;
  assert.equal(attempts,1);assert.equal(byType("theater").index,-1);
- tick(400);
+ tick(400);await new Promise(r=>setImmediate(r));
  assert.equal(attempts,2);assert.equal(host.src,source);
  byType("audio").onLoadedMetadata();resolvePlayback();await new Promise(r=>setImmediate(r));renderer.flushPassiveEffects();
  assert.equal(byType("theater").index,-1);

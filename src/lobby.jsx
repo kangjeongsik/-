@@ -1,3 +1,6 @@
+import {awaitLobbyStart,checkLobbyStart} from "./lobby-ready.js";
+import {warmGroups,onStatusPaint,waitForOrbit} from "./orbit-preparation.js";
+import {stageLobby,primeLobby} from "./stage-lobby.js";
 import React, {useEffect, useRef, useState} from "react";
 import { FortuneOrbit, officialDeckBack } from "./fortune-orbit.jsx";
 import {lobbyCanAnimate, lobbyMedia} from "./lobby-media";
@@ -21,13 +24,58 @@ const productDetails = {
 };
 
 
-export function AttractScreen({start, posterOnly, languageMenu=false}) {
+export function AttractScreen({greetingRef,source,touchBank,warming=false,holding=false,start, posterOnly, languageMenu=false}) {
   const [line, setLine] = useState(0);
   const [animate] = useState(lobbyCanAnimate);
   const [playing,setPlaying] = useState(false);
   const [failed,setFailed] = useState(false);
   const video = useRef(null);
-  const useVideo = animate && !posterOnly && !failed;
+  const [ready,setReady]=useState(null);
+  const [attempt,retry]=useState(0);
+  const prepared=ready?.ok&&ready.source===source&&ready.touchBank===touchBank;
+  const unavailable=ready?.ok===false;
+  const accepted=useRef(false);
+  const [posterReady,setPosterReady]=useState(false);
+  const [step,setStep]=useState(0);
+  const work=warming?warmGroups[step]:undefined;
+  const preparing=warming&&(!prepared||Boolean(work));
+  const label=useRef(null);
+  React.useLayoutEffect(()=>{
+    if(work&&!holding)return onStatusPaint(label.current,()=>setStep(i=>i+1));
+  },[work,holding,attempt]);
+  const attract=useRef(null);
+  const currentMenu=()=>attract.current?.parentElement?.querySelector(".lobby-menu");
+  useEffect(()=>{
+    if(!warming||holding)return;
+    setReady(null);
+    const timer=window.setTimeout(()=>setReady({ok:false}),12000);
+    if(!posterReady||work)return ()=>window.clearTimeout(timer);
+    window.clearTimeout(timer);
+    const menu=currentMenu();
+    const touch=touchBank?.touchPlayer();
+    if(attempt){
+      for(const player of [source&&greetingRef?.current?.player,touch])if(player&&(player.error||player.readyState<3))player.load();
+      for(const img of menu?.querySelectorAll(".fortune-orbit-object img")||[])if(!img.naturalWidth)img.src=img.src;
+      primeLobby(menu);
+    }
+    return awaitLobbyStart(menu,()=>greetingRef?.current,source,touch,ok=>setReady({ok,source,touchBank}));
+  },[warming,holding,posterReady,work,source,touchBank,attempt]);
+  function activate(event){
+    if(holding||accepted.current)return;
+    if(!warming){start(event);return;}
+    if(unavailable){
+      setReady(null);retry(n=>n+1);
+      if(!posterReady){const poster=attract.current.querySelector(".lobby-attract-poster");poster.src=poster.src;}
+      return;
+    }
+    if(preparing)return;
+    if(!checkLobbyStart(currentMenu(),greetingRef?.current,source,touchBank?.touchPlayer(),document)){
+      setReady(null);retry(n=>n+1);return;
+    }
+    accepted.current=true;
+    start(event);
+  }
+  const useVideo = (!warming||posterReady&&!work) && animate && !posterOnly && !failed && (!holding||playing);
   useEffect(() => {
     const timer = setInterval(() => {
       if (!document.hidden) setLine(index => (index+1)%attractLines.length);
@@ -48,8 +96,8 @@ export function AttractScreen({start, posterOnly, languageMenu=false}) {
       element.pause();
     };
   }, [useVideo]);
-  return <main className="lobby-attract" data-still={!useVideo}>
-    <img className="lobby-attract-poster" src={`${lobbyMedia}/attract.webp`} alt="" fetchpriority="high"/>
+  return <main ref={attract} data-work={holding?undefined:work} className="lobby-attract" data-holding={holding?"true":undefined} inert={holding?"":undefined} style={warming||holding?{position:"fixed",inset:0,zIndex:holding?100:1,opacity:.9999,willChange:"opacity"}:undefined} data-still={!useVideo}>
+    <img decoding="async" className="lobby-attract-poster" onLoad={()=>setPosterReady(true)} onError={()=>setPosterReady(true)} src={`${lobbyMedia}/attract.webp`} alt="" fetchpriority="high"/>
     {useVideo && <video ref={video} className="lobby-attract-film" data-playing={playing}
       src={`${lobbyMedia}/attract.mp4`} autoPlay muted loop playsInline disablePictureInPicture
       aria-hidden="true" onPlaying={()=>setPlaying(true)} onError={()=>setFailed(true)}/>}
@@ -59,14 +107,15 @@ export function AttractScreen({start, posterOnly, languageMenu=false}) {
       <p className="lobby-attract-subbrand">운명의 문 <span>·</span> 사주 · 타로 · 애정궁합</p>
       <h1 key={line} className="lobby-attract-line">{attractLines[line]}</h1>
     </div>
-    <button type="button" className="lobby-start" onClick={start}>
-      <span>운명의 문을 열어보세요</span>
-      <small>{languageMenu?"시작 · Tap to start · タップして開始 · 点击开始":"화면을 터치하여 시작"}</small>
+    <button type="button" key={holding?"holding":unavailable?"retry":preparing?"pending":"ready"} className="lobby-start" disabled={holding||preparing&&!unavailable} aria-busy={preparing&&!unavailable} onClick={activate}>
+      <span key={String(holding)+(work||"ready")} ref={label} elementtiming={holding?"lobby-accepted":work?"lobby-status-"+work:undefined}>{holding?"터치를 접수했습니다":unavailable?"준비 실패 · 다시 시도":preparing?"준비 중":"운명의 문을 열어보세요"}</span>
+      <small>{languageMenu?"시작 · Tap to start · タップして開始 · 点击开始":holding?"상담 화면을 열고 있습니다":preparing?"":"화면을 터치하여 시작"}</small>
     </button>
   </main>;
 }
 
-export function HomeScreen({products,price,choose,effects,recoverable,recoveryUnlocked,unlockRecovery,available,saleStatusKnown,preview=false}) {
+export function HomeScreen({priming=false,entering=false,greeting,onReady,products,price,choose,effects,recoverable,recoveryUnlocked,unlockRecovery,available,saleStatusKnown,preview=false}) {
+  const headingId=React.useId();
   const committed=useRef(false);
   const [locked,setLocked]=useState(false);
   const entries=products.map(product=>{
@@ -78,11 +127,30 @@ export function HomeScreen({products,price,choose,effects,recoverable,recoveryUn
     const note=(!photo&&saleStopped&&saleStatusKnown===false)?"판매 확인 불가":(photo&&preview||saleStopped)?"판매 중지":photo?"촬영 원본 저장 없음":undefined;
     return {key,product,label,art,price:price(product),description:offer?.description??productDetails[key],disabled,note};
   });
-  function confirm(entry){if(committed.current||entry.disabled)return;committed.current=true;setLocked(true);choose(entry.product,effects);}
+  const covered=priming||entering;
+  const staged=useRef(covered),menu=useRef(null),release=useRef(onReady);
+  release.current=onReady;
+  const [finishStep,setFinishStep]=useState(0);
+  const finish=staged.current&&["core","shell","rim","dial","binding","pages","spine","shading","glow"][finishStep]||undefined;
+  React.useLayoutEffect(()=>{
+    if(!finish||entering||priming)return;
+    // The real, actionable core must paint before the expensive finish.
+    const node=menu.current;
+    const first=finish==="core"?node.querySelector(".lobby-menu-heading h1"):null;
+    return onStatusPaint(first||node,()=>setFinishStep(i=>i+1));
+  },[finish,entering,priming]);
+  const covers=JSON.stringify(entries.map(e=>[e.key,e.art]));
+  React.useLayoutEffect(()=>{
+    if(staged.current)primeLobby(menu.current);
+  },[priming,covers]);
+  React.useLayoutEffect(()=>{
+    if(entering)return waitForOrbit(menu.current,()=>stageLobby(menu.current,greeting,ok=>release.current(ok)));
+  },[entering,greeting,covers]);
+  function confirm(entry){if(covered||committed.current||entry.disabled)return;committed.current=true;setLocked(true);choose(entry.product,effects);}
   const annualRecovery=recoverable?.kind==="annual";
-  return <main className="lobby-menu fortune-orbit-lobby" data-offer-count={products.length} data-picking={locked}>
+  return <main ref={menu} data-progressive={staged.current&&entries.length?"covers":undefined} data-finish={finish} data-staged={staged.current?"true":undefined} inert={covered?"":undefined} className="lobby-menu fortune-orbit-lobby" data-offer-count={products.length} data-picking={locked}>
     <div className="lobby-menu-heading"><p className="lobby-brand">FORTUNE <span className="lobby-menu-tag">운명의 문</span></p>
-      <h1 elementtiming="fortune-lobby-title">나의 운명을 만나는 곳</h1><p className="lobby-subtitle">운명서를 좌우로 돌려 원하는 상담을 골라보세요.</p>
+      <h1 style={covered?{visibility:"hidden"}:undefined} key={covered?"stage":"live"} elementtiming={covered?undefined:`fortune-lobby-title-${headingId}`}>나의 운명을 만나는 곳</h1><p className="lobby-subtitle">운명서를 좌우로 돌려 원하는 상담을 골라보세요.</p>
       {saleStatusKnown===false&&!recoverable&&<p role="status" className="sale-notice">판매 정보를 다시 불러오는 중입니다. 잠시만 기다려 주세요.</p>}
       {recoverable&&<p role="status">{annualRecovery
         ?(recoveryUnlocked?"신년운세를 선택하면 이전 접수의 결제 상태를 확인합니다.":"이전 신년운세 접수는 운영자 확인 후 이어갈 수 있어요. 결제를 다시 하지 마세요.")

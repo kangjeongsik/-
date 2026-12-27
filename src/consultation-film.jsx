@@ -4,6 +4,7 @@ import {filmVoiceDeadline,filmVoiceGate,filmVoiceStartDeadlineMs} from "./film-v
 import {filmCaptionDisplay,filmCaptionEligible,filmCaptionHoldMs,filmCaptionIndex,filmCaptionPages} from "./film-caption-pacing.js";
 import {AnalysisWaitLoop} from "./analysis-wait-loop.jsx";
 import {FilmBackdrop} from "./film-backdrop.jsx";
+import {scenePresentation,withFirstCaption,sampleWhileVisible} from "./scene-output-clock.js";
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import {artwork,TarotFace} from "./kiosk-design";
 import {ReportQrDialog,ReportQrCode} from "./report-qr";
@@ -271,6 +272,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const tarotPriority=result.type==="tarot"&&(isTarotPriorityScene(scene)||scene?.tarotExpandedBeat===true||tarotDoors);
   const duration=scene?.branchDirection?1800:scene?.fiveMinute?premiumFilmSceneMs(scene,script,{speed:settings.filmSpeed,voice}):sceneDuration({...scene,text:script},settings.filmSpeed)+(voice&&script?(scene?.clock?5000:2500):0);
   const playing=!qr;
+  const filmRoot=useRef(null);
   const canNarrate=useRef(playing);
   canNarrate.current=playing;
   const waiting=result.partial&&!next&&!scene?.finale&&(!scene?.fork||routeSelectionPending||result.failed);
@@ -299,9 +301,25 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const captionMode=filmCaptionEligible({kind:result.type,scene,script,voice,brandScene:narration.brandScene,clockAvailable:typeof narration.captionProgress==="function",tarotDoorReady});
   const captionPages=useMemo(()=>captionMode?filmCaptionPages(script):[],[captionMode,script]);
   const captionActive=captionPages.length>0;
+  const tarotFirstLayout=result.type==="tarot"&&scene?.key==="summary-0"&&captionActive&&expectsVoice&&!tarotDoors;
+  const premiumOpening=premium&&scene?.key==="summary-0"&&captionActive&&expectsVoice&&!tarotDoors;
   const [captionState,setCaptionState]=useState({cue:null,script:null,page:0,started:false,voice:false});
   const priorCaption=captionState.cue===voiceCue&&captionState.script===script?captionState:{page:0,started:false};
-  const captionStarted=captionActive&&(!expectsVoice||speaking||voiceFinished||priorCaption.started&&priorCaption.voice===true);
+  const [firstCue,setFirstCue]=useState(null);
+  const firstId=firstCue&&firstCue.run===voiceRun.current&&firstCue.cue===voiceCue&&firstCue.script===script&&!voiceFailed?firstCue.id:undefined;
+  // Prepaint the couple opening band before the first live glyph, as for premium and tarot.
+  const coupleFirstLayout=result.type==="couple"&&scene?.key==="summary-0"&&captionActive&&expectsVoice&&!tarotDoors;
+  const stageFirstLayout=premiumOpening||tarotFirstLayout||coupleFirstLayout;
+  // Present the existing backing before mounting live text. No empty band during audio fetch.
+  const [panelId,setPanelId]=useState(null);
+  useEffect(()=>{
+    if(!stageFirstLayout||!firstId)return;
+    const panel=scenePresentation(filmRoot.current,".film-caption-band");
+    let active=true;
+    panel.ready.then(ok=>{if(active&&ok&&panel.valid())setPanelId(firstId)});
+    return ()=>{active=false;panel.cancel()};
+  },[stageFirstLayout,firstId]);
+  const captionStarted=captionActive&&(Boolean(firstId&&(!stageFirstLayout||panelId===firstId))||!expectsVoice||speaking||voiceFinished||priorCaption.started&&priorCaption.voice===true);
   const captionIndex=filmCaptionIndex({pages:captionPages,previous:priorCaption.page,voiceExpected:expectsVoice,finished:voiceFinished,
     elapsed,duration,visible:!document.hidden});
   const currentCaptionPage=captionIndex>=0?filmCaptionDisplay(captionPages[captionIndex].trim()):"";
@@ -325,9 +343,8 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
         return same&&previous.page===page&&previous.started&&previous.voice===expectsVoice?previous:{cue:voiceCue,script,page,started:true,voice:expectsVoice};
       });
     }
-    tick();
-    if(voiceFinished)return;
-    const timer=setInterval(tick,80);return()=>clearInterval(timer);
+    if(voiceFinished){tick();return;}
+    return sampleWhileVisible(tick);
   },[captionActive,voiceCue,script,captionPages,expectsVoice,speaking,voiceFinished,elapsed,duration]);
   const captionComplete=captionActive&&(expectsVoice?voiceFinished:elapsed>=duration);
   const [captionSettled,setCaptionSettled]=useState(null);
@@ -344,6 +361,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   useEffect(()=>{
     if(!premium||!playing||!expectsVoice||!voiceCue||speaking||voiceFinished||voiceFailed)return;
     const timer=setTimeout(()=>{
+      if(document.hidden)return;
       const now=callbacks.current;
       const deadline=filmVoiceDeadline({sceneId:now.sceneId,state:now.state,voiceCue});
       if(!deadline)return;
@@ -453,20 +471,33 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   useEffect(()=>{
     if(!playing||!expectsVoice||!narration.enabled||!voiceCue||finishedVoiceCue===voiceCue)return;
     const run=++voiceRun.current;
+    let presentation,hidden=document.hidden;
     const play=()=>{
       if(document.hidden||!canNarrate.current||movedFrom.current===scene.key||run!==voiceRun.current)return;
-      callbacks.current.playScene(script,{sceneId:voiceCue,readyOnly:false,onFinished:()=>{
+      presentation?.cancel();
+      presentation=undefined;
+      if(result.type==="couple"||premiumOpening){
+        presentation=scenePresentation(filmRoot.current,".film-scene .film-copy h1");
+      }
+      if(scene.key==="summary-0"&&captionActive&&!tarotDoors&&!bridge&&["couple","tarot","premium"].includes(result.type)){
+        presentation=withFirstCaption(presentation,filmRoot.current,id=>setFirstCue({id,cue:voiceCue,script,run}));
+      }
+      callbacks.current.playScene(script,{presentation,sceneId:voiceCue,readyOnly:false,onFinished:()=>{
         if(run===voiceRun.current)setFinishedVoiceCue(voiceCue);
       }});
     };
-    const timer=setTimeout(play,tarotDoors?0:scene.clock?3250:tarotPriority?TAROT_VOICE_START_DELAY_MS:900);
+    const timer=result.type==="couple"?null:setTimeout(play,tarotDoors?0:scene.clock?3250:tarotPriority?TAROT_VOICE_START_DELAY_MS:900);
+    if(result.type==="couple")play();
     function resume(){
       clearTimeout(timer);
-      if(!document.hidden&&callbacks.current.state==="idle")play();
+      if(document.hidden){hidden=true;return;}
+      if(!hidden)return;
+      hidden=false;
+      if(callbacks.current.state==="idle")play();
     }
     document.addEventListener("visibilitychange",resume);
     return ()=>{
-      clearTimeout(timer);
+      clearTimeout(timer);presentation?.cancel();
       document.removeEventListener("visibilitychange",resume);
       voiceRun.current++;
       callbacks.current.stop();
@@ -571,8 +602,8 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const currentPeriodDates=scene?.key==="current-daeun"&&typeof scene?.period?.range==="string"?scene.period.range.match(/^(\d{4}-\d{2}-\d{2}) ~ (\d{4}-\d{2}-\d{2})$/u):null;
   const currentPeriodProgress=scene?.key==="current-daeun"&&Number.isFinite(scene?.period?.progress)?Math.max(0,Math.min(1,scene.period.progress)):null;
   const doorDisplay=doorCaption?tarotChoices.map(choice=>({...choice,body:choice.id===tarotEnding.id&&captionStarted?currentCaptionPage:""})):(revealReading?tarotChoices:tarotChoices.map(choice=>({...choice,body:""})));
-  return <main className="consultation-film continuity-film" data-film-product={result.type} data-film-caption={showFilmCaption||undefined} data-film-caption-door={doorCaption||undefined} data-film-caption-card={showFilmCaption&&Boolean(scene?.card)||undefined} data-tarot-v3={tarotV3||undefined} data-premium={premium||undefined} data-phase={phase} data-tarot-door-choice={tarotDoorChoice||undefined} data-speaking={speaking||undefined} style={{"--film-accent":scene?.color,"--element-light":strongest?.[1]>0?colors[strongest[0]]:undefined}}>
-    <div className="film-world" aria-hidden="true">
+  return <main ref={filmRoot} className="consultation-film continuity-film" data-film-product={result.type} data-film-caption={showFilmCaption||undefined} data-film-caption-door={doorCaption||undefined} data-film-caption-card={showFilmCaption&&Boolean(scene?.card)||undefined} data-tarot-v3={tarotV3||undefined} data-premium={premium||undefined} data-phase={phase} data-tarot-door-choice={tarotDoorChoice||undefined} data-speaking={speaking||undefined} style={{"--film-accent":scene?.color,"--element-light":strongest?.[1]>0?colors[strongest[0]]:undefined}}>
+    <div className="film-world" aria-hidden="true" style={stageFirstLayout?{willChange:"transform"}:undefined}>
       {bridge&&<AnalysisWaitLoop kind="premium-bridge"/>}
       {tarotDoorChoice&&<div className="tarot-door-bleed"/>}
       {background&&(premium?<div key={background} className="film-art" style={{backgroundImage:`url("${background}")`}}/>:<FilmBackdrop source={background}/>)}
@@ -596,7 +627,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
         </figure>}
         {scene.card&&<div className="film-card"><small>당신이 선택한 카드</small><TarotFace card={scene.card} className={scene.card.reversed?"film-reversed":undefined}/><strong className="film-card-name">{scene.card.name}</strong><small>{scene.card.reversed?"역방향":"정방향"}</small></div>}
         <div className="film-copy" data-branch-handoff={Boolean(chapterStill)||undefined}>
-          <h1>{tarotV3&&scene.finale?(share?"나의 타로 상담서":"타로 상담이 끝났습니다"):scene.title}</h1>
+          <h1 elementtiming={"film-title-"+scene.key}>{tarotV3&&scene.finale?(share?"나의 타로 상담서":"타로 상담이 끝났습니다"):scene.title}</h1>
           {scene.category&&<p className="film-category">{scene.category}</p>}
           {chapterStill&&expectsVoice&&<div className="premium-branch-voice-prep" role="status">{showBranchStatus||longVoiceWait?voicePrepLabel:null}</div>}
           {revealReading&&!showFilmCaption&&scene.bridge&&<p className="premium-scene-link">{scene.bridge}</p>}
@@ -647,8 +678,9 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
           </div>}
         </div>
       </section>:<p role="status">첫 장면을 준비하고 있습니다.</p>}
-      {showFilmCaption&&!doorCaption&&<div className="film-caption-band" data-caption-visible={captionStarted?"true":"false"} aria-live={expectsVoice?"off":"polite"} aria-hidden={!captionStarted||undefined}>
-        <p data-caption-page={captionIndex+1} data-caption-total={captionPages.length}>{captionStarted?currentCaptionPage:""}</p>
+      {showFilmCaption&&!doorCaption&&<div className="film-caption-band" style={stageFirstLayout?{willChange:"transform, opacity",contain:"layout",opacity:firstId||captionStarted?1:0,visibility:voiceFailed?undefined:"visible"}:undefined} data-caption-visible={captionStarted?"true":"false"} aria-live={expectsVoice?"off":"polite"} aria-hidden={!captionStarted||undefined}>
+        {/* Reserve the exact first line breaks before the audio is ready. No live cue until reveal. */}
+        {stageFirstLayout&&!captionStarted?<p key="layout" aria-hidden="true" style={{visibility:"hidden"}}>{currentCaptionPage}</p>:<p key={firstId} data-first-cue={firstId} elementtiming={"film-caption-"+voiceCue+(firstId?"-"+firstId:"")} data-caption-page={captionIndex+1} data-caption-total={captionPages.length}>{captionStarted?currentCaptionPage:""}</p>}
       </div>}
     </div>
     <footer className="film-controls">

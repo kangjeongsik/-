@@ -1,3 +1,4 @@
+import {mediaReady,playedSeconds,sampleWhileVisible} from "./scene-output-clock.js";
 import React,{useEffect,useRef,useState} from "react";
 import {annualClipProgress} from './annual-caption-pacing.js';
 import {validatedTiming} from './bomisori-alignment.js';
@@ -18,14 +19,17 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   const warmVoice=useRef(null);
   const local=useRef(null);
   const currentMode=useRef(null),manualRemote=useRef(null);
-  const token=useRef(0);
+  const token=useRef(0),visualGate=useRef(null);
   const annualContext=useRef(null),annualNode=useRef(null),annualCleanup=useRef(null),sceneFinished=useRef(null);
  const failedAnnualClip=useRef(null),retryOwner=useRef(null);
  const captionEligible=["annual","premium","couple","tarot"].includes(result?.type);
  const annualCaptionPlan=useRef(null),annualCaptionClock=useRef(null),sceneTiming=useRef(new WeakMap());
  function annualCaptionProgress(cue){
    const c=annualCaptionClock.current;if(!c||c.token!==token.current||c.cue!==cue)return null;
-   const position=c.kind==="decoded"?(c.context.currentTime-c.start)*c.speed:c.player.currentTime;
+   const position=playedSeconds(c);
+   if(position===null)return null;
+   const plan=annualCaptionPlan.current;
+   if(plan?.token===c.token&&plan.offset===c.offset)plan.lastPosition=position;
    const duration=c.kind==="decoded"?c.duration:c.player.duration;
    return annualClipProgress({...c,position,duration});
  }
@@ -45,7 +49,10 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   function finishScene(id){
     if(id===token.current)sceneFinished.current?.();
   }
+  const interrupted=useRef(null);
   const stop=()=>{
+    interrupted.current=null;
+    visualGate.current?.cancel();visualGate.current=null;
     token.current++;remotePaused.current=false;remoteIntent.current++;
   failedAnnualClip.current=null;annualCaptionPlan.current=null;annualCaptionClock.current=null;
     clearTimeout(progressTimer.current);progressTimer.current=null;
@@ -83,13 +90,30 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   useEffect(()=>{
     if(!enabled)stop();
   },[enabled]);
+  function suspendScene(){
+    if(interrupted.current)return;
+    const plan=annualCaptionPlan.current,clock=annualCaptionClock.current;
+    const same=plan&&plan.token===token.current&&plan.cue&&plan.script;
+    const at=same&&clock?.token===plan.token&&clock.offset===plan.offset?playedSeconds(clock):null;
+    // A browser may suspend audio before visibilitychange. Retain the last
+    // media sample, never elapsed wall time or the previous page's clock.
+    const bookmark=same?{...plan,seconds:at??plan.lastPosition??plan.seconds??0}:null;
+    stop();
+    interrupted.current=bookmark;
+  }
   useEffect(()=>{
-    const hide=()=>{if(document.hidden)stop();};
+    const hide=()=>{if(document.hidden)suspendScene();};
     document.addEventListener("visibilitychange",hide);
     return ()=>document.removeEventListener("visibilitychange",hide);
   },[]);
 
-  function localSpeech(id,sceneText){
+  async function localSpeech(id,sceneText){
+    const gate=visualGate.current;
+    if(gate){
+      const ok=await gate.ready;
+      if(id!==token.current)return;
+      if(!ok||!gate.valid()){setState("unavailable");return}
+    }
     const report=result?.report;
     const summary=sceneText||report?.overview?.hook||report?.sections?.[0]?.body;
     const names=result?.certificate?.names;
@@ -111,7 +135,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     currentMode.current="remote";
     const caption=annualCaptionPlan.current;if(captionEligible&&caption?.token===id)annualCaptionClock.current={...caption,kind:"remote",player};
     let started=false,finished=false,usedRecovery=false,lastPosition=-1;
-    const current=()=>id===token.current&&!finished;
+    const current=()=>id===token.current&&!finished&&audio.current===player;
     const disarm=()=>{clearTimeout(progressTimer.current);progressTimer.current=null;};
     const fail=()=>{if(current()&&!remotePaused.current){disarm();finished=true;player.pause();onActive(false);setState("unavailable");}};
     async function recover(){
@@ -121,20 +145,48 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
       if(!current()||remotePaused.current||intent!==remoteIntent.current)return true;
       const attempt=++remoteAttempt.current;arm();try{await player.play();}catch(error){if(!current()||remotePaused.current||intent!==remoteIntent.current||attempt!==remoteAttempt.current)return true;throw error;}return true;
     }
+    // A network stall may still leave buffered media playing. Check the media
+    // clock again at expiry in case the browser coalesced timeupdate events.
+    function renewOnProgress(){
+      if(!current()||remotePaused.current||progressTimer.current===null||
+         !started||player.paused||player.seeking||player.ended||!(player.currentTime>lastPosition))return false;
+      disarm();arm();return true;
+    }
     function stall(){
-      if(!current()||remotePaused.current)return;
+      if(!current()||remotePaused.current||renewOnProgress())return;
+      // pause() rejects a pending play(). Only recovery owns the next attempt.
+      remoteAttempt.current++;
       player.pause();
       const intent=remoteIntent.current,onFailure=()=>{if(intent===remoteIntent.current)fail();};void recover().then(ok=>{if(!ok)onFailure();},onFailure);
     }
-    function arm(){if(current()&&!remotePaused.current&&progressTimer.current===null)progressTimer.current=setTimeout(stall,8500);}
-    player.onplaying=()=>{if(current()&&remotePaused.current){player.pause();return;}if(current()){started=true;disarm();onActive(true);setState("playing");if(watchProgress){lastPosition=player.currentTime;arm();}}};
-    player.ontimeupdate=watchProgress?()=>{
-      if(!current()||remotePaused.current||!started||player.paused||player.currentTime<=lastPosition)return;
-      lastPosition=player.currentTime;disarm();arm();
-    }:null;
-    player.onwaiting=arm;player.onstalled=arm;player.onerror=fail;
+    function arm(){
+      if(!current()||remotePaused.current||progressTimer.current!==null)return;
+      lastPosition=player.currentTime;
+      progressTimer.current=setTimeout(stall,8500);
+    }
+    player.onplaying=()=>{if(current()&&remotePaused.current){player.pause();return;}if(current()){started=true;const clock=annualCaptionClock.current;if(clock?.player===player&&clock.token===id)clock.started=true;disarm();onActive(true);setState("playing");if(watchProgress)arm();}};
+    player.ontimeupdate=renewOnProgress;
+    // Preload stalls belong to mediaReady. Never retry play before the cue paints.
+    let awaitingCaption=Boolean(visualGate.current?.caption);
+    const waitForProgress=()=>{if(!awaitingCaption)arm()};
+    player.onwaiting=waitForProgress;player.onstalled=waitForProgress;player.onerror=fail;
     player.onended=()=>{if(current()&&!remotePaused.current){if(!started){fail();return;}finished=true;disarm();onActive(false);setState("ended");finishScene(id);}};
+    const gate=visualGate.current;
+    const seconds=caption?.token===id?caption.seconds:0;
+    if(gate||seconds)player.preload="auto";
     if(player.src!==url)player.src=url;
+    if(gate||seconds){
+      const [visible,ready]=await Promise.all([gate?.ready??true,mediaReady(player,request.current?.signal)]);
+      if(!current())return;
+      if(!visible||!ready||(gate&&!gate.valid())||player.readyState<3){fail();return}
+      if(seconds>0)player.currentTime=seconds;
+      if(gate?.caption){
+        const shown=await gate.caption();
+        if(!current()||remotePaused.current)return;
+        if(!shown||!gate.valid()||(!seconds&&player.readyState<3)){fail();return}
+      }
+    }
+    awaitingCaption=false;
     player.volume=volume;player.playbackRate=playbackRate;const initialIntent=remoteIntent.current,initialAttempt=++remoteAttempt.current;arm();
     try{await player.play();}
     catch(error){if(!current()||remotePaused.current||initialIntent!==remoteIntent.current||initialAttempt!==remoteAttempt.current)return;try{if(await recover())return;}catch{}if(!current()||remotePaused.current||initialIntent!==remoteIntent.current)return;if(current()){finished=true;disarm();}throw error;}
@@ -146,16 +198,28 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     const decoded=await ctx.decodeAudioData(await blob.arrayBuffer());
     if(id!==token.current)return true;
     if(ctx.state!=="running")return false;
+    const gate=visualGate.current;
+    if(gate){
+      const visible=await gate.ready;
+      if(id!==token.current)return true;
+      if(!visible||!gate.valid()){setState("unavailable");return true}
+      if(gate.caption){
+        const shown=await gate.caption();
+        if(id!==token.current)return true;
+        if(!shown||!gate.valid()||ctx.state!=="running"){setState("unavailable");return true}
+      }
+      if(ctx.state!=="running")return false;
+    }
     const node=ctx.createBufferSource(),gain=ctx.createGain();
     const speed=.94;
   node.buffer=decoded;node.playbackRate.value=speed;gain.gain.value=volume;
   node.connect(gain);gain.connect(ctx.destination);
   annualNode.current=node;currentMode.current="annual";
-  let disposed=false, disarm=()=>{};
+  let disposed=false,announced=false,disarm=()=>{},stopSampling=()=>{};
   const owns=()=>annualNode.current===node&&id===token.current;
   const dispose=(stopNode=false)=>{
    if(disposed)return;
-   disposed=true;disarm();node.onended=null;
+   disposed=true;disarm();stopSampling();node.onended=null;
    if(stopNode)try{node.stop();}catch{}
    try{node.disconnect();}catch{}
    try{gain.disconnect();}catch{}
@@ -165,10 +229,15 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   node.onended=()=>{
    const same=owns();
    dispose();
+   if(same&&gate&&!announced){
+     sceneFinished.current=null;onActive(false);setState("unavailable");return;
+   }
    if(same){onActive(false);setState("ended");finishScene(id);}
   };
-  try{node.start();}catch(error){dispose(true);throw error;}
-  const caption=annualCaptionPlan.current;if(captionEligible&&caption?.token===id)annualCaptionClock.current={...caption,kind:"decoded",context:ctx,start:ctx.currentTime,speed,duration:decoded.duration};
+  const caption=annualCaptionPlan.current,seconds=caption?.token===id?caption.seconds||0:0;
+  const start=ctx.currentTime;
+  try{node.start(start,seconds);}catch(error){dispose(true);throw error;}
+  if(captionEligible&&caption?.token===id)annualCaptionClock.current={...caption,kind:"decoded",context:ctx,start:start-seconds/speed,speed,duration:decoded.duration};
   if(result?.type==="annual")disarm=armAnnualDecodedWatch({
    seconds:decoded.duration,rate:speed,owns:()=>owns()&&!document.hidden,
    onStall:()=>{
@@ -177,7 +246,15 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     dispose(true);sceneFinished.current=null;onActive(false);setState("unavailable");
    }
   });
-  onActive(true);setState("playing");return true;
+  const clock=annualCaptionClock.current;
+  if(gate&&clock?.kind==="decoded"&&clock.token===id){
+    stopSampling=sampleWhileVisible(()=>{
+      if(announced||!owns()||playedSeconds(clock)===null)return;
+      announced=true;stopSampling();onActive(true);setState("playing");
+    });
+    if(announced)stopSampling();
+  }else{announced=true;onActive(true);setState("playing");}
+  return true;
   }
   async function playTarotOpening({sceneId=null,onFinished}={}){
     if(!enabled)return;
@@ -274,7 +351,8 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     try{
       const scriptHash=await sceneHash(text);
       if(id!==token.current)return;
-      let blob=sceneCache.current.get(scriptHash);
+      const plan=annualCaptionPlan.current;
+      let blob=(plan?.token===id&&plan.blob)||sceneCache.current.get(scriptHash);
       if(!blob){
         if(readyOnly&&!keepVoice){setFallback(true);localSpeech(id,text);return;}
         // Reuse a prepared clip, or wait for that same bounded in-flight synthesis.
@@ -283,7 +361,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
         else blob=await fetchScene(scriptHash,controller.signal);
         if(id!==token.current)return;
       }
-      if(captionEligible&&annualCaptionPlan.current?.token===id)annualCaptionPlan.current={...annualCaptionPlan.current,timing:validatedTiming(sceneTiming.current.get(blob),Array.from(text).length)};
+      if(captionEligible&&annualCaptionPlan.current?.token===id)annualCaptionPlan.current={...annualCaptionPlan.current,blob,timing:validatedTiming(sceneTiming.current.get(blob),Array.from(text).length)};
       if(result?.type==="annual"||exactTarotVoice){
         try{if(await playDecoded(blob,id,{cue}))return;}catch{}
         if(id!==token.current)return;
@@ -291,7 +369,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
       sceneObjectUrl.current=URL.createObjectURL(blob);
       // v4 speed control is not available via the provider; match the audition on playback.
       try{await playRemote(sceneObjectUrl.current,id,.94,{watchProgress:premiumBrand});}catch(error){
-        if(id===token.current&&error?.name==="NotAllowedError"){manualRemote.current=text;setState("unavailable");return;}
+        if(id===token.current&&error?.name==="NotAllowedError"){manualRemote.current=annualCaptionPlan.current;setState("unavailable");return;}
         throw error;
       }
     }catch(error){
@@ -307,16 +385,23 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   // One visible scene can contain several exact audio requests. Each completed
   // chunk schedules the next; only the final chunk invokes the scene completion.
   // Same-result cache and server reservation keyed by exact chunk hash avoid duplicate synthesis.
-  async function brandedSequence(id,text,readyOnly=false,cue=null){
+  async function brandedSequence(id,text,readyOnly=false,cue=null,resume=null){
     const parts=brandPages(text);
-    const total=Array.from(text??"").length;let offset=0;
-    const captionPart=part=>{if(captionEligible&&cue){const length=Array.from(part).length;annualCaptionPlan.current={token:id,cue,offset,length,total};offset+=length;}};
+    const total=Array.from(text??"").length;let offset=resume?.offset??0;
+    let page=resume?.page??0;
+    const captionPart=part=>{
+      if(!captionEligible||!cue)return;
+      const length=Array.from(part).length;
+      annualCaptionPlan.current={token:id,cue,offset,length,total,page,script:text,
+        owner:order?.id,resultId:result?.id,product:result?.type,blob:resume?.blob,seconds:resume?.seconds};
+      page++;resume=null;offset+=length;
+    };
     if(parts.length<=1){captionPart(text);return brandedSpeech(id,text,readyOnly,cue);}
     const finished=sceneFinished.current;
-    return startBomisoriSequence(parts,{
+    return startBomisoriSequence(parts.slice(page),{
       isCurrent:()=>id===token.current&&!document.hidden,
       onPage:(part,next)=>{captionPart(part);sceneFinished.current=next;return brandedSpeech(id,part,readyOnly,null);},
-      onRelease:()=>{if(sceneObjectUrl.current){URL.revokeObjectURL(sceneObjectUrl.current);sceneObjectUrl.current=null;}},
+      onRelease:()=>{visualGate.current?.cancel();visualGate.current=null;if(sceneObjectUrl.current){URL.revokeObjectURL(sceneObjectUrl.current);sceneObjectUrl.current=null;}},
       onEnd:()=>{sceneFinished.current=finished;finishScene(id);}
     });
   }
@@ -368,15 +453,14 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     onActive(false);
     setState("paused");
   }
-  function playScene(text,{readyOnly=false,onFinished,sceneId=null}={}){
+  function playScene(text,{readyOnly=false,onFinished,sceneId=null,presentation=null}={}){
     if(!enabled||!text)return;
-    if(manualRemote.current===text&&sceneObjectUrl.current){
-      const id=token.current;
-      sceneFinished.current=onFinished;setSceneId(sceneId);
-      void playRemote(sceneObjectUrl.current,id,.94).then(()=>{manualRemote.current=null;}).catch(()=>{if(id===token.current)setState("unavailable");});
-      return;
-    }
-    stop();setSceneId(sceneId);sceneFinished.current=onFinished;beforePlay();void brandedSequence(token.current,text,readyOnly,sceneId);
+    // Always start a new generation, including a user retry after play() rejection.
+    const prior=interrupted.current??manualRemote.current;
+    const resume=prior&&prior.cue===sceneId&&prior.script===text&&prior.owner===order?.id&&
+      prior.resultId===result?.id&&prior.product===result?.type?prior:null;
+    stop();visualGate.current=presentation;setSceneId(sceneId);sceneFinished.current=onFinished;beforePlay();
+    void brandedSequence(token.current,text,readyOnly,sceneId,resume);
   }
  function retryAnnualClip(cue,onFinished){
   if(!canRetryAnnualClip(cue))return false;
@@ -394,7 +478,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   },fail).catch(fail);
   return true;
  }
-  return {state,sceneId,enabled,brandScene:useBomisori,play,pause,stop,playScene,playTarotOpening,prepareScene,prepareTarotScene,canRetryAnnualClip,retryAnnualClip,unlock,audioContext:()=>annualContext.current,annualCaptionProgress,captionProgress:annualCaptionProgress,fallback};
+  return {state,sceneId,enabled,brandScene:useBomisori,play,pause,stop,suspendScene,playScene,playTarotOpening,prepareScene,prepareTarotScene,canRetryAnnualClip,retryAnnualClip,unlock,audioContext:()=>annualContext.current,annualCaptionProgress,captionProgress:annualCaptionProgress,fallback};
 }
 
 export function ResultNarrationControls({narration}){

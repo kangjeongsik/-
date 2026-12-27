@@ -9,7 +9,7 @@
   color: var(--lobby-cream);
   font-family: system-ui, "Malgun Gothic", sans-serif;
 }
-.fortune-kiosk:has(> .lobby-attract) {
+.fortune-kiosk:has(> .lobby-attract:not([data-holding])) {
   display: block;
   position: relative;
   min-height: 100dvh;
@@ -312,3 +312,44 @@
 .lobby-menu .lobby-product-face .lobby-product-visual>img { object-position:center 30%; }
 .lobby-menu .lobby-product-palm .lobby-product-visual>img { object-position:center 38%; }
 .lobby-menu .lobby-product-caption strong { text-shadow:0 2px 9px #10081a; }
+
+/* The first interactive paint contains all actions, live book faces and labels.
+   Restore decorative materials after independent presentation opportunities. */
+.lobby-attract[data-work] .lobby-start > * { pointer-events:none; }
+
+.lobby-attract[data-work="poster"] :is(.lobby-attract-shade,.lobby-attract-line) { visibility:hidden; }
+.lobby-menu[data-finish="core"] {background:#180f21!important}
+.lobby-menu[data-finish="core"] .fortune-orbit-confirm {background-color:#e9be7c!important;color:#23121b!important}
+.lobby-menu[data-finish="core"] .fortune-orbit-choice {background:#27132a}
+.lobby-menu[data-finish] .fortune-orbit-rim {background-color:#301b35}
+.lobby-menu[data-finish] .fortune-orbit-front,
+.lobby-menu[data-finish] .fortune-orbit-spine {background-color:var(--folio)}
+.lobby-menu[data-finish] .fortune-orbit-plate strong {background-color:#201524}
+.lobby-menu[data-finish] :is(.fortune-orbit-object,.fortune-orbit-object *),
+.lobby-menu[data-finish] .fortune-orbit-plate::after {box-shadow:none;text-shadow:none;filter:none}
+.lobby-menu[data-finish="core"] *,
+.lobby-menu[data-finish="core"] *::before,
+.lobby-menu[data-finish="core"] *::after,
+.lobby-menu[data-finish="shell"] .fortune-orbit-viewport,
+.lobby-menu:is([data-finish="shell"],[data-finish="rim"]) .fortune-orbit-viewport::before,
+.lobby-menu:is([data-finish="shell"],[data-finish="rim"],[data-finish="dial"]) .fortune-orbit-rim,
+.lobby-menu:is([data-finish="shell"],[data-finish="rim"],[data-finish="dial"],[data-finish="binding"]) .fortune-orbit-object *,
+.lobby-menu[data-finish="pages"] .fortune-orbit-model > :not(.fortune-orbit-front),
+.lobby-menu[data-finish="spine"] .fortune-orbit-spine,
+.lobby-menu[data-finish]:not([data-finish="glow"]) .fortune-orbit-plate::after {background-image:none!important}
+.lobby-menu[data-finish="core"] *,
+.lobby-menu[data-finish="core"] *::before,
+.lobby-menu[data-finish="core"] *::after,
+.lobby-menu:is([data-finish="shell"],[data-finish="rim"],[data-finish="dial"]) .fortune-orbit-rim {box-shadow:none!important;text-shadow:none!important;filter:none!important;mask:none!important}
+.lobby-menu[data-finish] .fortune-orbit-pages {background-color:#b88c63}
+
+.lobby-menu[data-progressive="covers"] .fortune-orbit-plate img:not([data-cover-ready]) {opacity:0}
+@media (prefers-reduced-motion:no-preference) {
+  .lobby-menu[data-progressive="covers"] .fortune-orbit-plate img[data-cover-ready] {transition:opacity .2s ease}
+}
+
+/* Only defer raster work behind the first opaque poster. DOM, font and
+   cover preloading stay live. Holding removes data-work on the trusted tap. */
+.lobby-attract[data-work] ~ .lobby-menu[inert] {
+  content-visibility: hidden;
+}

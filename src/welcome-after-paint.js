@@ -1,51 +1,99 @@
-// Wait for the actual lobby title. Abort instead of greeting over a selection.
-export function welcomeAfterPaint({current,play,doc=document,win=window}){
- let closed=false,frame=0,heading=null,focus=null,stable=0,painted=null,observer=null;
+// A frame callback alone says nothing about whether this title reached the display.
+export function welcomeAfterPaint({current,play,audio,doc=document,win=window}){
+ let closed=false,frame=0,title=null,focus=null,painted=null,observer=null,intersection=null,seen=false,visibleSince=0;
  const listeners=[];
- const watch=(type,fn)=>{doc.addEventListener(type,fn,true);listeners.push([type,fn]);};
+ const now=()=>win.performance.now();
+ let resumedAt=0;
+ const titleNode=()=>doc.querySelector(".lobby-menu-heading h1");
+ const capture=entries=>{
+   for(const e of entries){
+     if(e.renderTime>resumedAt&&e.element&&e.element===titleNode()&&
+       e.identifier?.startsWith("fortune-lobby-title-")&&e.identifier===e.element.getAttribute("elementtiming"))painted=e;
+   }
+ };
+ function watch(target,event,fn){target?.addEventListener?.(event,fn,true);listeners.push([target,event,fn]);}
  function cancel(){
    if(closed)return;
-   closed=true;win.cancelAnimationFrame(frame);observer?.disconnect();
-   for(const [event,fn] of listeners)doc.removeEventListener(event,fn,true);
+   closed=true;win.cancelAnimationFrame(frame);observer?.disconnect();intersection?.disconnect();
+   for(const [target,event,fn] of listeners)target?.removeEventListener?.(event,fn,true);
  }
- function reset(){win.cancelAnimationFrame(frame);stable=0;heading=null;
-   if(!closed&&!doc.hidden)frame=win.requestAnimationFrame(check);
+ function schedule(){if(!closed&&!frame&&!doc.hidden)frame=win.requestAnimationFrame(check);}
+ // A supplied presentation timestamp is already a compositor acknowledgement.
+ // Recheck the live route, occlusion and media synchronously on that event.
+ function presented(list){
+   if(closed||doc.hidden)return;
+   capture(list.getEntries());
+   if(!painted||painted.element!==titleNode())return;
+   win.cancelAnimationFrame(frame);frame=0;
+   check();
+ }
+ function observe(el){
+   intersection?.disconnect();seen=false;visibleSince=0;title=el;
+   if(!el||!win.IntersectionObserver)return;
+   const track="isVisible" in (win.IntersectionObserverEntry?.prototype??{});
+   try{intersection=new win.IntersectionObserver(entries=>{
+     for(const e of entries)if(e.target===title)seen=e.isIntersecting&&(!track||e.isVisible);
+     schedule();
+   },track?{trackVisibility:true,delay:100}:{}); // minimum allowed by IntersectionObserver v2
+   intersection.observe(el);}catch{intersection?.disconnect();intersection=null;}
  }
  function check(){
+   frame=0;
    if(closed||!current())return cancel();
-   if(doc.hidden){stable=0;return;}
-   const title=doc.querySelector(".lobby-menu-heading h1"),menu=title?.closest(".lobby-menu");
+   if(doc.hidden)return;
+   const el=titleNode(),menu=el?.closest(".lobby-menu");
    if(menu?.dataset.picking==="true"||doc.querySelector(".fortune-orbit-interlude"))return cancel();
    const next=menu?.querySelector('[data-focused="true"]')?.dataset.item;
    if(focus&&next&&next!==focus)return cancel();
    if(next)focus=next;
-   if(title!==heading){heading=title;stable=0;}
-   const visible=el=>{
-     if(!el?.isConnected||!el.getClientRects().length)return false;
-     const style=win.getComputedStyle(el);
-     return style.visibility==="visible"&&style.display!=="none"&&Number(style.opacity)>=.95;
+   if(el!==title)observe(el);
+   if(!audio||audio.error)return cancel();
+   const visible=(node,min)=>{
+     if(!node?.isConnected||!node.getClientRects().length)return false;
+     const style=win.getComputedStyle(node);
+     return style.visibility==="visible"&&style.display!=="none"&&Number(style.opacity)>=min;
    };
-   let ready=visible(title)&&visible(menu)&&doc.fonts?.status!=="loading";
+   capture(observer?.takeRecords?.()??[]);
+   const confirmed=el&&painted?.element===el;
+   let ready=visible(el,.95)&&visible(menu,confirmed&&menu.classList?.contains("fortune-orbit-lobby") ? .65 : .95)&&doc.fonts?.status!=="loading";
    if(ready){
-     const rect=title.getBoundingClientRect();
-     ready=rect.bottom>0&&rect.top<win.innerHeight&&rect.right>0&&rect.left<win.innerWidth;
+     const r=el.getBoundingClientRect();
+     ready=r.bottom>0&&r.top<win.innerHeight&&r.right>0&&r.left<win.innerWidth;
+     if(ready&&doc.elementFromPoint){
+       const hit=doc.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2);
+       ready=hit===el||el.contains?.(hit);
+     }
    }
-   if(!ready)stable=0;
-   else if(++stable>=3&&(!observer||painted===title||stable>=45)){
-     if(!closed&&!doc.hidden&&current()){cancel();play();}
-     return;
+   // Without a matching presentation timestamp use the unobscured, settled
+   // layout. This is a best-effort fallback, not proof of compositor delivery.
+   const settled=node=>!(node?.getAnimations?.()??[]).some(a=>a.pending||a.playState==="running");
+   // A staged menu changes layers while geometry may already be stable.
+   // In supporting browsers never play ahead of the new title presentation.
+   const needPaint=menu?.dataset.staged==="true"&&observer;
+   if(needPaint&&!confirmed)return;
+   const fallback=!needPaint&&(!intersection||seen)&&settled(menu)&&settled(el);
+   if(ready&&(confirmed||fallback)){
+     visibleSince ||= confirmed ? painted.renderTime : now();
+     // Never let late media or an old buffered entry start a stale greeting.
+     if(now()-visibleSince>300)return cancel();
+     if(audio.readyState>=3&&current()&&!doc.hidden){
+       cancel();
+       play();
+       return;
+     }
    }
-   frame=win.requestAnimationFrame(check);
+   schedule();
  }
  if(win.PerformanceObserver?.supportedEntryTypes?.includes("element")){
-   observer=new win.PerformanceObserver(list=>{
-     for(const e of list.getEntries())if(e.identifier==="fortune-lobby-title"&&e.renderTime>0)painted=e.element;
-   });
-   observer.observe({type:"element",buffered:true});
+   try{
+     observer=new win.PerformanceObserver(presented);
+     observer.observe({type:"element",buffered:true});
+   }catch{observer?.disconnect();observer=null;}
  }
- watch("visibilitychange",reset);
+ watch(doc,"visibilitychange",()=>{win.cancelAnimationFrame(frame);frame=0;observe(null);painted=null;resumedAt=now();schedule();});
  const leave=e=>{if(e.target?.closest?.(".fortune-orbit-lobby button,.fortune-orbit-viewport"))cancel();};
- watch("pointerdown",leave);watch("click",leave);
- reset();
+ watch(doc,"pointerdown",leave);watch(doc,"click",leave);watch(win,"pagehide",cancel);
+ watch(audio,"canplay",schedule);watch(audio,"error",cancel);
+ schedule();
  return cancel;
 }

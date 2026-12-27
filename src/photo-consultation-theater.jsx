@@ -12,7 +12,7 @@ import {faceCaptionAt} from "./face-caption-clock.js";
 import {FaceWaitVisual} from "./face-wait-visual.jsx";
 
 export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,consultation,scene,index,playing,audio,
-  toggle,go,onReport,onComplete=onReport,sample,focusRef,advisor,voiceOptions,voiceEnabled,onMute,onEnable,canStart=true,holdForVoice=false,voiceUnavailable=false,stableFaceCaptions=false,captionFrame=null}){
+  toggle,go,onReport,onComplete=onReport,sample,focusRef,advisor,voiceOptions,voiceEnabled,onMute,onEnable,canStart=true,holdForVoice=false,voiceUnavailable=false,stableFaceCaptions=false,captionFrame=null,faceRoot,firstLine,waitingForSpeech=false}){
   const stable=kind==="face"&&stableFaceCaptions;
   const titleId=useId(),{regions,details}=scene?photoStageCue(kind,scene):{regions:[],details:[]};
   const [usePortrait,setUsePortrait]=useState(false);
@@ -53,7 +53,7 @@ export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,con
   const legend=<ul className="photo-story-legend" aria-label="지금 비추는 부위">
             {details.map(({key,term,part,description})=><li key={key}><span><strong>{term}</strong> <span className="photo-story-part">· {part}</span></span><small>{description}</small></li>)}
           </ul>;
-  return <main className="photo-story-theater" data-kind={kind} data-stable-face-captions={stable||undefined} aria-labelledby={titleId}>
+  return <main ref={faceRoot} className="photo-story-theater" data-kind={kind} data-stable-face-captions={stable||undefined} aria-labelledby={titleId}>
     <header className="photo-story-header">
       <div className="photo-story-brand"><b>FORTUNE</b><h1 id={titleId} tabIndex={-1} ref={focusRef}>{stageTitle}</h1></div>
       <div className="photo-story-header-actions">
@@ -116,10 +116,10 @@ export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,con
           
           {voiceOptions}
           <div className="photo-story-dialogue" data-ready={ready}>
-            {ready&&<div className="photo-story-speaker"><span aria-hidden="true">✦</span>{speaker}</div>}
+            {ready&&<div className="photo-story-speaker" key={waitingForSpeech?firstLine:"speaker"} data-face-first={waitingForSpeech?firstLine:undefined} elementtiming={waitingForSpeech?"face-scene-"+firstLine:undefined}><span aria-hidden="true">✦</span>{speaker}</div>}
             {stable?<div className="face-caption-panel" role="region" aria-label="현재 상담 자막"
               data-caption-timing={page?.timing??"unavailable"} aria-live={audio?"off":"polite"} aria-atomic="true">
-              {page?.lines.map((line,i)=><span key={i} className="face-caption-line">{line}</span>)}
+              {page?.lines.map((line,i)=><span style={waitingForSpeech?{visibility:"hidden"}:undefined} key={i===0&&firstLine&&!waitingForSpeech?"first-"+firstLine:i} data-face-first={i===0&&firstLine&&!waitingForSpeech?firstLine:undefined} elementtiming={i===0&&firstLine&&!waitingForSpeech?"face-caption-"+firstLine:undefined} className="face-caption-line">{line}</span>)}
             </div>:<div className="photo-story-transcript" ref={transcript} tabIndex={ready?0:-1} role="region" aria-label={speaker+"의 이야기"}
               onScroll={event=>{
                 const panel=event.currentTarget;

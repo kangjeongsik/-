@@ -1,3 +1,4 @@
+import {scenePresentation,withFirstCaption,sampleWhileVisible} from "./scene-output-clock.js";
 import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {annualTheaterProgram,annualHighlightTimeline,annualCinematicSpeech,seasons,theaterMediaFor} from "./annual-theater.js";
 import {ReportQrCode} from "./report-qr";
@@ -117,17 +118,19 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
     if(theater.current?.getBoundingClientRect().top<-16)theater.current.scrollIntoView({block:"start",behavior:"instant"});
     if(!safeExitButton.current)heading.current?.focus({preventScroll:true});
   },[index,door]);
-  const start=()=>{
+  const [firstCue,setFirstCue]=useState(null);
+  const start=(presentation)=>{
     if(!speech||!key)return;
     setReadKey(null);
     const token=++voiceRun.current;
-    voiceApi.current?.playScene(speech,{sceneId:voiceCue,readyOnly:false,onFinished:()=>{if(token===voiceRun.current)setReadKey(key);}});
+    voiceApi.current?.playScene(speech,{presentation,sceneId:voiceCue,readyOnly:false,onFinished:()=>{if(token===voiceRun.current)setReadKey(key);}});
   };
   useEffect(()=>{
     if(!visible||!voice||!speech||closingReady||!narration?.enabled)return;
-    const scenicLead=scenicIntro&&!window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const timer=setTimeout(start,scenicLead?sceneryLeadMs:250);
-    return()=>{clearTimeout(timer);voiceRun.current++;voiceApi.current?.stop();};
+    const title=scenePresentation(theater.current,".time-copy h1");
+    const presentation=key==="opening"?withFirstCaption(title,theater.current,id=>setFirstCue({id,key,speech,run:voiceRun.current})):title;
+    start(presentation);
+    return()=>{presentation.cancel();voiceRun.current++;if(document.hidden&&voiceApi.current?.suspendScene)voiceApi.current.suspendScene();else voiceApi.current?.stop();};
   },[key,speech,voice,visible,scenicIntro,closingReady,narration?.enabled]);
   useEffect(()=>{
     if(!voice||!narration?.enabled||result.partial)return;
@@ -160,7 +163,8 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
   const [captionStarted,setCaptionStarted]=useState(null);
   useEffect(()=>setCaptionStarted(null),[key,speech]);
   useEffect(()=>{if(sameVoiceCue&&narration?.state==="playing")setCaptionStarted(key);},[key,sameVoiceCue,narration?.state]);
-const revealReading=!voiceFailed&&(!voiced||finished||captionStarted===key||sameVoiceCue&&narration?.state==="playing");
+  const firstId=firstCue&&firstCue.run===voiceRun.current&&firstCue.key===key&&firstCue.speech===speech?firstCue.id:undefined;
+  const revealReading=!voiceFailed&&(firstId||!voiced||finished||captionStarted===key||sameVoiceCue&&narration?.state==="playing");
   const captionPages=useMemo(()=>annualCaptionPages(speech),[speech]);
   const [caption,setCaption]=useState({cue:null,page:0});
   const captionPage=caption.cue===key?caption.page:0;
@@ -177,6 +181,7 @@ const revealReading=!voiceFailed&&(!voiced||finished||captionStarted===key||same
       if(progress==null)return;
       const page=annualCaptionAt(captionPages,progress);if(page>=0)setCaption(prior=>prior.cue===key&&prior.page===page?prior:{cue:key,page});
     };
+    if(voiced)return sampleWhileVisible(sync);
     sync();const timer=setInterval(sync,100);return()=>clearInterval(timer);
   },[key,voiceCue,captionPages,visible,voiceFailed,voiced,finished,sameVoiceCue,narration?.state,textWindow]);
   const rawCaption=captionPages[captionPage]??speech??"";
@@ -231,12 +236,12 @@ const revealReading=!voiceFailed&&(!voiced||finished||captionStarted===key||same
     </header>
     <section key={key??"topic"} className="time-copy" data-caption-active={Boolean(scene&&!remembrance&&captionPages.length)||undefined} data-caption-first={captionPage===0||undefined} aria-label="신년운세 이야기">
       <p className="time-kicker">{month?scene.phase:scene?.label??"한 해 돌아보기"}</p>
-      <h1 ref={heading} tabIndex={-1}>{title}</h1>
+      <h1 key={visible?"shown":"hidden"} elementtiming={"annual-title-"+key} ref={heading} tabIndex={-1}>{title}</h1>
       {door&&index===choiceIndex&&<p className="time-selection">선택한 이야기 · {scene?.label}</p>}
       {revealReading&&(remembrance?<ul className="time-remember-cards" aria-label="기억할 달과 장면">
         {scene.cards.map(card=><li key={card.month}><strong>{card.month}월</strong><p>{card.text}</p></li>)}
       </ul>:scene&&<div className="time-reading">
-        <p data-caption-page={captionPage+1} data-caption-total={captionPages.length}>{annualCaptionDisplay(captionText.trim())}</p>
+        <p key={firstId} data-first-cue={firstId} elementtiming={"annual-caption-"+key+(firstId?"-"+firstId:"")} data-caption-page={captionPage+1} data-caption-total={captionPages.length}>{annualCaptionDisplay(captionText.trim())}</p>
       </div>)}
       {index===choiceIndex&&!door&&<div className="time-doors" aria-label="관심 분야">
         {program.branches.map(x=><button key={x.id} type="button" onClick={()=>{setReadKey(null);setDoor(selected=>selected??x.id);}}><span>{x.mark} · {x.label}</span><strong>{x.title}</strong></button>)}

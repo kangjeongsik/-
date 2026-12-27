@@ -1,3 +1,4 @@
+import {resumeLobbyContext,prepareAfterWelcome} from "./lobby-context.js";
 import {annualEvidenceNotice} from "./annual-checkout-evidence.js";
 import {welcomeAfterPaint} from "./welcome-after-paint.js";
 import {guidanceVoiceScreen,runGuidanceVoiceEffect} from "./film-voice-lifecycle.js";
@@ -192,6 +193,7 @@ useEffect(()=>{if(mobileView)return;const old=document.documentElement.lang;
 const selectedTarotQuestion=tarotQuestion(tarotTopic,tarotQuestionId);
 const tarotReadingTitle=selectedTarotQuestion?.title??tarotTopics[tarotTopic];
 const [relationship,setRelationship]=useState("partners");
+const [entering,setEntering]=useState(false);
 const welcomed=useRef(false),welcomeRun=useRef(0);
 const reportTiming=useRef(null);
  const mobileRead=usePublicReportRead({enabled:mobileView&&!preview,api:API,testMode:PAYMENT_TEST_MODE,onResult:reading=>{setResult(reading);if(reading)setScreen("result");}});
@@ -294,7 +296,7 @@ const [tarotQrChoice,setTarotQrChoice]=useState(null);
 const [keepsakeOfferActive,setKeepsakeOfferActive]=useState(false);const finishing=useRef(false);const finishIntent=useRef(null);const annualQrReadyOrder=useRef(null);const readingLock=useRef(null);const [storyIndex,setStoryIndex]=useState(null);const narratedOrder=useRef(null);
 const [soundOn,setSoundOn]=useState(()=>localStorage.getItem("kioskSound")!=="off"),[bgmOn,setBgmOn]=useState(()=>{const saved=localStorage.getItem("kioskBgm");return saved===null?null:saved==="on";}),[voiceStatus,setVoiceStatus]=useState("");
 const [tarotAudio]=useState(createTarotAudio);
-const voicePlayer=useRef(null);
+const voicePlayer=useRef(null),welcomeAudio=useRef(null);
 const [voiceActive,setVoiceActive]=useState(false);
 const [lobbyAudio]=useState(createLobbyAudio);
 const [lobbyUnlocked,setLobbyUnlocked]=useState(false);
@@ -328,6 +330,19 @@ const lobbyVolume=(screen==="attract"?.12:.16)*musicVolume/.025;
 const voiceAllowed=!foreign&&soundOn&&settings.consultantVoiceEnabled!==false;
 const consultationVoiceAvailable=settings.consultantVoiceEnabled!==false&&voiceVolume>0;
 const consultationVoice=!foreign&&consultationVoiceAvailable&&soundOn;
+// Warm only the bundled greeting during attract. A cancelled navigation never starts it.
+useEffect(()=>{
+  if(mobileView||foreign||!voiceAllowed||voiceVolume<=0||!["attract","home"].includes(screen)||welcomed.current){
+    welcomeAudio.current=null;
+    return;
+  }
+  const source=guidanceClip(settings.consultantVoice,"welcome");
+  if(source&&welcomeAudio.current?.source!==source){
+    const player=new Audio(source);
+    player.preload="auto";
+    welcomeAudio.current={source,player};
+  }
+},[screen,mobileView,foreign,voiceAllowed,voiceVolume,settings.consultantVoice]);
 function setSessionVoice(enabled){
   if(enabled&&consultationVoiceAvailable&&!foreign)void narration.unlock();
   else stopVoice();
@@ -421,12 +436,19 @@ function playGuidance(cue){
   const source=guidanceClip(settings.consultantVoice,cue);
   stopVoice();
   if(!(p?consultationVoice:voiceAllowed)||!source||!voiceVolume)return;
-  const player=new Audio(source);
+  const warm=cue==="welcome"?welcomeAudio.current:null;
+  const player=warm?.source===source&&!warm.player.error?warm.player:new Audio(source);
+  if(warm)welcomeAudio.current=null;
   voicePlayer.current=player;
   player.volume=voiceVolume;
   player.playbackRate=voiceRate;
   const done=()=>{if(voicePlayer.current===player){voicePlayer.current=null;setVoiceActive(false);}};
-  player.onplaying=()=>{if(voicePlayer.current===player)setVoiceActive(true);};
+  const prepare=cue==="welcome"?prepareAfterWelcome(player,voicePlayer,narration):null;
+  player.onplaying=()=>{
+    if(voicePlayer.current!==player)return;
+    setVoiceActive(true);
+    prepare?.();
+  };
   player.onended=done;player.onerror=done;
   void player.play().catch(done);
 }
@@ -482,7 +504,9 @@ const shownOffers=rehearsalLive.customerFacePreview?catalog.cards.filter(([key])
 const available=rehearsalLive.customerFacePreview?new Set([...catalog.available].filter(key=>key==="face")):catalog.available;
 function price(product){return Number(recoverable?.kind===product[0]?recoverable.amount:(product[2])).toLocaleString("ko-KR")}
 function openLobby(){
-  if(consultationVoiceAvailable&&!foreign)void narration.unlock();
+  if(entering)return;
+  setEntering(screen==="attract");
+  if(consultationVoiceAvailable&&!foreign)resumeLobbyContext(narration);
   setLobbyUnlocked(true);
   if(soundOn)lobbyAudio.cue("touch");
   if(lobbyMusicAllowed)lobbyAudio.music(.17*musicVolume/.025);
@@ -983,12 +1007,14 @@ useEffect(()=>{
   return()=>document.removeEventListener("visibilitychange",sync);
 },[lobbyAudio,ambientActive,lobbyUnlocked,lobbyMusicAllowed,lobbyVolume,duck]);
 useEffect(()=>{storySpeechChanged(voiceActive);if(tarotActive)tarotAudio.musicVolume(musicVolume/.025,voiceActive);},[voiceActive,musicVolume,tarotActive]);
+useEffect(()=>{if(screen!=="home")setEntering(false);},[screen]);
 const guidanceScreen=guidanceVoiceScreen({screen,intro,premiumPlaying:premiumAlreadyPlaying});
 useEffect(()=>{
-  if(mobileView||foreign||screen==="language")return;
+  if(mobileView||foreign||screen==="language"||entering)return;
   const generation=++welcomeRun.current;
   if(screen==="home"&&guidanceScreen==="home"&&voiceAllowed&&voiceVolume>0&&!welcomed.current){
     const cancel=welcomeAfterPaint({
+      audio:welcomeAudio.current?.player,
       current:()=>generation===welcomeRun.current&&!welcomed.current,
       play:()=>{welcomed.current=true;playGuidance("welcome");}
     });
@@ -996,7 +1022,7 @@ useEffect(()=>{
   }
   return runGuidanceVoiceEffect({screen,guidanceScreen,consultationVoice,voiceAllowed,voiceVolume,finishing,welcomed,
     cue:guidanceForScreen(screen,p?.[0]),playGuidance,stopFixedVoice});
-},[guidanceScreen,p?.[0],voiceAllowed,consultationVoice,settings.consultantVoice,voiceRate,voiceVolume,mobileView,foreign]);
+},[entering,guidanceScreen,p?.[0],voiceAllowed,consultationVoice,settings.consultantVoice,voiceRate,voiceVolume,mobileView,foreign]);
 useEffect(()=>{
   if(screen==="home")return()=>{
     clearTimeout(menuTransition.current);
@@ -1139,8 +1165,8 @@ if(mobileView&&(!result||result.report||result.certificate))return <Suspense fal
  if(admin&&!mobileView)return <Admin cardChargingBlocked={REHEARSAL} onRehearsalSession={value=>{setRehearsalLive(value);readKioskSettings(API).then(setSettings).catch(()=>{});}} stats={stats} pin={pin} settings={settings} setSettings={setSettings} close={()=>{setAdmin(false);setPin("");setScreen(recoverable?"home":"attract");}}/>;
 return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!mobileView&&!intro&&screen!=="result"&&screen!=="loading"&&<div className="fortune-utilities"><div className="audioDock" aria-label="음향 설정"><button onClick={toggleSound}>{soundOn?"🔊 음성 ON":"🔇 음성 OFF"}</button><button disabled={settings.storyMusic===false} onClick={toggleBgm}>{musicEnabled&&settings.storyMusic!==false?"♫ 분위기 ON":"♪ 분위기 OFF"}</button>{!online&&<div className="net bad" role="status">오프라인 · 일부 기능 제한</div>}{idleScreens.has(screen)&&idle<=15&&<span className="net" role="status">대기 화면까지 {idle}초</span>}</div><header> <b>FORTUNE</b><div className="headBtns">{REHEARSAL&&<button onClick={()=>setScreen("admin")}>관리자</button>}<button onClick={()=>document.documentElement.requestFullscreen?.()}>전체화면</button></div><button disabled={Boolean(preview)||busy||tarotShuffling||["loading","approved","tarotPick","tarotReveal","reportError"].includes(screen)} className="adminSecret" hidden={Boolean(preview)||KIOSK_REVIEW} type="button" aria-label="관리자 로그인" title="" onClick={()=>setScreen("admin")}></button></header></div>}{mobileView&&<div className="mobileResultHeader"><b>🔮 나의 운세 결과</b><small>개인 결과 열람 전용</small></div>}{mobileView&&viewError&&<main className="box center"><h2 role="status">{viewError}</h2></main>}
 {screen==="admin"&&<main className="box center"><h2>🔐 관리자 로그인</h2><input className="pin" type="password" inputMode="numeric" placeholder="PIN" value={pin} onChange={e=>setPin(e.target.value)}/><button className="primary" disabled={loginBusy} onClick={adminLogin}>{loginBusy?"확인 중...":"로그인"}</button>{loginError&&<p role="alert" style={{color:"#ffd28a",fontWeight:700,overflowWrap:"anywhere"}}>{loginError}</p>}<button className="secondary" onClick={reset}>취소</button></main>}
-{!mobileView&&screen==="attract"&&<AttractScreen start={languageMenu?openLanguages:openLobby} languageMenu={languageMenu} posterOnly={posterOnly}/>}
-{!mobileView&&screen==="home"&&<HomeScreen products={shownOffers} price={price} choose={chooseProduct} effects={lobbyEffects} available={available} saleStatusKnown={Array.isArray(settings.offers)} recoverable={recoverable} recoveryUnlocked={recoveryUnlocked} unlockRecovery={()=>setScreen("admin")}/>}
+{!mobileView&&(screen==="attract"||screen==="home"&&entering)&&<AttractScreen greetingRef={welcomeAudio} source={voiceAllowed&&voiceVolume>0&&!welcomed.current?guidanceClip(settings.consultantVoice,"welcome"):null} touchBank={soundOn?lobbyAudio:null} warming={!languageMenu&&!foreign} holding={entering&&screen==="home"} start={languageMenu?openLanguages:openLobby} languageMenu={languageMenu} posterOnly={posterOnly}/>}
+{!mobileView&&(screen==="home"||screen==="attract"&&!languageMenu&&!foreign)&&<HomeScreen priming={screen==="attract"} entering={entering} greeting={voiceAllowed&&voiceVolume>0&&!welcomed.current?welcomeAudio.current?.player:null} onReady={ok=>{if(!ok)welcomed.current=true;setEntering(false);}} products={shownOffers} price={price} choose={chooseProduct} effects={lobbyEffects} available={available} saleStatusKnown={Array.isArray(settings.offers)} recoverable={recoverable} recoveryUnlocked={recoveryUnlocked} unlockRecovery={()=>setScreen("admin")}/>}
 
 {screen==="tarotBook"&&<FortuneOrbitInterlude onDone={()=>setScreen(current=>current==="tarotBook"?"tarotTopics":current)}/>}
 {screen==="tarotTopics"&&<TarotTopics back={reset} cue={cueTarot} effects={tarotEffects} choose={key=>{
