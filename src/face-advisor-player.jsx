@@ -248,6 +248,18 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
     },1000);
     return()=>clearInterval(timer);
   },[playing]);
+  // Some browsers wait ~250 ms before the first timeupdate. Use the same
+  // seek/clock checks for the first caption, then return to normal events.
+  useEffect(()=>{
+    if(!playing||voiceStarted||!visible||deviceVoice.current)return;
+    const token=run.current;
+    const poll=()=>{
+      if(token===run.current&&!document.hidden&&cueStart.current!==null)updateCue();
+    };
+    poll();
+    const timer=setInterval(poll,32);
+    return()=>clearInterval(timer);
+  },[playing,voiceStarted,visible,shown,mode]);
   function updateCue(){
     const el=media.current,clip=loaded.current[clipIndex.current];
     if(!el||!clip||el.paused||el.seeking||seekTarget.current||!wantsVoice.current)return;

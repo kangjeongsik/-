@@ -6,6 +6,7 @@ import {sourcedFaceVoiceSceneLimit} from "./sourced-face-consultation.js";
 
 const edition="mirror-v1";
 const flow="observation-first-v2";
+const playNotice="관상은 전통의 상징을 즐기는 이야기예요. 얼굴로 실제 성격이나 앞날을 판단할 수 없어요.";
 const previousFlow="symbol-first-v1";
 const count=value=>Array.from(value).length;
 // Keep the symbol, checked observation, interpretation and invitation separate.
@@ -218,8 +219,7 @@ export function mirrorReading(source,audience,stage,{angleLimited=false}={}){
   const chapters=groups.map(g=>chapter(g,adult,young));
   function assemble(compact){
     scenes.length=cards.length=details.length=0;
-    const start=compact?(life?baseArc.intro.split(/(?<=[.!?])\s+/u)[0]+" "+life.arc.intro:"얼굴로 앞날을 맞히기보다 옛 관상의 비유에서 오늘의 한마디를 찾아볼게요."):
-      arc.intro+" 얼굴로 앞날을 맞히기보다, 옛 관상에 얽힌 이야기에서 내게 맞는 답을 골라보는 시간이에요.";
+    const start=[compact?life?.arc.intro:arc.intro,playNotice].filter(Boolean).join(" ");
     say(groups[0].region,"오늘 거울에서 찾을 한마디",angleLimited?"사진 각도 때문에 또렷이 보이는 부위만 살펴볼게요. 정면 모양은 짐작하지 않아요. "+start:start,false);
     for(const [i,g] of groups.entries()){
       const {meaning,detail}=chapters[i];
@@ -251,7 +251,7 @@ export function mirrorReading(source,audience,stage,{angleLimited=false}={}){
     throw Error("photo_retake");
   const pacing=total>=1100?{guidedFacePacing:true,readingTargetMs:Math.min(234000,Math.max(180000,Math.round((total*150+scenes.length*420)/1000)*1000))}:{};
   return {groups:details,plan:{version:plan.version,title:plan.title,scenes,...pacing},
-    digest:{...digest,edition,flow,headline:arc.headline,cards:[...cards,...topics(digest.cards,groups,adult,life)]}};
+    digest:{...digest,edition,flow,headline:arc.headline+" "+playNotice,cards:[...cards,...topics(digest.cards,groups,adult,life)]}};
 }
 
 // The public QR must not include the stored face report, evidence, geometry or

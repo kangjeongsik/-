@@ -31,7 +31,7 @@ function BirthFields({value,setValue,title,t}){
 function BirthSummary({person,title,t}){
  return <dl aria-label={title}><dt>{title}{person.name&&(" · "+person.name)}</dt><dd>{person.birth} · {t[person.calendar]}{person.calendar==="lunar"&&person.leap&&(" · "+t.leap)} · {person.timeUnknown?t.unknown:person.time} · {t[person.gender]}</dd></dl>;
 }
-export function ForeignJourney({locale,screen,kind,title,price,noCharge,recovering,terminalUnavailable,busy,error,form,setForm,partner,setPartner,relationship,setRelationship,back,edit,next,approve,begin,retry,orderId,tarotTopic,setTarotTopic,tarotQuestionId,selectQuestion,tarotOrder=[],selectedCards=[],selectCard,readTarot,startShuffle,voiceEnabled=false,fixedQa=false}){
+export function ForeignJourney({annualNotice,locale,screen,kind,title,price,noCharge,recovering,terminalUnavailable,busy,error,form,setForm,partner,setPartner,relationship,setRelationship,back,edit,next,approve,begin,retry,orderId,tarotTopic,setTarotTopic,tarotQuestionId,selectQuestion,tarotOrder=[],selectedCards=[],selectCard,readTarot,startShuffle,voiceEnabled=false,fixedQa=false}){
  const t=foreignJourneyCopy[locale];
  const [consent,setConsent]=useState(false);
  const heading=useRef(null);
@@ -49,7 +49,8 @@ export function ForeignJourney({locale,screen,kind,title,price,noCharge,recoveri
  switch(screen){
  case "input":return shell(t.birthInfo,<>{couple&&<label>{t.relationship}<select value={relationship} onChange={e=>setRelationship(e.target.value)}>{["partners","married","dating","friends"].map(id=><option key={id} value={id}>{t[id]}</option>)}</select></label>}
    {fixedQa?<><p role="note">{qaLabel}</p><BirthSummary person={form} title={couple?t.first:t.birthInfo} t={t}/>{couple&&<BirthSummary person={partner} title={t.second} t={t}/>}</>:<div className="foreign-form"><BirthFields value={form} setValue={setForm} title={couple?t.first:t.birthInfo} t={t}/>{couple&&<BirthFields value={partner} setValue={setPartner} title={t.second} t={t}/>}</div>}
-   <div className="foreign-actions">{stop}<button type="button" className="primary" disabled={!personReady} onClick={next}>{t.confirm}</button></div></>);
+   {annualNotice&&<p role="alert">{annualNotice}</p>}
+   <div className="foreign-actions">{stop}<button type="button" className="primary" disabled={!personReady||Boolean(annualNotice)} onClick={next}>{t.confirm}</button></div></>);
  case "tarotTopics":return shell(t.topic,<><div className="foreign-options">{Object.keys(foreignTopics).map(id=><button type="button" key={id} onClick={()=>setTarotTopic(id)}>{foreignTopic(id,locale)}</button>)}</div>{stop}</>);
  case "tarotQuestions":return shell(t.question,<><p>{foreignTopic(tarotTopic,locale)}</p><div className="foreign-options">{bank.map(({id},i)=><button type="button" key={id} onClick={()=>selectQuestion(id)} disabled={!foreignTarotQuestion(tarotTopic,i,locale)}>{foreignTarotQuestion(tarotTopic,i,locale)}</button>)}</div>{stop}</>);
  case "pay":return shell(t.confirm,<>{kind==="tarot"?<p>{question}</p>:<><BirthSummary person={form} title={couple?t.first:t.birthInfo} t={t}/>{couple&&<><p>{t.relationship}: {t[relationship]}</p><BirthSummary person={partner} title={t.second} t={t}/><label className="foreign-check"><input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/><span>{t.consent}<br/><small>{t.consentShare}</small></span></label></>}</>}

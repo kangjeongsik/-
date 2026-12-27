@@ -82,7 +82,7 @@ export function HomeScreen({products,price,choose,effects,recoverable,recoveryUn
   const annualRecovery=recoverable?.kind==="annual";
   return <main className="lobby-menu fortune-orbit-lobby" data-offer-count={products.length} data-picking={locked}>
     <div className="lobby-menu-heading"><p className="lobby-brand">FORTUNE <span className="lobby-menu-tag">운명의 문</span></p>
-      <h1>나의 운명을 만나는 곳</h1><p className="lobby-subtitle">운명서를 좌우로 돌려 원하는 상담을 골라보세요.</p>
+      <h1 elementtiming="fortune-lobby-title">나의 운명을 만나는 곳</h1><p className="lobby-subtitle">운명서를 좌우로 돌려 원하는 상담을 골라보세요.</p>
       {saleStatusKnown===false&&!recoverable&&<p role="status" className="sale-notice">판매 정보를 다시 불러오는 중입니다. 잠시만 기다려 주세요.</p>}
       {recoverable&&<p role="status">{annualRecovery
         ?(recoveryUnlocked?"신년운세를 선택하면 이전 접수의 결제 상태를 확인합니다.":"이전 신년운세 접수는 운영자 확인 후 이어갈 수 있어요. 결제를 다시 하지 마세요.")

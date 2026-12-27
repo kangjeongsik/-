@@ -1,7 +1,7 @@
 import {randomUUID} from "node:crypto";
 import {billingAdvisory,paidBillingEnabled,paidBillingPolicy,verifiedPaidBilling,providerFailureClass} from "./paid-billing-policy.js";
 import {reserveBudget,settleBudget,budgetError,usec} from "./ai-budget.js";
-import {opusAnnualRequest,streamOpusAnnual,officialSonnetTransport,opusModel} from "./annual-sonnet-review.js";
+import {opusAnnualGoldenRequest,streamOpusAnnualGolden,officialSonnetTransport,opusModel} from "./annual-sonnet-review.js";
 import {canonicalizeFocus} from "./annual-sonnet-production.js";
 import {normalizeAnnualFocus} from "../src/annual-focus.js";
 export const annualOpusModel=opusModel,annualOpusPolicy="annual-opus56-r1",annualOpusFundScope="annual-opus-funded-v1";
@@ -46,7 +46,7 @@ function meter(r,spec,amount,actual){
 }
 export async function createOpusAnnualReport({prepared,transaction,policy,transport,signal,env=process.env}){
  if(prepared?.kind!=="annual"||typeof transaction!=="function"||!credentials(env,policy)||policy?.scope||!boundsReady(policy)||!billingAdvisory(policy)&&(!int(policy?.orderLimit)||policy.orderLimit<annualOpusOrderReserve))throw budgetError("ai_budget_unconfigured");
- const spec=opusAnnualRequest(prepared);if(!spec)throw budgetError("report_evidence_missing");
+ const spec=opusAnnualGoldenRequest(prepared);if(!spec)throw budgetError("report_evidence_missing");
  if(spec.inputBound>annualOpusMaxInput||spec.inputBound>policy.maxInput||spec.outputBound!==annualOpusMaxOutput||spec.outputBound>policy.maxOutput)throw budgetError("ai_input_limit");
  const amount=Math.ceil(spec.reserveMicroUsd*1.1);if(!int(amount)||amount<1||amount>annualOpusOrderReserve)throw budgetError("ai_budget_exceeded");
  const reservation=randomUUID(),exactTransport=transport??officialSonnetTransport(env.ANTHROPIC_API_KEY.trim());
@@ -54,7 +54,7 @@ export async function createOpusAnnualReport({prepared,transaction,policy,transp
  return reserveBudget(ledger,{...policy,scope:annualOpusFundScope,scopeLimit:fundLimit(env),orderLimit:billingAdvisory(policy)?policy.orderLimit:Math.min(policy.orderLimit,annualOpusOrderReserve),attemptLimit:1,id:reservation,amount});});
  let r=null,actual=null;
  try{
-  r=await streamOpusAnnual({prepared,transport:exactTransport,signal});
+  r=await streamOpusAnnualGolden({prepared,transport:exactTransport,signal});
   const u=r.receipt,valid=u.model===annualOpusModel&&u.cacheWrite===0&&u.cacheRead===0&&u.done&&int(u.input)&&int(u.output)&&u.input<=spec.inputBound&&u.output<=spec.outputBound;
   if(valid)actual=Math.ceil(1.1*(u.input*4+u.output*20));
   await transaction(ledger=>{if(!valid)ledger.annualOpusFrozen=true;settleBudget(ledger,reservation,actual);});

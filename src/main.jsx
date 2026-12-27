@@ -1,3 +1,5 @@
+import {annualEvidenceNotice} from "./annual-checkout-evidence.js";
+import {welcomeAfterPaint} from "./welcome-after-paint.js";
 import {guidanceVoiceScreen,runGuidanceVoiceEffect} from "./film-voice-lifecycle.js";
 import {kioskBuildStale,mayRefreshKioskBuild} from "./kiosk-build-refresh.js";
 import {usePublicReportRead} from "./public-report-read.js";
@@ -190,7 +192,7 @@ useEffect(()=>{if(mobileView)return;const old=document.documentElement.lang;
 const selectedTarotQuestion=tarotQuestion(tarotTopic,tarotQuestionId);
 const tarotReadingTitle=selectedTarotQuestion?.title??tarotTopics[tarotTopic];
 const [relationship,setRelationship]=useState("partners");
-const welcomed=useRef(false);
+const welcomed=useRef(false),welcomeRun=useRef(0);
 const reportTiming=useRef(null);
  const mobileRead=usePublicReportRead({enabled:mobileView&&!preview,api:API,testMode:PAYMENT_TEST_MODE,onResult:reading=>{setResult(reading);if(reading)setScreen("result");}});
  const viewError=mobileRead.message;
@@ -984,6 +986,14 @@ useEffect(()=>{storySpeechChanged(voiceActive);if(tarotActive)tarotAudio.musicVo
 const guidanceScreen=guidanceVoiceScreen({screen,intro,premiumPlaying:premiumAlreadyPlaying});
 useEffect(()=>{
   if(mobileView||foreign||screen==="language")return;
+  const generation=++welcomeRun.current;
+  if(screen==="home"&&guidanceScreen==="home"&&voiceAllowed&&voiceVolume>0&&!welcomed.current){
+    const cancel=welcomeAfterPaint({
+      current:()=>generation===welcomeRun.current&&!welcomed.current,
+      play:()=>{welcomed.current=true;playGuidance("welcome");}
+    });
+    return ()=>{welcomeRun.current++;cancel();stopFixedVoice()};
+  }
   return runGuidanceVoiceEffect({screen,guidanceScreen,consultationVoice,voiceAllowed,voiceVolume,finishing,welcomed,
     cue:guidanceForScreen(screen,p?.[0]),playGuidance,stopFixedVoice});
 },[guidanceScreen,p?.[0],voiceAllowed,consultationVoice,settings.consultantVoice,voiceRate,voiceVolume,mobileView,foreign]);
@@ -1099,6 +1109,8 @@ useEffect(()=>{
   },tarotEffects?420:120);
   return()=>clearTimeout(timer);
 },[screen,selectedCards.length,cueTarot,tarotEffects]);
+const annualNotice=React.useMemo(()=>screen==="input"&&p?.[0]==="annual"&&!paidOrder&&!recoverable&&validPerson(form)&&!futureBirth(form)
+  ?annualEvidenceNotice(form,locale):"",[screen,p,paidOrder,recoverable,form,locale]);
 if(!mobileView&&!admin&&!preview&&!KIOSK_REVIEW&&mayRefreshKioskBuild({client:packageInfo.version,server:settings.kioskBuildVersion,screen,pending:Boolean(recoverable),paid:Boolean(paidOrder),busy:Boolean(busy||paymentLock.current)}))return <main className="box center"><h2>새 버전이 준비됐습니다</h2><p role="status">아직 결제하거나 분석하지 않았습니다. 최신 버전으로 이동하면 현재 입력한 정보는 초기화되므로 다시 입력해 주세요.</p><button type="button" className="primary" onClick={()=>{if(readKioskOrder()||paymentLock.current||paidOrder){setPaymentError("기존 접수를 먼저 확인해 주세요.");return;}location.reload();}}>최신 버전으로 새로고침</button>{paymentError&&<p role="alert">{paymentError}</p>}</main>;
 if(REHEARSAL&&!mobileView&&!admin&&screen==="result"&&paidOrder?.rehearsalLive&&result?.staffVoicePlan?.ready===false)return <main className="box"><h2>전체 음성 검증 보류</h2><p role="alert">풀이 생성은 완료했지만 전체 음성 계획을 현재 기준으로 승인할 수 없습니다. 추가 음성 합성은 시작하지 않았습니다.</p><p>{result.staffVoicePlan.characters??"미확인"}자 / {result.staffVoicePlan.maxCharacters}자 · {result.staffVoicePlan.calls??"미확인"}회 / {result.staffVoicePlan.maxCalls}회</p><button onClick={()=>finishSession(true)}>관리자 확인 후 종료</button></main>;
 if(languageMenu&&screen==="language"&&!admin)return <Suspense fallback={languageLoading}><LanguagePicker onChoose={selectLanguage} onBack={reset}/></Suspense>;
@@ -1111,7 +1123,7 @@ if(foreign&&!admin&&screen!=="admin"){
     if(screen==="tarotQuestions"){setTarotQuestionId(null);setScreen("tarotTopics");return;}
     if(!paidOrder){setForm({...languageDevice.current?.fixed?syntheticPeople[0]:blank});setPartner({...languageDevice.current?.fixed?syntheticPeople[1]:{...blank,gender:"female"}});setRelationship("partners");setTarotQuestionId(null);setTarotTopic("general");setP(null);setScreen("home");}
   };
-  return <Suspense fallback={languageLoading}><ForeignJourney locale={locale} screen={screen} kind={kind} title={t.names[kind]}
+  return <Suspense fallback={languageLoading}><ForeignJourney annualNotice={annualNotice} locale={locale} screen={screen} kind={kind} title={t.names[kind]}
     price={Number(p[2]).toLocaleString(locale)} noCharge={PAYMENT_TEST_MODE||settings.mockPayments&&settings.paymentProvider==="mock"} fixedQa={languageDevice.current?.fixed===true}
     recovering={Boolean(recoverable)} terminalUnavailable={terminalPending(PAYMENT_TEST_MODE,recoverable,settings.paymentStatus)}
     busy={busy} voiceEnabled={!languageDevice.current?.fixed&&soundOn&&consultationVoiceAvailable} error={paymentError} form={form} setForm={setForm} partner={partner} setPartner={setPartner}
@@ -1158,14 +1170,14 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
 {screen==="photoStaffHold"&&<Stage className="fortune-report-error" label="관상 직원 검증" title="이번 접수는 여기서 중단했습니다" subtitle="같은 사진 분석을 반복 호출하지 않습니다. 실제 사용량과 새 검증 여부는 관리자 확인이 필요합니다."><p role="alert">{paymentError}</p><button className="primary" onClick={()=>finishSession(true)}>검증 종료</button></Stage>}
 {screen==="photoReveal"&&p&&<PhotoInterlude key="reveal" kind={p[0]} phase="reveal" photo={analysisPhoto} ready={Boolean(result)&&preludeDone}
   onComplete={()=>{stopVoice();setScreen("result");}} onCancel={()=>paidOrder?finishSession(true):reset()}/>}
-{screen==="input"&&p&&p[0]!=="couple"&&<Stage className={`fortune-input fortune-input-${p[0]}`} label={serviceDesign[p[0]].label} title={p[0]==="annual"?kioskAnnualYear(p[3],KIOSK_REVIEW)+"년 운세를 만나보세요":serviceDesign[p[0]].input} subtitle={p[0]==="premium"?"태어난 순간부터 이어진 삶의 흐름을 한 권에 담습니다.":p[0]==="annual"?"태어난 날짜와 시간을 입력하면 열두 달의 흐름을 살펴봅니다. 태어난 시간을 몰라도 볼 수 있어요.":"태어난 날짜와 시간을 선택하면 오늘의 운세를 살펴봅니다."}>
+{screen==="input"&&p&&p[0]!=="couple"&&<Stage className={`fortune-input fortune-input-${p[0]}`} label={serviceDesign[p[0]].label} title={p[0]==="annual"?kioskAnnualYear(p[3],KIOSK_REVIEW)+"년 운세를 만나보세요":serviceDesign[p[0]].input} subtitle={p[0]==="premium"?"태어난 순간부터 이어진 삶의 흐름을 한 권에 담습니다.":p[0]==="annual"?(annualNotice?<strong role="alert">{annualNotice}</strong>:"태어난 날짜로 열두 달의 흐름을 살펴봅니다. 절기가 바뀌는 날에는 출생시간이 필요할 수 있어요."):"태어난 날짜와 시간을 선택하면 오늘의 운세를 살펴봅니다."}>
   <div className="fortune-input-body">
     {p[0]==="saju"&&<SajuCosmos/>}
     {p[0]!=="saju"&&<img className="fortune-service-art" src={p[3]?.image||artwork(p[0])} alt="" />}
     <BirthInput title="출생 정보" value={form} setValue={setForm} />
   </div>
   {futureBirth(form)&&<p role="alert">오늘 이후의 날짜는 출생 정보로 선택할 수 없습니다.</p>}
-  <div className="fortune-bottom"><NavButtons onBack={reset} /><b>{livePremium?"결제 없음 · AI 사용료 발생":price(p)+"원"}</b><button className="primary" disabled={!validPerson(form)||futureBirth(form)} onClick={livePremium?startLocalPremium:()=>setScreen("pay")}>{livePremium?"실제 상담 시작 →":"입력 확인 및 다음 →"}</button></div>
+  <div className="fortune-bottom"><NavButtons onBack={reset} /><b>{livePremium?"결제 없음 · AI 사용료 발생":price(p)+"원"}</b><button className="primary" disabled={!validPerson(form)||futureBirth(form)||Boolean(annualNotice)} onClick={livePremium?startLocalPremium:()=>setScreen("pay")}>{livePremium?"실제 상담 시작 →":"입력 확인 및 다음 →"}</button></div>
 </Stage>}
 {screen==="pay"&&p&&p[0]!=="couple"&&<Checkout kind={p[0]} title={p[1]}
   art={isPhotoProduct(p[0])?(photoPoster(p[0])||artwork(p[0])):(p[3]?.image||artwork(p[0]))}
@@ -1192,7 +1204,7 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
 {!intro&&!mobileView&&bgmOn!==false&&settings.storyMusic!==false&&((screen==="loading"&&["saju","tarot"].includes(p?.[0]))||(screen==="photoReveal"&&["face","palm"].includes(p?.[0])))&&<CommonWaitMusic active volume={musicVolume/.025*.18} duck={duck}/>}
 {!intro&&screen==="loading"&&busy&&!premiumAlreadyPlaying&&p?.[0]!=="annual"&&(p?.[0]==="tarot"?<TarotWaitNote question={tarotReadingTitle} key={paidOrder?.id}/>:<p className="analysis-request-status" role="status">지금 상담을 작성하고 있습니다.</p>)}
 {!intro&&screen==="loading"&&p&&!premiumAlreadyPlaying&&(p[0]==="couple"?<Suspense fallback={productLoading}><CoupleCinema result={reportReadyToPresent?result:null} person={form} partner={partner} enabled={settings.storyEnabled!==false} sound={consultationVoice} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={showReport}/></Suspense>:p[0]==="annual"?<Suspense fallback={productLoading}><AnnualWaiting ready={reportReadyToPresent} allowEarlyPreview={!foreign&&Boolean(paidOrder?.id)&&result?.id===paidOrder.id} result={result} onCancel={cancelAnnualWait} onReady={showReport} music={!foreign&&bgmOn!==false&&settings.storyMusic!==false&&musicVolume>0} volume={Math.min(1,musicVolume/.025*.78)} audioContext={narration.audioContext()} narrationState={narration.state}/></Suspense>:p[0]==="premium"?<Suspense fallback={productLoading}><PremiumCinema ready={reportReadyToPresent} preparedCount={result?.partial?result.report?.sections?.length:undefined} previewHeadline={result?.partial&&result.report?.mode==="ai"?result.report.sections.find(s=>s.key==="summary")?.headline:undefined} previewHeadlineOnly={preferBrandVoice} previewVoice={consultationVoice&&!preferBrandVoice} previewVolume={voiceVolume} onPreviewPlaying={()=>{const timing=reportTiming.current;if(timing?.kind!=="premium"||timing.previewSpokenAt)return;timing.previewSpokenAt=performance.now();console.info("[REPORT UI]",{kind:"premium",stage:"ai-preview-spoken",requestMs:Math.round(timing.previewSpokenAt-timing.requestedAt)});}} onCancel={cancelAnnualWait} chart={result?.charts?.[0]} person={form} enabled={settings.storyEnabled!==false} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={()=>{if(soundOn&&!voiceAllowed)void loadPremium().then(m=>m.playPremiumCue("reveal"));showReport();}}/></Suspense>:<FortuneStory kind={p[0]} topic={p[0]==="tarot"?tarotTopics[tarotTopic]:undefined} storyIndex={storyIndex} resultReady={reportReadyToPresent} narration={false} volume={voiceVolume} onReady={()=>{stopVoice();stopBgm();showReport();}} />)}
-{screen==="reportError"&&<Stage className="fortune-report-error" label="PERSONAL READING" title="상담 보고서를 준비하지 못했습니다" subtitle="결제 승인과 입력 정보는 이 상담에 유지됩니다.">
+{screen==="reportError"&&<Stage className="fortune-report-error" label="PERSONAL READING" title="상담 보고서를 준비하지 못했습니다" subtitle={PAYMENT_TEST_MODE?"테스트 입력 정보는 이 상담에 유지됩니다.":"결제 승인과 입력 정보는 이 상담에 유지됩니다."}>
   <section className="fortune-error-panel" role="alert">
     {paymentError&&<p>{paymentError}</p>}
     <p>{paymentError===reportErrorMessage("report_recovery_required")?"이 접수는 보존됩니다. 직원 확인 전에는 다시 결제하거나 상담을 반복하지 마세요.":PAYMENT_TEST_MODE?"상담 테스트가 잠시 중단됐습니다. 실제 결제는 되지 않았어요. 같은 접수에서 다시 시도할 수 있습니다.":"상담이 잠시 중단됐습니다. 같은 접수에서 추가 결제 없이 다시 시도하실 수 있습니다."}</p>
