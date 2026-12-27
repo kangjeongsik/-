@@ -256,10 +256,11 @@ export async function createLiveTarot(ai,prepared,{withProviderSlot,reportFailur
     return {...project(input,data),usage:usage()};
   }catch(error){error.reportUsage=usage();throw error;}
 }
+const tarotEditorialCheck="연결의 첫 판단 뒤에는 세 장 각각의 자리와 정역이 한 장면에서 어떻게 맞물리는지 보여 준다. 그림은 visualAnchor 범위에서만 쓰고, 손님이 망설일 법한 작은 행동 하나에 두 마음을 담아 판단을 바꾸는 신호로 맺는다. 질문지의 예시·마감·상황은 손님이 밝힌 사실이 아니므로 가정으로만 쓴다. 낭독 전 속으로 점검한다. 연결 끝은 해석, advice는 선택의 갈림점, 각 문은 그 길에서만 할 말이나 행동과 관찰 기준이다. 같은 조언을 바꿔 말한 곳은 해당 카드가 달라지면 달라질 내용으로 바꾼다.";
 // Separate provider contract; authoring instruction and strict output schema shared with GPT.
 export function tarotOpusRequest(prepared){
  const input=liveTarotInput(prepared),schema=obj(Object.fromEntries(all.map(k=>[k,unit(input,k)])));
- return {model:"claude-opus-5-6",max_tokens:11200,system:instructions+questionInstructions(input),messages:[{role:"user",content:JSON.stringify(input)}],output_config:{effort:"low",format:{type:"json_schema",schema}}};
+ return {model:"claude-opus-5-6",max_tokens:11200,system:instructions+"\n"+tarotEditorialCheck+questionInstructions(input),messages:[{role:"user",content:JSON.stringify(input)}],output_config:{effort:"low",format:{type:"json_schema",schema}}};
 }
 export function validateTarotOpus(prepared,data){
  const input=liveTarotInput(prepared),schema=obj(Object.fromEntries(all.map(k=>[k,unit(input,k)])));
