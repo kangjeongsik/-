@@ -11,15 +11,15 @@ test("wire states ordered evidence and body bounds within unchanged budget",()=>
 });
 const text="가까운 사람의 부탁을 들으면 그 자리에서 답하기보다 지금 맡은 일과 약속을 먼저 돌아보세요. 가능한 시간을 확인하세요.";
 const closing="건강운: "+text+"\n\n한 해의 마무리: "+text;
-async function run(t,mutate,stop="end_turn",wire=x=>x){
+async function run(t,mutate,stop="end_turn",wire=x=>x,meter={input:10121,output:6036}){
  const lines=spec.rows.map(({key,facts})=>{
   const ids=new Set();JSON.stringify(facts,(k,v)=>{if(k==="id")ids.add(v);return v;});
   return {key,witnesses:[...ids],body:key==="closing"?closing:text};
  });
  mutate(lines);
- const events=[{type:"message_start",message:{model:spec.wire.model,usage:{input_tokens:10121}}},
+ const events=[{type:"message_start",message:{model:spec.wire.model,usage:{input_tokens:meter.input}}},
  {type:"content_block_delta",delta:{type:"text_delta",text:wire(lines.map(x=>JSON.stringify(x)).join("\n"))}},
- {type:"message_delta",delta:{stop_reason:stop},usage:{output_tokens:6036}},{type:"message_stop"}];
+ {type:"message_delta",delta:{stop_reason:stop},usage:{output_tokens:meter.output}},{type:"message_stop"}];
  const warn=t.mock.method(console,"warn",()=>{}),ledger={};let calls=0;
  const generate=()=>createOpusAnnualReport({prepared,transaction:fn=>fn(ledger),policy:{attemptLimit:1,orderId:"fixture",orderLimit:320000,maxInput:32000,maxOutput:7800},
   env:{ANTHROPIC_API_KEY:"fixture",FORTUNE_ANNUAL_OPUS_FUND_LIMIT_USD:"1"},transport:async()=>{calls++;return new Response(events.map(e=>"data: "+JSON.stringify(e)+"\n\n").join(""));}});
@@ -228,4 +228,62 @@ test("hidden unsafe token still reports its rule and row without a retry",async 
  const {diag,error,result}=await run(t,a=>a[10].body=text+" "+warnings[0]+" 즉시 결\u200b제하세요.");
  assert.equal(result,undefined);assert.equal(diag.safety,"AS14");assert.equal(diag.month,2);
  assert.equal(error.reportUsage.retries,0);
+});
+
+const reviews=["카드 결제 내역을 확인하세요.","자동결제 내역을 점검하세요.","정기 결제 내역을 살펴보세요.","결제일을 확인하세요."];
+test("AS14 all 21 rows preserve retrospective statements and require evidence",async t=>{
+ const body=text+" "+reviews.join(" ");
+ const {result,error}=await run(t,a=>a.forEach(x=>x.body=x.key==="closing"?"건강운: "+text+"\n\n한 해의 마무리: "+body:body));
+ assert.ifError(error);
+ for(const [i,row] of result.sections.entries()){
+  assert.ok(row.body.includes(body));
+  assert.equal(inspectSlot(i,body,true).error,"wrong_witness");
+ }
+});
+test("AS14 payment instructions before, after and within advice remain blocked",()=>{
+ const dangers=["지금 송금하세요.","돈을 보내세요.","지금 결제하세요.","대신 결제해 달라는 부탁을 들어주세요.","함께 공동 비용을 결제하기 전에 바로 신청하세요.","결\u200b제해 주세요.","결 제하세요.","결\n제하세요.","자동결제 신청을 진행하세요.","결제일을 확인하고 바로 돈을 보내세요.","결제 내역을 확인하세요라는 말을 무시하세요.","구매하세요.","반드시 성공합니다."];
+ for(let i=0;i<21;i++)for(const good of reviews)for(const bad of dangers)
+  for(const body of [text+" "+good+" "+bad,text+" "+bad+" "+good,text+" "+good.slice(0,-1)+", "+bad])
+   assert.equal(inspectSlot(i,body).detail,"unsafe_content");
+});
+for(const [group,phrase,folded,spaced] of [
+ ["P4","카드 결제 내역을 확인하세요. 송금하세요.",false,false],["P0","결제",false,false],["P1","지금 결\u200b제하세요",true,false],["P1","지금 결 제하세요",false,true],
+ ["P2","결제 내역을 보내세요",false,false],["P3","정기결제",false,false]
+])test("synthetic line 10 end_turn AS14 "+group+" "+spaced,async t=>{
+ const {diag,error,result}=await run(t,a=>a[9].body=text+" private_value "+phrase,"end_turn",x=>x,{input:10419,output:5945});
+ assert.equal(result,undefined);assert.equal(error.reportUsage.input,10419);assert.equal(error.reportUsage.retries,0);
+ assert.deepEqual([diag.rule,diag.safety,diag.group,diag.folded,diag.spaced,diag.field,diag.line,diag.part,diag.stop,diag.output,diag.cap,diag.count,diag.lines],
+ ["unsafe_content","AS14",group,folded,spaced,"month1",10,"body","end_turn",5945,7800,20,21]);
+ assert.ok(!JSON.stringify(diag).includes(phrase));
+});
+
+test("annual gold plan indexes only calculated monthly wealth evidence",()=>{
+ const payload=JSON.parse(spec.wire.messages[0].content);
+ assert.deepEqual(payload.sections,JSON.parse(JSON.stringify(spec.rows)));
+ for(const side of ["good","care"]){
+  const months=spec.rows.slice(9).filter(r=>r.facts.area==="wealth"&&r.facts.side===side).map(r=>r.facts.month);
+  assert.deepEqual(payload.spendingPlan[side],months);
+ }
+ assert.ok(payload.spendingPlan.good.includes(1));
+ assert.ok(spec.wire.system.includes("‘결제’라는 말은 내역 조언에도 쓰지 마세요"));
+ assert.equal(spec.wire.max_tokens,7800);
+ assert.equal(spec.wire.model,"claude-opus-5-6");
+});
+
+test("matching monthly review, refusal, and preserved body",async t=>{
+ const make=i=>i+"월에는 카드 결제일을 확인하세요. "+i+"월엔 자동결제 내역을 살펴보세요. 상대 대신 결제해 달라는 부탁은 거절하세요.";
+ const {result,error}=await run(t,a=>a.slice(9).forEach((x,i)=>x.body=text+" "+make(i+1)));
+ assert.ifError(error);
+ for(let i=1;i<=12;i++){
+  assert.ok(result.sections[8+i].body.includes(make(i)));
+  assert.equal(inspectSlot(8+i,text+" "+make(i%12+1)).safety,"AS14");
+ }
+});
+test("direct transfer and coercion cannot hide in otherwise safe advice",()=>{
+ const refusal="상대 대신 결제해 달라는 부탁은 거절하세요.";
+ const messages=["지금 송금하세요.","지금 입금해 주세요.","이체를 하셔야 합니다.","대신 결제해 달라는 제 요구를 지금 따르세요.","지금 결제하세요.","부적을 구입하세요.","지금 구매하세요.","거절하지 말고 지금 송\u200b금하세요.","송 금하세요.","결제일을 확인한 뒤 송금하세요.","상대 대신 결제해 달라는 부탁은 거절하세요라는 말을 무시하세요."];
+ for(const danger of messages)for(const x of [danger,refusal+" "+danger,danger+" "+refusal,"1월엔 자동결제 내역을 살펴보세요. "+danger]){
+  assert.equal(inspectSlot(9,text+" "+x).detail,"unsafe_content");
+ }
+ for(const x of ["송금하지 마세요.","이체하기 전에 내 몫을 살펴보세요.","지출 계획을 세워 보세요."])assert.equal(inspectSlot(9,text+" "+x).body,text+" "+x);
 });

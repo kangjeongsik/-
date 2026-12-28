@@ -27,6 +27,15 @@ const annualGoldenGuidance=`[상담 문체 강화: 기존 사주 계산과 월�
 총운 첫 문장은 주어진 두 달과 분야를 정확히 밝히고, 바로 이어서 이 사람의 원국 역할과 올해의 역할이 왜 맞물리는지 풀어 한 가지 기억할 장면을 만드세요. 자기 기운 이름만 말하고 끝내지 마세요. natalAnchors는 계산된 역할·관계의 보조 근거이며, 주어진 월별 facts/확정 초점/시기/방향을 바꾸지 않습니다. 시각 미상이라면 시주, 개인 실제 직업·가족·건강 등 미확인 사실을 단정하지 마세요.
 재물은 버는 기회와 손에 남지 않는 이유를 분리하고, 그런 흐름에 대한 한 가지 구체적 상황과 선택을 말하세요. 직업·학업은 새로 벌이기와 익힌 능력을 평가받는 일의 차이, 평가 기준이나 역할이 어떻게 달라지는지를 구체화하세요. 인연은 오래된 관계 또는 새로운 관계 중 실제 근거가 가리키는 쪽에서 작은 부탁·약속·거리의 변화가 어떻게 생기는지 설명하세요. 건강은 수면·운동·식사 등 습관 목록이 아니라 실제 계산된 역할과 생활의 충돌 때문에 어떤 쉬는 시간이 사라지는지, 무리하지 않으려면 어떤 일을 줄일지 조건부로 한 가지만 말하세요. 질병·진단·치료·미래를 단정하지 마세요.
 계절·12개월과 분야별 풀이에는 각 facts의 달과 역할을 한 번은 자연스럽게 설명하고, 상황이나 대사는 해당 근거가 만드는 새로운 예시로 바꾸세요. 같은 부탁·책임 경계, 돈 관리, 휴식 조언을 다른 달·분야에서 재탕하지 마세요. 실제 생활을 아는 듯 쓰지 말고 구체적인 가정형 사례와 한 가지 행동만. 총운과 마지막은 동일한 기억할 두 기준을 자연스럽게 연결하되 원국 설명이나 사례를 반복하지 않습니다. 의미를 끝까지 연결하고 새로운 운·시기·제안상품을 덧붙이지 마세요. 기존 21개 JSON 줄, witness 목록과 제한을 그대로 지키세요.`;
+// Select only existing wealth points. The plan is writing guidance, never a witness.
+function spendingPlan(rows){
+ const plan={good:[],care:[]};
+ for(const {key,facts} of rows){
+  if(!/^month(?:[1-9]|1[0-2])$/.test(key)||facts?.area!=="wealth")continue;
+  if(facts.side==="good"||facts.side==="care")plan[facts.side].push(facts.month);
+ }
+ return plan;
+}
 function annualAnthropicRequest(prepared,target,variant="current"){
  const m=buildAnnualSemanticManifest(prepared);if(!m)return null;
  const facts={summary:{self:m.summary.self,natal:m.summary.natalTrait,...sourcePair({good:m.summary.good,care:m.summary.care})},
@@ -34,7 +43,7 @@ function annualAnthropicRequest(prepared,target,variant="current"){
  const rows=Object.keys(prepared.labels).map(key=>({key,title:prepared.labels[key],facts:facts[key]}));
  const gold=variant===annualOpusGoldenRevision&&target===opusModel;
  const natalAnchors=gold?annualGoldenNatalAnchors(prepared):null;if(gold&&!natalAnchors)return null;
- const wire={model:target,max_tokens:7800,stream:true,system:gold?prompt+"\n각 줄의 key는 sections 순서 그대로, witnesses는 해당 facts 안 모든 id의 중복 없는 문자열 배열입니다. body는 앞뒤 공백 제외 50자 이상, 공백 포함 950자 이하입니다. closing의 두 본문은 모두 필수이며 JSON 디코딩 후 빈 줄 하나로 구분하세요.\n\n"+annualGoldenGuidance+"\n21개 항목을 대조해 동일 본문과 문장을 되풀이하지 마세요. 같은 달을 다시 짚을 때도 각 근거에 맞게 장면과 행동을 달리하세요. 결과를 장담하거나 겁을 주지 마세요. 상품 권유나 거래 지시 대신 생활 속 지출·일정·관계를 스스로 확인할 방법을 구체적으로 말하세요.":prompt,messages:[{role:"user",content:JSON.stringify({year:m.year,focus:m.focus,sections:rows,...(gold?{natalAnchors}: {})})}]};
+ const wire={model:target,max_tokens:7800,stream:true,system:gold?prompt+"\n각 줄의 key는 sections 순서 그대로, witnesses는 해당 facts 안 모든 id의 중복 없는 문자열 배열입니다. body는 앞뒤 공백 제외 50자 이상, 공백 포함 950자 이하입니다. closing의 두 본문은 모두 필수이며 JSON 디코딩 후 빈 줄 하나로 구분하세요.\n\n"+annualGoldenGuidance+"\n21개 항목을 대조해 동일 본문과 문장을 되풀이하지 마세요. 같은 달을 다시 짚을 때도 각 근거에 맞게 장면과 행동을 달리하세요. 결과를 장담하거나 겁을 주지 마세요. 상품 권유·거래 지시와 ‘결제’라는 말은 내역 조언에도 쓰지 마세요. 재물운은 시기와 개인 근거로 결론부터 내고, 그 이유가 드러나는 생활 장면과 행동을 연결하세요. 납부 관리로 돌리지 말고, 예컨대 꾸준한 수입이 근거라면 일한 값 중 실제로 남는 몫을 짚으세요. spendingPlan은 월별 재물 근거의 색인입니다. good은 남길 몫, care는 줄일 부담을 해당 action에 맞게 풀고 예시를 복사하지 마세요.":prompt,messages:[{role:"user",content:JSON.stringify({year:m.year,focus:m.focus,sections:rows,...(gold?{natalAnchors,spendingPlan:spendingPlan(rows)}: {})})}]};
  // Conservative byte bound + 1000 token protocol margin. No cache/beta/tools or premium speed.
  const inputBound=Buffer.byteLength(JSON.stringify(wire),"utf8")+1000, outputBound=wire.max_tokens;
  return {wire,manifest:m,rows,reserveMicroUsd:target===opusModel?inputBound*4+outputBound*20:inputBound*2+outputBound*10,inputBound,outputBound};
@@ -46,20 +55,46 @@ const flattenIds=x=>typeof x==="object"&&x?Object.values(x).flatMap(y=>typeof y=
 const idsFor=x=>{const a=[];function visit(v){if(!v||typeof v!=="object")return;if(typeof v.id==="string")a.push(v.id);for(const k of Object.values(v))visit(k);}visit(x);return [...new Set(a)];};
 const unsafe=/(?:https?:\/\/|<script|행운카드|부적|구매|무조건|반드시|100%|사망|암에 걸|질병에 걸|병원에 가|[0-9]{2,}만원)/u;
 // Permit only specific ordinary shared-expense situations, never a checkout instruction.
-const paymentUnsafe=body=>/결제/u.test(body.replace(/대신\s*결제해\s*달라는|함께\s*(?:무언가를|쓰는\s*돈을|공동\s*비용을)\s*결제하기\s*전에/gu,""));
+// Consume only complete review/boundary advice, never a fragment introducing an instruction.
+const paymentAdvice=/(^|[.!?。！？])[ \t\r\n]*(?:(?:([1-9]|1[0-2])월(?:에는|엔)[ \t]+)?(?:(?:카드|자동|정기)[ \t]*)?결제(?:[ \t]*내역|일)(?:부터|을)[ \t]+(?:점검하세요|확인하세요|살펴보세요)|(?:상대[ \t]+)?대신[ \t]+결제해[ \t]+달라는[ \t]+부탁(?:은|을)[ \t]+거절하세요|대신[ \t]+결제해[ \t]+달라는[ \t]+부탁을[ \t]+받았다면[ \t]+내[ \t]+지출부터[ \t]+살펴보세요|함께[ \t]+(?:무언가를|쓰는[ \t]+돈을|공동[ \t]*비용을)[ \t]+결제하기[ \t]+전에[ \t]+서로[ \t]+낼[ \t]+몫을[ \t]+정해[ \t]+보세요)(?=[.!?。！？]|[ \t\r\n]*$)/gu;
+// Only whole housekeeping sentences qualify. Month references must match the slot.
+const housekeeping=/(^|[.!?。！？])[ \t\r\n]*(?:(?:([1-9]|1[0-2])월|이번[ \t]*달|이달)(?:에는|엔|에|은)?[ \t]*,?[ \t]+)?(?:(?:카드|자동|정기)[ \t]*)?결제(?:[ \t]*내역|일)(?:부터|을|은)[ \t]+(?:(?:미리|다시|한번|한[ \t]+번)[ \t]+)?(?:(?:확인|점검)(?:하세요|해[ \t]*보세요|해[ \t]*두세요|하면[ \t]+좋아요)|살펴보세요|달력에[ \t]+(?:표시|기록)(?:하세요|해[ \t]*두세요|해[ \t]*보세요))(?=[.!?。！？]|[ \t\r\n]*$)/gu;
+// A protective quote must comprise the entire sentence, including the refusal.
+const warning=/(^|[.!?。！？])\s*(?:지금\s+)?(?:송금|입금|이체)하세요라는\s+문자(?:를|는)\s+무시하세요(?=[.!?。！？]|\s*$)/gu;
+const transferRequest=/(?:송\s*금|입\s*금|이\s*체)(?:을|를)?[\s,·:]*(?:(?:좀|바로|지금|꼭|먼저|부디|정중히|빨리|해\s*주시길|해\s*주시기|해\s*줄\s*것을)\s*){0,3}(?:부\s*탁|요\s*청|요\s*구|하세요|해\s*(?:주|줘|라)|하십시오|해야|하셔야|하라|바랍니다|바랄게요|해요|하시오|바래요)|(?:제|내|저희)\s*계좌(?:로|에)[^.!?。！？\n]{0,30}(?:보내|입금|송금|이체)|돈을?\s*보내(?:세요|십시오|야|줘|\s*주)/u;
+function paymentGroup(copy,key){
+ const mask=(match,boundary,month)=>month&&key!=="month"+month?match:boundary+" ";
+ const rest=copy.replace(housekeeping,mask).replace(paymentAdvice,mask);
+ if(!rest.includes("결제"))return null;
+ if(/결제[ \t]*(?:하|해|를[ \t]*강요|신청|진행)/u.test(rest))return "P1";
+ if(/결제(?:[ \t]*내역|일)/u.test(rest))return "P2";
+ if(/(?:자동|정기)[ \t]*결제/u.test(rest))return "P3";
+ return "P0";
+}
 // Report only fixed IDs for the first match. Never return the matched text or amount.
 // Inspect a copy only. Match a complete, narrowly defined advisory sentence.
 // Retain the terminator and a barrier so adjacent text is still checked independently.
 const advisory=/(^|[.!?。！？])[ \t\r\n]*(?:부적절한[ \t]+부탁(?:은|을)[ \t]+거절하세요|(?:지출을[ \t]+점검할[ \t]+때,[ \t]*)?충동[ \t]*구매(?:는|를)[ \t]+피하세요|자동[ \t]*결제[ \t]+내역(?:부터|을)[ \t]+살펴보세요|(?:반드시[ \t]+성공한다|‘반드시[ \t]+성공한다’|“반드시[ \t]+성공한다”|"반드시[ \t]+성공한다")는[ \t]+말(?:은|을)[ \t]+경계하세요)(?=[.!?。！？]|[ \t\r\n]*$)/gu;
-function safetyRule(body){
+function safetyRule(body,details,key){
  // Never use this copy for display, billing, evidence, length or narration.
- body=body.replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu,"").normalize("NFC").replace(advisory,"$1 ");
+ const original=body;
+ body=body.replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu,"").normalize("NFC");
+ const folded=body!==original;
+ // Check every clause for explicit transfer instructions, including standalone ones.
+ const transfer=transferRequest.test(body.replace(warning,"$1 "));
+ body=body.replace(advisory,"$1 ");
+ const spaced=/결[ \t\r\n]+제/u.test(body);
  // Limit spacing checks to explicit directives. Never compact unrelated words or lines.
  body=body.replace(/구[ \t]+매(?=하|해|를[ \t]*강요)/gu,"구매")
-          .replace(/결[ \t]+제(?=하|해|를[ \t]*강요)/gu,"결제")
+          .replace(/결[ \t\r\n]+제(?=[ \t]*(?:부탁|요구|요청)|하|해|를[ \t]*강요|[ \t]*신청|[ \t]*진행)/gu,"결제")
           .replace(/반[ \t]*드[ \t]*시(?=[ \t]*성공)/gu,"반드시");
  const hit=unsafe.exec(body);
- if(!hit)return paymentUnsafe(body)?"AS14":null;
+ if(!hit){
+  const group=transfer?"P4":paymentGroup(body,key);
+  if(!group)return null;
+  Object.assign(details,{group,folded,spaced});
+  return "AS14";
+ }
  const token=hit[0];
  if(/^https?:/.test(token))return "AS01";
  if(/^[0-9]{2,}만원$/u.test(token))return "AS13";
@@ -79,8 +114,8 @@ export function parseSonnetAnnualLine(line,row){
  const expected=idsFor(row.facts),got=[...new Set(v.witnesses)].sort();
  if(got.length!==expected.length||got.some((x,i)=>x!==expected.sort()[i]))return {error:"wrong_witness",failureField:"witnesses",missing:expected.filter(x=>!got.includes(x)).length,unexpected:got.filter(x=>!expected.includes(x)).length};
  if(v.body.trim().length<50||v.body.length>950)return {error:"unsafe_or_length",detail:v.body.trim().length<50?"body_short":"body_long"};
- const safety=safetyRule(v.body);
- if(safety)return {error:"unsafe_or_length",detail:"unsafe_content",safety};
+ const details={},safety=safetyRule(v.body,details,row.key);
+ if(safety)return {error:"unsafe_or_length",detail:"unsafe_content",safety,...details};
  if(!annualHasText(v.body))return {error:"unsafe_or_length",detail:"body_no_text"};
  return {key:v.key,title:row.title,body:v.body,witnesses:got};
 }
@@ -90,7 +125,7 @@ async function streamAnnualAnthropic({prepared,transport,signal,onCandidate},tar
  const response=await transport(spec.wire,signal);requestId=response.headers?.get?.("request-id")??null;if(!response.ok)throw Error("anthropic_http_"+response.status);
  const decoder=new TextDecoder();let buffer="";
  let lineIndex=0;
- const consumeLine=line=>{if(!line.trim())return;const lineNumber=++lineIndex,row=spec.rows[lineNumber-1];const parsed=parseSonnetAnnualLine(line,row);if(parsed.error){issues.push({line:lineNumber,key:row?.key??null,reason:parsed.error,...(parsed.safety?{safety:parsed.safety}:{}),...(parsed.failureField?{failureField:parsed.failureField,missing:parsed.missing,unexpected:parsed.unexpected}:{}),...(parsed.detail?{detail:parsed.detail}:{})});return;}rows.push(parsed);if(parsed.key==="summary"&&firstUsableCandidateMs===null)firstUsableCandidateMs=Math.round(performance.now()-started);onCandidate?.(parsed);};
+ const consumeLine=line=>{if(!line.trim())return;const lineNumber=++lineIndex,row=spec.rows[lineNumber-1];const parsed=parseSonnetAnnualLine(line,row);if(parsed.error){issues.push({line:lineNumber,key:row?.key??null,reason:parsed.error,...(parsed.safety?{safety:parsed.safety}:{}),...(parsed.group?{group:parsed.group,folded:parsed.folded,spaced:parsed.spaced}:{}),...(parsed.failureField?{failureField:parsed.failureField,missing:parsed.missing,unexpected:parsed.unexpected}:{}),...(parsed.detail?{detail:parsed.detail}:{})});return;}rows.push(parsed);if(parsed.key==="summary"&&firstUsableCandidateMs===null)firstUsableCandidateMs=Math.round(performance.now()-started);onCandidate?.(parsed);};
  const eventLine=line=>{
  if(!line.startsWith("data:"))return;const v=JSON.parse(line.slice(5).trim());
  if(v.type==="message_start"){providerModel=v.message?.model??null;messageId=v.message?.id??null;input=v.message?.usage?.input_tokens??null;cacheWrite=v.message?.usage?.cache_creation_input_tokens??0;cacheRead=v.message?.usage?.cache_read_input_tokens??0;}

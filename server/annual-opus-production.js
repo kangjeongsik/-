@@ -86,6 +86,8 @@ function describeFailure(r,spec,actual,focus,diagnosis){
     rule==="closing_format"?diagnosis.part:issue?.reason==="unsafe_or_length"?"body":null;
   const raw=r.issues.find(x=>x.reason==="section_count")?.rawLineCount??count;
   return {rule,field,part,...(rule==="unsafe_content"?{safety:/^AS(?:0[0-9]|1[0-4])$/.test(issue?.safety)?issue.safety:"AS00"}:{}),line:int(issue?.line)?issue.line:null,lines:raw,
+   ...(rule==="unsafe_content"&&issue?.safety==="AS14"&&["P0","P1","P2","P3","P4"].includes(issue.group)?
+    {group:issue.group,folded:issue.folded===true,spaced:issue.spaced===true}:{}),
    ...(rule==="wrong_witness"?{missing:issue.missing,unexpected:issue.unexpected}:{}),
    month:field?.startsWith("month")?Number(field.slice(5)):null,
    stop,count,expected:spec.rows.length,output:int(r.receipt.output)?r.receipt.output:null,cap:spec.outputBound};
