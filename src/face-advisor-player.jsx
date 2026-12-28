@@ -74,7 +74,7 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
       if(!started){fail();return;}
       clearTimeout(localTimer.current);setPlaying(false);
       if(index+1===scenes.length){deviceVoice.current=false;callbacks.current.onComplete?.();return;}
-      move(index+1);localTimer.current=setTimeout(()=>{if(current())playLocal();},250);
+      setVoiceStarted(false);move(index+1);localTimer.current=setTimeout(()=>{if(current())playLocal();},250);
     },Number.isFinite(volume)?volume:.9,{onStart:()=>{
       if(!current())return;
       started=true;presentCaption(index,{start:0,end:1},0);clearTimeout(localTimer.current);setVoiceStarted(true);setPlaying(true);setMode("device");
@@ -149,9 +149,9 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
         if(!current()||document.hidden||check.signal.aborted)return;
         const ready=await faceFirstPaint(el,theater.current,token,check.signal,current,()=>{
           presentCaption(index,found.point,el.currentTime);
-          // Keep the painted stage and speaker. Only defer the opening topic
+          // Keep the painted stage and speaker. Defer each new clip topic
           // when the clip has a measured lead and playback is still before the topic.
-          const pendingTitle=index===0&&!topicDue(el.currentTime,at)&&
+          const pendingTitle=!topicDue(el.currentTime,at)&&
             !(resume&&!fileChange&&firstLine?.index===index&&!firstLine.pendingTitle);
           setFirstLine({token,index,at,waiting:el.currentTime<at,pendingTitle});
         });

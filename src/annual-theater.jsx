@@ -236,7 +236,7 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
     </header>
     <section key={key??"topic"} className="time-copy" data-caption-active={Boolean(scene&&!remembrance&&captionPages.length)||undefined} data-caption-first={captionPage===0||undefined} aria-label="신년운세 이야기">
       <p className="time-kicker">{month?scene.phase:scene?.label??"한 해 돌아보기"}</p>
-      <h1 key={visible?"shown":"hidden"} elementtiming={"annual-title-"+key} ref={heading} tabIndex={-1}>{title}</h1>
+      <h1 key={visible?"shown":"hidden"} elementtiming={"annual-title-"+key} ref={heading} tabIndex={-1}>{voiced&&!revealReading&&!voiceFailed&&!showQr?<span aria-hidden="true" style={{visibility:"hidden"}}>{title}</span>:title}</h1>
       {door&&index===choiceIndex&&<p className="time-selection">선택한 이야기 · {scene?.label}</p>}
       {revealReading&&(remembrance?<ul className="time-remember-cards" aria-label="기억할 달과 장면">
         {scene.cards.map(card=><li key={card.month}><strong>{card.month}월</strong><p>{card.text}</p></li>)}

@@ -82,7 +82,7 @@ export function PhotoConsultationTheater({portrait,capturedPhoto,kind,report,con
       {stable&&<section className="face-story-focus" aria-label="현재 상담 주제">
         <span className="face-story-focus-kicker">{topicReady?"현재 상담":"상담 준비 중"}</span>
         <h2 className="face-current-topic" key={topicReady?"topic":"preparing"}
-          elementtiming={topicReady&&firstLine&&index===0?"face-topic-"+firstLine:undefined}>{topicReady?(scene?.label??"관상 상담"):"상담 준비"}</h2>
+          elementtiming={topicReady&&firstLine?"face-topic-"+firstLine:undefined}>{topicReady?(scene?.label??"관상 상담"):"상담 준비"}</h2>
         {topicReady&&details.length>0&&legend}
       </section>}
       <StoryBoard className="photo-story-board" aria-label={holdForVoice?"상담 준비 화면":useLivePhoto?"분석에 사용한 촬영 사진과 초상":useLivePalm?"분석에 사용한 손바닥 촬영 사진":kind==="face"?"관상 부위 안내":"가상 손바닥"}>

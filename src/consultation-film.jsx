@@ -612,7 +612,10 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const background=endingVista||(!visualization&&!scene?.fork&&(scene?.still??(result.type!=="premium"&&scene?.art?"/fortune-art/"+scene.art:null)));
   const titleId=readyTitle?.run===voiceRun.current&&readyTitle.cue===voiceCue&&readyTitle.script===script&&!voiceFailed?readyTitle.id:undefined;
   // Reveal each narrated tarot heading with its own first caption. Only the opening needs a separate backing pass.
-  const deferTopic=(premiumBody&&!bridge&&!voiceFailed&&!captionStarted&&!titleId)||
+  // Mount the measured heading box before audio without publishing the next topic.
+  const waitForTopic=(result.type==="couple"||premiumOpening)&&expectsVoice&&!voiceFailed&&
+    !captionStarted&&!speaking&&!voiceFinished;
+  const deferTopic=waitForTopic||(premiumBody&&!bridge&&!voiceFailed&&!captionStarted&&!titleId)||
     (tarotTopic&&!voiceFailed&&!captionStarted);
   const showFilmCaption=captionActive&&!bridge;
   const doorCaption=showFilmCaption&&tarotDoors&&tarotDoorReady;
