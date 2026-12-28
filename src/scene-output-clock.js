@@ -3,9 +3,9 @@ export function scenePresentation(root, selector, win=window, doc=document, firs
   if(!root?.querySelector||!win.requestAnimationFrame)return {ready:Promise.resolve(false),valid:()=>false,cancel(){}};
   let lastVisible=false,node,frame,observer,intersection,seen=false,settled=false,cancelled=false,painted=false,resolve;
   const ready=new Promise(done=>{resolve=done});
-  // Only the first tarot text. Hit testing normally skips pointer-transparent covers.
+  // First live text, never the empty backing. Hit testing normally skips pointer-transparent covers.
   function covered(x,y){
-    if(!firstCue||root.dataset?.filmProduct!=="tarot"||!node.closest?.(".film-caption-band")||!doc.elementFromPoint)return false;
+    if(!firstCue||!["tarot","premium"].includes(root.dataset?.filmProduct)||!node.closest?.(".film-caption-band")||!doc.elementFromPoint)return false;
     layers: for(const layer of root.querySelectorAll("*")){
       if(layer.contains(node)||node.contains(layer))continue;
       const box=layer.getBoundingClientRect();

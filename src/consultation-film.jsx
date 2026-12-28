@@ -315,7 +315,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const [panelId,setPanelId]=useState(null);
   useEffect(()=>{
     if(!stageFirstLayout||!firstId)return;
-    const panel=scenePresentation(filmRoot.current,".film-caption-band",undefined,undefined,false,tarotFirstLayout?narration.firstTrace:null,tarotFirstLayout);
+    const panel=scenePresentation(filmRoot.current,".film-caption-band",undefined,undefined,false,(tarotFirstLayout||premiumOpening)?narration.firstTrace:null,tarotFirstLayout||premiumOpening);
     let active=true;
     panel.ready.then(ok=>{if(active&&ok&&panel.valid())setPanelId(firstId)});
     return ()=>{active=false;panel.cancel()};
@@ -482,7 +482,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
       presentation?.cancel();
       presentation=undefined;
       if(result.type==="couple"||premiumOpening||(premiumBody&&!bridge)){
-        presentation=scenePresentation(filmRoot.current,".film-scene .film-copy h1");
+        presentation=scenePresentation(filmRoot.current,".film-scene .film-copy h1",undefined,undefined,false,premiumOpening&&narration.firstTrace?(stage,fields)=>narration.firstTrace("heading-"+stage,fields):null);
       }
       if(premiumBody&&!bridge){
         // Keep the measured heading box mounted while the backdrop paints.
@@ -492,7 +492,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
         presentation.premiumTopic=true;
       }
       if(tarotTopic||(scene.key==="summary-0"&&captionActive&&!tarotDoors&&!bridge&&["couple","premium"].includes(result.type))){
-        presentation=withFirstCaption(presentation,filmRoot.current,id=>setFirstCue({id,cue:voiceCue,script,run}),undefined,undefined,tarotFirstLayout?narration.firstTrace:null);
+        presentation=withFirstCaption(presentation,filmRoot.current,id=>setFirstCue({id,cue:voiceCue,script,run}),undefined,undefined,(tarotFirstLayout||premiumOpening)?narration.firstTrace:null);
       }
       callbacks.current.playScene(script,{presentation,sceneId:voiceCue,readyOnly:false,onFinished:()=>{
         if(run===voiceRun.current)setFinishedVoiceCue(voiceCue);

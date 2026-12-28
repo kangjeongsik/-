@@ -31,7 +31,11 @@ function staffTrace(stage,fields){
   try{console.info("[TAROT QA]",JSON.stringify({ms:Math.round(performance.now()),scene:"tarot/summary-0",stage,hidden:document.hidden,...fields}))}catch{}
 }
 export function useResultNarration({order,result,premium,sceneVoice=false,preferBrandVoice=false,enabled,volume,rate,onActive,beforePlay}){
-  const firstTrace=order?.rehearsalLive===true&&/^TEST-K[0-9]{8,24}$/.test(order.id)&&result?.type==="tarot"&&result.staffVoicePaging===true&&result.report?.mode==="ai"?staffTrace:null;
+  const staffQA=order?.rehearsalLive===true&&/^TEST-K[0-9]{8,24}$/.test(order.id)&&result?.staffVoicePaging===true&&result.report?.mode==="ai";
+  const firstTrace=!staffQA?null:result.type==="tarot"?staffTrace:result.type==="premium"?(stage,fields)=>{
+    try{console.info("[PREMIUM QA]",JSON.stringify({ms:Math.round(performance.now()),cue:"premium/summary-0",stage,
+      reason:fields?.status??fields?.ready??fields?.ok??fields?.present??null}))}catch{}
+  }:null;
   const [state,setState]=useState("idle");
   const [sceneId,setSceneId]=useState(null);
   const progressTimer=useRef(null),remotePaused=useRef(false),remoteIntent=useRef(0),remoteAttempt=useRef(0);
@@ -205,7 +209,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
       const [visible,ready,decodedOnset]=await Promise.all([gate?.ready??true,mediaReady(player,request.current?.signal),
         gate?.premiumTopic&&caption?.token===id&&caption.blob&&!caption.offset?clipOnset(caption.blob,undefined,true):0]);
       if(!current())return;
-      if(!visible||!ready||(gate&&!gate.valid())||player.readyState<3){fail();return}
+      if(!visible||!ready||(gate&&!gate.valid())||player.readyState<3){if(caption?.cue==="film:premium:summary-0")diag?.(!visible?"heading-not-ready":"media-not-ready");fail();return}
       if(seconds>0)player.currentTime=seconds;
       const clock=annualCaptionClock.current;
       const onset=gate?.premiumTopic&&clock?.token===id&&clock.player===player&&clock.blob===caption?.blob&&clock.cue===caption?.cue
@@ -389,7 +393,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     });
   }
   async function brandedSpeech(id,text,readyOnly=false,cue=null){
-    const diag=cue==="film:tarot:summary-0"?firstTrace:null;
+    const diag=cue==="film:tarot:summary-0"||cue==="film:premium:summary-0"?firstTrace:null;
     const exactTarotVoice=result?.type==="tarot"&&result.report?.mode==="ai";
     const premiumBrand=preferBrandVoice&&result?.type==="premium";
     const keepVoice=exactTarotVoice||preferBrandVoice||Boolean(order?.rehearsalLive&&result?.staffVoicePaging===true);

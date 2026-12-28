@@ -54,7 +54,7 @@ test('panel visibility gates live text and stale paints cannot reveal it',async(
  for(const scenario of ["normal","unmount","blocked","invalid"]){
    let effect,done,shown="",stopped=false
    const ready=new Promise(r=>done=r)
-   vm.runInNewContext(block,{useState:()=>[null,x=>{shown=x}],useEffect:fn=>{effect=fn},stageFirstLayout:true,tarotFirstLayout:false,firstId:"new",filmRoot:{current:{}},scenePresentation:()=>({ready,valid:()=>scenario!=="invalid",cancel:()=>{stopped=true}})})
+   vm.runInNewContext(block,{useState:()=>[null,x=>{shown=x}],useEffect:fn=>{effect=fn},stageFirstLayout:true,tarotFirstLayout:false,premiumOpening:true,narration:{},firstId:"new",filmRoot:{current:{}},scenePresentation:(...args)=>{assert.equal(args[6],true);return {ready,valid:()=>scenario!=="invalid",cancel:()=>{stopped=true}}}})
    const cleanup=effect()
    if(scenario==="unmount")cleanup()
    done(scenario!=="blocked")
