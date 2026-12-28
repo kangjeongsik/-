@@ -45,6 +45,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   const sceneObjectUrl=useRef(null);
   const verifiedOpening=useRef(null);
   const sceneCache=useRef(new Map()),sceneLoads=useRef(new Map()),sceneGeneration=useRef(0);
+  const openingReceipt=useRef(null);
   const tarotErrors=useRef(new Map()),busyPage=useRef(null);
   const request=useRef(null);
   const warmVoice=useRef(null);
@@ -113,7 +114,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     warmVoice.current?.controller.abort();
     warmVoice.current=null;
     verifiedOpening.current=null;
-    sceneGeneration.current++;tarotErrors.current.clear();
+    sceneGeneration.current++;tarotErrors.current.clear();openingReceipt.current=null;
     for(const entry of sceneLoads.current.values())entry.controller.abort();
     sceneLoads.current.clear();sceneCache.current.clear();
     audio.current=null;
@@ -346,19 +347,50 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     }
     return blob;
   }
-  // Local duplicate guard only. No read-only recovery endpoint exists for a lost response.
-  async function claimOpening(hash,signal){
-    const key="opening-v1:"+await sceneHash(JSON.stringify([order.id,result.type,hash]));
+  // Claims prevent a second POST. Only an actual matching clip authorizes playback.
+  const checkedClips=new WeakSet();
+  async function playableOpening(blob){
+    if(checkedClips.has(blob))return true;
+    if(!(blob instanceof Blob)||blob.size<512||blob.size>768*1024||!/^audio\/mpeg(?:;|$)/i.test(blob.type))return false;
+    const probe=new Audio(),url=URL.createObjectURL(blob);
+    try{
+      probe.preload="auto";probe.src=url;
+      if(!await mediaReady(probe)||probe.error||probe.readyState<3)return false;
+      checkedClips.add(blob);
+      return true;
+    }finally{
+      URL.revokeObjectURL(url);probe.removeAttribute("src");probe.load();
+    }
+  }
+  async function guardedOpening(hash,signal,send,previous){
+    // A draft revision can follow a verified draft, never an unresolved attempt.
+    if(previous)await previous.promise;
+    const [scope,key]=await Promise.all([
+      sceneHash(JSON.stringify([order.id,result.type])),
+      sceneHash(JSON.stringify([order.id,result.type,hash]))
+    ]);
+    const slot="opening-order-v1:"+scope,clip="opening-v1:"+key;
     const claim=()=>{
-      if(signal.aborted||localStorage.getItem(key)!==null)throw Error("bomisori_uncertain");
-      localStorage.setItem(key,"1");
+      const prior=localStorage.getItem(slot),last=openingReceipt.current;
+      const verified=last?.key===prior&&sceneCache.current.get(last.hash)===last.blob;
+      if(signal.aborted||(prior!==null&&!verified)||localStorage.getItem(clip)!==null)
+        throw Error("bomisori_uncertain");
+      localStorage.setItem(clip,"1");
+      localStorage.setItem(slot,"pending");
     };
-    if(globalThis.navigator?.locks)await navigator.locks.request(key,{ifAvailable:true},lock=>{
+    if(globalThis.navigator?.locks)await navigator.locks.request(slot,{ifAvailable:true},lock=>{
       if(!lock)throw Error("bomisori_uncertain");
       claim();
     });
-    else claim();
+    else throw Error("bomisori_uncertain");
     if(signal.aborted)throw Error("bomisori_cancelled");
+    const blob=await send();
+    if(signal.aborted||!await playableOpening(blob)||signal.aborted||sceneCache.current.get(hash)!==blob)
+      throw Error("bomisori_unavailable");
+    // If storage is unavailable, preserve playable audio and leave the guard closed.
+    openingReceipt.current={key,hash,blob};
+    try{localStorage.setItem(slot,key);}catch{}
+    return blob;
   }
   function loadPreparedScene(hash,diag,opening=false){
     diag?.(sceneCache.current.has(hash)?"cache-hit":tarotErrors.current.has(hash)?"cached-failure":sceneLoads.current.has(hash)?"in-flight":"fetch");
@@ -369,7 +401,9 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     const controller=new AbortController(),entry={controller,promise:null};
     const guarded=opening&&["annual","premium"].includes(result.type);
     const send=()=>fetchScene(hash,controller.signal,diag);
-    entry.promise=(guarded?claimOpening(hash,controller.signal).then(send):send()).catch(error=>{
+    entry.guarded=guarded;
+    const previous=guarded&&Array.from(sceneLoads.current.values()).filter(item=>item.guarded).at(-1);
+    entry.promise=(guarded?guardedOpening(hash,controller.signal,send,previous):send()).catch(error=>{
       diag?.(error?.busyBeforeReservation?"busy":error?.name==="TimeoutError"?"timeout":error?.name==="AbortError"?"aborted":"fetch-failure");
       // Preserve uncertain failures across prefetch, resume and rerenders. Never auto-charge again.
       if((guarded||result.type==="tarot")&&!controller.signal.aborted&&sceneLoads.current.get(hash)===entry)tarotErrors.current.set(hash,error);
@@ -403,17 +437,9 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
       const blob=await loadPreparedScene(hash,undefined,true);
       // Immutable blob identity ties the canplay probe to the exact cached page.
       const valid=()=>generation===sceneGeneration.current&&sceneCache.current.get(hash)===blob;
-      if(!valid()||!(blob instanceof Blob)||blob.size<512||blob.size>768*1024||!/^audio\/mpeg(?:;|$)/i.test(blob.type))return "failed";
-      const probe=new Audio(),url=URL.createObjectURL(blob);
-      try{
-        probe.preload="auto";probe.src=url;
-        if(!await mediaReady(probe)||probe.error||probe.readyState<3||!valid())return "failed";
-        if(!bind(valid))return "failed";
-        verifiedOpening.current={hash,valid,blob};
-        return "ready";
-      }finally{
-        URL.revokeObjectURL(url);probe.removeAttribute("src");probe.load();
-      }
+      if(!valid()||!await playableOpening(blob)||!valid()||!bind(valid))return "failed";
+      verifiedOpening.current={hash,valid,blob};
+      return "ready";
     }catch(error){return error?.busyBeforeReservation===true?"busy":"failed";}
   }
   function prepareScene(text,opening=false){
