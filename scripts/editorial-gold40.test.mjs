@@ -42,3 +42,14 @@ test("R3.1 single writer and per-chapter instructions agree with wire targets",(
   assert.deepEqual(sizes,[...expected,...g.keys.filter(k=>k!=="career").map(k=>b.targets[k])]);
  }
 });
+
+test("Role spread binds each verified illustration to its exact artwork and keeps the Gold wire",()=>{
+ const cards=["2-1","2-2","M6"].map((id,i)=>({id,reversed:i<2}));
+ const p={...prepareReport("tarot",{topic:"work",questionId:"role",cards},"2026-12-27"),curatedTarot:true};
+ const w=tarotOpusRequest(p),a=JSON.parse(w.messages[0].content);
+ assert.deepEqual(a.cards.slice(1).map(c=>c.visualAnchor),["금 간 붉은 심장을 관통한 세 자루의 검","눈을 맞추고 손을 잡은 두 사람"]);
+ const mismatch=tarotOpusRequest({...p,cards:p.cards.map(c=>({...c,artKey:"cards/swords-11"}))});
+ assert.ok(JSON.parse(mismatch.messages[0].content).cards.every(c=>!c.visualAnchor));
+ assert.equal(a.doors.length,3);assert.ok(Buffer.byteLength(JSON.stringify(w))+4096<=14300);
+ for(const s of ["인과","두 마음","두 신호와 각각의 대응","짧은 구어","고유한 말·행동"])assert.ok(w.system.includes(s),s);
+});

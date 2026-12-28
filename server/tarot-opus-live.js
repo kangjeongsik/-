@@ -14,6 +14,8 @@ const titles={summary:"질문에 대한 첫 답",past:"과거에 돌아볼 기�
 const roles=Object.keys(titles),positions=roles.slice(1,4),doors=["advance","refine","pause"];
 const all=[...roles,...doors];
 const verifiedArt=Object.freeze({
+ "2-2":["cards/swords-2","금 간 붉은 심장을 관통한 세 자루의 검"],
+ "M6":["cards/major-6","눈을 맞추고 손을 잡은 두 사람"],
  "2-11":["cards/swords-11","검을 든 기사와 흰 말"],
  "1-9":["cards/cups-9","사람들 위로 휘어진 열 개의 잔"],
  "0-3":["cards/wands-3","꽃줄로 연결된 네 지팡이"],
@@ -260,7 +262,7 @@ export async function createLiveTarot(ai,prepared,{withProviderSlot,reportFailur
     return {...project(input,data),usage:usage()};
   }catch(error){error.reportUsage=usage();throw error;}
 }
-const tarotEditorialCheck="연결은 첫 판단→세 장의 자리와 정역이 맞물린 장면(작은 행동에 담긴 두 마음)→판단을 바꿀 신호 순이다. 그림은 visualAnchor 범위만, 질문지 예시·마감·상황은 가정으로만 쓴다. 내부 점검: 연결 끝은 해석, advice는 선택의 갈림점, 각 문은 고유한 말·행동과 관찰 기준. 같은 조언은 카드별로 달라질 내용으로 고친다.";
+const tarotEditorialCheck="연결은 첫 판단→세 장의 자리와 정역이 맞물린 인과(과거에 마주한 것이 지금 어떤 말과 행동으로 바뀌어 앞으로의 선택에 영향을 주는지)→작은 행동에 담긴 두 마음→서로 다른 두 신호와 각각의 대응→기억할 해석 한 문장. 그림은 visualAnchor 범위만, 단서가 있는 장마다 하나를 질문과 정역에 연결한다. 질문지 예시·마감·상황은 가정으로만 쓴다. 주의는 오해 하나, advice는 선택의 갈림점, 각 문은 고유한 말·행동과 관찰 기준. 같은 조언을 바꿔 말한 곳은 새 근거로, 주체가 모호하거나 수식이 겹친 곳은 누가 무엇을 하는지 들리는 짧은 구어로 고친다.";
 // Separate provider contract; authoring instruction and strict output schema shared with GPT.
 export function tarotOpusRequest(prepared){
  const input=liveTarotInput(prepared),schema=obj(Object.fromEntries(all.map(k=>[k,unit(input,k)])));
