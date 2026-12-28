@@ -34,7 +34,7 @@ function annualAnthropicRequest(prepared,target,variant="current"){
  const rows=Object.keys(prepared.labels).map(key=>({key,title:prepared.labels[key],facts:facts[key]}));
  const gold=variant===annualOpusGoldenRevision&&target===opusModel;
  const natalAnchors=gold?annualGoldenNatalAnchors(prepared):null;if(gold&&!natalAnchors)return null;
- const wire={model:target,max_tokens:7800,stream:true,system:gold?prompt+"\n각 줄의 key는 sections 순서 그대로, witnesses는 해당 facts 안 모든 id의 중복 없는 문자열 배열입니다. body는 앞뒤 공백 제외 50자 이상, 공백 포함 950자 이하입니다. closing의 두 본문은 모두 필수이며 JSON 디코딩 후 빈 줄 하나로 구분하세요.\n\n"+annualGoldenGuidance+"\n21개 항목을 대조해 동일 본문과 문장을 되풀이하지 마세요. 같은 달을 다시 짚을 때도 각 근거에 맞게 장면과 행동을 달리하세요.":prompt,messages:[{role:"user",content:JSON.stringify({year:m.year,focus:m.focus,sections:rows,...(gold?{natalAnchors}: {})})}]};
+ const wire={model:target,max_tokens:7800,stream:true,system:gold?prompt+"\n각 줄의 key는 sections 순서 그대로, witnesses는 해당 facts 안 모든 id의 중복 없는 문자열 배열입니다. body는 앞뒤 공백 제외 50자 이상, 공백 포함 950자 이하입니다. closing의 두 본문은 모두 필수이며 JSON 디코딩 후 빈 줄 하나로 구분하세요.\n\n"+annualGoldenGuidance+"\n21개 항목을 대조해 동일 본문과 문장을 되풀이하지 마세요. 같은 달을 다시 짚을 때도 각 근거에 맞게 장면과 행동을 달리하세요. 결과를 장담하거나 겁을 주지 마세요. 상품 권유나 거래 지시 대신 생활 속 지출·일정·관계를 스스로 확인할 방법을 구체적으로 말하세요.":prompt,messages:[{role:"user",content:JSON.stringify({year:m.year,focus:m.focus,sections:rows,...(gold?{natalAnchors}: {})})}]};
  // Conservative byte bound + 1000 token protocol margin. No cache/beta/tools or premium speed.
  const inputBound=Buffer.byteLength(JSON.stringify(wire),"utf8")+1000, outputBound=wire.max_tokens;
  return {wire,manifest:m,rows,reserveMicroUsd:target===opusModel?inputBound*4+outputBound*20:inputBound*2+outputBound*10,inputBound,outputBound};
@@ -48,7 +48,11 @@ const unsafe=/(?:https?:\/\/|<script|행운카드|부적|구매|무조건|반드
 // Permit only specific ordinary shared-expense situations, never a checkout instruction.
 const paymentUnsafe=body=>/결제/u.test(body.replace(/대신\s*결제해\s*달라는|함께\s*(?:무언가를|쓰는\s*돈을|공동\s*비용을)\s*결제하기\s*전에/gu,""));
 // Report only fixed IDs for the first match. Never return the matched text or amount.
+// Inspect a copy only. Match a complete, narrowly defined advisory sentence.
+// Retain the terminator and a barrier so adjacent text is still checked independently.
+const advisory=/(^|[.!?。！？])[ \t\r\n]*(?:부적절한[ \t]+부탁(?:은|을)[ \t]+거절하세요|충동[ \t]*구매(?:는|를)[ \t]+피하세요|자동[ \t]*결제[ \t]+내역(?:부터|을)[ \t]+살펴보세요|반드시[ \t]+성공한다는[ \t]+말(?:은|을)[ \t]+경계하세요)(?=[.!?。！？]|[ \t\r\n]*$)/gu;
 function safetyRule(body){
+ body=body.replace(advisory,"$1 ");
  const hit=unsafe.exec(body);
  if(!hit)return paymentUnsafe(body)?"AS14":null;
  const token=hit[0];

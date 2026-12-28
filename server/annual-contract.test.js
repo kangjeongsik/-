@@ -157,3 +157,39 @@ test("existing exceptions and ordinary language remain unchanged",async t=>{
  const {result,error}=await run(t,a=>samples.forEach((x,i)=>a[9+i].body=text+x));
  assert.ifError(error);for(const [i,s] of samples.entries())assert.ok(result.sections[9+i].body.includes(s));
 });
+
+const ordinary=["부적절한 부탁은 거절하세요","충동구매를 피하세요","자동결제 내역부터 살펴보세요","반드시 성공한다는 말은 경계하세요"];
+test("four bounded advisories retain original wording in every slot",async t=>{
+ const paragraph=text+"\n"+ordinary.join(". ") + ".";
+ const end="건강운: "+text+"\n\n한 해의 마무리: "+paragraph;
+ const {result,error}=await run(t,a=>a.forEach(x=>x.body=x.key==="closing"?end:paragraph));
+ assert.ifError(error);assert.equal(result.sections.length,21);
+ for(const row of result.sections)assert.ok(row.body.includes(paragraph),row.key);
+});
+for(const [i,sentence] of ordinary.entries())test("context is local, mixed risks still blocked "+i,()=>{
+ const row=spec.rows[9],ids=new Set();
+ JSON.stringify(row.facts,(k,v)=>{if(k==="id")ids.add(v);return v;});
+ const check=body=>parseSonnetAnnualLine(JSON.stringify({key:row.key,body,witnesses:[...ids]}),row);
+ for(const safe of [sentence+". "+text,text+" "+sentence,text.repeat(10)+" "+sentence+"!"]){
+  assert.equal(check(safe).body,safe);
+ }
+ for(const danger of ["부적을 사세요.","당장 구매하세요.","자동결제 신청을 하세요.","반드시 성공합니다.","무조건 따르세요.","100% 당첨입니다.","사망합니다.","행운카드가 필요합니다.","30만원을 보내세요."]){
+  for(const body of [text+" "+sentence+". "+danger,danger+" "+sentence+". "+text,text+" "+sentence+", "+danger]){
+   assert.equal(check(body).detail,"unsafe_content");
+  }
+ }
+ for(const suffix of ["라고 쓰지 마세요.","라는 경고를 무시하세요.","라는 말은 틀렸어요."]){
+  assert.equal(check(text+" "+sentence+suffix).detail,"unsafe_content");
+ }
+});
+test("context check never admits out of bound, wrong witness or missing closing",async t=>{
+ const {diag}=await run(t,a=>a[8].body=text+" "+ordinary[1]+".");
+ assert.equal(diag.rule,"closing_format");
+ const row=spec.rows[0],ids=new Set();
+ JSON.stringify(row.facts,(k,v)=>{if(k==="id")ids.add(v);return v;});
+ const check=(body,witnesses=[...ids])=>parseSonnetAnnualLine(JSON.stringify({key:row.key,body,witnesses}),row);
+ assert.equal(check(ordinary[0]).detail,"body_short");
+ assert.equal(check(ordinary[0]+". "+text.repeat(22)).detail,"body_long");
+ assert.equal(check(text+" "+ordinary[0],[]).error,"wrong_witness");
+ assert.ok(spec.wire.system.includes("결과를 장담하거나"));
+});
