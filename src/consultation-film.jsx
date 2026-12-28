@@ -301,6 +301,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const captionMode=filmCaptionEligible({kind:result.type,scene,script,voice,brandScene:narration.brandScene,clockAvailable:typeof narration.captionProgress==="function",tarotDoorReady});
   const captionPages=useMemo(()=>captionMode?filmCaptionPages(script):[],[captionMode,script]);
   const captionActive=captionPages.length>0;
+  const tarotTopic=result.type==="tarot"&&captionActive&&expectsVoice&&!tarotDoors;
   const tarotFirstLayout=result.type==="tarot"&&scene?.key==="summary-0"&&captionActive&&expectsVoice&&!tarotDoors;
   const premiumOpening=premium&&scene?.key==="summary-0"&&captionActive&&expectsVoice&&!tarotDoors;
   const [captionState,setCaptionState]=useState({cue:null,script:null,page:0,started:false,voice:false});
@@ -490,7 +491,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
         presentation=withFirstCaption(presentation,filmRoot.current,id=>setReadyTitle({id,cue:voiceCue,script,run}));
         presentation.premiumTopic=true;
       }
-      if(scene.key==="summary-0"&&captionActive&&!tarotDoors&&!bridge&&["couple","tarot","premium"].includes(result.type)){
+      if(tarotTopic||(scene.key==="summary-0"&&captionActive&&!tarotDoors&&!bridge&&["couple","premium"].includes(result.type))){
         presentation=withFirstCaption(presentation,filmRoot.current,id=>setFirstCue({id,cue:voiceCue,script,run}),undefined,undefined,tarotFirstLayout?narration.firstTrace:null);
       }
       callbacks.current.playScene(script,{presentation,sceneId:voiceCue,readyOnly:false,onFinished:()=>{
@@ -610,9 +611,9 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const endingVista=scene?.finale&&activeDoorVisit?.revealed?tarotDoorVista(tarotEnding):null;
   const background=endingVista||(!visualization&&!scene?.fork&&(scene?.still??(result.type!=="premium"&&scene?.art?"/fortune-art/"+scene.art:null)));
   const titleId=readyTitle?.run===voiceRun.current&&readyTitle.cue===voiceCue&&readyTitle.script===script&&!voiceFailed?readyTitle.id:undefined;
-  // Reuse the first painted caption reveal for the tarot summary, keeping heading space during preparation.
+  // Reveal each narrated tarot heading with its own first caption. Only the opening needs a separate backing pass.
   const deferTopic=(premiumBody&&!bridge&&!voiceFailed&&!captionStarted&&!titleId)||
-    (tarotFirstLayout&&!voiceFailed&&!captionStarted);
+    (tarotTopic&&!voiceFailed&&!captionStarted);
   const showFilmCaption=captionActive&&!bridge;
   const doorCaption=showFilmCaption&&tarotDoors&&tarotDoorReady;
   // Visual chronology only: no additional prediction, timing or report content.
