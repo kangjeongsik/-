@@ -375,7 +375,7 @@ const voicePreparation=useRef(null);
 const openingMuted=useRef(false);
 const [openingIssue,setOpeningIssue]=useState(null);
 const [openingRetry,setOpeningRetry]=useState(null);
-const gatedOpening=result?.report?.mode==="ai"&&!result.partial&&!result.failed&&["couple","tarot"].includes(result.type);
+const gatedOpening=result?.report?.mode==="ai"&&!result.partial&&!result.failed&&["couple","tarot","annual","premium"].includes(result.type);
 const blockedOpening=gatedOpening&&screen==="loading"&&consultationVoice&&sceneVoice&&voiceVolume>0&&!mobileView&&openingIssue?.owner===result;
 const bufferedPremium=useRef(null);
 const [bufferedPremiumId,setBufferedPremiumId]=useState(null);
@@ -387,7 +387,10 @@ const warmNarration=useRef(narration);warmNarration.current=narration;
 useEffect(()=>{
   if(screen!=="loading"||!result?.report||!consultationVoice||!sceneVoice||voiceVolume<=0||mobileView)return;
   const scripts=openingVoiceScripts(result),voice=warmNarration.current;
-  if(!scripts.length||(!voice.enabled&&!gatedOpening))return;
+  if(!scripts.length||!voice.enabled){
+    if(gatedOpening)setOpeningIssue({owner:result,status:"failed"});
+    return;
+  }
   const identity=result.id;
   if(voicePreparation.current?.identity!==identity)voicePreparation.current={identity,pending:new Map()};
   const work=voicePreparation.current;
@@ -402,7 +405,7 @@ useEffect(()=>{
     const item=work.first;
     let current=true;
     const issue=status=>{if(current)setOpeningIssue({owner:result,status});};
-    // 8s is not a success signal. The shared network operation has a 14s deadline.
+    // A waiting notice never authorizes playback. Long-form audio may take 34s.
     const timer=setTimeout(()=>issue("waiting"),14000);
     void item.promise.then(status=>{
       clearTimeout(timer);
@@ -418,7 +421,7 @@ useEffect(()=>{
   }
   const tasks=scripts.map(script=>{
     if(!work.pending.has(script)){
-      const task=Promise.resolve(voice.prepareScene(script)).then(ok=>{
+      const task=Promise.resolve(voice.prepareScene(script,script===scripts[0])).then(ok=>{
         if(!ok&&work.pending.get(script)===task)work.pending.delete(script);
         return ok;
       },()=>{if(work.pending.get(script)===task)work.pending.delete(script);return false;});
@@ -438,7 +441,7 @@ useEffect(()=>{
   });
   return()=>{current=false;clearTimeout(timer);};
 },[screen,result,consultationVoice,sceneVoice,voiceVolume,mobileView,gatedOpening,openingRetry]);
-const voiceGateOpen=mobileView||!consultationVoice||!sceneVoice||voiceVolume<=0||!openingVoiceScripts(result).length||(gatedOpening?voicePreparedFor===result&&voicePreparation.current?.first?.text===openingVoiceScripts(result)[0]&&voicePreparation.current?.first?.valid?.()===true:voicePreparedFor===result?.id);
+const voiceGateOpen=mobileView||!consultationVoice||!sceneVoice||voiceVolume<=0||(!gatedOpening&&!openingVoiceScripts(result).length)||(gatedOpening?voicePreparedFor===result&&voicePreparation.current?.first?.text===openingVoiceScripts(result)[0]&&voicePreparation.current?.first?.valid?.()===true:voicePreparedFor===result?.id);
 useEffect(()=>{
   if(screen!=="loading"||mobileView||intro||foreign||!canReleasePremiumOpening(result,preludeDone,voiceGateOpen))return;
   bufferedPremium.current=result.id;
@@ -447,7 +450,7 @@ useEffect(()=>{
 const premiumAlreadyPlaying=Boolean(result?.id&&result.id===bufferedPremiumId&&!result.partial&&!result.failed&&premiumJourneyReady(result));
 const reportReadyToPresent=Boolean(preludeDone&&result?.report&&!result.partial&&!result.failed&&
   (!["annual","premium"].includes(result.type)||(result.type==="annual"?annualJourneyReady(result):premiumJourneyReady(result)))&&
-  (premiumAlreadyPlaying||voiceGateOpen));
+  ((!gatedOpening&&premiumAlreadyPlaying)||voiceGateOpen));
 useEffect(()=>{
   if(screen==="loading"&&gatedOpening&&voicePreparedFor===result&&!voiceGateOpen){
     setOpeningIssue({owner:result,status:"failed"});

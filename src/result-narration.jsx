@@ -346,17 +346,33 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     }
     return blob;
   }
-  function loadPreparedScene(hash,diag){
+  // Local duplicate guard only. No read-only recovery endpoint exists for a lost response.
+  async function claimOpening(hash,signal){
+    const key="opening-v1:"+await sceneHash(JSON.stringify([order.id,result.type,hash]));
+    const claim=()=>{
+      if(signal.aborted||localStorage.getItem(key)!==null)throw Error("bomisori_uncertain");
+      localStorage.setItem(key,"1");
+    };
+    if(globalThis.navigator?.locks)await navigator.locks.request(key,{ifAvailable:true},lock=>{
+      if(!lock)throw Error("bomisori_uncertain");
+      claim();
+    });
+    else claim();
+    if(signal.aborted)throw Error("bomisori_cancelled");
+  }
+  function loadPreparedScene(hash,diag,opening=false){
     diag?.(sceneCache.current.has(hash)?"cache-hit":tarotErrors.current.has(hash)?"cached-failure":sceneLoads.current.has(hash)?"in-flight":"fetch");
     if(sceneCache.current.has(hash))return Promise.resolve(sceneCache.current.get(hash));
-    if(result.type==="tarot"&&tarotErrors.current.has(hash))return Promise.reject(tarotErrors.current.get(hash));
+    if(tarotErrors.current.has(hash))return Promise.reject(tarotErrors.current.get(hash));
     const inFlight=sceneLoads.current.get(hash);
     if(inFlight)return inFlight.promise;
     const controller=new AbortController(),entry={controller,promise:null};
-    entry.promise=fetchScene(hash,controller.signal,diag).catch(error=>{
+    const guarded=opening&&["annual","premium"].includes(result.type);
+    const send=()=>fetchScene(hash,controller.signal,diag);
+    entry.promise=(guarded?claimOpening(hash,controller.signal).then(send):send()).catch(error=>{
       diag?.(error?.busyBeforeReservation?"busy":error?.name==="TimeoutError"?"timeout":error?.name==="AbortError"?"aborted":"fetch-failure");
       // Preserve uncertain failures across prefetch, resume and rerenders. Never auto-charge again.
-      if(result.type==="tarot"&&!controller.signal.aborted&&sceneLoads.current.get(hash)===entry)tarotErrors.current.set(hash,error);
+      if((guarded||result.type==="tarot")&&!controller.signal.aborted&&sceneLoads.current.get(hash)===entry)tarotErrors.current.set(hash,error);
       throw error;
     }).finally(()=>{
       if(sceneLoads.current.get(hash)===entry)sceneLoads.current.delete(hash);
@@ -364,9 +380,9 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     sceneLoads.current.set(hash,entry);
     return entry.promise;
   }
-  async function preparePagedScene(text){
+  async function preparePagedScene(text,opening=false){
     const generation=sceneGeneration.current;
-    try{const part=brandPages(text)[0];if(!part||generation!==sceneGeneration.current)return false;const hash=await sceneHash(part);if(generation!==sceneGeneration.current)return false;await loadPreparedScene(hash);return true;}catch{return false;}
+    try{const part=brandPages(text)[0];if(!part||generation!==sceneGeneration.current)return false;const hash=await sceneHash(part);if(generation!==sceneGeneration.current)return false;await loadPreparedScene(hash,undefined,opening);return true;}catch{return false;}
   }
   function prepareTarotScene(text){
     if(result?.type!=="tarot"||!enabled||!canUseBrand(text))return;
@@ -384,7 +400,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
       const hash=await sceneHash(brandPages(text)[0]);
       if(generation!==sceneGeneration.current)return "failed";
       if(retryBusy&&tarotErrors.current.get(hash)?.busyBeforeReservation)tarotErrors.current.delete(hash);
-      const blob=await loadPreparedScene(hash);
+      const blob=await loadPreparedScene(hash,undefined,true);
       // Immutable blob identity ties the canplay probe to the exact cached page.
       const valid=()=>generation===sceneGeneration.current&&sceneCache.current.get(hash)===blob;
       if(!valid()||!(blob instanceof Blob)||blob.size<512||blob.size>768*1024||!/^audio\/mpeg(?:;|$)/i.test(blob.type))return "failed";
@@ -400,13 +416,13 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
       }
     }catch(error){return error?.busyBeforeReservation===true?"busy":"failed";}
   }
-  function prepareScene(text){
+  function prepareScene(text,opening=false){
     if(result?.type==="tarot")return prepareTarotScene(text);
     if(!enabled||!canUseBrand(text))return;
-    if(brandPages(text).length>1)return preparePagedScene(text);
+    if(brandPages(text).length>1)return preparePagedScene(text,opening);
     if(result?.type==="annual"||preferBrandVoice){
       const generation=sceneGeneration.current;
-      return sceneHash(text).then(hash=>generation===sceneGeneration.current?loadPreparedScene(hash):null).then(Boolean,()=>false);
+      return sceneHash(text).then(hash=>generation===sceneGeneration.current?loadPreparedScene(hash,undefined,opening):null).then(Boolean,()=>false);
     }
     if(warmVoice.current?.busy)return;
     const controller=new AbortController();
