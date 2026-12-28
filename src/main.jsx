@@ -397,7 +397,7 @@ useEffect(()=>{
     if(!work.first||work.first.text!==first||(retry&&work.first.status==="busy")){
       work.retry=openingRetry;
       const item=work.first={text:first,status:"pending"};
-      item.promise=Promise.resolve(voice.prepareOpening(first,Boolean(retry))).catch(()=>"failed").then(status=>item.status=status);
+      item.promise=Promise.resolve(voice.prepareOpening(first,Boolean(retry),valid=>{if(voicePreparation.current!==work||work.first!==item)return false;item.valid=valid;return true;})).catch(()=>"failed").then(status=>item.status=status);
     }
     const item=work.first;
     let current=true;
@@ -408,6 +408,7 @@ useEffect(()=>{
       clearTimeout(timer);
       if(!current)return;
       if(status!=="ready"){issue(status);return;}
+      if(!item.valid?.()){issue("failed");return;}
       setOpeningIssue(null);setVoicePreparedFor(result);
       // Spare work cannot withhold the first clip; the player coalesces by hash.
       for(const script of scripts.slice(1))if(!work.pending.has(script))
@@ -437,7 +438,7 @@ useEffect(()=>{
   });
   return()=>{current=false;clearTimeout(timer);};
 },[screen,result,consultationVoice,sceneVoice,voiceVolume,mobileView,gatedOpening,openingRetry]);
-const voiceGateOpen=mobileView||!consultationVoice||!sceneVoice||voiceVolume<=0||!openingVoiceScripts(result).length||(gatedOpening?voicePreparedFor===result:voicePreparedFor===result?.id);
+const voiceGateOpen=mobileView||!consultationVoice||!sceneVoice||voiceVolume<=0||!openingVoiceScripts(result).length||(gatedOpening?voicePreparedFor===result&&voicePreparation.current?.first?.text===openingVoiceScripts(result)[0]&&voicePreparation.current?.first?.valid?.()===true:voicePreparedFor===result?.id);
 useEffect(()=>{
   if(screen!=="loading"||mobileView||intro||foreign||!canReleasePremiumOpening(result,preludeDone,voiceGateOpen))return;
   bufferedPremium.current=result.id;
@@ -447,6 +448,11 @@ const premiumAlreadyPlaying=Boolean(result?.id&&result.id===bufferedPremiumId&&!
 const reportReadyToPresent=Boolean(preludeDone&&result?.report&&!result.partial&&!result.failed&&
   (!["annual","premium"].includes(result.type)||(result.type==="annual"?annualJourneyReady(result):premiumJourneyReady(result)))&&
   (premiumAlreadyPlaying||voiceGateOpen));
+useEffect(()=>{
+  if(screen==="loading"&&gatedOpening&&voicePreparedFor===result&&!voiceGateOpen){
+    setOpeningIssue({owner:result,status:"failed"});
+  }
+},[screen,gatedOpening,voicePreparedFor,result,voiceGateOpen]);
 useEffect(()=>{
   if(screen!=="loading"||!reportReadyToPresent||(!foreign&&result.type==="annual"))return;
   if(result.type==="premium"&&premiumAlreadyPlaying)console.info("[FORTUNE FILM]",{product:"premium",stage:"full-report-handoff",voiceState:narration.state});

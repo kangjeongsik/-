@@ -43,6 +43,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
   const audio=useRef(null);
   const objectUrl=useRef(null);
   const sceneObjectUrl=useRef(null);
+  const verifiedOpening=useRef(null);
   const sceneCache=useRef(new Map()),sceneLoads=useRef(new Map()),sceneGeneration=useRef(0);
   const tarotErrors=useRef(new Map()),busyPage=useRef(null);
   const request=useRef(null);
@@ -111,6 +112,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     objectUrl.current=null;
     warmVoice.current?.controller.abort();
     warmVoice.current=null;
+    verifiedOpening.current=null;
     sceneGeneration.current++;tarotErrors.current.clear();
     for(const entry of sceneLoads.current.values())entry.controller.abort();
     sceneLoads.current.clear();sceneCache.current.clear();
@@ -375,7 +377,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     return sceneHash(text).then(hash=>generation===sceneGeneration.current?loadPreparedScene(hash,diag):null).then(Boolean,()=>false);
   }
   // Automatic admission requires verified bytes for the first actual page.
-  async function prepareOpening(text,retryBusy=false){
+  async function prepareOpening(text,retryBusy=false,bind){
     if(!enabled||!canUseBrand(text))return "failed";
     const generation=sceneGeneration.current;
     try{
@@ -383,7 +385,19 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
       if(generation!==sceneGeneration.current)return "failed";
       if(retryBusy&&tarotErrors.current.get(hash)?.busyBeforeReservation)tarotErrors.current.delete(hash);
       const blob=await loadPreparedScene(hash);
-      return generation===sceneGeneration.current&&sceneCache.current.get(hash)===blob&&blob?"ready":"failed";
+      // Immutable blob identity ties the canplay probe to the exact cached page.
+      const valid=()=>generation===sceneGeneration.current&&sceneCache.current.get(hash)===blob;
+      if(!valid()||!(blob instanceof Blob)||blob.size<512||blob.size>768*1024||!/^audio\/mpeg(?:;|$)/i.test(blob.type))return "failed";
+      const probe=new Audio(),url=URL.createObjectURL(blob);
+      try{
+        probe.preload="auto";probe.src=url;
+        if(!await mediaReady(probe)||probe.error||probe.readyState<3||!valid())return "failed";
+        if(!bind(valid))return "failed";
+        verifiedOpening.current={hash,valid,blob};
+        return "ready";
+      }finally{
+        URL.revokeObjectURL(url);probe.removeAttribute("src");probe.load();
+      }
     }catch(error){return error?.busyBeforeReservation===true?"busy":"failed";}
   }
   function prepareScene(text){
@@ -423,6 +437,10 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
       if(id!==token.current)return;
       const plan=annualCaptionPlan.current;
       let blob=(plan?.token===id&&plan.blob)||sceneCache.current.get(scriptHash);
+      // Never reopen synthesis for an invalidated first clip between release and play.
+      if(verifiedOpening.current?.hash===scriptHash&&!verifiedOpening.current.valid()&&plan?.blob!==verifiedOpening.current.blob){
+        setState("unavailable");return;
+      }
       if(blob)diag?.(plan?.blob===blob?"resume-hit":"cache-hit");
       if(!blob){
         if(readyOnly&&!keepVoice){setFallback(true);localSpeech(id,text);return;}
