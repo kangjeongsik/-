@@ -610,7 +610,9 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const endingVista=scene?.finale&&activeDoorVisit?.revealed?tarotDoorVista(tarotEnding):null;
   const background=endingVista||(!visualization&&!scene?.fork&&(scene?.still??(result.type!=="premium"&&scene?.art?"/fortune-art/"+scene.art:null)));
   const titleId=readyTitle?.run===voiceRun.current&&readyTitle.cue===voiceCue&&readyTitle.script===script&&!voiceFailed?readyTitle.id:undefined;
-  const deferTopic=premiumBody&&!bridge&&!voiceFailed&&!captionStarted&&!titleId;
+  // Reuse the first painted caption reveal for the tarot summary, keeping heading space during preparation.
+  const deferTopic=(premiumBody&&!bridge&&!voiceFailed&&!captionStarted&&!titleId)||
+    (tarotFirstLayout&&!voiceFailed&&!captionStarted);
   const showFilmCaption=captionActive&&!bridge;
   const doorCaption=showFilmCaption&&tarotDoors&&tarotDoorReady;
   // Visual chronology only: no additional prediction, timing or report content.
