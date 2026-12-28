@@ -617,6 +617,9 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
     !captionStarted&&!speaking&&!voiceFinished;
   const deferTopic=waitForTopic||(premiumBody&&!bridge&&!voiceFailed&&!captionStarted&&!titleId)||
     (tarotTopic&&!voiceFailed&&!captionStarted);
+  // Keep the calendar and clock rolling. Reveal their reading labels with this cue's copy.
+  const timeLabelStyle=premium&&(scene?.timeReading||scene?.clock)&&expectsVoice&&!revealReading&&!voiceFailed
+    ?{visibility:"hidden"}:undefined;
   const showFilmCaption=captionActive&&!bridge;
   const doorCaption=showFilmCaption&&tarotDoors&&tarotDoorReady;
   // Visual chronology only: no additional prediction, timing or report content.
@@ -648,12 +651,12 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
         </figure>}
         {scene.card&&<div className="film-card"><small>당신이 선택한 카드</small><TarotFace card={scene.card} className={scene.card.reversed?"film-reversed":undefined}/><strong className="film-card-name">{scene.card.name}</strong><small>{scene.card.reversed?"역방향":"정방향"}</small></div>}
         <div className="film-copy" data-branch-handoff={Boolean(chapterStill)||undefined}>
-          <h1 elementtiming={deferTopic?undefined:"film-title-"+scene.key} data-first-cue={titleId}>{deferTopic?<span aria-hidden="true" style={{visibility:"hidden"}}>{scene.title}</span>:tarotV3&&scene.finale?(share?"나의 타로 상담서":"타로 상담이 끝났습니다"):scene.title}</h1>
-          {scene.category&&<p className="film-category">{scene.category}</p>}
+          <h1 style={timeLabelStyle} elementtiming={deferTopic?undefined:"film-title-"+scene.key} data-first-cue={titleId}>{deferTopic?<span aria-hidden="true" style={{visibility:"hidden"}}>{scene.title}</span>:tarotV3&&scene.finale?(share?"나의 타로 상담서":"타로 상담이 끝났습니다"):scene.title}</h1>
+          {scene.category&&<p className="film-category" style={timeLabelStyle}>{scene.category}</p>}
           {chapterStill&&expectsVoice&&<div className="premium-branch-voice-prep" role="status">{showBranchStatus||longVoiceWait?voicePrepLabel:null}</div>}
           {revealReading&&!showFilmCaption&&scene.bridge&&<p className="premium-scene-link">{scene.bridge}</p>}
           {scene.year&&<p className="adventure-year">{scene.year}년</p>}
-          {scene.boundary&&<p className="premium-time-boundary">새로운 대운 시작 · {scene.boundary}</p>}
+          {scene.boundary&&<p className="premium-time-boundary" style={timeLabelStyle}>새로운 대운 시작 · {scene.boundary}</p>}
           {revealReading&&!(showFilmCaption&&scene.spokenPremiumHeadline)&&!(tarotV3&&scene.finale)&&scene.heading&&scene.heading!==scene.title&&!(scene.finale&&result.type==="premium")&&<h2>{scene.heading}</h2>}
           {(scene.pillars||scene.elements)&&<BirthDiagram pillars={scene.pillars} elements={scene.elements}/>}
           {scene.period&&<div className="premium-period">
@@ -666,7 +669,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
           {revealReading&&scene.facts?.length>0&&<SceneFacts facts={scene.facts} kind={scene.theme==="seasons"||scene.key==="eras"?"film-timeline film-past-dates":scene.theme==="strength"?"film-elements":undefined}/>}
           {scene.clock&&<div className="journey-clock">
             <div className="journey-clock-ring" aria-hidden="true"/>
-            <div><span>{scene.clock.plainLanguage?"다음 시기의 시작":"다음 대운 시작"}</span><strong>{scene.clock.year}년</strong>
+            <div><span style={timeLabelStyle}>{scene.clock.plainLanguage?"다음 시기의 시작":"다음 대운 시작"}</span><strong>{scene.clock.year}년</strong>
               {scene.clock.age!=null&&<b>만 {scene.clock.age}세</b>}
               {!scene.clock.plainLanguage&&<small>{scene.clock.current?`현재 ${scene.clock.current} · `:""}다음 {scene.clock.next}</small>}
               {scene.clock.range&&<small>{scene.clock.range}</small>}
