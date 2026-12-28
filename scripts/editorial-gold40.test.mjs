@@ -19,7 +19,8 @@ test("R3.1 single Opus request restores display and career writing limits",()=>{
  const specs=premiumClaudeSpecs(p); assert.equal(specs.length,1);
  const w=specs[0].wire;assert.equal(w.model,"claude-opus-5-6");assert.equal(w.max_tokens,10000);
  assert.equal(JSON.parse(w.messages[0].content).requestedOrder.length,12);
- for(const s of ["4600-character","4900 hard maximum","never beyond 540","distinct rationale","explicit calculated wealth evidence"])assert.ok(w.system.includes(s),s);
+ assert.doesNotMatch(w.system,/4900 hard maximum|상한 4900자/);
+ for(const s of ["4600-character","4900 is an editorial warning only","each required highlight","never beyond 540","distinct rationale","explicit calculated wealth evidence"])assert.ok(w.system.includes(s),s);
 });
 
 test("role: image evidence follows verified art, never just card ID",()=>{
