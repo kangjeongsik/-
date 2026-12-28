@@ -201,7 +201,7 @@ ${template}${group.keys.some(key=>Object.hasOwn(doorCues,key))?"\n재물·전환
 
 function checked(value,customerVoice,plainLanguage,sectionKey){
   const headline=customerReadingText(value?.headline?.trim(),customerVoice),body=customerReadingText(value?.body?.trim(),customerVoice);
-  if(!headline||size(headline)>115||!body||size(body)<45)throw Error("missing_sections");
+  if(!headline||size(headline)>115||!body||size(body)<45)throw Object.assign(Error("missing_sections"),{validationRule:!headline?"headline_empty":size(headline)>115?"headline_long":!body?"body_empty":"body_short"});
   if(plainLanguage){
     const term=premiumJargonHit(headline)??premiumJargonHit(body);
     if(term)throw Object.assign(Error("report_plain_jargon"),{term,sectionKeys:[sectionKey]});

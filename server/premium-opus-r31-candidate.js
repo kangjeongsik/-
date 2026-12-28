@@ -44,6 +44,16 @@ function checkLine(line,spec,prepared,focus,book){
  const target=premiumSpokenTargets[key];if(!["annual","monthly","decade"].includes(key)&&(size(section.body)<(target?Math.max(200,target-85):380)))throw Error("length_outside_target");
  const limit=target?target+80:540;return {key,ready,section,lengthWarning:!["annual","monthly","decade"].includes(key)&&size(section.body)>limit?{code:"length_warning",section:key,bodySize:size(section.body),target:limit}:null};
 }
+// Never log provider text, arbitrary exception messages or unrecognized chapter keys.
+const diagnosticRules=new Set(["headline_empty","headline_long","body_empty","body_short","invalid_json","premium_claude_shape","premium_claude_windows","missing_sections","report_plain_jargon","report_plain_unclear","report_unfounded_prediction","report_title_or_period_mismatch","repeated_content","length_outside_target","opening_checkpoint_failed","provider_response_failed","provider_receipt_invalid","provider_stream_error","provider_response_limit"]);
+function failureSummary(first,spec,book,receipt,firstChapterMs){
+ const missing=spec.keys.filter(k=>!Object.hasOwn(book,k));
+ const rule=first?.validationRule??first?.reason;
+ return {rule:diagnosticRules.has(rule)?rule:"unclassified",
+  section:spec.keys.includes(first?.section)?first.section:!first?.lineRejected&&missing.length===1?missing[0]:null,
+  missingCount:missing.length,stop:["end_turn","max_tokens","stop_sequence","refusal","pause_turn","tool_use"].includes(receipt?.stop)?receipt.stop:"unknown",
+  output:Number.isSafeInteger(receipt?.output)&&receipt.output>=0?receipt.output:null,cap:spec.outputBound,firstChapterMs};
+}
 export async function validatePremiumClaudeStreams({prepared,transport,approveMicroUsd=0,signal,onOpening}){
  const specs=premiumClaudeSpecs(prepared),gross=specs.reduce((a,b)=>a+b.reserveMicroUsd,0),focus=premiumFocus(prepared),started=performance.now();
  if(!Number.isSafeInteger(approveMicroUsd)||gross>approveMicroUsd)throw Error("premium_claude_budget");
@@ -52,7 +62,11 @@ export async function validatePremiumClaudeStreams({prepared,transport,approveMi
   const receipt={model:spec.model,reserveMicroUsd:spec.reserveMicroUsd,input:null,output:null,firstDeltaMs:null,elapsedMs:null};let text="",lineBuffer="",sseBuffer="",done=false,stop=null,seenModel=null,cacheWrite=0,cacheRead=0;const t=performance.now(),decoder=new TextDecoder();
   const accept=line=>{if(!line.trim())return;try{const {key,ready,lengthWarning}=checkLine(line,spec,prepared,focus,book);if(lengthWarning)warnings.push(lengthWarning);book[key]=ready;
    if(firstOpeningMs===null&&seenModel===spec.model&&Number.isSafeInteger(receipt.input)&&receipt.input>=0&&receipt.input<=spec.inputBound&&cacheWrite===0&&cacheRead===0&&["summary","blessings","past","wealth","career"].every(k=>book[k])){const opening=compactReport(Object.fromEntries(["summary","blessings","past","wealth","career"].map(k=>[k,book[k]])),focus,spokenRule(prepared));firstOpeningMs=Math.round(performance.now()-started);if(onOpening)openingTask=Promise.resolve().then(()=>onOpening({...opening,filmEdition:"highlights-5m-v1"})).catch(()=>issues.push({reason:"opening_checkpoint_failed"}));}
-   }catch(e){issues.push({model:spec.model,reason:e.message});}};
+   }catch(e){
+    let section=null;
+    try{const key=JSON.parse(line)?.key;if(spec.keys.includes(key))section=key;}catch{}
+    issues.push({model:spec.model,reason:e.message,section,lineRejected:true,validationRule:e instanceof SyntaxError?"invalid_json":e.validationRule});
+   }};
   const lines=()=>{let i;while((i=lineBuffer.indexOf("\n"))>=0){accept(lineBuffer.slice(0,i).replace(/\r$/,""));lineBuffer=lineBuffer.slice(i+1);}};
   const event=line=>{if(!line.startsWith("data:"))return;const v=JSON.parse(line.slice(5));if(v.type==="message_start"){seenModel=v.message.model;receipt.messageId=v.message.id;receipt.input=v.message.usage?.input_tokens;cacheWrite=v.message.usage?.cache_creation_input_tokens??0;cacheRead=v.message.usage?.cache_read_input_tokens??0;}if(v.type==="content_block_delta"&&v.delta?.type==="text_delta"){const delta=v.delta.text??"";if(delta&&!text)receipt.firstDeltaMs=Math.round(performance.now()-t);text+=delta;lineBuffer+=delta;if(Buffer.byteLength(text,"utf8")>128000)throw Error("provider_response_limit");lines();}if(v.type==="message_delta"){stop=v.delta?.stop_reason;receipt.input=v.usage?.input_tokens??receipt.input;receipt.output=v.usage?.output_tokens;cacheWrite=v.usage?.cache_creation_input_tokens??cacheWrite;cacheRead=v.usage?.cache_read_input_tokens??cacheRead;}if(v.type==="message_stop")done=true;if(v.type==="error")throw Error("provider_stream_error");};
   try{const response=await transport(spec.wire,signal);receipt.requestId=response.headers?.get?.("request-id")??null;if(!response.ok)throw Error("anthropic_http_"+response.status);
@@ -62,8 +76,8 @@ export async function validatePremiumClaudeStreams({prepared,transport,approveMi
   }catch(e){issues.push({model:spec.model,reason:e.message});}finally{receipt.elapsedMs=Math.round(performance.now()-t);receipt.stop=stop;receipt.returnedModel=seenModel;receipt.cacheRead=cacheRead;receipt.cacheWrite=cacheWrite;raw.push({receipt,text});}
  }
  await Promise.all(specs.map(run));await openingTask;let report=null;
- if(!issues.length)try{report=compactReport(book,focus,{...spokenRule(prepared),complete:true});}catch(e){issues.push({reason:e.message,reviewLength:e.reviewLength});}
- if(report&&warnings.length)report.lengthWarnings=[...(report.lengthWarnings??[]),...warnings];return {candidate:premiumClaudeCandidate,complete:!!report,releaseAllowed:false,report,book,raw,issues,editorialDiagnostics:premiumCounselOverlap(report?.sections??[]),grossReserveMicroUsd:gross,firstOpeningMs,totalMs:Math.round(performance.now()-started)};
+ if(!issues.length)try{report=compactReport(book,focus,{...spokenRule(prepared),complete:true});}catch(e){issues.push({reason:e.message,reviewLength:e.reviewLength,section:e.sectionKeys?.[0]});}
+ if(report&&warnings.length)report.lengthWarnings=[...(report.lengthWarnings??[]),...warnings];return {...(issues.length?{failureDiagnostic:failureSummary(issues[0],specs[0],book,raw[0]?.receipt,firstOpeningMs)}:{}),candidate:premiumClaudeCandidate,complete:!!report,releaseAllowed:false,report,book,raw,issues,editorialDiagnostics:premiumCounselOverlap(report?.sections??[]),grossReserveMicroUsd:gross,firstOpeningMs,totalMs:Math.round(performance.now()-started)};
 }
 // Nonblocking editorial signal: show possible repeated practical advice to a human reviewer.
 // These signals never remove text, reject a report or claim semantic equivalence.
