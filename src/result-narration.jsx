@@ -331,7 +331,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     const timed=captionEligible&&response.ok&&response.headers.get("content-type")?.startsWith("application/json");
     if(!response.ok||!timed&&!response.headers.get("content-type")?.startsWith("audio/mpeg")){
       const code=!response.ok&&(response.headers.get("content-type")??"").startsWith("application/json")?(await response.json().catch(()=>null))?.code:null;
-      if(result.type==="tarot"&&response.status===429&&code==="bomisori_busy")throw Object.assign(Error(code),{busyBeforeReservation:true});
+      if(["couple","tarot"].includes(result.type)&&response.status===429&&code==="bomisori_busy")throw Object.assign(Error(code),{busyBeforeReservation:true});
       throw Error(typeof code==="string"&&/^bomisori_[a-z0-9_]{1,50}$/u.test(code)?code:"bomisori_unavailable");
     }
     let blob,timing=null;
@@ -373,6 +373,18 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     const diag=firstTrace&&result.report.sections?.[0]?.body===text?firstTrace:null;
     diag?.("prefetch");
     return sceneHash(text).then(hash=>generation===sceneGeneration.current?loadPreparedScene(hash,diag):null).then(Boolean,()=>false);
+  }
+  // Automatic admission requires verified bytes for the first actual page.
+  async function prepareOpening(text,retryBusy=false){
+    if(!enabled||!canUseBrand(text))return "failed";
+    const generation=sceneGeneration.current;
+    try{
+      const hash=await sceneHash(brandPages(text)[0]);
+      if(generation!==sceneGeneration.current)return "failed";
+      if(retryBusy&&tarotErrors.current.get(hash)?.busyBeforeReservation)tarotErrors.current.delete(hash);
+      const blob=await loadPreparedScene(hash);
+      return generation===sceneGeneration.current&&sceneCache.current.get(hash)===blob&&blob?"ready":"failed";
+    }catch(error){return error?.busyBeforeReservation===true?"busy":"failed";}
   }
   function prepareScene(text){
     if(result?.type==="tarot")return prepareTarotScene(text);
@@ -550,7 +562,7 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     busyPage.current=null;
     return tarotErrors.current.delete(page.scriptHash);
   }
-  return {firstTrace,state,sceneId,enabled,tarotBusy:state==="unavailable"&&busyPage.current?.id===token.current,releaseBusyPage,brandScene:useBomisori,play,pause,stop,suspendScene,playScene,playTarotOpening,prepareScene,prepareTarotScene,canRetryAnnualClip,retryAnnualClip,unlock,audioContext:()=>annualContext.current,annualCaptionProgress,captionProgress:annualCaptionProgress,fallback};
+  return {firstTrace,state,sceneId,enabled,tarotBusy:state==="unavailable"&&busyPage.current?.id===token.current,releaseBusyPage,brandScene:useBomisori,play,pause,stop,suspendScene,playScene,playTarotOpening,prepareOpening,prepareScene,prepareTarotScene,canRetryAnnualClip,retryAnnualClip,unlock,audioContext:()=>annualContext.current,annualCaptionProgress,captionProgress:annualCaptionProgress,fallback};
 }
 
 export function ResultNarrationControls({narration}){

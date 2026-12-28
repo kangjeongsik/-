@@ -343,6 +343,7 @@ useEffect(()=>{
   }
 },[screen,mobileView,foreign,voiceAllowed,voiceVolume,settings.consultantVoice]);
 function setSessionVoice(enabled){
+  openingMuted.current=false;
   if(enabled&&consultationVoiceAvailable&&!foreign)void narration.unlock();
   else stopVoice();
   setSoundOn(Boolean(enabled));
@@ -371,6 +372,11 @@ useEffect(()=>{
 },[preludeUntil,screen]);
 const [voicePreparedFor,setVoicePreparedFor]=useState(null);
 const voicePreparation=useRef(null);
+const openingMuted=useRef(false);
+const [openingIssue,setOpeningIssue]=useState(null);
+const [openingRetry,setOpeningRetry]=useState(null);
+const gatedOpening=result?.report?.mode==="ai"&&!result.partial&&!result.failed&&["couple","tarot"].includes(result.type);
+const blockedOpening=gatedOpening&&screen==="loading"&&consultationVoice&&sceneVoice&&voiceVolume>0&&!mobileView&&openingIssue?.owner===result;
 const bufferedPremium=useRef(null);
 const [bufferedPremiumId,setBufferedPremiumId]=useState(null);
 const narration=useResultNarration({order:paidOrder,result,sceneVoice,preferBrandVoice,premium:!REHEARSAL&&settings.resultVoiceAvailable&&result?.report?.mode==="ai",
@@ -381,10 +387,34 @@ const warmNarration=useRef(narration);warmNarration.current=narration;
 useEffect(()=>{
   if(screen!=="loading"||!result?.report||!consultationVoice||!sceneVoice||voiceVolume<=0||mobileView)return;
   const scripts=openingVoiceScripts(result),voice=warmNarration.current;
-  if(!scripts.length||!voice.enabled)return;
+  if(!scripts.length||(!voice.enabled&&!gatedOpening))return;
   const identity=result.id;
   if(voicePreparation.current?.identity!==identity)voicePreparation.current={identity,pending:new Map()};
   const work=voicePreparation.current;
+  if(gatedOpening){
+    // Keep one promise per script. Only an explicit pre-reservation busy retry can replace it.
+    const first=scripts[0],retry=openingRetry?.owner===result&&work.retry!==openingRetry;
+    if(!work.first||work.first.text!==first||(retry&&work.first.status==="busy")){
+      work.retry=openingRetry;
+      const item=work.first={text:first,status:"pending"};
+      item.promise=Promise.resolve(voice.prepareOpening(first,Boolean(retry))).catch(()=>"failed").then(status=>item.status=status);
+    }
+    const item=work.first;
+    let current=true;
+    const issue=status=>{if(current)setOpeningIssue({owner:result,status});};
+    // 8s is not a success signal. The shared network operation has a 14s deadline.
+    const timer=setTimeout(()=>issue("waiting"),14000);
+    void item.promise.then(status=>{
+      clearTimeout(timer);
+      if(!current)return;
+      if(status!=="ready"){issue(status);return;}
+      setOpeningIssue(null);setVoicePreparedFor(result);
+      // Spare work cannot withhold the first clip; the player coalesces by hash.
+      for(const script of scripts.slice(1))if(!work.pending.has(script))
+        work.pending.set(script,Promise.resolve(voice.prepareScene(script)).catch(()=>false));
+    });
+    return()=>{current=false;clearTimeout(timer);};
+  }
   const tasks=scripts.map(script=>{
     if(!work.pending.has(script)){
       const task=Promise.resolve(voice.prepareScene(script)).then(ok=>{
@@ -406,8 +436,8 @@ useEffect(()=>{
     if(!early||results.every(answer=>answer.status==="fulfilled"&&answer.value===true))release();
   });
   return()=>{current=false;clearTimeout(timer);};
-},[screen,result,consultationVoice,sceneVoice,voiceVolume,mobileView]);
-const voiceGateOpen=mobileView||!consultationVoice||!sceneVoice||voiceVolume<=0||!openingVoiceScripts(result).length||voicePreparedFor===result?.id;
+},[screen,result,consultationVoice,sceneVoice,voiceVolume,mobileView,gatedOpening,openingRetry]);
+const voiceGateOpen=mobileView||!consultationVoice||!sceneVoice||voiceVolume<=0||!openingVoiceScripts(result).length||(gatedOpening?voicePreparedFor===result:voicePreparedFor===result?.id);
 useEffect(()=>{
   if(screen!=="loading"||mobileView||intro||foreign||!canReleasePremiumOpening(result,preludeDone,voiceGateOpen))return;
   bufferedPremium.current=result.id;
@@ -573,7 +603,7 @@ useEffect(()=>{
   window.addEventListener("pagehide",hide);window.addEventListener("pageshow",restore);
   return()=>{window.removeEventListener("pagehide",hide);window.removeEventListener("pageshow",restore);};
 },[]);
-const reset=()=>{finishIntent.current=null;paymentLock.current=null;annualQrReadyOrder.current=null;clearLanguageDevice();setLocale("ko");setLanguageReady("idle");faceAgeApproved.current=false;faceConsultationStage.current="";annualWait.current?.abort();clearAnalysisMedia();faceRetryFrame.current=null;setFacePortraitSession(null);photoRequest.current?.abort();if(livePremium){location.assign("/");return;}if(preview){preview.home();return;}if(!PAYMENT_TEST_MODE)setRecoverable(readKioskOrder());setIntro(false);introducedOrder.current=null;readingLock.current=null;welcomed.current=false;reportTiming.current=null;setRelationship("partners");setRecoveryUnlocked(false);clearTimeout(menuTransition.current);menuTransition.current=null;setPaidOrder(null);stopVoice();stopBgm();setScreen("attract");setPaymentError("");setP(null);setResult(null);setDetails(false);setBusy(false);setForm({...blank});setPartner({...blank,gender:"female"});setTarotOrder([]);setSelectedCards([]);setTarotTopic("general");setTarotQuestionId(null);setTarotQrChoice(null);setStoryIndex(null);narratedOrder.current=null;setFailures(0)};
+const reset=()=>{if(openingMuted.current){openingMuted.current=false;setSoundOn(true);}setOpeningIssue(null);setOpeningRetry(null);setVoicePreparedFor(null);voicePreparation.current=null;finishIntent.current=null;paymentLock.current=null;annualQrReadyOrder.current=null;clearLanguageDevice();setLocale("ko");setLanguageReady("idle");faceAgeApproved.current=false;faceConsultationStage.current="";annualWait.current?.abort();clearAnalysisMedia();faceRetryFrame.current=null;setFacePortraitSession(null);photoRequest.current?.abort();if(livePremium){location.assign("/");return;}if(preview){preview.home();return;}if(!PAYMENT_TEST_MODE)setRecoverable(readKioskOrder());setIntro(false);introducedOrder.current=null;readingLock.current=null;welcomed.current=false;reportTiming.current=null;setRelationship("partners");setRecoveryUnlocked(false);clearTimeout(menuTransition.current);menuTransition.current=null;setPaidOrder(null);stopVoice();stopBgm();setScreen("attract");setPaymentError("");setP(null);setResult(null);setDetails(false);setBusy(false);setForm({...blank});setPartner({...blank,gender:"female"});setTarotOrder([]);setSelectedCards([]);setTarotTopic("general");setTarotQuestionId(null);setTarotQrChoice(null);setStoryIndex(null);narratedOrder.current=null;setFailures(0)};
 async function finishSession(keepOrder=false){
   if(finishIntent.current)return;const intent=Symbol("finish");finishIntent.current=intent;
   setFaceAdvisor("");
@@ -1224,8 +1254,15 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
 {intro&&p&&<Suspense fallback={productLoading}><ConsultationOpening kind={p[0]} tarotLive={p[0]==="tarot"&&Boolean(paidOrder?.rehearsalLive||liveTarotVoice)} review={KIOSK_REVIEW||REHEARSAL&&!paidOrder?.rehearsalLive} narration={narration} voice={consultationVoice} onVoiceChange={consultationVoiceAvailable?setSessionVoice:undefined} finish={()=>setIntro(false)}/></Suspense>}
 {!mobileView&&!intro&&!premiumAlreadyPlaying&&["loading","photoIntro","photo"].includes(screen)&&consultationVoiceAvailable&&<button type="button" className="consultation-wait-mute" aria-label={consultationVoice?"음성 끄기":"음성 켜기 (현재 꺼짐)"} onClick={()=>setSessionVoice(!consultationVoice)}>{consultationVoice?"음성 끄기":"음성 켜기"}</button>}
 {!intro&&!mobileView&&bgmOn!==false&&settings.storyMusic!==false&&((screen==="loading"&&["saju","tarot"].includes(p?.[0]))||(screen==="photoReveal"&&["face","palm"].includes(p?.[0])))&&<CommonWaitMusic active volume={musicVolume/.025*.18} duck={duck}/>}
-{!intro&&screen==="loading"&&busy&&!premiumAlreadyPlaying&&p?.[0]!=="annual"&&(p?.[0]==="tarot"?<TarotWaitNote question={tarotReadingTitle} key={paidOrder?.id}/>:<p className="analysis-request-status" role="status">지금 상담을 작성하고 있습니다.</p>)}
-{!intro&&screen==="loading"&&p&&!premiumAlreadyPlaying&&(p[0]==="couple"?<Suspense fallback={productLoading}><CoupleCinema result={reportReadyToPresent?result:null} person={form} partner={partner} enabled={settings.storyEnabled!==false} sound={consultationVoice} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={showReport}/></Suspense>:p[0]==="annual"?<Suspense fallback={productLoading}><AnnualWaiting ready={reportReadyToPresent} allowEarlyPreview={!foreign&&Boolean(paidOrder?.id)&&result?.id===paidOrder.id} result={result} onCancel={cancelAnnualWait} onReady={showReport} music={!foreign&&bgmOn!==false&&settings.storyMusic!==false&&musicVolume>0} volume={Math.min(1,musicVolume/.025*.78)} audioContext={narration.audioContext()} narrationState={narration.state}/></Suspense>:p[0]==="premium"?<Suspense fallback={productLoading}><PremiumCinema ready={reportReadyToPresent} preparedCount={result?.partial?result.report?.sections?.length:undefined} onCancel={cancelAnnualWait} chart={result?.charts?.[0]} person={form} enabled={settings.storyEnabled!==false} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={()=>{if(soundOn&&!voiceAllowed)void loadPremium().then(m=>m.playPremiumCue("reveal"));showReport();}}/></Suspense>:<FortuneStory kind={p[0]} topic={p[0]==="tarot"?tarotTopics[tarotTopic]:undefined} storyIndex={storyIndex} resultReady={reportReadyToPresent} narration={false} volume={voiceVolume} onReady={()=>{stopVoice();stopBgm();showReport();}} />)}
+{blockedOpening&&<Stage className="fortune-report-error" label="PERSONAL READING" title={openingIssue.status==="waiting"?"음성 준비가 길어지고 있어요":"첫 음성을 준비하지 못했어요"} subtitle="풀이가 준비됐습니다. 음성 없이 직접 읽을 수도 있습니다.">
+  <section className="fortune-error-panel" role="alert">
+    {openingIssue.status==="busy"&&<button type="button" className="primary" onClick={()=>{setOpeningIssue(null);setOpeningRetry({owner:result});}}>음성 준비 다시 시도</button>}
+    <button type="button" className="secondary" onClick={()=>{openingMuted.current=true;stopVoice();setSoundOn(false);}}>음성 없이 직접 읽기</button>
+    <button type="button" className="secondary" onClick={reset}>상담 종료</button>
+  </section>
+</Stage>}
+{!blockedOpening&&!intro&&screen==="loading"&&busy&&!premiumAlreadyPlaying&&p?.[0]!=="annual"&&(p?.[0]==="tarot"?<TarotWaitNote question={tarotReadingTitle} key={paidOrder?.id}/>:<p className="analysis-request-status" role="status">지금 상담을 작성하고 있습니다.</p>)}
+{!blockedOpening&&!intro&&screen==="loading"&&p&&!premiumAlreadyPlaying&&(p[0]==="couple"?<Suspense fallback={productLoading}><CoupleCinema result={reportReadyToPresent?result:null} person={form} partner={partner} enabled={settings.storyEnabled!==false} sound={consultationVoice} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={showReport}/></Suspense>:p[0]==="annual"?<Suspense fallback={productLoading}><AnnualWaiting ready={reportReadyToPresent} allowEarlyPreview={!foreign&&Boolean(paidOrder?.id)&&result?.id===paidOrder.id} result={result} onCancel={cancelAnnualWait} onReady={showReport} music={!foreign&&bgmOn!==false&&settings.storyMusic!==false&&musicVolume>0} volume={Math.min(1,musicVolume/.025*.78)} audioContext={narration.audioContext()} narrationState={narration.state}/></Suspense>:p[0]==="premium"?<Suspense fallback={productLoading}><PremiumCinema ready={reportReadyToPresent} preparedCount={result?.partial?result.report?.sections?.length:undefined} onCancel={cancelAnnualWait} chart={result?.charts?.[0]} person={form} enabled={settings.storyEnabled!==false} music={bgmOn!==false&&settings.storyMusic!==false} volume={musicVolume/.025*.18} duck={duck} onReady={()=>{if(soundOn&&!voiceAllowed)void loadPremium().then(m=>m.playPremiumCue("reveal"));showReport();}}/></Suspense>:<FortuneStory kind={p[0]} topic={p[0]==="tarot"?tarotTopics[tarotTopic]:undefined} storyIndex={storyIndex} resultReady={reportReadyToPresent} narration={false} volume={voiceVolume} onReady={()=>{stopVoice();stopBgm();showReport();}} />)}
 {screen==="reportError"&&<Stage className="fortune-report-error" label="PERSONAL READING" title="상담 보고서를 준비하지 못했습니다" subtitle={PAYMENT_TEST_MODE?"테스트 입력 정보는 이 상담에 유지됩니다.":"결제 승인과 입력 정보는 이 상담에 유지됩니다."}>
   <section className="fortune-error-panel" role="alert">
     {paymentError&&<p>{paymentError}</p>}
