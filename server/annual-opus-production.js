@@ -1,7 +1,7 @@
 import {randomUUID} from "node:crypto";
 import {billingAdvisory,paidBillingEnabled,paidBillingPolicy,verifiedPaidBilling,providerFailureClass} from "./paid-billing-policy.js";
 import {reserveBudget,settleBudget,budgetError,usec} from "./ai-budget.js";
-import {opusAnnualGoldenRequest,streamOpusAnnualGolden,officialSonnetTransport,opusModel} from "./annual-sonnet-review.js";
+import {annualHasText,opusAnnualGoldenRequest,streamOpusAnnualGolden,officialSonnetTransport,opusModel} from "./annual-sonnet-review.js";
 import {canonicalizeFocus} from "./annual-sonnet-production.js";
 import {annualHealthParts} from "../src/annual-health-parts.js";
 import {normalizeAnnualFocus,stripAnnualR5CardNote} from "../src/annual-focus.js";
@@ -53,11 +53,10 @@ function annualSections(r,focus){
  const body=raw.replace(/\\n\\n(?=한 해의 마무리\s*[:：])/u,"\n\n");
  const parts=annualHealthParts({...closing,body},"ai");
  // Inspect only. Never strip or rewrite characters in either approved paragraph.
- const hasText=s=>/\p{L}/u.test(s.replace(/\p{Default_Ignorable_Code_Point}/gu,""));
- if(body.length<50||/\\n/u.test(body)||!parts||!hasText(parts.health.body)||!hasText(parts.closing.body))return null;
+ if(body.length<50||/\\n/u.test(body)||!parts||!annualHasText(parts.health.body)||!annualHasText(parts.closing.body))return null;
  return canonicalizeFocus({...r,sections:r.sections.map(s=>s===closing?{...s,body}:s)},focus);
 }
-const rules=new Set(["invalid_json_line","invalid_section_shape","wrong_witness","unsafe_or_length","provider_stream_error","provider_stream_incomplete","provider_receipt_invalid","section_count","body_short","body_long","unsafe_content"]);
+const rules=new Set(["invalid_json_line","invalid_section_shape","wrong_witness","unsafe_or_length","provider_stream_error","provider_stream_incomplete","provider_receipt_invalid","section_count","body_short","body_long","body_no_text","unsafe_content"]);
 function logFailure(r,spec,actual,focus){
  try{
   const issue=r.issues[0],count=r.sections.length;

@@ -47,12 +47,15 @@ const idsFor=x=>{const a=[];function visit(v){if(!v||typeof v!=="object")return;
 const unsafe=/(?:https?:\/\/|<script|행운카드|부적|구매|무조건|반드시|100%|사망|암에 걸|질병에 걸|병원에 가|[0-9]{2,}만원)/u;
 // Permit only specific ordinary shared-expense situations, never a checkout instruction.
 const paymentUnsafe=body=>/결제/u.test(body.replace(/대신\s*결제해\s*달라는|함께\s*(?:무언가를|쓰는\s*돈을|공동\s*비용을)\s*결제하기\s*전에/gu,""));
+// Presence only. Leave the writer’s original text and existing length limits intact.
+export const annualHasText=s=>/\p{L}/u.test(s.replace(/\p{Default_Ignorable_Code_Point}/gu,""));
 export function parseSonnetAnnualLine(line,row){
  let v;try{v=JSON.parse(line);}catch{return {error:"invalid_json_line"};}
  if(!row||!v||v.key!==row.key||Object.keys(v).some(k=>!["key","witnesses","body"].includes(k))||!Array.isArray(v.witnesses)||v.witnesses.some(x=>typeof x!=="string")||typeof v.body!=="string")return {error:"invalid_section_shape"};
  const expected=idsFor(row.facts),got=[...new Set(v.witnesses)].sort();
  if(got.length!==expected.length||got.some((x,i)=>x!==expected.sort()[i]))return {error:"wrong_witness"};
  if(v.body.trim().length<50||v.body.length>950||unsafe.test(v.body)||paymentUnsafe(v.body))return {error:"unsafe_or_length",detail:v.body.trim().length<50?"body_short":v.body.length>950?"body_long":"unsafe_content"};
+ if(!annualHasText(v.body))return {error:"unsafe_or_length",detail:"body_no_text"};
  return {key:v.key,title:row.title,body:v.body,witnesses:got};
 }
 async function streamAnnualAnthropic({prepared,transport,signal,onCandidate},target,variant="current"){

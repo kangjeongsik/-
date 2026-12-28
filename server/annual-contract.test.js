@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {prepareReport} from "./report.js";
-import {opusAnnualGoldenRequest} from "./annual-sonnet-review.js";
+import {opusAnnualGoldenRequest,parseSonnetAnnualLine} from "./annual-sonnet-review.js";
 import {createOpusAnnualReport} from "./annual-opus-production.js";
 const prepared=prepareReport("annual",{person:{birth:"1985-04-17",time:"15:25",gender:"female",calendar:"solar"},annualYear:2027},"2026-12-26","12:00");
 const spec=opusAnnualGoldenRequest(prepared);
@@ -69,3 +69,28 @@ for(const separator of ["\n\n","\\n\\n"]){
   assert.ifError(error);assert.equal(result.sections[8].body.split(original).length,3);
  });
 }
+
+for(const [slot,row] of spec.rows.entries()){
+ for(const [label,token] of [["zero-width","\u200b"],["hangul filler","\u3164"],["ellipsis","…"]]){
+  test(row.key+" rejects "+label+" alone",async t=>{
+   const {result,error,diag}=await run(t,a=>a[slot].body=token.repeat(60));
+   assert.equal(result,undefined);assert.equal(error?.code,"report_evidence_missing");
+   assert.equal(diag?.rule,"body_no_text");assert.equal(diag.field,row.key);
+   assert.equal(error.reportUsage.retries,0);
+  });
+ }
+ test(row.key+" preserves visible text byte for byte at the JSON boundary",()=>{
+  const ids=new Set();JSON.stringify(row.facts,(k,v)=>{if(k==="id")ids.add(v);return v;});
+  for(const body of [text,"Before making a decision, check your plans and leave time for a break.",
+   "이번 주엔 ‘한 가지만’ 먼저 정해 볼까요?\nOne step at a time… \u200b"+text+"\u3164","가".repeat(50),text.repeat(10)]){
+   const line=JSON.stringify({key:row.key,witnesses:[...ids],body});
+   assert.equal(parseSonnetAnnualLine(line,row).body,body);
+  }
+ });
+}
+test("all 21 slots preserve mixed text through normal production assembly",async t=>{
+ const body="일정표\u200b를 먼저 펼쳐 보세요. Try this… "+text;
+ const {result,error,diag}=await run(t,a=>a.forEach(x=>x.body=x.key==="closing"?"건강운: "+body+"\n\n한 해의 마무리: "+body:body+"\n"+text));
+ assert.ifError(error);assert.equal(diag,undefined);assert.equal(result.sections.length,21);
+ for(const x of result.sections)assert.ok(x.body.includes(body),x.key);
+});
