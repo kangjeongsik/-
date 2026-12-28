@@ -66,3 +66,18 @@ test("monthly claims are limited to the actual relationshipTiming, practical exa
    assert.ok(validateCoupleOpus(p,response(p,line)).sections.find(s=>s.key==="recovery").body.endsWith(line));
  }
 });
+
+
+test("ordinary scheduling is not a forecast; lists retain their explicit year",()=>{
+ const p=prepared();
+ for(const line of ["올해 12월과 1월의 월운을 살펴보세요.","8월에 세운 계획을 함께 점검해 보세요.","8월 운동 약속은 미리 정하세요.",
+  "8월 여행이라면 두 분의 일정 조합이 맞는지 살펴보세요.","8월의 여행 계획은 운세와 무관하게 서로 합의하세요.",
+  "내년 1월과 2월에는 월운의 차이가 있어요.","올해 12월과 내년 1월에는 월운의 차이가 있어요."]){
+   assert.ok(validateCoupleOpus(p,response(p,line)).sections.find(s=>s.key==="recovery").body.endsWith(line),line);
+ }
+ for(const line of ["내년 1월과 12월에 월운이 좋아요.","2027년 2월, 12월에 월운이 좋아요.",
+  "8월의 여행은 운세와 무관하지만 두 분의 월운이 좋아요.","8월에는 두 사람의 일지에 합이 들어옵니다.",
+  "8월에 세운이 달라집니다.","8월에는 월운이 좋아요."]){
+  assert.throws(()=>validateCoupleOpus(p,response(p,line)),e=>e.message==="report_unfounded_prediction"&&e.sectionKeys?.includes("recovery"),line);
+ }
+});
