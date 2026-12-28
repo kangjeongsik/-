@@ -11,21 +11,28 @@ test("wire states ordered evidence and body bounds within unchanged budget",()=>
 });
 const text="가까운 사람의 부탁을 들으면 그 자리에서 답하기보다 지금 맡은 일과 약속을 먼저 돌아보세요. 가능한 시간을 확인하세요.";
 const closing="건강운: "+text+"\n\n한 해의 마무리: "+text;
-async function run(t,mutate,stop="end_turn"){
+async function run(t,mutate,stop="end_turn",wire=x=>x){
  const lines=spec.rows.map(({key,facts})=>{
   const ids=new Set();JSON.stringify(facts,(k,v)=>{if(k==="id")ids.add(v);return v;});
   return {key,witnesses:[...ids],body:key==="closing"?closing:text};
  });
  mutate(lines);
  const events=[{type:"message_start",message:{model:spec.wire.model,usage:{input_tokens:10121}}},
- {type:"content_block_delta",delta:{type:"text_delta",text:lines.map(x=>JSON.stringify(x)).join("\n")}},
+ {type:"content_block_delta",delta:{type:"text_delta",text:wire(lines.map(x=>JSON.stringify(x)).join("\n"))}},
  {type:"message_delta",delta:{stop_reason:stop},usage:{output_tokens:6036}},{type:"message_stop"}];
  const warn=t.mock.method(console,"warn",()=>{}),ledger={};let calls=0;
  const generate=()=>createOpusAnnualReport({prepared,transaction:fn=>fn(ledger),policy:{attemptLimit:1,orderId:"fixture",orderLimit:320000,maxInput:32000,maxOutput:7800},
   env:{ANTHROPIC_API_KEY:"fixture",FORTUNE_ANNUAL_OPUS_FUND_LIMIT_USD:"1"},transport:async()=>{calls++;return new Response(events.map(e=>"data: "+JSON.stringify(e)+"\n\n").join(""));}});
  let result,error;try{result=await generate()}catch(e){error=e}
  await assert.rejects(generate,{code:"ai_attempt_limit"});assert.equal(calls,1);
- const diag=warn.mock.calls.find(c=>c.arguments[0]==="[ANNUAL VALIDATION]")?.arguments[1];
+ const record=warn.mock.calls.find(c=>c.arguments[0]==="[ANNUAL VALIDATION]")?.arguments[1];
+ const diag=record&&JSON.parse(record);
+ if(error){
+  assert.ok(diag);
+  assert.deepEqual(error.areaFailures,[{area:diag.field??"annual",code:diag.rule,...diag}]);
+  assert.equal(error.reportUsage.areaFailures,undefined);
+  assert.ok(!record.includes("private_value")&&!record.includes(text)&&!record.includes("\n"));
+ }
  return {result,error,diag};
 }
 for(const separator of ["\n\n","\\n\\n"]){
@@ -50,6 +57,7 @@ for(const [rule,change,month,stop] of [
  ["provider_receipt_invalid",()=>{},null,"private_value"]
 ])test(rule+" "+(month||stop||"")+" reject",async t=>{
  const {error,diag,result}=await run(t,change,stop);assert.equal(result,undefined);assert.equal(error?.code,"report_evidence_missing");
+ if(rule==="closing_format")assert.equal(diag.part,"paragraph_format");
  assert.equal(diag?.rule,rule);assert.equal(diag.month,month??null);
  assert.equal(diag.stop,stop==="private_value"?"other":stop??"end_turn");
  assert.ok(!JSON.stringify(diag).includes("private_value")&&!JSON.stringify(diag).includes(text));
@@ -60,7 +68,7 @@ for(const separator of ["\n\n","\\n\\n"]){
  for(const [tag,paragraph] of [["zero-width","\u200b"],["filler","\u3164"],["punctuation","…"]]){
   for(const field of ["health","closing"])test(tag+" "+field+" "+JSON.stringify(separator),async t=>{
    const {result,error,diag}=await run(t,a=>a[8].body="건강운: "+(field==="health"?paragraph:text)+separator+"한 해의 마무리: "+(field==="closing"?paragraph:text));
-   assert.equal(result,undefined);assert.equal(error.code,"report_evidence_missing");assert.equal(diag.rule,"closing_format");
+   assert.equal(result,undefined);assert.equal(error.code,"report_evidence_missing");assert.equal(diag.rule,"closing_format");assert.equal(diag.part,field+"_empty");
   });
  }
  test("preserve visible text "+JSON.stringify(separator),async t=>{
@@ -93,4 +101,35 @@ test("all 21 slots preserve mixed text through normal production assembly",async
  const {result,error,diag}=await run(t,a=>a.forEach(x=>x.body=x.key==="closing"?"건강운: "+body+"\n\n한 해의 마무리: "+body:body+"\n"+text));
  assert.ifError(error);assert.equal(diag,undefined);assert.equal(result.sections.length,21);
  for(const x of result.sections)assert.ok(x.body.includes(body),x.key);
+});
+
+for(const [part,mutate] of [
+ ["body",a=>delete a[9].body],["extra",a=>a[9].private_value=true],
+ ["key",a=>a.splice(9,1)],["witnesses",a=>delete a[9].witnesses],
+ ["row",a=>a[9]=null]
+])test("REPORT expected slot and rejected part "+part,async t=>{
+ const {diag}=await run(t,mutate);
+ assert.equal(diag.line,10);assert.equal(diag.field,"month1");assert.equal(diag.part,part);
+ assert.equal(diag.count,part==="key"?9:20);assert.equal(diag.lines,part==="key"?20:21);
+});
+test("REPORT witness counts only, no guessed repair",async t=>{
+ const {diag}=await run(t,a=>a[11].witnesses=["private_value"]);
+ assert.ok(diag.missing>0);assert.equal(diag.unexpected,1);assert.equal(diag.month,3);
+});
+test("REPORT distinguish extra line from missing last slot",async t=>{
+ const {diag}=await run(t,a=>a.push(a[20]));
+ assert.equal(diag.field,null);assert.equal(diag.line,22);assert.equal(diag.lines,22);
+});
+test("REPORT stop even below output cap",async t=>{
+ const {diag}=await run(t,()=>{},"max_tokens");
+ assert.equal(diag.part,"stop");assert.equal(diag.stop,"max_tokens");assert.ok(diag.output<diag.cap);
+});
+
+test("REPORT malformed JSON at slot, no payload leaked",async t=>{
+ const {diag}=await run(t,()=>{},"end_turn",s=>s.replace(/^.+/,"private_value"));
+ assert.equal(diag.rule,"invalid_json_line");assert.equal(diag.field,"summary");assert.equal(diag.line,1);
+});
+test("REPORT provider stop and first bad row coexist",async t=>{
+ const {diag}=await run(t,a=>delete a[5].body,"max_tokens");
+ assert.equal(diag.field,"wealth");assert.equal(diag.part,"body");assert.equal(diag.stop,"max_tokens");
 });
