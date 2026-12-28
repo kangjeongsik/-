@@ -370,26 +370,47 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
       sceneHash(JSON.stringify([order.id,result.type,hash]))
     ]);
     const slot="opening-order-v1:"+scope,clip="opening-v1:"+key;
-    const claim=()=>{
-      const prior=localStorage.getItem(slot),last=openingReceipt.current;
-      const verified=last?.key===prior&&sceneCache.current.get(last.hash)===last.blob;
-      if(signal.aborted||(prior!==null&&!verified)||localStorage.getItem(clip)!==null)
+    if(!globalThis.navigator?.locks)throw Error("bomisori_uncertain");
+    const owner="pending:"+crypto.randomUUID();
+    let prior;
+    // Only this invocation, before send(), can undo its own reservation.
+    const releaseUnsent=()=>{
+      const current=localStorage.getItem(slot),marker=localStorage.getItem(clip);
+      if((current!==owner&&current!==prior)||(marker!==null&&marker!==owner))
         throw Error("bomisori_uncertain");
-      localStorage.setItem(clip,"1");
-      localStorage.setItem(slot,"pending");
+      if(marker===owner)localStorage.removeItem(clip);
+      if(current===owner){
+        if(prior===null)localStorage.removeItem(slot);
+        else localStorage.setItem(slot,prior);
+      }
+      throw Object.assign(Error("bomisori_unsent"),{busyBeforeReservation:true});
     };
-    if(globalThis.navigator?.locks)await navigator.locks.request(slot,{ifAvailable:true},lock=>{
+    await navigator.locks.request(slot,{ifAvailable:true},lock=>{
       if(!lock)throw Error("bomisori_uncertain");
-      claim();
+      prior=localStorage.getItem(slot);
+      const last=openingReceipt.current;
+      const verified=last?.key===prior&&sceneCache.current.get(last.hash)===last.blob;
+      if((prior!==null&&!verified)||localStorage.getItem(clip)!==null)
+        throw Error("bomisori_uncertain");
+      if(signal.aborted)releaseUnsent();
+      try{
+        localStorage.setItem(clip,owner);
+        localStorage.setItem(slot,owner);
+      }catch{releaseUnsent();}
     });
-    else throw Error("bomisori_uncertain");
-    if(signal.aborted)throw Error("bomisori_cancelled");
+    if(signal.aborted){
+      await navigator.locks.request(slot,{ifAvailable:true},lock=>{
+        if(!lock)throw Error("bomisori_uncertain");
+        releaseUnsent();
+      });
+      throw Error("bomisori_cancelled");
+    }
     const blob=await send();
     if(signal.aborted||!await playableOpening(blob)||signal.aborted||sceneCache.current.get(hash)!==blob)
       throw Error("bomisori_unavailable");
     // If storage is unavailable, preserve playable audio and leave the guard closed.
     openingReceipt.current={key,hash,blob};
-    try{localStorage.setItem(slot,key);}catch{}
+    try{if(localStorage.getItem(slot)===owner&&localStorage.getItem(clip)===owner)localStorage.setItem(slot,key);}catch{}
     return blob;
   }
   function loadPreparedScene(hash,diag,opening=false){
@@ -400,13 +421,13 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
     if(inFlight)return inFlight.promise;
     const controller=new AbortController(),entry={controller,promise:null};
     const guarded=opening&&["annual","premium"].includes(result.type);
-    const send=()=>fetchScene(hash,controller.signal,diag);
+    const send=()=>{entry.sent=true;return fetchScene(hash,controller.signal,diag);};
     entry.guarded=guarded;
     const previous=guarded&&Array.from(sceneLoads.current.values()).filter(item=>item.guarded).at(-1);
     entry.promise=(guarded?guardedOpening(hash,controller.signal,send,previous):send()).catch(error=>{
       diag?.(error?.busyBeforeReservation?"busy":error?.name==="TimeoutError"?"timeout":error?.name==="AbortError"?"aborted":"fetch-failure");
       // Preserve uncertain failures across prefetch, resume and rerenders. Never auto-charge again.
-      if((guarded||result.type==="tarot")&&!controller.signal.aborted&&sceneLoads.current.get(hash)===entry)tarotErrors.current.set(hash,error);
+      if(((guarded&&entry.sent)||result.type==="tarot")&&!controller.signal.aborted&&sceneLoads.current.get(hash)===entry)tarotErrors.current.set(hash,error);
       throw error;
     }).finally(()=>{
       if(sceneLoads.current.get(hash)===entry)sceneLoads.current.delete(hash);
