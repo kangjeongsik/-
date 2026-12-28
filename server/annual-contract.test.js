@@ -55,3 +55,17 @@ for(const [rule,change,month,stop] of [
  assert.ok(!JSON.stringify(diag).includes("private_value")&&!JSON.stringify(diag).includes(text));
  assert.equal(error.reportUsage.output,6036);assert.equal(error.reportUsage.retries,0);
 });
+
+for(const separator of ["\n\n","\\n\\n"]){
+ for(const [tag,paragraph] of [["zero-width","\u200b"],["filler","\u3164"],["punctuation","…"]]){
+  for(const field of ["health","closing"])test(tag+" "+field+" "+JSON.stringify(separator),async t=>{
+   const {result,error,diag}=await run(t,a=>a[8].body="건강운: "+(field==="health"?paragraph:text)+separator+"한 해의 마무리: "+(field==="closing"?paragraph:text));
+   assert.equal(result,undefined);assert.equal(error.code,"report_evidence_missing");assert.equal(diag.rule,"closing_format");
+  });
+ }
+ test("preserve visible text "+JSON.stringify(separator),async t=>{
+  const original="가능한\u200b 시간을 확인하세요. "+text;
+  const {result,error}=await run(t,a=>a[8].body="건강운: "+original+separator+"한 해의 마무리: "+original);
+  assert.ifError(error);assert.equal(result.sections[8].body.split(original).length,3);
+ });
+}

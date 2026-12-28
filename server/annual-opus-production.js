@@ -51,7 +51,10 @@ function annualSections(r,focus){
  if(!closing)return null;
  const raw=stripAnnualR5CardNote(closing.body);
  const body=raw.replace(/\\n\\n(?=한 해의 마무리\s*[:：])/u,"\n\n");
- if(body.length<50||/\\n/u.test(body)||!annualHealthParts({...closing,body},"ai"))return null;
+ const parts=annualHealthParts({...closing,body},"ai");
+ // Inspect only. Never strip or rewrite characters in either approved paragraph.
+ const hasText=s=>/\p{L}/u.test(s.replace(/\p{Default_Ignorable_Code_Point}/gu,""));
+ if(body.length<50||/\\n/u.test(body)||!parts||!hasText(parts.health.body)||!hasText(parts.closing.body))return null;
  return canonicalizeFocus({...r,sections:r.sections.map(s=>s===closing?{...s,body}:s)},focus);
 }
 const rules=new Set(["invalid_json_line","invalid_section_shape","wrong_witness","unsafe_or_length","provider_stream_error","provider_stream_incomplete","provider_receipt_invalid","section_count","body_short","body_long","unsafe_content"]);
