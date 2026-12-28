@@ -436,12 +436,15 @@ export function useResultNarration({order,result,premium,sceneVoice=false,prefer
       scriptHash=await sceneHash(text);
       if(id!==token.current)return;
       const plan=annualCaptionPlan.current;
-      let blob=(plan?.token===id&&plan.blob)||sceneCache.current.get(scriptHash);
-      // Never reopen synthesis for an invalidated first clip between release and play.
-      if(verifiedOpening.current?.hash===scriptHash&&!verifiedOpening.current.valid()&&plan?.blob!==verifiedOpening.current.blob){
+      const resumeBlob=plan?.token===id?plan.blob:null;
+      const opening=verifiedOpening.current;
+      // Only the current playback may retain the exact verified clip after cache loss.
+      if(opening?.hash===scriptHash&&resumeBlob!==opening.blob&&!opening.valid()){
         setState("unavailable");return;
       }
-      if(blob)diag?.(plan?.blob===blob?"resume-hit":"cache-hit");
+      const retained=opening?.hash===scriptHash&&resumeBlob!==opening.blob?null:resumeBlob;
+      let blob=retained||sceneCache.current.get(scriptHash);
+      if(blob)diag?.(retained?"resume-hit":"cache-hit");
       if(!blob){
         if(readyOnly&&!keepVoice){setFallback(true);localSpeech(id,text);return;}
         // Reuse a prepared clip, or wait for that same bounded in-flight synthesis.
