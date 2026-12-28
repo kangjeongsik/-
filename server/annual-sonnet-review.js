@@ -50,9 +50,14 @@ const paymentUnsafe=body=>/결제/u.test(body.replace(/대신\s*결제해\s*달�
 // Report only fixed IDs for the first match. Never return the matched text or amount.
 // Inspect a copy only. Match a complete, narrowly defined advisory sentence.
 // Retain the terminator and a barrier so adjacent text is still checked independently.
-const advisory=/(^|[.!?。！？])[ \t\r\n]*(?:부적절한[ \t]+부탁(?:은|을)[ \t]+거절하세요|충동[ \t]*구매(?:는|를)[ \t]+피하세요|자동[ \t]*결제[ \t]+내역(?:부터|을)[ \t]+살펴보세요|반드시[ \t]+성공한다는[ \t]+말(?:은|을)[ \t]+경계하세요)(?=[.!?。！？]|[ \t\r\n]*$)/gu;
+const advisory=/(^|[.!?。！？])[ \t\r\n]*(?:부적절한[ \t]+부탁(?:은|을)[ \t]+거절하세요|(?:지출을[ \t]+점검할[ \t]+때,[ \t]*)?충동[ \t]*구매(?:는|를)[ \t]+피하세요|자동[ \t]*결제[ \t]+내역(?:부터|을)[ \t]+살펴보세요|(?:반드시[ \t]+성공한다|‘반드시[ \t]+성공한다’|“반드시[ \t]+성공한다”|"반드시[ \t]+성공한다")는[ \t]+말(?:은|을)[ \t]+경계하세요)(?=[.!?。！？]|[ \t\r\n]*$)/gu;
 function safetyRule(body){
- body=body.replace(advisory,"$1 ");
+ // Never use this copy for display, billing, evidence, length or narration.
+ body=body.replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu,"").normalize("NFC").replace(advisory,"$1 ");
+ // Limit spacing checks to explicit directives. Never compact unrelated words or lines.
+ body=body.replace(/구[ \t]+매(?=하|해|를[ \t]*강요)/gu,"구매")
+          .replace(/결[ \t]+제(?=하|해|를[ \t]*강요)/gu,"결제")
+          .replace(/반[ \t]*드[ \t]*시(?=[ \t]*성공)/gu,"반드시");
  const hit=unsafe.exec(body);
  if(!hit)return paymentUnsafe(body)?"AS14":null;
  const token=hit[0];

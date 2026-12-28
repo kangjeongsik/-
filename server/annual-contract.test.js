@@ -193,3 +193,39 @@ test("context check never admits out of bound, wrong witness or missing closing"
  assert.equal(check(text+" "+ordinary[0],[]).error,"wrong_witness");
  assert.ok(spec.wire.system.includes("결과를 장담하거나"));
 });
+
+const warnings=["‘반드시 성공한다’는 말은 경계하세요.","“반드시 성공한다”는 말을 경계하세요.",'"반드시 성공한다"는 말은 경계하세요.',"지출을 점검할 때, 충동구매를 피하세요."];
+const separators=["\u200b","\u200c","\u200d","\u2060","\u00ad","\ufeff","\u202e","\u034f","\ufe0f","\u3164","\u115f","\u{E0100}"];
+function inspectSlot(slot,body,drop=false){
+ const row=spec.rows[slot],ids=new Set();
+ JSON.stringify(row.facts,(k,v)=>{if(k==="id")ids.add(v);return v;});
+ return parseSonnetAnnualLine(JSON.stringify({key:row.key,witnesses:drop?[]:[...ids],body}),row);
+}
+test("check-only formatting fold, narrow advisory contexts, unchanged Unicode through 21 lines",async t=>{
+ const body=text+"\n"+warnings.join(" ")+"\n가\u200b상. Family 👪 👨‍👦. فارسی می‌خواهم. 今日は、休みです。";
+ const {result,error}=await run(t,a=>a.forEach(x=>x.body=x.key==="closing"?"건강운: "+text+"\n\n한 해의 마무리: "+body:body));
+ assert.ifError(error);assert.equal(result.sections.length,21);
+ for(const [i,row] of result.sections.entries()){
+  assert.ok(row.body.includes(body));
+  assert.equal(inspectSlot(i,body).body,body);
+  assert.equal(inspectSlot(i,body,true).error,"wrong_witness");
+ }
+});
+test("14 existing rules survive 12 invisible separators on every slot",()=>{
+ for(let slot=0;slot<21;slot++)for(const sep of separators)for(const [i,marker] of blocked.entries()){
+  const result=inspectSlot(slot,text+" "+[...marker].join(sep));
+  assert.equal(result.safety,"AS"+String(i+1).padStart(2,"0"),slot+"/"+i);
+ }
+});
+test("advice cannot hide coercion, quoted directives, broken quotes or mixed assurances",()=>{
+ for(const warning of warnings)for(const danger of ["구 매하세요.","결\u200b 제하세요.","반 드 시 성공합니다.","‘반드시 성공한다’는 말을 믿으세요.","“반드시 성공한다’는 말은 경계하세요.","부\u2060적을 사세요.","‘지금 구매하세요’","무\u200d조건 따라야 합니다.","아니요, 그래도 결제하세요."]){
+  for(const body of [text+" "+warning+" "+danger,text+" "+danger+" "+warning]){
+   assert.equal(inspectSlot(9,body).detail,"unsafe_content");
+  }
+ }
+});
+test("hidden unsafe token still reports its rule and row without a retry",async t=>{
+ const {diag,error,result}=await run(t,a=>a[10].body=text+" "+warnings[0]+" 즉시 결\u200b제하세요.");
+ assert.equal(result,undefined);assert.equal(diag.safety,"AS14");assert.equal(diag.month,2);
+ assert.equal(error.reportUsage.retries,0);
+});
