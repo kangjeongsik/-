@@ -34,11 +34,11 @@ test("couple and annual keep existing section counts and current timing evidence
  const couple=prepareReport("couple",{person,partner,relationship:"friends"},when);
  assert.equal(Object.keys(couple.labels).length,15);
  assert.equal(couple.evidence.relationshipType,"친구");
- assert.match(editorialInstructions(couple),/친구·썸·연인·부부 선택/u);
+ assert.match(editorialInstructions(couple),/친구는 우정·거리·신뢰만.*썸은 호감 표현.*연인은 관계의 안정.*부부는 오래 쌓인 정서와 공동 결정/u);
  const annual=prepareReport("annual",{person,annualYear:2027},when);
  assert.equal(Object.keys(annual.labels).length,21);
  assert.equal(annual.evidence.annualYear,2027);
- assert.match(editorialInstructions(annual),/월별 원문이 뒷받침/u);
+ assert.match(editorialInstructions(annual),/월별 원문을 뒷받침하는 계산 근거를 먼저 확인/u);
 });
 test("compact premium receives the same plain, occupation-aware guideline",()=>{
  const report=prepareReport("premium",{person},when);

@@ -13,7 +13,7 @@ const timing=verifiedBomisoriAlignment(raw,'기억');
 const cue='film:premium:past-0';
 const plan={token:1,cue,product:'premium',page:0,offset:0,script:'기억',length:2,total:2,timing,blob:{}};
 const helper=extract('function premiumSpeechAt(','export function useResultNarration');
-const onset=vm.runInNewContext('('+helper+')',{alignedCharPosition});
+const onset=vm.runInNewContext(helper+'\npremiumSpeechAt',{alignedCharPosition});
 const pcm=new Float32Array(48000);pcm.fill(.12,35200);
 const decoded=audibleStart({length:pcm.length,numberOfChannels:1,sampleRate:16000,getChannelData:()=>pcm});
 test('real 2.2s leading synthetic PCM exceeds prefix but exact alignment survives',()=>{
