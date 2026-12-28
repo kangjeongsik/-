@@ -1,6 +1,6 @@
 import {consultationScenes,sceneNarrationText} from "./consultation-scenes.js";
 import {annualTheaterProgram,annualHighlightTimeline,annualCinematicSpeech} from "./annual-theater.js";
-import {premiumOpeningReady} from "./premium-chapter-state.js";
+import {premiumOpeningReady,premiumJourneyReady} from "./premium-chapter-state.js";
 import {tarotNarrationText} from "./tarot-voice.js";
 
 // Prepare the first scripts actually used by the player, not a separate preview.
@@ -28,7 +28,7 @@ export const premiumOpeningCoverageMs=35000;
 export const consultationPreludeMs=28000;
 export const premiumPreludeMs=30000;
 export const consultationPreludeDuration=(kind,live)=>live?(kind==="annual"?0:kind==="premium"?premiumPreludeMs:consultationPreludeMs):0;
-export const canReleasePremiumOpening=(result,preludeDone,voiceReady)=>Boolean(preludeDone&&voiceReady&&canStartPremiumOpening(result));
+export const canReleasePremiumOpening=(result,preludeDone,voiceReady)=>Boolean(preludeDone&&voiceReady&&!result?.partial&&!result?.failed&&result?.report?.mode==="ai"&&premiumJourneyReady(result));
 
 // Count only contiguous, validated narration before an interactive fork. Use
 // a deliberately quick speech rate, conservative cinematic footage, no choice time.
