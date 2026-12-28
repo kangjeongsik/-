@@ -29,6 +29,8 @@ export function usec(text){
   return positive(unit)?unit:null;
 }
 
+// Internal capability only. Never supplied by JSON or stored in the ledger.
+export const staffScopeCheck=Symbol("staffScopeCheck");
 export function reserveBudget(ledger,policy){
   const {id,orderId,scope,amount,orderLimit,scopeLimit,attemptLimit}=policy,advisory=billingAdvisory(policy);
   if(!ledgerShape(ledger)||typeof id!=="string"||!id||typeof orderId!=="string"||!orderId||[id,orderId,scope].some(x=>["__proto__","constructor","prototype"].includes(x)))throw budgetError("ai_budget_unconfigured");
@@ -39,13 +41,15 @@ export function reserveBudget(ledger,policy){
   const batch=scope?ledger.scopes[scope]??{used:0}:null;
   if(!record(order)||batch&&!record(batch)||!Number.isSafeInteger(order.used)||order.used<0||!Number.isSafeInteger(order.attempts)||order.attempts<0||!Number.isSafeInteger(order.used+amount)||batch&&(!Number.isSafeInteger(batch.used)||batch.used<0||!Number.isSafeInteger(batch.used+amount)))throw budgetError("ai_budget_unconfigured");
   const overOrder=positive(orderLimit)&&order.used+amount>orderLimit,overScope=Boolean(batch&&positive(scopeLimit)&&batch.used+amount>scopeLimit);
-  if(!advisory&&(overOrder||overScope))throw budgetError("ai_budget_exceeded");
+  const staffWarning=!advisory&&!overOrder&&overScope&&policy[staffScopeCheck]?.(ledger,policy)===true;
+  if(!advisory&&(overOrder||(overScope&&!staffWarning)))throw budgetError("ai_budget_exceeded");
   if(order.attempts>=attemptLimit)throw budgetError("ai_attempt_limit");
   if(advisory&&Object.values(ledger.entries).some(e=>e?.orderId===orderId&&e.status==="uncertain"))throw budgetError("ai_attempt_uncertain");
   if(Object.hasOwn(ledger.entries,id))throw budgetError("ai_budget_reservation_conflict");
   ledger.orders[orderId]={used:order.used+amount,attempts:order.attempts+1};
   if(batch)ledger.scopes[scope]={used:batch.used+amount};
   ledger.entries[id]={orderId,scope,amount,status:"reserved",...(advisory?{billingPolicy:policy.billingPolicy,targetWarning:{order:overOrder,scope:overScope}}:{})};
+  if(staffWarning)ledger.entries[id].staffScopeWarning={limit:scopeLimit,projected:batch.used+amount};
   return id;
 }
 

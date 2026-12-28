@@ -42,7 +42,7 @@ import {staffFaceBomiConfig,staffFaceRecordingVoiceCap} from "./staff-face-bomi.
 import {singleOpusFaceRecordingRequested,singleOpusFaceRecordingReady,singleOpusFaceCampaign,singleOpusBomiCampaign,mergeRecordingLedger,recordingLedgerStatus} from "./staff-face-opus-recording.js";
 import {createFaceVoiceService,sendFaceVoiceError} from "./face-voice.js";
 import {createBomisoriVoice,staffBomisoriPlan} from "./bomisori-voice.js";
-import {staffRecordingPolicy,staffRecordingPolicyReady} from "./staff-recording-policy.js";
+import {staffRecordingPolicy,staffRecordingPolicyReady,staffTextReservation} from "./staff-recording-policy.js";
 import {allFiveOpusRequired,requiresOpusNewReceipt,newOpusSnapshotReady} from "./all-opus-required.js";
 import {paidBillingEnabled,paidBillingPolicy,verifiedPaidBilling,prospectivePaidBilling} from "./paid-billing-policy.js";
 import {faceAdvisorId} from "../src/face-advisors.js";
@@ -1537,7 +1537,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     if(staffModelValidation&&(opusTarot||opusCouple||opusPremium||opusAnnual||sonnetAnnual)){
      const bounded=staffRecordingPolicy(base,reportSettings.aiBudgetByProduct?.[kind],kind,selected);
      if(!staffRecordingPolicyReady(bounded,kind,selected))throw budgetError("ai_budget_unconfigured");
-     return bounded;
+     return staffTextReservation(bounded,kind,selected,testRow);
     }
     return liveTarot&&!opusTarot?tarotReceiptLimits(base,{paid:Boolean(sale)}):base;};
   const provider=mode==="live"&&!opusAnnual&&!sonnetAnnual&&!opusPremium&&!opusCouple&&!opusTarot?guardedProvider(ai,budget,scopedLocale?foreignQaReadingPolicy(standardPolicy(),foreignQa,kind):standardPolicy()):null;
