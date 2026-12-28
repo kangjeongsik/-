@@ -19,11 +19,11 @@ const role={
   monthly:"12개월의 방향과 계산으로 뽑은 달을 구분한다. 제공된 달을 빠짐없이 쓰되 같은 행동을 여러 달에 반복하지 않는다.",
   closing:"앞에서 한 말을 정리해 늘이지 않는다. 이 사람에게 의미가 있는 구체적인 질문 한 가지로 자연스럽게 마무리한다."
 };
-export function premiumSpokenGuidance(keys){
+export function premiumSpokenGuidance(keys,targets=premiumSpokenTargets){
   const active=keys.filter(key=>Object.hasOwn(premiumSpokenTargets,key));
   if(!active.length)return "";
   return "\n["+premiumSpokenFlowVersion+": 아래에 적힌 항목에만 적용]\n"+
     "기존 JSON 구조, 날짜 표시, 화면과 음성용 첫 문장, 근거·안전 규칙은 유지한다. 아래 항목의 기존 분량 지시만 이 목표가 대신한다. 직업(career)은 아래 문체·축약 규칙의 적용 대상이 아니며, 기존에 승인한 직업 전용 풀이·분량을 그대로 따른다.\n"+
     "먼저 이 사람에게 해당하는 풀이를 짧고 분명하게 말하고, 해당하는 계산 근거가 현실에서 어떤 모습으로 드러나는지 이어서 설명한다. 상황이나 제안은 이해를 돕는 경우에만 ‘가령’, ‘만약’, ‘그럴 때’처럼 문장 속에 자연스럽게 잇는다. ‘예시:’, ‘모범 답변:’, ‘모범 정답:’ 같은 라벨은 쓰지 않는다. 같은 성향이나 결론을 다른 말로 늘이지 않고, 장마다 새로운 발견을 하나 남긴다. 실제 인물 정보나 검토 사례의 생년월일·오행·연도를 가져오지 않는다.\n"+
-    active.map(key=>key+" · 표시 본문과 필요한 세부 내용을 합쳐 약 "+premiumSpokenTargets[key]+"자 · "+role[key]).join("\n");
+    active.map(key=>key+" · 표시 본문과 필요한 세부 내용을 합쳐 약 "+targets[key]+"자 · "+role[key]).join("\n");
 }

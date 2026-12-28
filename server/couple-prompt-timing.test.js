@@ -50,3 +50,19 @@ test("the original evidence guard still rejects unsupported exact days, numeric 
   assert.throws(()=>validateCoupleOpus(p,response(p,phrase)),e=>e.message==="report_unfounded_prediction",phrase);
  }
 });
+
+test("monthly claims are limited to the actual relationshipTiming, practical examples remain intact",()=>{
+ const p=prepared();
+ assert.deepEqual(p.evidence.relationshipTiming.map(x=>x.month),["2026년 12월","2027년 1월","2027년 2월"]);
+ assert.match(coupleOpusRequest(p).request.system,/relationshipTiming에 없는 연월/);
+ for(const line of ["2039년 8월에는 두 분의 월운에서 충이 보입니다.","2039년 1월에는 월운이 좋아요.",
+   "2027년 3월에는 두 사람의 일지에 합이 보입니다.","2039-08 월운을 봅니다.","8월에는 연애운이 달라집니다.",
+   "내년 12월에는 세운을 살펴볼게요.","2027년 1월부터 3월까지 월운이 좋아요."]){
+   assert.throws(()=>validateCoupleOpus(p,response(p,line)),e=>e.message==="report_unfounded_prediction"&&e.sectionKeys?.includes("recovery"),line);
+ }
+ for(const line of ["2026년 12월부터 1월까지의 월운을 살펴볼게요.","내년 2월의 월운을 함께 짚어 봐요.",
+  "올해 12월과 2027년 1월에는 월운의 차이가 있어요.","8월 휴가 계획은 서로 먼저 정해 보세요.",
+  "석 달 동안 주말에 걸어 보세요. 20분 뒤 저녁 8시에 통화해 보세요.","2039년 8월까지의 장기 저축 계획을 예로 들어 보죠."]){
+   assert.ok(validateCoupleOpus(p,response(p,line)).sections.find(s=>s.key==="recovery").body.endsWith(line));
+ }
+});

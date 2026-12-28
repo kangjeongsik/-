@@ -185,3 +185,15 @@ test("when the script is unusable, this photo's validated observations stage bef
   assert.strictEqual(facePlaybackForReport({mode:"ai",faceConsultationStatus:status,consultation:plan}),plan);
   assert.equal(recoverFaceConsultation({},[{key:"chin",visibility:"limited",observation:source.chin}]),null);
 });
+
+test("18 verified scenes with repeated openings stay playable and warn with counts only",async t=>{
+ const {warnRepetition}=await import("./reading-repetition.js");
+ const draft=verifiedFixture(),before=structuredClone(draft);
+ const verified=assembleFaceConsultation(draft,directSections,"adult");
+ assert.equal(verified.plan.scenes.length,18);
+ const warn=t.mock.method(console,"warn",()=>{});
+ warnRepetition("face",verified.plan.scenes.map(s=>s.text));
+ assert.deepEqual(warn.mock.calls.map(c=>c.arguments),[["[reading repetition]","face",{body:0,sentence:15,opening:15}]]);
+ assert.deepEqual(draft,before);
+ assert.deepEqual(verified.plan.scenes.map(s=>s.text),draft.chapters.flatMap(ch=>ch.scenes.map(s=>s.text)));
+});

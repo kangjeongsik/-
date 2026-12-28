@@ -314,7 +314,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const [panelId,setPanelId]=useState(null);
   useEffect(()=>{
     if(!stageFirstLayout||!firstId)return;
-    const panel=scenePresentation(filmRoot.current,".film-caption-band",undefined,undefined,false,tarotFirstLayout?narration.firstTrace:null);
+    const panel=scenePresentation(filmRoot.current,".film-caption-band",undefined,undefined,false,tarotFirstLayout?narration.firstTrace:null,tarotFirstLayout);
     let active=true;
     panel.ready.then(ok=>{if(active&&ok&&panel.valid())setPanelId(firstId)});
     return ()=>{active=false;panel.cancel()};

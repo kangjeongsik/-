@@ -1,3 +1,4 @@
+import {warnRepetition} from "./reading-repetition.js";
 import {mirrorReading} from "./face-mirror-reading.js";
 import {faceAdvisorId} from "../src/face-advisors.js";
 import {assembleFaceConsultation,faceConsultationOutputLimit,recoverFaceConsultation} from "./face-ai-consultation.js";
@@ -176,6 +177,7 @@ export async function createRecoveredFaceReport(ai,model,kind,input,rates,signal
       }else if(story){const consultation=assemblePhotoStory(kind,parsed.consultation,report.sections);
         if(!consultation)throw Error("photo_story_invalid");
         report.consultation=consultation;}
+      if(faceScript&&report.consultation?.scenes)warnRepetition("face",report.consultation.scenes.map(s=>s.text));
       return {report:{...report,usage},...(palm&&locatablePalm?
         {sessionPalmTraces:palmLineEvidence(parsed.linePoints,report.sections,{percent:true})}:{})};}
     catch(error){

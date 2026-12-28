@@ -19,10 +19,20 @@ test("Unavailable audio leaves reading time and stuck audio has a bounded exit",
   assert(!finished("playing",limit-1));
   assert(finished("playing",limit));
 });
-test("Film waits for audio only while Couple narration is enabled on a timed scene",()=>{
+test("Couple film waits for this cue to finish and its actual caption to settle",async()=>{
+  const {filmVoiceGate}=await import("../src/film-voice-lifecycle.js");
+  const voiceCue="film:couple:summary-0";
+  const gate=overrides=>filmVoiceGate({expectsVoice:true,voiceCue,sceneId:voiceCue,enabled:true,state:"playing",...overrides});
+  assert.equal(gate({}).speaking,true);
+  assert.equal(gate({finishedCue:"film:couple:previous"}).finished,false);
+  assert.equal(gate({state:"unavailable"}).failed,true);
+  assert.equal(gate({state:"unavailable"}).finished,false);
+  assert.equal(gate({enabled:false}).finished,false);
+  assert.equal(gate({finishedCue:voiceCue}).finished,true);
   const film=readFileSync(new URL("../src/consultation-film.jsx",import.meta.url),"utf8");
-  assert.match(film,/const narratedCouple=result.type==="couple"&&Boolean\(voice&&script&&narration.enabled&&isTimedFilmScene\(scene\)\)/u);
-  assert.match(film,/const finishedReading=narratedCouple\?coupleReadingFinished/u);
+  assert.ok(film.includes("finished:voiceFinished")&&film.includes("=filmVoiceGate({"));
+  assert.ok(film.includes("const finishedReading=(expectsVoice?voiceFinished:elapsed>=duration)&&(!captionActive||captionSettled?.cue===voiceCue"));
+  assert.ok(film.includes("captionSettled?.script===script"));
 });
 test("Couple uses the same normalized phrase as the authenticated voice endpoint",()=>{
   const film=readFileSync(new URL("../src/consultation-film.jsx",import.meta.url),"utf8");

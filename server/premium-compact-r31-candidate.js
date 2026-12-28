@@ -110,7 +110,7 @@ export function premiumFocus(prepared){
 const record=properties=>({type:"object",properties,required:Object.keys(properties),additionalProperties:false});
 const string={type:"string"};
 
-export function compactRequest(prepared,group,focus){
+export function compactRequest(prepared,group,focus,targets=premiumSpokenTargets){
   const {timing,charts,...evidence}=prepared.evidence;
   // Role-sized input: timing windows are already selected below; never send all luck periods twice.
   const natalCharts=charts.map(({luck,...chart})=>chart);
@@ -130,7 +130,7 @@ export function compactRequest(prepared,group,focus){
   })))});
   const spoken=prepared.premiumSpokenFlow===premiumSpokenFlowVersion&&group.keys.some(k=>Object.hasOwn(premiumSpokenTargets,k));
   const spokenGroupBodyMax=spoken&&group.id!=="timing"?group.keys.reduce((sum,key)=>sum+(premiumSpokenTargets[key]??540),0):0;
-  const sectionSize=key=>spoken&&Object.hasOwn(premiumSpokenTargets,key)?("약 "+premiumSpokenTargets[key]+"자"):(focusLength[key]??"약 410–460자");
+  const sectionSize=key=>spoken&&Object.hasOwn(targets,key)?("약 "+targets[key]+"자"):(focusLength[key]??"약 410–460자");
   const template=group.keys.map(key=>sectionTitles[key]+" · "+sectionSize(key)+" · "+
     ((youth?youthCues[key]:undefined)??(key==="career"&&["mature","older"].includes(stage)
       ?"현재 직업이나 은퇴 여부를 전제하지 말고, 본인이 선택할 경험 활용·새 배움·독립 활동·협업 중 해당 명리 근거로 확인할 한 가지를 제안한다.":cues[key]))).join("\n");
@@ -190,7 +190,7 @@ ${template}${group.keys.some(key=>Object.hasOwn(doorCues,key))?"\n재물·전환
     "\n[QR 시기편 분량] 모든 세부 시기·핵심 근거·행동은 그대로 포함한다. 큰 흐름 본문은 220~270자, 각 세부 제목은 약 30자. 세부 본문은 decade 각각 250~275자, annual 각각 125~145자, monthly 각각 150~170자를 목표로 한다. 앞편과 세부 항목 사이에 반복을 만들지 않는다.":"";
   return {schema,instructions:instructions+guidance+customerEditorial(prepared)+shortFilm+timingPacing+reviewBudget+premiumCareerGuidance(prepared,group.keys)+(!spoken&&timingRetry?
     "\n직전 시도 분량에 적용할 교정: "+timingRetry+". 길게 나온 편은 도입과 반복되는 문장을 덜고 모든 세부 키와 각 핵심 근거·행동은 남긴다. 잰 분량과 목표는 참고이며, 날짜·월 라벨·조판을 본문에 쓰지 않는다."
-    :"")+(retryGuide?"\n"+retryGuide:"")+(prepared.premiumSpokenFlow===premiumSpokenFlowVersion?premiumSpokenGuidance(group.keys):""),input:{...evidence,charts:natalCharts,
+    :"")+(retryGuide?"\n"+retryGuide:"")+(prepared.premiumSpokenFlow===premiumSpokenFlowVersion?premiumSpokenGuidance(group.keys,targets):""),input:{...evidence,charts:natalCharts,
     ...(yearOpening?{currentYearForOpening:yearOpening,monthlyBridge:premiumMonthlyBridge(timing,focus.months)}:{}),life,today:prepared.today,
     ...(relevant.length?{targetLife}:{}),
     ...(group.id==="identity"?{past:focus.past}:{}),

@@ -1,3 +1,4 @@
+import {warnRepetition} from "./reading-repetition.js";
 import {createHash} from "node:crypto";
 import {buildAnnualSemanticManifest} from "./annual-semantic-counsel.js";
 import {annualR5MonthNotes} from "./annual-customer-copy-r3.js";
@@ -33,7 +34,7 @@ function annualAnthropicRequest(prepared,target,variant="current"){
  const rows=Object.keys(prepared.labels).map(key=>({key,title:prepared.labels[key],facts:facts[key]}));
  const gold=variant===annualOpusGoldenRevision&&target===opusModel;
  const natalAnchors=gold?annualGoldenNatalAnchors(prepared):null;if(gold&&!natalAnchors)return null;
- const wire={model:target,max_tokens:7800,stream:true,system:gold?prompt+"\n\n"+annualGoldenGuidance:prompt,messages:[{role:"user",content:JSON.stringify({year:m.year,focus:m.focus,sections:rows,...(gold?{natalAnchors}: {})})}]};
+ const wire={model:target,max_tokens:7800,stream:true,system:gold?prompt+"\n\n"+annualGoldenGuidance+"\n21개 항목을 대조해 동일 본문과 문장을 되풀이하지 마세요. 같은 달을 다시 짚을 때도 각 근거에 맞게 장면과 행동을 달리하세요.":prompt,messages:[{role:"user",content:JSON.stringify({year:m.year,focus:m.focus,sections:rows,...(gold?{natalAnchors}: {})})}]};
  // Conservative byte bound + 1000 token protocol margin. No cache/beta/tools or premium speed.
  const inputBound=Buffer.byteLength(JSON.stringify(wire),"utf8")+1000, outputBound=wire.max_tokens;
  return {wire,manifest:m,rows,reserveMicroUsd:target===opusModel?inputBound*4+outputBound*20:inputBound*2+outputBound*10,inputBound,outputBound};
@@ -72,6 +73,7 @@ async function streamAnnualAnthropic({prepared,transport,signal,onCandidate},tar
  try{for await(const chunk of response.body){buffer+=decoder.decode(chunk,{stream:true});let i;while((i=buffer.indexOf("\n"))>=0){eventLine(buffer.slice(0,i).replace(/\r$/,""));buffer=buffer.slice(i+1);}}buffer+=decoder.decode();if(buffer.trim())eventLine(buffer);if(pending.trim())consumeLine(pending);}catch{issues.push({reason:"provider_stream_incomplete"});}
  if(providerModel!==target||!done||stop!=="end_turn"||!Number.isSafeInteger(input)||!Number.isSafeInteger(output)||input>spec.inputBound||output>spec.outputBound||cacheWrite!==0||cacheRead!==0)issues.push({reason:"provider_receipt_invalid"});
  if(rows.length!==spec.rows.length||lineIndex!==spec.rows.length)issues.push({reason:"section_count",count:rows.length,rawLineCount:lineIndex});
+ if(!issues.length&&variant===annualOpusGoldenRevision)warnRepetition("annual",rows.map(r=>r.body));
  const complete=issues.length===0, sections=complete?annualR5MonthNotes(rows.map(r=>r.key==="closing"?{...r,body:r.body.trim()+"\n\n"+annualR5CardNote(spec.manifest.focus)}:r),prepared.evidence):rows;
  // Candidate only: no semantic proof, no live TTS, no customer report, no deployment.
  return {mode:target===opusModel?"offline-opus-annual-review":"offline-sonnet-annual-review",releaseAllowed:false,complete,issues,sections,annualFocus:spec.manifest.focus,rawProviderOutput:raw,receipt:{model:providerModel,input,output,cacheWrite,cacheRead,messageId,requestId,stop,done,reserveMicroUsd:spec.reserveMicroUsd,firstDeltaMs,firstUsableCandidateMs,totalMs:Math.round(performance.now()-started)}};

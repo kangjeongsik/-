@@ -69,13 +69,14 @@ test('canplay readiness, abort and media error',async()=>{
   assert.equal(await r,k==='canplay')
  }
 })
-function layout(){
+function layout(track=false,first=false,backing=false){
  let listener,intersect,frames=new Map(),id=0,expiry
  const root={isConnected:true,querySelector:sel=>sel==='h1'?root.child:null}
  const node=root.child={isConnected:true,parentElement:root,contains:x=>node===x,getBoundingClientRect:()=>({width:50,height:10,left:5,right:55,top:10,bottom:20}),getAttribute:()=> 'scene-1'}
  const doc={hidden:false,elementFromPoint:()=>node}
  const win={innerHeight:800,innerWidth:400,requestAnimationFrame:fn=>{frames.set(++id,fn);return id},cancelAnimationFrame:n=>frames.delete(n),setTimeout:f=>{expiry=f;return 1},clearTimeout(){},getComputedStyle:n=>({display:'block',visibility:'visible',opacity:n.opacity??1}),PerformanceObserver:class{static supportedEntryTypes=['element'];constructor(fn){listener=fn}observe(){}disconnect(){}},IntersectionObserver:class{constructor(fn){intersect=fn}observe(){}disconnect(){}}}
- const gate=scenePresentation(root,'h1',win,doc)
+ if(track)win.IntersectionObserverEntry={prototype:{isVisible:false}}
+ const gate=scenePresentation(root,'h1',win,doc,first,null,backing)
  return {gate,root,node,doc,deadline:()=>expiry(),frame:()=>[...frames.values()].forEach(f=>f()),paint:(e=node)=>listener({getEntries:()=>[{identifier:'scene-1',element:e,renderTime:14}]}),intersect:()=>intersect([{target:node,isIntersecting:true}]),pending:()=>frames.size}
 }
 test('old title, hidden/covered and pending animation cannot open an unpainted route',async()=>{
@@ -149,3 +150,12 @@ for(const kind of ['annual','couple','tarot','premium']){
  })
  }
 }
+
+test('tarot backing can mount glyphs despite uncertified visibility; actual glyph still needs paint',async()=>{
+ const original=layout(true),band=layout(true,false,true),glyph=layout(true,true,true)
+ for(const s of [original,band,glyph]){s.intersect();s.frame()}
+ assert.equal(original.pending(),1);original.deadline();assert.equal(await original.gate.ready,false)
+ assert.equal(band.pending(),0);assert.equal(await band.gate.ready,true)
+ assert.equal(glyph.pending(),1);glyph.doc.hidden=true;glyph.paint();assert.equal(glyph.pending(),1)
+ glyph.doc.hidden=false;glyph.frame();assert.equal(await glyph.gate.ready,true)
+})

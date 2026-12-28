@@ -1,8 +1,32 @@
 // Presentation and media readiness are independent. A deadline can only reject.
-export function scenePresentation(root, selector, win=window, doc=document, firstCue=false,diag){
+export function scenePresentation(root, selector, win=window, doc=document, firstCue=false,diag,layoutOnly=false){
   if(!root?.querySelector||!win.requestAnimationFrame)return {ready:Promise.resolve(false),valid:()=>false,cancel(){}};
   let lastVisible=false,node,frame,observer,intersection,seen=false,settled=false,cancelled=false,painted=false,resolve;
   const ready=new Promise(done=>{resolve=done});
+  // Only the first tarot text. Hit testing normally skips pointer-transparent covers.
+  function covered(x,y){
+    if(!firstCue||root.dataset?.filmProduct!=="tarot"||!node.closest?.(".film-caption-band")||!doc.elementFromPoint)return false;
+    layers: for(const layer of root.querySelectorAll("*")){
+      if(layer.contains(node)||node.contains(layer))continue;
+      const box=layer.getBoundingClientRect();
+      if(x<box.left||x>=box.right||y<box.top||y>=box.bottom)continue;
+      const css=win.getComputedStyle(layer);
+      if(css.pointerEvents!=="none"||css.visibility!=="visible"||Number(css.opacity)!==1||
+         !css.backgroundColor.startsWith("rgb("))continue;
+      for(let a=layer.parentElement;a;a=a.parentElement)if(Number(win.getComputedStyle(a).opacity)<1)continue layers;
+      // Probe stacking synchronously, restoring the exact prior inline attribute before yielding.
+      const prior=layer.getAttribute("style");
+      try{
+        layer.style.setProperty("pointer-events","auto","important");
+        const top=doc.elementFromPoint(x,y);
+        if(top===layer||layer.contains(top))return true;
+      }finally{
+        if(prior===null)layer.removeAttribute("style");
+        else layer.setAttribute("style",prior);
+      }
+    }
+    return false;
+  }
   function valid(){
     if(cancelled||doc.hidden||!root?.isConnected||!node?.isConnected||root.querySelector(selector)!==node)return false;
     if(root.querySelector('.film-backdrop[data-backdrop-phase="loading"]'))return false;
@@ -15,6 +39,7 @@ export function scenePresentation(root, selector, win=window, doc=document, firs
       if(style.display==="none"||style.visibility!=="visible"||Number(style.opacity)<=0)return false;
       if(p===root)break;
     }
+    if(covered((r.left+r.right)/2,(r.top+r.bottom)/2))return false;
     const hit=doc.elementFromPoint?.((r.left+r.right)/2,(r.top+r.bottom)/2);
     return !doc.elementFromPoint||Boolean(hit&&(node.contains(hit)||hit.contains(node)));
   }
@@ -35,7 +60,9 @@ export function scenePresentation(root, selector, win=window, doc=document, firs
     if(node!==next){
       node=next;diag?.(firstCue?"caption-node":"panel-node",{present:Boolean(node)});seen=false;painted=false;intersection?.disconnect();
       if(node&&win.IntersectionObserver){
-        const track="isVisible" in (win.IntersectionObserverEntry?.prototype??{});
+        // An empty backing may be intersecting but not visibility-certified under a filter.
+        // Allow mounting text after layout; only the separate live glyph gate can release audio.
+        const track=(firstCue||!layoutOnly)&&"isVisible" in (win.IntersectionObserverEntry?.prototype??{});
         intersection=new win.IntersectionObserver(records=>{
           for(const e of records)if(e.target===node)seen=e.isIntersecting&&(!track||e.isVisible);
         },track?{trackVisibility:true,delay:100}:{});
