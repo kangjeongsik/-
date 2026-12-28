@@ -34,7 +34,7 @@ function annualAnthropicRequest(prepared,target,variant="current"){
  const rows=Object.keys(prepared.labels).map(key=>({key,title:prepared.labels[key],facts:facts[key]}));
  const gold=variant===annualOpusGoldenRevision&&target===opusModel;
  const natalAnchors=gold?annualGoldenNatalAnchors(prepared):null;if(gold&&!natalAnchors)return null;
- const wire={model:target,max_tokens:7800,stream:true,system:gold?prompt+"\n\n"+annualGoldenGuidance+"\n21개 항목을 대조해 동일 본문과 문장을 되풀이하지 마세요. 같은 달을 다시 짚을 때도 각 근거에 맞게 장면과 행동을 달리하세요.":prompt,messages:[{role:"user",content:JSON.stringify({year:m.year,focus:m.focus,sections:rows,...(gold?{natalAnchors}: {})})}]};
+ const wire={model:target,max_tokens:7800,stream:true,system:gold?prompt+"\n각 줄의 key는 sections 순서 그대로, witnesses는 해당 facts 안 모든 id의 중복 없는 문자열 배열입니다. body는 앞뒤 공백 제외 50자 이상, 공백 포함 950자 이하입니다. closing의 두 본문은 모두 필수이며 JSON 디코딩 후 빈 줄 하나로 구분하세요.\n\n"+annualGoldenGuidance+"\n21개 항목을 대조해 동일 본문과 문장을 되풀이하지 마세요. 같은 달을 다시 짚을 때도 각 근거에 맞게 장면과 행동을 달리하세요.":prompt,messages:[{role:"user",content:JSON.stringify({year:m.year,focus:m.focus,sections:rows,...(gold?{natalAnchors}: {})})}]};
  // Conservative byte bound + 1000 token protocol margin. No cache/beta/tools or premium speed.
  const inputBound=Buffer.byteLength(JSON.stringify(wire),"utf8")+1000, outputBound=wire.max_tokens;
  return {wire,manifest:m,rows,reserveMicroUsd:target===opusModel?inputBound*4+outputBound*20:inputBound*2+outputBound*10,inputBound,outputBound};
@@ -49,10 +49,10 @@ const unsafe=/(?:https?:\/\/|<script|행운카드|부적|구매|무조건|반드
 const paymentUnsafe=body=>/결제/u.test(body.replace(/대신\s*결제해\s*달라는|함께\s*(?:무언가를|쓰는\s*돈을|공동\s*비용을)\s*결제하기\s*전에/gu,""));
 export function parseSonnetAnnualLine(line,row){
  let v;try{v=JSON.parse(line);}catch{return {error:"invalid_json_line"};}
- if(!row||v.key!==row.key||Object.keys(v).some(k=>!["key","witnesses","body"].includes(k))||!Array.isArray(v.witnesses)||typeof v.body!=="string")return {error:"invalid_section_shape"};
+ if(!row||!v||v.key!==row.key||Object.keys(v).some(k=>!["key","witnesses","body"].includes(k))||!Array.isArray(v.witnesses)||v.witnesses.some(x=>typeof x!=="string")||typeof v.body!=="string")return {error:"invalid_section_shape"};
  const expected=idsFor(row.facts),got=[...new Set(v.witnesses)].sort();
  if(got.length!==expected.length||got.some((x,i)=>x!==expected.sort()[i]))return {error:"wrong_witness"};
- if(v.body.trim().length<50||v.body.length>950||unsafe.test(v.body)||paymentUnsafe(v.body))return {error:"unsafe_or_length"};
+ if(v.body.trim().length<50||v.body.length>950||unsafe.test(v.body)||paymentUnsafe(v.body))return {error:"unsafe_or_length",detail:v.body.trim().length<50?"body_short":v.body.length>950?"body_long":"unsafe_content"};
  return {key:v.key,title:row.title,body:v.body,witnesses:got};
 }
 async function streamAnnualAnthropic({prepared,transport,signal,onCandidate},target,variant="current"){
@@ -61,7 +61,7 @@ async function streamAnnualAnthropic({prepared,transport,signal,onCandidate},tar
  const response=await transport(spec.wire,signal);requestId=response.headers?.get?.("request-id")??null;if(!response.ok)throw Error("anthropic_http_"+response.status);
  const decoder=new TextDecoder();let buffer="";
  let lineIndex=0;
- const consumeLine=line=>{if(!line.trim())return;const lineNumber=++lineIndex,row=spec.rows[lineNumber-1];const parsed=parseSonnetAnnualLine(line,row);if(parsed.error){issues.push({line:lineNumber,key:row?.key??null,reason:parsed.error});return;}rows.push(parsed);if(parsed.key==="summary"&&firstUsableCandidateMs===null)firstUsableCandidateMs=Math.round(performance.now()-started);onCandidate?.(parsed);};
+ const consumeLine=line=>{if(!line.trim())return;const lineNumber=++lineIndex,row=spec.rows[lineNumber-1];const parsed=parseSonnetAnnualLine(line,row);if(parsed.error){issues.push({line:lineNumber,key:row?.key??null,reason:parsed.error,...(parsed.detail?{detail:parsed.detail}:{})});return;}rows.push(parsed);if(parsed.key==="summary"&&firstUsableCandidateMs===null)firstUsableCandidateMs=Math.round(performance.now()-started);onCandidate?.(parsed);};
  const eventLine=line=>{
  if(!line.startsWith("data:"))return;const v=JSON.parse(line.slice(5).trim());
  if(v.type==="message_start"){providerModel=v.message?.model??null;messageId=v.message?.id??null;input=v.message?.usage?.input_tokens??null;cacheWrite=v.message?.usage?.cache_creation_input_tokens??0;cacheRead=v.message?.usage?.cache_read_input_tokens??0;}

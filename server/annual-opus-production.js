@@ -3,7 +3,8 @@ import {billingAdvisory,paidBillingEnabled,paidBillingPolicy,verifiedPaidBilling
 import {reserveBudget,settleBudget,budgetError,usec} from "./ai-budget.js";
 import {opusAnnualGoldenRequest,streamOpusAnnualGolden,officialSonnetTransport,opusModel} from "./annual-sonnet-review.js";
 import {canonicalizeFocus} from "./annual-sonnet-production.js";
-import {normalizeAnnualFocus} from "../src/annual-focus.js";
+import {annualHealthParts} from "../src/annual-health-parts.js";
+import {normalizeAnnualFocus,stripAnnualR5CardNote} from "../src/annual-focus.js";
 export const annualOpusModel=opusModel,annualOpusPolicy="annual-opus56-r1",annualOpusFundScope="annual-opus-funded-v1";
 export const annualOpusOrderReserve=320000,annualOpusMaxInput=32000,annualOpusMaxOutput=7800;
 const fundLimit=env=>usec(env.FORTUNE_ANNUAL_OPUS_FUND_LIMIT_USD);
@@ -44,6 +45,29 @@ function meter(r,spec,amount,actual){
  const rec=r?.receipt??{},input=rec.input??null,output=rec.output??null;
  return {model:annualOpusModel,provider:"anthropic",modelPolicy:annualOpusPolicy,effort:"medium",input:input??0,output:output??0,cached:0,elapsedMs:rec.totalMs??0,providerFirstDeltaMs:rec.firstDeltaMs??null,providerFirstCandidateMs:rec.firstUsableCandidateMs??null,retries:0,unknownBilledAttempts:actual===null?1:0,estimatedUsd:actual===null?null:(input*4+output*20)/1e6,attempts:[{model:annualOpusModel,requestId:rec.requestId??null,messageId:rec.messageId??null,input,output,cached:0,outputLimit:spec.outputBound,provider:"anthropic",reserveMicroUsd:amount,code:actual===null?"provider_usage_unverified":null}]};
 }
+// Only normalize the exact double-escaped separator. The service card cannot supply a missing closing.
+function annualSections(r,focus){
+ const closing=r.sections.find(s=>s.key==="closing");
+ if(!closing)return null;
+ const raw=stripAnnualR5CardNote(closing.body);
+ const body=raw.replace(/\\n\\n(?=한 해의 마무리\s*[:：])/u,"\n\n");
+ if(body.length<50||/\\n/u.test(body)||!annualHealthParts({...closing,body},"ai"))return null;
+ return canonicalizeFocus({...r,sections:r.sections.map(s=>s===closing?{...s,body}:s)},focus);
+}
+const rules=new Set(["invalid_json_line","invalid_section_shape","wrong_witness","unsafe_or_length","provider_stream_error","provider_stream_incomplete","provider_receipt_invalid","section_count","body_short","body_long","unsafe_content"]);
+function logFailure(r,spec,actual,focus){
+ try{
+  const issue=r.issues[0],count=r.sections.length;
+  const candidate=issue?.detail??issue?.reason;
+  const rule=issue?(rules.has(candidate)?candidate:"invalid_report"):actual===null?"usage_invalid":!focus?"invalid_focus":"closing_format";
+  // Always identify the expected slot. Never log a provider-supplied key, witness, payload or ID.
+  const key=rule==="closing_format"?"closing":rule==="section_count"?spec.rows[count]?.key:issue?.key;
+  const field=/^(summary|spring|summer|autumn|winter|wealth|career|love|closing|month(?:[1-9]|1[0-2]))$/.test(key)?key:null;
+  const stop=["end_turn","max_tokens","refusal","stop_sequence","tool_use","pause_turn"].includes(r.receipt.stop)?r.receipt.stop:"other";
+  console.warn("[ANNUAL VALIDATION]",{rule,field,month:field?.startsWith("month")?Number(field.slice(5)):null,
+   stop,count,expected:spec.rows.length,output:int(r.receipt.output)?r.receipt.output:null,cap:spec.outputBound});
+ }catch{} // Diagnostics must not alter the original failure or settlement.
+}
 export async function createOpusAnnualReport({prepared,transaction,policy,transport,signal,env=process.env}){
  if(prepared?.kind!=="annual"||typeof transaction!=="function"||!credentials(env,policy)||policy?.scope||!boundsReady(policy)||!billingAdvisory(policy)&&(!int(policy?.orderLimit)||policy.orderLimit<annualOpusOrderReserve))throw budgetError("ai_budget_unconfigured");
  const spec=opusAnnualGoldenRequest(prepared);if(!spec)throw budgetError("report_evidence_missing");
@@ -62,7 +86,10 @@ export async function createOpusAnnualReport({prepared,transaction,policy,transp
   await transaction(ledger=>{ledger.annualOpusFrozen=true;settleBudget(ledger,reservation,null);});
   const code=providerFailureClass(e)??"provider_response_failed";throw Object.assign(budgetError(code),{reportUsage:meter(r,spec,amount,null)});
  }
- const usage=meter(r,spec,amount,actual),focus=normalizeAnnualFocus(r.annualFocus),sections=r.complete&&focus?canonicalizeFocus(r,focus):null;
- if(!r.complete||actual===null||!focus||!sections)throw Object.assign(budgetError("report_evidence_missing"),{reportUsage:usage});
+ const usage=meter(r,spec,amount,actual),focus=normalizeAnnualFocus(r.annualFocus),sections=r.complete&&focus?annualSections(r,focus):null;
+ if(!r.complete||actual===null||!focus||!sections){
+  logFailure(r,spec,actual,focus);
+  throw Object.assign(budgetError("report_evidence_missing"),{reportUsage:usage});
+ }
  return {mode:"ai",sections:sections.map(({witnesses,...section})=>section),annualFocus:focus,usage};
 }

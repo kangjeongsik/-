@@ -52,7 +52,7 @@ export async function createOpusPremiumReport({prepared,transaction,reserveTrans
   await transaction(ledger=>{if(receipt&&(receipt.returnedModel&&receipt.returnedModel!==premiumOpusModel||safeInt(receipt.input)&&receipt.input>spec.inputBound||safeInt(receipt.output)&&receipt.output>spec.outputBound||receipt.cacheRead!==0||receipt.cacheWrite!==0))ledger.premiumOpusFrozen=true;settleBudget(ledger,reservation,actual);});
  }catch(e){await transaction(ledger=>settleBudget(ledger,reservation,null));throw Object.assign(budgetError(providerFailureClass(e)??"provider_response_failed"),{reportUsage:meter(receipt,spec,outcome,null)});}
  const usage=meter(receipt,spec,outcome,actual);
- if(!outcome.complete&&outcome.failureDiagnostic)console.warn("[PREMIUM VALIDATION]",outcome.failureDiagnostic);
+ if(!outcome.complete&&outcome.failureDiagnostic){try{console.warn("[PREMIUM VALIDATION]",outcome.failureDiagnostic)}catch{}}
  if(!outcome.complete||actual===null||!outcome.report)throw Object.assign(budgetError(outcome.issues?.at(-1)?.reason??"report_evidence_missing"),{reportUsage:usage});
  return {...outcome.report,filmEdition:"highlights-5m-v1",usage:{...usage,...(outcome.report.lengthWarnings?.length?{lengthWarnings:outcome.report.lengthWarnings}:{})}};
 }

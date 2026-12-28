@@ -1,0 +1,57 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {prepareReport} from "./report.js";
+import {opusAnnualGoldenRequest} from "./annual-sonnet-review.js";
+import {createOpusAnnualReport} from "./annual-opus-production.js";
+const prepared=prepareReport("annual",{person:{birth:"1985-04-17",time:"15:25",gender:"female",calendar:"solar"},annualYear:2027},"2026-12-26","12:00");
+const spec=opusAnnualGoldenRequest(prepared);
+test("wire states ordered evidence and body bounds within unchanged budget",()=>{
+ assert.match(spec.wire.system,/facts 안 모든 id.*50자 이상.*950자 이하.*두 본문/);
+ assert.equal(spec.rows.length,21);assert.ok(spec.inputBound<=32000);assert.equal(spec.outputBound,7800);
+});
+const text="가까운 사람의 부탁을 들으면 그 자리에서 답하기보다 지금 맡은 일과 약속을 먼저 돌아보세요. 가능한 시간을 확인하세요.";
+const closing="건강운: "+text+"\n\n한 해의 마무리: "+text;
+async function run(t,mutate,stop="end_turn"){
+ const lines=spec.rows.map(({key,facts})=>{
+  const ids=new Set();JSON.stringify(facts,(k,v)=>{if(k==="id")ids.add(v);return v;});
+  return {key,witnesses:[...ids],body:key==="closing"?closing:text};
+ });
+ mutate(lines);
+ const events=[{type:"message_start",message:{model:spec.wire.model,usage:{input_tokens:10121}}},
+ {type:"content_block_delta",delta:{type:"text_delta",text:lines.map(x=>JSON.stringify(x)).join("\n")}},
+ {type:"message_delta",delta:{stop_reason:stop},usage:{output_tokens:6036}},{type:"message_stop"}];
+ const warn=t.mock.method(console,"warn",()=>{}),ledger={};let calls=0;
+ const generate=()=>createOpusAnnualReport({prepared,transaction:fn=>fn(ledger),policy:{attemptLimit:1,orderId:"fixture",orderLimit:320000,maxInput:32000,maxOutput:7800},
+  env:{ANTHROPIC_API_KEY:"fixture",FORTUNE_ANNUAL_OPUS_FUND_LIMIT_USD:"1"},transport:async()=>{calls++;return new Response(events.map(e=>"data: "+JSON.stringify(e)+"\n\n").join(""));}});
+ let result,error;try{result=await generate()}catch(e){error=e}
+ await assert.rejects(generate,{code:"ai_attempt_limit"});assert.equal(calls,1);
+ const diag=warn.mock.calls.find(c=>c.arguments[0]==="[ANNUAL VALIDATION]")?.arguments[1];
+ return {result,error,diag};
+}
+for(const separator of ["\n\n","\\n\\n"]){
+ test("intact annual paragraphs "+JSON.stringify(separator),async t=>{
+  const {result,error,diag}=await run(t,a=>a[8].body=closing.replace("\n\n",separator));
+  assert.ifError(error);assert.equal(result.sections.length,21);assert.equal(diag,undefined);
+  assert.ok(result.sections[8].body.includes(text+"\n\n한 해의 마무리: "));
+ });
+}
+for(const [rule,change,month,stop] of [
+ ["closing_format",a=>a[8].body="건강운: "+text+"\n\n한 해의 마무리:"],
+ ["closing_format",a=>a[8].body=text],
+ ["closing_format",a=>a[8].body=closing+"한 해의 마무리: "+text],
+ ["wrong_witness",a=>a[20].witnesses=["private_value"],12],
+ ["invalid_section_shape",a=>a[9]=null,1],
+ ["invalid_section_shape",a=>a[10].key="month1",2],
+ ["body_short",a=>a[11].body="private_value",3],
+ ["body_long",a=>a[12].body="가".repeat(951),4],
+ ["unsafe_content",a=>a[13].body+="무조건",5],
+ ["section_count",a=>a.pop(),12],
+ ["provider_receipt_invalid",()=>{},null,"max_tokens"],
+ ["provider_receipt_invalid",()=>{},null,"private_value"]
+])test(rule+" "+(month||stop||"")+" reject",async t=>{
+ const {error,diag,result}=await run(t,change,stop);assert.equal(result,undefined);assert.equal(error?.code,"report_evidence_missing");
+ assert.equal(diag?.rule,rule);assert.equal(diag.month,month??null);
+ assert.equal(diag.stop,stop==="private_value"?"other":stop??"end_turn");
+ assert.ok(!JSON.stringify(diag).includes("private_value")&&!JSON.stringify(diag).includes(text));
+ assert.equal(error.reportUsage.output,6036);assert.equal(error.reportUsage.retries,0);
+});
