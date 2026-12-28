@@ -58,12 +58,14 @@ test("Reversed verified spread keeps the three decisions, original schema and pr
  const cards=["2-6","M19","2-0"].map(id=>({id,reversed:true}));
  const p={...prepareReport("tarot",{topic:"work",questionId:"role",cards},"2026-12-27"),curatedTarot:true};
  const w=tarotOpusRequest(p),a=JSON.parse(w.messages[0].content);
- assert.deepEqual(a.cards.map(c=>c.visualAnchor),["검 다섯 자루를 안고 옆을 살피는 인물과 따로 놓인 두 자루","백마 위에서 해바라기를 쥔 웃는 아이","위쪽 손에 쥔 검의 끝이 아래를 향함"]);
+ assert.deepEqual(a.cards.map(c=>c.visualAnchor),["검 다섯을 안고 옆을 보는 인물과 별도 두 자루","백마 위 해바라기를 쥔 웃는 아이","위쪽 손이 쥔 검끝은 아래"]);
  assert.deepEqual(a.doors.map(d=>d.id),["advance","refine","pause"]);
  assert.equal(w.model,"claude-opus-5-6");assert.equal(w.max_tokens,11200);
  assert.ok(Buffer.byteLength(JSON.stringify(w))+4096<=14300);
  for(const rule of ["그림과 해석을 구별","없는 사건·표정 변화","고유한 말·행동","기억할 결론 하나","같은 조언 대신 새 근거"])assert.ok(w.system.includes(rule));
  assert.throws(()=>tarotOpusRequest({...p,cards:p.cards.map(c=>({...c,id:"unknown"}))}),/invalid_tarot_card/);
+ const method=tarotOpusRequest({...prepareReport("tarot",{topic:"study",questionId:"method",cards},"2026-12-27"),curatedTarot:true});
+ assert.ok(Buffer.byteLength(JSON.stringify(method))+4096<=14300);
  for(const overrides of [{reversed:false},{reversed:1},{artKey:"cards/swords-1"}]){
   const other=tarotOpusRequest({...p,cards:p.cards.map(c=>({...c,...overrides}))});
   assert.ok(JSON.parse(other.messages[0].content).cards.every(c=>!Object.hasOwn(c,"visualAnchor")));

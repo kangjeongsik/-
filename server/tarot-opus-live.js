@@ -15,9 +15,9 @@ const roles=Object.keys(titles),positions=roles.slice(1,4),doors=["advance","ref
 const all=[...roles,...doors];
 const verifiedArt=Object.freeze({
  // Third field restricts these observations to the inspected reversed render.
- "2-6":["cards/swords-6","검 다섯 자루를 안고 옆을 살피는 인물과 따로 놓인 두 자루",true],
- "M19":["cards/major-19","백마 위에서 해바라기를 쥔 웃는 아이",true],
- "2-0":["cards/swords-0","위쪽 손에 쥔 검의 끝이 아래를 향함",true],
+ "2-6":["cards/swords-6","검 다섯을 안고 옆을 보는 인물과 별도 두 자루",true],
+ "M19":["cards/major-19","백마 위 해바라기를 쥔 웃는 아이",true],
+ "2-0":["cards/swords-0","위쪽 손이 쥔 검끝은 아래",true],
  "2-2":["cards/swords-2","금 간 붉은 심장을 관통한 세 자루의 검"],
  "M6":["cards/major-6","눈을 맞추고 손을 잡은 두 사람"],
  "2-11":["cards/swords-11","검을 든 기사와 흰 말"],
@@ -266,7 +266,7 @@ export async function createLiveTarot(ai,prepared,{withProviderSlot,reportFailur
     return {...project(input,data),usage:usage()};
   }catch(error){error.reportUsage=usage();throw error;}
 }
-const tarotEditorialCheck="연결은 첫 판단→세 장의 자리와 정역이 잇는 인과(과거에서 지금 할 말과 미래 선택으로)→작은 행동에 담긴 두 마음→두 신호와 각각의 대응→기억할 결론 하나. 그림은 visualAnchor 범위만. 그림과 해석을 구별하고 없는 사건·표정 변화는 짓지 않는다. 질문 예시·마감·상황은 가정으로만. 주의는 오해 하나, advice는 선택의 갈림점, 각 문은 질문에 맞는 고유한 말·행동과 관찰 기준. 같은 조언 대신 새 근거로, 주체가 보이는 짧은 구어로 쓴다.";
+const tarotEditorialCheck="연결은 첫 판단→세 장의 자리와 정역의 인과→작은 행동에 담긴 두 마음→두 신호와 각각의 대응→기억할 결론 하나. 그림은 visualAnchor 범위만. 그림과 해석을 구별. 없는 사건·표정 변화 금지. 질문 예시·마감·상황은 가정으로만. 주의는 오해 하나, advice는 선택의 갈림점, 각 문은 질문에 맞는 고유한 말·행동과 관찰 기준. 같은 조언 대신 새 근거로, 주체가 보이는 짧은 구어로.";
 // Separate provider contract; authoring instruction and strict output schema shared with GPT.
 export function tarotOpusRequest(prepared){
  const input=liveTarotInput(prepared),schema=obj(Object.fromEntries(all.map(k=>[k,unit(input,k)])));
