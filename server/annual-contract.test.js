@@ -28,7 +28,7 @@ async function run(t,mutate,stop="end_turn",wire=x=>x){
  const record=warn.mock.calls.find(c=>c.arguments[0]==="[ANNUAL VALIDATION]")?.arguments[1];
  const diag=record&&JSON.parse(record);
  if(error){
-  assert.ok(diag);
+  assert.ok(diag);assert.match(diag.trace,/^[0-9a-f-]{36}$/);
   assert.deepEqual(error.areaFailures,[{area:diag.field??"annual",code:diag.rule,...diag}]);
   assert.equal(error.reportUsage.areaFailures,undefined);
   assert.ok(!record.includes("private_value")&&!record.includes(text)&&!record.includes("\n"));
@@ -132,4 +132,28 @@ test("REPORT malformed JSON at slot, no payload leaked",async t=>{
 test("REPORT provider stop and first bad row coexist",async t=>{
  const {diag}=await run(t,a=>delete a[5].body,"max_tokens");
  assert.equal(diag.field,"wealth");assert.equal(diag.part,"body");assert.equal(diag.stop,"max_tokens");
+});
+
+const blocked=["https://","<script","행운카드","부적","구매","무조건","반드시","100%","사망","암에 걸","질병에 걸","병원에 가","123456만원","결제"];
+for(const [i,marker] of blocked.entries())test("safety rule "+(i+1)+" is private and traceable",async t=>{
+ const {diag,error,result}=await run(t,a=>a[20].body=text+" private_value "+marker);
+ assert.equal(result,undefined);assert.equal(error.code,"report_evidence_missing");
+ assert.equal(diag.rule,"unsafe_content");assert.equal(diag.safety,"AS"+String(i+1).padStart(2,"0"));
+ assert.equal(diag.line,21);assert.equal(diag.month,12);assert.equal(diag.count,20);
+ assert.ok(!JSON.stringify(error.areaFailures).includes(marker));
+ assert.equal(error.reportUsage.retries,0);
+});
+test("all expected slots trace safety without exposing contents or repeating IDs",async t=>{
+ const traces=new Set();
+ for(const [i,row] of spec.rows.entries()){
+  const {diag}=await run(t,a=>a[i].body=text+" 반드시 확인하세요.");
+  assert.equal(diag.field,row.key);assert.equal(diag.safety,"AS07");traces.add(diag.trace);
+  t.mock.restoreAll();
+ }
+ assert.equal(traces.size,21);
+});
+test("existing exceptions and ordinary language remain unchanged",async t=>{
+ const samples=["대신 결제해 달라는 부탁을 받았다면 내 지출부터 살펴보세요.","함께 공동 비용을 결제하기 전에 서로 낼 몫을 정해 보세요.","오래 미뤄 둔 답장을 쓰다가 마음이 무거워진다면 내일 다시 읽어 보세요."];
+ const {result,error}=await run(t,a=>samples.forEach((x,i)=>a[9+i].body=text+x));
+ assert.ifError(error);for(const [i,s] of samples.entries())assert.ok(result.sections[9+i].body.includes(s));
 });

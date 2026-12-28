@@ -47,6 +47,17 @@ const idsFor=x=>{const a=[];function visit(v){if(!v||typeof v!=="object")return;
 const unsafe=/(?:https?:\/\/|<script|행운카드|부적|구매|무조건|반드시|100%|사망|암에 걸|질병에 걸|병원에 가|[0-9]{2,}만원)/u;
 // Permit only specific ordinary shared-expense situations, never a checkout instruction.
 const paymentUnsafe=body=>/결제/u.test(body.replace(/대신\s*결제해\s*달라는|함께\s*(?:무언가를|쓰는\s*돈을|공동\s*비용을)\s*결제하기\s*전에/gu,""));
+// Report only fixed IDs for the first match. Never return the matched text or amount.
+function safetyRule(body){
+ const hit=unsafe.exec(body);
+ if(!hit)return paymentUnsafe(body)?"AS14":null;
+ const token=hit[0];
+ if(/^https?:/.test(token))return "AS01";
+ if(/^[0-9]{2,}만원$/u.test(token))return "AS13";
+ return new Map([["<script","AS02"],["행운카드","AS03"],["부적","AS04"],["구매","AS05"],
+  ["무조건","AS06"],["반드시","AS07"],["100%","AS08"],["사망","AS09"],["암에 걸","AS10"],
+  ["질병에 걸","AS11"],["병원에 가","AS12"]]).get(token)??"AS00";
+}
 // Presence only. Leave the writer’s original text and existing length limits intact.
 export const annualHasText=s=>/\p{L}/u.test(s.replace(/\p{Default_Ignorable_Code_Point}/gu,""));
 export function parseSonnetAnnualLine(line,row){
@@ -58,7 +69,9 @@ export function parseSonnetAnnualLine(line,row){
  if(failureField)return {error:"invalid_section_shape",failureField};
  const expected=idsFor(row.facts),got=[...new Set(v.witnesses)].sort();
  if(got.length!==expected.length||got.some((x,i)=>x!==expected.sort()[i]))return {error:"wrong_witness",failureField:"witnesses",missing:expected.filter(x=>!got.includes(x)).length,unexpected:got.filter(x=>!expected.includes(x)).length};
- if(v.body.trim().length<50||v.body.length>950||unsafe.test(v.body)||paymentUnsafe(v.body))return {error:"unsafe_or_length",detail:v.body.trim().length<50?"body_short":v.body.length>950?"body_long":"unsafe_content"};
+ if(v.body.trim().length<50||v.body.length>950)return {error:"unsafe_or_length",detail:v.body.trim().length<50?"body_short":"body_long"};
+ const safety=safetyRule(v.body);
+ if(safety)return {error:"unsafe_or_length",detail:"unsafe_content",safety};
  if(!annualHasText(v.body))return {error:"unsafe_or_length",detail:"body_no_text"};
  return {key:v.key,title:row.title,body:v.body,witnesses:got};
 }
@@ -68,7 +81,7 @@ async function streamAnnualAnthropic({prepared,transport,signal,onCandidate},tar
  const response=await transport(spec.wire,signal);requestId=response.headers?.get?.("request-id")??null;if(!response.ok)throw Error("anthropic_http_"+response.status);
  const decoder=new TextDecoder();let buffer="";
  let lineIndex=0;
- const consumeLine=line=>{if(!line.trim())return;const lineNumber=++lineIndex,row=spec.rows[lineNumber-1];const parsed=parseSonnetAnnualLine(line,row);if(parsed.error){issues.push({line:lineNumber,key:row?.key??null,reason:parsed.error,...(parsed.failureField?{failureField:parsed.failureField,missing:parsed.missing,unexpected:parsed.unexpected}:{}),...(parsed.detail?{detail:parsed.detail}:{})});return;}rows.push(parsed);if(parsed.key==="summary"&&firstUsableCandidateMs===null)firstUsableCandidateMs=Math.round(performance.now()-started);onCandidate?.(parsed);};
+ const consumeLine=line=>{if(!line.trim())return;const lineNumber=++lineIndex,row=spec.rows[lineNumber-1];const parsed=parseSonnetAnnualLine(line,row);if(parsed.error){issues.push({line:lineNumber,key:row?.key??null,reason:parsed.error,...(parsed.safety?{safety:parsed.safety}:{}),...(parsed.failureField?{failureField:parsed.failureField,missing:parsed.missing,unexpected:parsed.unexpected}:{}),...(parsed.detail?{detail:parsed.detail}:{})});return;}rows.push(parsed);if(parsed.key==="summary"&&firstUsableCandidateMs===null)firstUsableCandidateMs=Math.round(performance.now()-started);onCandidate?.(parsed);};
  const eventLine=line=>{
  if(!line.startsWith("data:"))return;const v=JSON.parse(line.slice(5).trim());
  if(v.type==="message_start"){providerModel=v.message?.model??null;messageId=v.message?.id??null;input=v.message?.usage?.input_tokens??null;cacheWrite=v.message?.usage?.cache_creation_input_tokens??0;cacheRead=v.message?.usage?.cache_read_input_tokens??0;}

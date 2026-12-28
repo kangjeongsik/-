@@ -65,6 +65,7 @@ const rules=new Set(["invalid_json_line","invalid_section_shape","wrong_witness"
 // Private server-only diagnostics. Never mix these with the report, usage or customer error.
 function annualFailure(diag){
  const error=budgetError("report_evidence_missing");
+ diag={...diag,trace:randomUUID()};
  error.areaFailures=[{area:diag.field??"annual",code:diag.rule,...diag}];
  try{console.warn("[ANNUAL VALIDATION]",JSON.stringify(diag));}catch{}
  return error;
@@ -84,7 +85,7 @@ function describeFailure(r,spec,actual,focus,diagnosis){
     !int(u.input)||u.input>spec.inputBound?"input":!int(u.output)||u.output>spec.outputBound?"output":"cache":
     rule==="closing_format"?diagnosis.part:issue?.reason==="unsafe_or_length"?"body":null;
   const raw=r.issues.find(x=>x.reason==="section_count")?.rawLineCount??count;
-  return {rule,field,part,line:int(issue?.line)?issue.line:null,lines:raw,
+  return {rule,field,part,...(rule==="unsafe_content"?{safety:/^AS(?:0[0-9]|1[0-4])$/.test(issue?.safety)?issue.safety:"AS00"}:{}),line:int(issue?.line)?issue.line:null,lines:raw,
    ...(rule==="wrong_witness"?{missing:issue.missing,unexpected:issue.unexpected}:{}),
    month:field?.startsWith("month")?Number(field.slice(5)):null,
    stop,count,expected:spec.rows.length,output:int(r.receipt.output)?r.receipt.output:null,cap:spec.outputBound};
