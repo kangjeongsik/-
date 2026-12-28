@@ -145,6 +145,38 @@ async function streamAnnualAnthropic({prepared,transport,signal,onCandidate},tar
 export const streamSonnetAnnual=options=>streamAnnualAnthropic(options,model);
 export const streamOpusAnnual=options=>streamAnnualAnthropic(options,opusModel);
 export const streamOpusAnnualGolden=options=>streamAnnualAnthropic(options,opusModel,annualOpusGoldenRevision);
+
+// Failure-only, never part of the validator, report, usage, or logs.
+export function annualTrialDetail(r,spec){
+ const hits=[];
+ for(const [i,line] of r.rawProviderOutput.split(/\r?\n/u).entries()){
+  if(line.length>16384)continue;
+  let v;try{v=JSON.parse(line);}catch{continue;}
+  const row=spec.rows.find(x=>x.key===v?.key);
+  if(!row||typeof v.body!=="string")continue;
+  // Only tolerate insignificant spacing outside strings in a complete JSON record.
+  if(JSON.stringify(v)!==line.replace(/"(?:[^"\\]|\\.)*"|[ \t]+/gu,s=>s.startsWith('"')?s:""))continue;
+  const issue=parseSonnetAnnualLine(line,row);
+  if(issue.safety!=="AS06"&&issue.safety!=="AS14")continue;
+  hits.push({i,row,issue,body:v.body});
+ }
+ if(hits.length!==1)return null;
+ const {i,row,issue,body}=hits[0];
+ const info={line:i+1,section:row.key,month:row.facts.month??null,field:"body",rule:issue.safety,
+  group:issue.group??null,folded:issue.folded===true,spaced:issue.spaced===true,
+  evidence:idsFor(row.facts).filter(id=>/^[a-f0-9]{20}$/.test(id))};
+ // Unknown prose is never exported. Require a unique, intact bounded sentence
+ // in a closed vocabulary. No matching on a rewritten or normalized excerpt.
+ if(issue.folded||issue.spaced||/[^\p{Script=Hangul} .!?,\n]|이름|주소|전화|번호|연락처|성명|계좌|생년|비밀|암호|고객님|실명|이메일|아이디|토큰|카드번호|주민/u.test(body))return info;
+ const words=new Set("만약 수입이 늘어도 여유가 없다면 있다면 지출이 크다면 부담이 된다면 조건이 맞으면 맞지 않으면 계약이 끝나면 제안을 받으면 누군가 부탁하면 상대가 요구하면 이번 달에는 무조건 성공합니다 성공한다는 말은 경계하세요 좋습니다 피하세요 하지 마세요 거절하세요 지금 바로 먼저 카드 결제일을 결제일 결제 내역을 내역부터 자동결제 확인하세요 살펴보세요 대신 결제해 달라는 부탁은 결제하세요 결제를 결제해야 합니다 송금하세요 입금하세요 이체하세요".split(" "));
+ const matches=body.match(/[^.!?\n]+[.!?]?/gu)?.map(x=>x.trim()).filter(x=>safetyRule(x,{},row.key)===issue.safety)??[];
+ if(matches.length!==1)return info;
+ const clause=matches[0],tokens=clause.match(/무조건|결제|송금|입금|이체/gu);
+ if(tokens?.length!==1||clause.length>96||clause===body.trim()||!/[.!?]$/u.test(clause)||
+   !clause.slice(0,-1).split(/,? +/u).every(w=>words.has(w)))return info;
+ return {...info,match:tokens[0],clause};
+}
+
 export function officialSonnetTransport(key){
  if(typeof key!=="string"||!key.trim())throw Error("anthropic_key_missing");
  return (wire,signal)=>fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"x-api-key":key,"anthropic-version":"2023-06-01","content-type":"application/json","accept":"text/event-stream"},body:JSON.stringify(wire),signal,redirect:"error"});

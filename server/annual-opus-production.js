@@ -1,7 +1,7 @@
 import {randomUUID} from "node:crypto";
 import {billingAdvisory,paidBillingEnabled,paidBillingPolicy,verifiedPaidBilling,providerFailureClass} from "./paid-billing-policy.js";
 import {reserveBudget,settleBudget,budgetError,usec} from "./ai-budget.js";
-import {annualHasText,opusAnnualGoldenRequest,streamOpusAnnualGolden,officialSonnetTransport,opusModel} from "./annual-sonnet-review.js";
+import {annualTrialDetail,annualHasText,opusAnnualGoldenRequest,streamOpusAnnualGolden,officialSonnetTransport,opusModel} from "./annual-sonnet-review.js";
 import {canonicalizeFocus} from "./annual-sonnet-production.js";
 import {annualHealthParts} from "../src/annual-health-parts.js";
 import {normalizeAnnualFocus,stripAnnualR5CardNote} from "../src/annual-focus.js";
@@ -93,7 +93,7 @@ function describeFailure(r,spec,actual,focus,diagnosis){
    stop,count,expected:spec.rows.length,output:int(r.receipt.output)?r.receipt.output:null,cap:spec.outputBound};
  }catch{return {rule:"invalid_report"};} // Diagnostics must not alter the original failure or settlement.
 }
-export async function createOpusAnnualReport({prepared,transaction,policy,transport,signal,env=process.env}){
+export async function createOpusAnnualReport({prepared,transaction,policy,transport,signal,trialCapture,env=process.env}){
  if(prepared?.kind!=="annual"||typeof transaction!=="function"||!credentials(env,policy)||policy?.scope||!boundsReady(policy)||!billingAdvisory(policy)&&(!int(policy?.orderLimit)||policy.orderLimit<annualOpusOrderReserve))throw budgetError("ai_budget_unconfigured");
  const spec=opusAnnualGoldenRequest(prepared);if(!spec)throw annualFailure({rule:"manifest_missing"});
  if(spec.inputBound>annualOpusMaxInput||spec.inputBound>policy.maxInput||spec.outputBound!==annualOpusMaxOutput||spec.outputBound>policy.maxOutput)throw budgetError("ai_input_limit");
@@ -113,7 +113,16 @@ export async function createOpusAnnualReport({prepared,transaction,policy,transp
  }
  const diagnosis={},usage=meter(r,spec,amount,actual),focus=normalizeAnnualFocus(r.annualFocus),sections=r.complete&&focus?annualSections(r,focus,diagnosis):null;
  if(!r.complete||actual===null||!focus||!sections){
-  throw Object.assign(annualFailure(describeFailure(r,spec,actual,focus,diagnosis)),{reportUsage:usage});
+  const failure=annualFailure(describeFailure(r,spec,actual,focus,diagnosis));
+  if(trialCapture)try{
+   const u=r.receipt,first=failure.areaFailures[0];
+   const detail=actual!==null&&u.stop==="end_turn"?annualTrialDetail(r,spec):null;
+   trialCapture({trace:first.trace,primary:first.rule,field:first.field,part:first.part,line:first.line,
+    detail,model:u.model===annualOpusModel?annualOpusModel:"unverified",stop:first.stop,done:u.done===true,
+    input:int(u.input)?u.input:null,output:int(u.output)?u.output:null,status:actual===null?"uncertain":"settled",
+    request:typeof u.requestId==="string"&&/^req_[A-Za-z0-9]{12,48}$/u.test(u.requestId)?u.requestId:null});
+  }catch{} // The original failure and settled charge always win.
+  throw Object.assign(failure,{reportUsage:usage});
  }
  return {mode:"ai",sections:sections.map(({witnesses,...section})=>section),annualFocus:focus,usage};
 }

@@ -57,14 +57,15 @@ export function reportErrorMessage(code) {
   return Object.hasOwn(messages,code)?messages[code]:"상담 서버에서 보고서를 준비하는 중 오류가 발생했습니다.";
 }
 
-export async function requestReport(url, payload, {timeout=payload.kind==="premium"?280000:200000,onFirstChapter,waitSignal}={}) {
+export async function requestReport(url, payload, {timeout=payload.kind==="premium"?280000:200000,onFirstChapter,waitSignal,annualTrialReceipt}={}) {
   const receiptBound=typeof payload.orderId==="string"&&/^(?:TEST-)?K[0-9]{8,24}$/u.test(payload.orderId);
   let response;
   const timer=AbortSignal.timeout(timeout);
   const signal=waitSignal?AbortSignal.any([waitSignal,timer]):timer;
   const failed=error=>new Error(waitSignal?.aborted?"client_cancelled":error.name==="TimeoutError"||timer.aborted?"client_timeout":"server_connection");
   try {
-    response=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},
+    response=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json",
+        ...(annualTrialReceipt&&annualTrialReceipt===payload.orderId&&payload.kind==="annual"&&/^TEST-K[0-9]{8,24}$/.test(annualTrialReceipt)?{"X-Annual-Trial-Once":annualTrialReceipt}:{})},
       body:JSON.stringify(onFirstChapter?{...payload,progressive:true}:payload),signal});
   } catch(error) {
     throw failed(error);
@@ -104,9 +105,9 @@ export async function requestReport(url, payload, {timeout=payload.kind==="premi
 
 // A retry first checks the same receipt without sending birth details or starting AI.
 // If it is still running, every poll is lookup-only; a click after a failed run can resume once.
-export async function resumeReport(url,payload,{waitSignal,onFirstChapter,checkFirst=false,pollMs=2000,pollAttempts=15}={}){
+export async function resumeReport(url,payload,{waitSignal,onFirstChapter,checkFirst=false,annualTrialReceipt,pollMs=2000,pollAttempts=15}={}){
   if(waitSignal?.aborted)throw new Error("client_cancelled");
-  if(!checkFirst)return requestReport(url,payload,{waitSignal,onFirstChapter});
+  if(!checkFirst)return requestReport(url,payload,{waitSignal,onFirstChapter,annualTrialReceipt});
   const {input,...receipt}=payload;
   for(let attempt=0;attempt<pollAttempts;attempt++){
     try{return await requestReport(url,receipt,{waitSignal,timeout:8000});}

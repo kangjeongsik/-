@@ -416,6 +416,36 @@ const singleStaffFaceVision=singleOpusFaceCampaign(staffFaceQa),singleStaffFaceB
 const faceBomiService=(owner,single=false)=>owner?ownerCustomerFaceBomi:single?singleOpusRecordingBomi:rehearsalScopedFaceBomi;
 const operatorRecordingRequested=()=>Boolean(customerValidation&&process.env.FORTUNE_STAFF_FACE_OPERATOR_CASES==="1");
 const operatorRecordingEnabled=()=>Boolean(operatorRecordingRequested()&&singleStaffFace&&pool);
+
+// At most one diagnostic per process. Never retain request, session secret or report.
+function annualTrialOnce(now=Date.now){
+ let used=false,slot=null;
+ function drop(){if(slot)clearTimeout(slot.timer);slot=null;}
+ function current(who){
+  if(slot&&now()>=slot.until)drop();
+  return !!(slot&&who?.sessionHash&&slot.owner===who.sessionHash&&slot.device===who.deviceHash);
+ }
+ return {
+  start(who,ttl,staff,receipt,optIn,input,year){
+   if(used||!staff||!who?.sessionHash||!who.deviceHash||!Number.isFinite(ttl)||ttl<=0||
+     !/^TEST-K[0-9]{8,24}$/u.test(receipt)||optIn!==receipt||year!==2027)return;
+   const blank={name:"",birth:"",time:"",calendar:"solar",leap:false,gender:"female",ziSect:2,timeUnknown:false};
+   const exact=(x,y)=>x&&Object.keys(x).length===Object.keys(y).length&&Object.keys(y).every(k=>Object.hasOwn(x,k)&&x[k]===y[k]);
+   if(!input||Object.keys(input).length!==4||input.annualYear!==year||input.relationship!=="partners"||
+     !exact(input.partner,blank)||!exact(input.person,{...blank,birth:"1985-04-17",time:"15:25"}))return;
+   const ms=Math.min(ttl,15*60*1000);
+   used=true;
+   slot={owner:who.sessionHash,device:who.deviceHash,until:now()+ms,timer:setTimeout(drop,ms)};
+   slot.timer.unref();
+   return detail=>{if(current(who)&&!slot.value)slot.value={receipt,...detail};};
+  },
+  take(who){if(!current(who)||!slot.value)return null;
+   const result={...slot.value,remainingMs:slot.until-now()};drop();return result;},
+  close(who){if(current(who))drop();}
+ };
+}
+const annualTrial=annualTrialOnce();
+
 const operatorIdentity=q=>{const token=rehearsalSessionsActive.get(q),device=token?rehearsalSessionsActive.device(q):null;return token&&device&&!customerFaceSession(q)?{sessionHash:proofHash(token),deviceHash:proofHash(device.key)}:null;};
 async function operatorCurrent(q){const who=q&&operatorIdentity(q);return operatorRecordingEnabled()&&who?currentRecording(await getData("staffFaceOperatorCases")??{},who):null;}
 async function operatorStatus(q){const row=await operatorCurrent(q);return {operatorRecordingEnabled:operatorRecordingEnabled(),operatorRecording:row?{id:row.id,status:row.status,until:row.until,bounds:row.bounds}:null};}
@@ -513,6 +543,14 @@ app.post("/api/admin/rehearsal-menu",asyncRoute(async(q,s)=>{
    return s.sendStatus(401);
  }
  rehearsalPinAttempts.delete(client);
+ if(Object.hasOwn(q.body,"annualTrialRead")){
+   if(!customerValidation||!rehearsalOrigin(q)||!q.is("application/json")||q.body.annualTrialRead!==true||
+     Object.keys(q.body).length!==2)return s.sendStatus(403);
+   const who=operatorIdentity(q);
+   if(!who)return s.sendStatus(403);
+   const detail=annualTrial.take(who);
+   return detail?s.json(detail):s.sendStatus(204);
+ }
  if(Object.hasOwn(q.body,"caseAction")){
    if(!operatorRecordingEnabled()||!rehearsalOrigin(q)||!q.is("application/json")||Object.keys(q.body).some(k=>!["pin","caseAction","nonce","caseId"].includes(k)))return s.sendStatus(403);
    const who=operatorIdentity(q),remainingMs=rehearsalSessionsActive.remainingMs(q);if(!who||remainingMs<60000)return s.sendStatus(403);
@@ -540,6 +578,7 @@ app.post("/api/admin/rehearsal-menu",asyncRoute(async(q,s)=>{
      // Explicitly ending the authenticated staff test closes its own permit without erasing or releasing recorded cost.
      const who=operatorIdentity(q),row=who?await operatorCurrent(q):null;
      if(row)await budgetTransaction(state=>closeRecording(state,{...who,caseId:row.id}),"staffFaceOperatorCases");
+     annualTrial.close(who);
      rehearsalSessionsActive.stop(q,s);
    }
    return s.json({enabled:q.body.live,remainingMs,ready:rehearsalLiveReady(),photoReady:q.body.live&&Boolean(photoVisionConfig()),faceReady:customerValidation?await staffFaceReady(q.body.live,false,q):q.body.live&&Boolean(photoVisionConfig()),staffFaceScoped:customerValidation,bomisoriReady:q.body.live&&rehearsalBomisori.enabled,foreignQaReady:q.body.live&&foreignQaReady(),operatorRecordingEnabled:operatorRecordingEnabled(),operatorRecording:null});
@@ -1533,6 +1572,13 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     streamHeartbeat.unref();
     s.once("close",()=>clearInterval(streamHeartbeat));
   }
+  let trialCapture;
+  if(opusAnnual&&staffModelValidation&&!dev&&mode==="live"&&q.get("x-annual-trial-once")===orderId){
+   try{
+    trialCapture=annualTrial.start(operatorIdentity(q),rehearsalSessionsActive.remainingMs(q),
+     staffModelValidation,orderId,q.get("x-annual-trial-once"),input,trialSale.annualYear);
+   }catch{} // Optional diagnostics cannot prevent a reading.
+  }
   const standardPolicy=()=>{const base=policyFor(reportSettings);
     if(staffModelValidation&&(opusTarot||opusCouple||opusPremium||opusAnnual||sonnetAnnual)){
      const bounded=staffRecordingPolicy(base,reportSettings.aiBudgetByProduct?.[kind],kind,selected);
@@ -1565,7 +1611,7 @@ app.post("/api/report",asyncRoute(async(q,s)=>{
     if(!outcome.report)throw Object.assign(Error(outcome.error),{code:outcome.error,reportUsage:usage});
     return {...outcome.report,usage};
   }
-  const report=dev&&mode==="demo"?demoReport(prepared):opusTarot?await createOpusTarotReport({prepared,transaction:staffModelValidation?budget:budgetTransaction,policy:standardPolicy(),signal:AbortSignal.timeout(110000)}):opusCouple?await createOpusCoupleReport({prepared,transaction:staffModelValidation?budget:budgetTransaction,reserveTransaction:staffModelValidation?budget:rehearsal?work=>withSalesLock(sales=>budgetTransaction(ledger=>reserveStaffCoupleOpus(ledger,sales,work))):budgetTransaction,policy:standardPolicy(),signal:AbortSignal.timeout(110000)}):opusPremium?await createOpusPremiumReport({prepared,transaction:staffModelValidation?budget:budgetTransaction,reserveTransaction:staffModelValidation?budget:rehearsal?work=>withSalesLock(sales=>budgetTransaction(ledger=>reserveStaffPremiumOpus(ledger,sales,work))):budgetTransaction,policy:standardPolicy(),signal:AbortSignal.timeout(110000),onOpening:async partial=>onCheckpoint({providerStarted:true},partial.sections,["identity"],partial)}):opusAnnual?await createOpusAnnualReport({prepared,transaction:budget,policy:standardPolicy(),signal:AbortSignal.timeout(110000)}):sonnetAnnual?await createSonnetAnnualReport({prepared,transaction:budget,policy:standardPolicy(),signal:AbortSignal.timeout(110000)}):hybrid?await hybridReport():liveTarot?
+  const report=dev&&mode==="demo"?demoReport(prepared):opusTarot?await createOpusTarotReport({prepared,transaction:staffModelValidation?budget:budgetTransaction,policy:standardPolicy(),signal:AbortSignal.timeout(110000)}):opusCouple?await createOpusCoupleReport({prepared,transaction:staffModelValidation?budget:budgetTransaction,reserveTransaction:staffModelValidation?budget:rehearsal?work=>withSalesLock(sales=>budgetTransaction(ledger=>reserveStaffCoupleOpus(ledger,sales,work))):budgetTransaction,policy:standardPolicy(),signal:AbortSignal.timeout(110000)}):opusPremium?await createOpusPremiumReport({prepared,transaction:staffModelValidation?budget:budgetTransaction,reserveTransaction:staffModelValidation?budget:rehearsal?work=>withSalesLock(sales=>budgetTransaction(ledger=>reserveStaffPremiumOpus(ledger,sales,work))):budgetTransaction,policy:standardPolicy(),signal:AbortSignal.timeout(110000),onOpening:async partial=>onCheckpoint({providerStarted:true},partial.sections,["identity"],partial)}):opusAnnual?await createOpusAnnualReport({prepared,trialCapture,transaction:budget,policy:standardPolicy(),signal:AbortSignal.timeout(110000)}):sonnetAnnual?await createSonnetAnnualReport({prepared,transaction:budget,policy:standardPolicy(),signal:AbortSignal.timeout(110000)}):hybrid?await hybridReport():liveTarot?
     await createLiveTarot(provider,prepared,{withProviderSlot,reportFailure}):await createReport(
     provider,selected,prepared,
     {onCheckpoint,checkpoint:resume?saved.draft:undefined,premiumTimingSplit:kind==="premium"&&(rehearsal||process.env.FORTUNE_PREMIUM_TIMING_SPLIT==="1")});
