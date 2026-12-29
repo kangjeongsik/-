@@ -41,10 +41,22 @@ export async function prepareFixedVoice({sections,load,context,locale,signal}) {
 export function createFixedVoicePlayback({context,clips,onCaption,onDone,onFault,frame=requestAnimationFrame,cancelFrame=cancelAnimationFrame}) {
  let running=false,stopped=false,ticket,previous=-1,heard=false;
  const tracks=[],captions=[],seen=new Set();
- const requireAll=clips.some(clip=>Array.isArray(clip?.windows));
+ // Only an advancing output timestamp counts. A suspended context may resume once.
+ let watchdog,deadline,lastClock=-1,resumed=false;
+ function arm(){
+  clearTimeout(watchdog);
+  watchdog=setTimeout(()=>{
+   if(stopped)return;
+   if(!resumed&&context.state==="suspended"&&context.resume){
+    resumed=true;
+    arm();
+    try{Promise.resolve(context.resume()).catch(fault);}catch{fault();}
+   }else fault();
+  },3000);
+ }
  const stop=()=>{
   if(stopped)return;
-  stopped=true;running=false;
+  stopped=true;running=false;clearTimeout(watchdog);clearTimeout(deadline);
   if(ticket!=null)cancelFrame(ticket);
   context.removeEventListener?.("statechange",stateChanged);
   for(const {source} of tracks){source.onended=null;try{source.stop();}catch{}try{source.disconnect();}catch{}}
@@ -59,18 +71,20 @@ export function createFixedVoicePlayback({context,clips,onCaption,onDone,onFault
   if(stopped)return;
   // getOutputTimestamp follows the output device's playhead, not decoding, download or a wall timer.
   // Browsers often return {0,0} until real playback has reached the output.
-  const stamp=context.getOutputTimestamp?.();
+  let stamp;try{stamp=context.getOutputTimestamp?.();}catch{fault();return;}
   if(context.state==="running"&&stamp&&stamp.performanceTime>0&&Number.isFinite(stamp.contextTime)){
    const clock=stamp.contextTime;
+   if(clock>lastClock){lastClock=clock;arm();}
    const match=captions.findIndex(t=>clock>=t.starts+t.onset&&clock<t.ends);
    if(match!==previous){
     previous=match;
     const t=captions[match];
+    if(t&&!seen.has(t.order)&&match!==seen.size){fault();return;}
     if(t){heard=true;seen.add(t.order);}
     onCaption(t?{order:t.order,text:t.text}:null);
    }
    if(clock>=tracks.at(-1).ends){
-    if(!heard||requireAll&&seen.size!==captions.length){fault();return;}
+    if(!heard||seen.size!==captions.length){fault();return;}
     stop();onDone?.();return;
    }
   }
@@ -93,6 +107,8 @@ export function createFixedVoicePlayback({context,clips,onCaption,onDone,onFault
    }
   }catch{fault();return false;}
   running=true;context.addEventListener?.("statechange",stateChanged);
+  arm();
+  deadline=setTimeout(fault,Math.ceil((cursor-context.currentTime)*1000)+12000);
   ticket=frame(poll);return true;
  },stop};
 }

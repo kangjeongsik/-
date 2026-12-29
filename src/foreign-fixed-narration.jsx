@@ -16,11 +16,17 @@ export default function ForeignFixedNarration({numberedLines,locale,voicePack,wo
   const session={context,abort:new AbortController(),play:null};
   owner.current=session;
   setState("preparing");
+  session.timer=setTimeout(()=>{
+   if(owner.current!==session)return;
+   release(session);failed("voice_prepare_timeout");
+  },15000);
   try{
    // Resume in the click handler before awaiting the network.
    await context.resume();
+   if(owner.current!==session)return;
    const clips=await prepareFixedVoice({sections:numberedLines,load:voicePack,locale,context,signal:session.abort.signal});
    if(owner.current!==session)return;
+   clearTimeout(session.timer);
    session.play=createFixedVoicePlayback({
     context,clips,
     onCaption:next=>{
@@ -39,7 +45,7 @@ export default function ForeignFixedNarration({numberedLines,locale,voicePack,wo
  };
  function release(session){
   if(owner.current===session)owner.current=null;
-  session.abort.abort();session.play?.stop();void session.context.close().catch(()=>{});
+  clearTimeout(session.timer);session.abort.abort();session.play?.stop();void session.context.close().catch(()=>{});
  }
  useEffect(()=>{
   const stop=()=>{if(document.hidden&&owner.current){release(owner.current);setCaption(null);failed("voice_view_hidden");}};
