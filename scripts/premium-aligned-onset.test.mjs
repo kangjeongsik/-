@@ -36,7 +36,7 @@ function fixture(changes={},prefix=decoded){
  const player={readyState:4,currentTime:0,duration:3,paused:false,seeking:false,play(){plays++;this.onplaying();return Promise.resolve()},pause(){this.paused=true}};
  const gate={premiumTopic:true,ready:Promise.resolve(true),valid:()=>true,caption:async()=>{reveals++;return true}};
  const ref=current=>({current});
- const ctx={token:ref(1),annualCaptionPlan:ref({...plan,...changes}),annualCaptionClock:ref(null),audio:ref(player),visualGate:ref(gate),captionEligible:true,
+ const ctx={readFault:ref(null),order:{id:"stub"},token:ref(1),annualCaptionPlan:ref({...plan,...changes}),annualCaptionClock:ref(null),audio:ref(player),visualGate:ref(gate),captionEligible:true,
  currentMode:ref(''),progressTimer:ref(null),remotePaused:ref(false),remoteIntent:ref(0),remoteAttempt:ref(0),request:ref(null),volume:.9,
  clipOnset:async()=>prefix,mediaReady,alignedCharPosition,annualClipProgress,playedSeconds,setTimeout:()=>1,clearTimeout(){},onActive(){},setState(){},finishScene(){}};
  vm.runInNewContext(helper+extract('function annualCaptionProgress(','retryOwner.current={enabled')+extract('async function playRemote(','async function playDecoded('),ctx);
