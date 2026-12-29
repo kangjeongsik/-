@@ -8,24 +8,31 @@ const labels={
 };
 export function Remaining({seconds,locale="ko",kind=2}){
  const l=labels[locale.split("-")[0]]??labels.ko;
- return <div role="timer" aria-live="off" data-stage-countdown={kind} style={{position:"fixed",insetBlockStart:"max(10px,env(safe-area-inset-top))",left:"50%",transform:"translateX(-50%)",zIndex:105,pointerEvents:"none",display:"flex",flexWrap:"wrap",justifyContent:"center",alignItems:"center",gap:"0 16px",width:"max-content",maxWidth:"94vw",boxSizing:"border-box",padding:"6px 16px",borderRadius:16,background:"#10192c",color:seconds<=5?"#ffe18d":"white",border:seconds<=5?"4px double #ffe18d":"2px solid #c3ad7d",lineHeight:1.25,textAlign:"center"}}>
+ const returnAt=useRef(kind===4?Date.now()+seconds*1000:undefined);
+ return <div data-kiosk-return-at={returnAt.current} role="timer" aria-live="off" data-stage-countdown={kind} style={{position:"fixed",insetBlockStart:"max(10px,env(safe-area-inset-top))",left:"50%",transform:"translateX(-50%)",zIndex:105,pointerEvents:"none",display:"flex",flexWrap:"wrap",justifyContent:"center",alignItems:"center",gap:"0 16px",width:"max-content",maxWidth:"94vw",boxSizing:"border-box",padding:"6px 16px",borderRadius:16,background:"#10192c",color:seconds<=5?"#ffe18d":"white",border:seconds<=5?"4px double #ffe18d":"2px solid #c3ad7d",lineHeight:1.25,textAlign:"center"}}>
   <strong style={{fontSize:"clamp(22px,3.25vmin,40px)",fontVariantNumeric:"tabular-nums",color:"inherit"}}>{seconds<=5?"! ":""}{l[0]} {seconds}{l[1]}</strong>
   <span style={{fontSize:"clamp(16px,1.9vmin,24px)",color:"inherit"}}>{l[kind]}</span>
  </div>;
 }
 
 // Mount once per order and step. Never synthesize a tap or consent.
-export function StageClock({seconds=15,locale,kind,onElapsed,quiet=false}){
+export function StageClock({seconds=15,locale,kind,onElapsed,blocked,onAbandoned,quiet=false}){
  const action=useRef(null),[left,setLeft]=useState(seconds);
- useLayoutEffect(()=>{action.current=onElapsed;});
+ useLayoutEffect(()=>{action.current={onElapsed,blocked,onAbandoned};});
  useLayoutEffect(()=>{
-   const end=performance.now()+seconds*1000;
+   const end=performance.now()+seconds*1000,abandonAt=Date.now()+600000;
    let live=true;
    const tick=()=>{
      if(!live)return;
      const n=Math.ceil((end-performance.now())/1000);
      if(n>0){setLeft(n);return;}
-     live=false;clearInterval(id);action.current?.();
+     const {onElapsed,blocked,onAbandoned}=action.current;
+     const locked=blocked?.();
+     // Wait for a transient lock only. Never retry a dispatched action.
+     if(locked&&performance.now()-end<2000)return;
+     live=false;clearInterval(id);
+     if(onAbandoned&&(locked||Date.now()>=abandonAt))onAbandoned();
+     else onElapsed?.();
    };
    const id=setInterval(tick,200);
    return()=>{live=false;clearInterval(id);};

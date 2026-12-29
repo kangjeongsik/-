@@ -147,7 +147,7 @@ export default function ForeignReport({result,locale,onFinish,voiceEnabled=true,
   const textSeconds=Math.max(15,Math.ceil(Array.from(scene.body).length/(locale==="en"?12:locale==="ja"?5:6)));
   const auto=Boolean(!mobile&&onFinish&&finished&&!result.partial);
   return <main className="mobile-reader foreign-report" lang={locale} data-foreign-report={locale}
-    data-fixed-status={fixed?(fixedSkipped?"skipped":fixedVoiceFailed?"incomplete":fixedComplete?"complete":!voiceEnabled?"muted":"pending"):undefined}>
+    data-reader-page={auto&&idleText?current:undefined} data-fixed-status={fixed?(fixedSkipped?"skipped":fixedVoiceFailed?"incomplete":fixedComplete?"complete":!voiceEnabled?"muted":"pending"):undefined}>
     {auto&&idleText&&!atEnd&&<StageClock key={current} seconds={state==="done"?15:textSeconds} locale={locale} onElapsed={()=>go(current+1)}/>}
     {auto&&atEnd&&(idleText||fixedComplete)&&<StageClock key={qrReady?"scan":"loading"} seconds={qrReady?60:75} quiet={!qrReady} locale={locale} kind={4} onElapsed={()=>{clear();onFinish(!qrReady||fixedSkipped||fixedVoiceFailed||state==="failed");}}/>}
     <header><small>FORTUNE</small><h1>{words.title}</h1></header>

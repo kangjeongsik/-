@@ -1136,10 +1136,15 @@ React.useLayoutEffect(()=>{
   let stamp=progress(),changedAt=Date.now(),previouslyActive=Boolean(inSession()),offered=false;
   // Replaying the same rendered pages must not renew the lease forever.
   const seen=new Set([stamp]);
+  const page=()=>Number(host?.querySelector("[data-reader-page]")?.getAttribute("data-reader-page")??0);
+  let furthest=page();
   const observe=()=>{
     if(!current()||screen!=="result"||Date.now()>=deadline)return;
     const active=Boolean(inSession()),next=progress();
-    if((active&&!seen.has(next))||(previouslyActive&&!active&&Date.now()<deadline)){
+    const readingPage=active?page():0;
+    const advanced=readingPage>furthest;
+    if(advanced)furthest=readingPage;
+    if((active&&(advanced||!seen.has(next)))||(previouslyActive&&!active&&Date.now()<deadline)){
       changedAt=Date.now();deadline=changedAt+seconds*1000;
       if(offered&&!host?.querySelector("[data-idle-report]")){offered=false;setIdleFallback(null);}
     }
@@ -1156,7 +1161,7 @@ React.useLayoutEffect(()=>{
     if(!covered&&host){host.style.setProperty("display","none","important");covered=true;}
   };
   const uncover=()=>{if(covered){host.style.removeProperty("display");covered=false;}};
-  const expire=()=>{
+  const expire=(preserve=false)=>{
     if(!current())return;
     closed=true;
     clearInterval(timer);
@@ -1173,7 +1178,7 @@ React.useLayoutEffect(()=>{
       paymentLock.current=null;
       stopVoice();
     }
-    if(paidWait||unfinished||host?.querySelector("[data-idle-report]")){finishSession(true);return;}
+    if(preserve||paidWait||unfinished||host?.querySelector("[data-idle-report]")){finishSession(true);return;}
     if(screen==="result"&&result?.report?.mode==="ai"&&!result.partial){
       if(result.type==="annual"){
         const pending=readKioskOrder();
@@ -1191,10 +1196,12 @@ React.useLayoutEffect(()=>{
   };
   const check=event=>{
     if(!timedReading)return true;
-    if(current()&&!document.hidden&&Date.now()<deadline){uncover();return true;}
+    const returnAt=Number(host?.querySelector("[data-kiosk-return-at]")?.getAttribute("data-kiosk-return-at"));
+    const overdue=returnAt>0&&Date.now()>=returnAt;
+    if(current()&&!overdue&&!document.hidden&&Date.now()<deadline){uncover();return true;}
     if(event?.cancelable)event.preventDefault();
     event?.stopImmediatePropagation();
-    if(current()&&Date.now()>=deadline)expire();
+    if(current()&&(overdue||Date.now()>=deadline))expire(overdue);
     return false;
   };
   const activity=event=>{
@@ -1284,7 +1291,13 @@ const canDraw=screen==="tarotPick"&&p?.[0]==="tarot"&&selectedCards.length<3&&ta
   new Set(tarotOrder.map(c=>c.id)).size===tarotOrder.length&&selectedCards.every(c=>tarotOrder.some(t=>t.id===c.id));
 const autoBegin=screen==="approved"&&["premium","couple","annual","tarot","saju"].includes(p?.[0]);
 const autoRead=screen==="tarotReveal"&&p?.[0]==="tarot"&&selectedCards.length===3&&new Set(selectedCards.map(c=>c.id)).size===3;
+const paidGuest=sessionEpoch.current;
+function abandonWait(){
+  if(paidGuest===sessionEpoch.current&&!busy&&!finishIntent.current)finishSession(true);
+}
 function continuePaid(){
+  if(paidGuest!==sessionEpoch.current)return;
+  if(document.hidden){abandonWait();return;}
   if(!paidOrder?.id||busy||readingLock.current||finishIntent.current)return;
   if(autoBegin){begin();return;}
   if(canDraw){
@@ -1303,7 +1316,7 @@ const waitClock=paidWait&&!busy&&!admin&&!mobileView&&!preview&&!livePremium&&
   !(screen==="tarotPick"&&selectedCards.length===3)&&
   <StageClock key={paidOrder.id+":"+screen} locale={locale} kind={canDraw?7:autoBegin||autoRead?2:5}
     seconds={screen==="tarotPick"||screen==="photoIntro"?30:15}
-    onElapsed={continuePaid}/>;
+    blocked={()=>Boolean(readingLock.current)} onAbandoned={abandonWait} onElapsed={continuePaid}/>;
 const idleOffer=screen==="result"&&!admin&&!mobileView&&!foreign&&result&&idleFallback?.result===result&&idleFallback.guest===sessionEpoch.current;
 if(idleOffer&&idleFallback.open)return <main className="box center" data-idle-report="">
   <StageClock seconds={idleQrReady===result?60:75} quiet={idleQrReady!==result} kind={4} onElapsed={()=>finishSession(true)}/>
