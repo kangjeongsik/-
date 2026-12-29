@@ -1,3 +1,4 @@
+import {ReportQrCode as IdleReportQr} from "./report-qr.jsx";
 import {resumeLobbyContext,prepareAfterWelcome} from "./lobby-context.js";
 import {annualEvidenceNotice} from "./annual-checkout-evidence.js";
 import {welcomeAfterPaint} from "./welcome-after-paint.js";
@@ -614,7 +615,7 @@ useEffect(()=>{
   window.addEventListener("pagehide",hide);window.addEventListener("pageshow",restore);
   return()=>{window.removeEventListener("pagehide",hide);window.removeEventListener("pageshow",restore);};
 },[]);
-const reset=()=>{setAnnualTrialReceipt(null);if(openingMuted.current){openingMuted.current=false;setSoundOn(true);}setOpeningIssue(null);setOpeningRetry(null);setVoicePreparedFor(null);voicePreparation.current=null;finishIntent.current=null;paymentLock.current=null;annualQrReadyOrder.current=null;clearLanguageDevice();setLocale("ko");setLanguageReady("idle");faceAgeApproved.current=false;faceConsultationStage.current="";annualWait.current?.abort();clearAnalysisMedia();faceRetryFrame.current=null;setFacePortraitSession(null);photoRequest.current?.abort();if(livePremium){location.assign("/");return;}if(preview){preview.home();return;}if(!PAYMENT_TEST_MODE)setRecoverable(readKioskOrder());setIntro(false);introducedOrder.current=null;readingLock.current=null;welcomed.current=false;reportTiming.current=null;setRelationship("partners");setRecoveryUnlocked(false);clearTimeout(menuTransition.current);menuTransition.current=null;setPaidOrder(null);stopVoice();stopBgm();setScreen("attract");setPaymentError("");setP(null);setResult(null);setDetails(false);setBusy(false);setForm({...blank});setPartner({...blank,gender:"female"});setTarotOrder([]);setSelectedCards([]);setTarotTopic("general");setTarotQuestionId(null);setTarotQrChoice(null);setStoryIndex(null);narratedOrder.current=null;setFailures(0)};
+const reset=()=>{setIdleFallback(null);sessionEpoch.current++;setAnnualTrialReceipt(null);if(openingMuted.current){openingMuted.current=false;setSoundOn(true);}setOpeningIssue(null);setOpeningRetry(null);setVoicePreparedFor(null);voicePreparation.current=null;finishIntent.current=null;paymentLock.current=null;annualQrReadyOrder.current=null;clearLanguageDevice();setLocale("ko");setLanguageReady("idle");faceAgeApproved.current=false;faceConsultationStage.current="";annualWait.current?.abort();clearAnalysisMedia();faceRetryFrame.current=null;setFacePortraitSession(null);photoRequest.current?.abort();if(livePremium){location.assign("/");return;}if(preview){preview.home();return;}if(!PAYMENT_TEST_MODE)setRecoverable(readKioskOrder());setIntro(false);introducedOrder.current=null;readingLock.current=null;welcomed.current=false;reportTiming.current=null;setRelationship("partners");setRecoveryUnlocked(false);clearTimeout(menuTransition.current);menuTransition.current=null;setPaidOrder(null);stopVoice();stopBgm();setScreen("attract");setPaymentError("");setP(null);setResult(null);setDetails(false);setBusy(false);setForm({...blank});setPartner({...blank,gender:"female"});setTarotOrder([]);setSelectedCards([]);setTarotTopic("general");setTarotQuestionId(null);setTarotQrChoice(null);setStoryIndex(null);narratedOrder.current=null;setFailures(0)};
 async function finishSession(keepOrder=false){
   if(finishIntent.current)return;const intent=Symbol("finish");finishIntent.current=intent;
   setFaceAdvisor("");
@@ -1103,38 +1104,138 @@ useEffect(()=>{
   return()=>{clearInterval(timer);removeEventListener("online",restored);};
 },[mobileView]);
 
-useEffect(()=>{
-  if(keepsakeOfferActive||mobileView||admin||preview||livePremium||busy||!idleScreens.has(screen))return;
+const [idleFallback,setIdleFallback]=useState(null);
+// Only a receipted consultation can wait ten minutes on an input step.
+const paidWait=Boolean(paidOrder?.id)&&["approved","photoIntro","photo","tarotPick","tarotReveal","reportError","input","pay"].includes(screen);
+const timedReading=screen==="result"||paidWait;
+React.useLayoutEffect(()=>{
+  if(keepsakeOfferActive||mobileView||admin||preview||livePremium||busy||(!paidWait&&!idleScreens.has(screen)))return;
   const configuredSeconds=Math.max(1,Math.round(Number(settings.idleSeconds)||120));
-  const seconds=screen==="result"?Math.max(600,configuredSeconds):configuredSeconds;
-  let deadline;
-  const activity=()=>{deadline=Date.now()+seconds*1000;setIdle(seconds);};
-  activity();
-  const events=["pointerdown","keydown","touchstart","scroll"];
-  events.forEach(event=>addEventListener(event,activity,{capture:true,passive:true}));
-  const timer=setInterval(()=>{
+  const seconds=timedReading?600:configuredSeconds;
+  let deadline,timer,closed=false,covered=false;
+  const guest=sessionEpoch.current;
+  const host=document.getElementById("root");
+  const current=()=>guest===sessionEpoch.current&&!closed;
+
+  const terminal=()=>screen==="result"&&!result?.partial&&host?.querySelector(
+    ".foreign-qr,.photo-report,[data-reading-end=true],[data-annual-result-qr=true],.box.result,[data-idle-report]"
+  );
+  const inSession=()=>screen==="result"&&result?.report&&!result.failed&&!terminal();
+  // Compare presentation clocks locally. Never log or persist caption contents.
+  const progress=()=>[
+    host?.querySelector("[data-reading-scene]")?.getAttribute("data-reading-scene"),
+    host?.querySelector(".film-progress")?.getAttribute("aria-valuenow"),
+    host?.querySelector("[data-annual-cue]")?.getAttribute("data-annual-cue"),
+    host?.querySelector("[data-caption-page]")?.getAttribute("data-caption-page"),
+    host?.querySelector(".foreign-caption")?.getAttribute("data-cue"),
+    host?.querySelector(".face-caption-panel,.film-caption-band,.foreign-caption")?.textContent,
+    host?.querySelector("[data-face-first]")?.getAttribute("data-face-first")
+  ].join("|");
+  let stamp=progress(),changedAt=Date.now(),previouslyActive=Boolean(inSession()),offered=false;
+  // Replaying the same rendered pages must not renew the lease forever.
+  const seen=new Set([stamp]);
+  const observe=()=>{
+    if(!current()||screen!=="result"||Date.now()>=deadline)return;
+    const active=Boolean(inSession()),next=progress();
+    if((active&&!seen.has(next))||(previouslyActive&&!active&&Date.now()<deadline)){
+      changedAt=Date.now();deadline=changedAt+seconds*1000;
+      if(offered&&!host?.querySelector("[data-idle-report]")){offered=false;setIdleFallback(null);}
+    }
+    if(active)seen.add(next);
+    stamp=next;previouslyActive=active;
+    if(!covered&&!document.hidden&&active&&!offered&&!foreign&&!result.partial&&paidOrder&&result.id===paidOrder.id&&result.type===paidOrder.kind&&
+      /^[a-f0-9]{48}$/.test(result.viewToken||"")&&Date.now()-changedAt>=120000&&Date.now()<deadline&&
+      !host?.querySelector(".adventure-crossroads,.tarot-door-stage,.face-examples")){
+      offered=true;setIdleFallback({result,guest});
+    }
+  };
+  // Conceal before a background tab can paint the old result or await receipt cleanup.
+  const cover=()=>{
+    if(!covered&&host){host.style.setProperty("display","none","important");covered=true;}
+  };
+  const uncover=()=>{if(covered){host.style.removeProperty("display");covered=false;}};
+  const expire=()=>{
+    if(!current())return;
+    closed=true;
+    clearInterval(timer);
+    const unfinished=inSession();
+    if(timedReading){
+      cover();
+      // A synthesized click can follow pointerdown after the new home has mounted.
+      const swallow=e=>{if(e.cancelable)e.preventDefault();e.stopImmediatePropagation();};
+      const tail=["pointerdown","touchstart","keydown","click"];
+      tail.forEach(type=>addEventListener(type,swallow,{capture:true,passive:false}));
+      window.setTimeout(()=>tail.forEach(type=>removeEventListener(type,swallow,true)),450);
+      sessionEpoch.current++;
+      readingLock.current=null;
+      paymentLock.current=null;
+      stopVoice();
+    }
+    if(paidWait||unfinished||host?.querySelector("[data-idle-report]")){finishSession(true);return;}
+    if(screen==="result"&&result?.report?.mode==="ai"&&!result.partial){
+      if(result.type==="annual"){
+        const pending=readKioskOrder();
+        if(pending){
+          // Do not clear a different receipt written by another view of this browser.
+          const samePaid=pending.kind==="annual"&&pending.id===paidOrder?.id&&pending.proof===paidOrder?.proof&&pending.amount===paidOrder?.amount;
+          if(!samePaid)setRecoverable(pending);
+          finishSession(!samePaid||pending.id!==result.id||annualQrReadyOrder.current!==result.id);
+          return;
+        }
+      }
+      finishSession();
+    }
+    else reset();
+  };
+  const check=event=>{
+    if(!timedReading)return true;
+    if(current()&&!document.hidden&&Date.now()<deadline){uncover();return true;}
+    if(event?.cancelable)event.preventDefault();
+    event?.stopImmediatePropagation();
+    if(current()&&Date.now()>=deadline)expire();
+    return false;
+  };
+  const activity=event=>{
+    if(!check(event)||!current()||(timedReading&&(document.hidden||event.type==="scroll")))return;
+    seen.clear();seen.add(stamp);
+    changedAt=Date.now();
+    deadline=Date.now()+seconds*1000;setIdle(seconds);
+  };
+  const resume=event=>{
+    if(event?.type==="pagehide"||document.hidden){cover();return;}
+    // Check expiry before accepting a new gesture or a deferred render.
+    if(check())observe();
+  };
+  deadline=Date.now()+seconds*1000;setIdle(seconds);
+  const events=["pointerdown","keydown","touchstart","scroll",...(timedReading?["wheel","touchmove"]:[])];
+  events.forEach(event=>addEventListener(event,activity,{capture:true,passive:false}));
+  if(timedReading){
+    document.addEventListener("visibilitychange",resume,true);
+    addEventListener("focus",resume,true);
+    addEventListener("pagehide",resume,true);
+    addEventListener("pageshow",resume,true);
+    addEventListener("click",check,true);
+    resume();
+  }
+  timer=setInterval(()=>{
+    if(!current())return;
+    observe();
     const remaining=Math.max(0,Math.ceil((deadline-Date.now())/1000));
     setIdle(remaining);
-    if(!remaining){
-      clearInterval(timer);
-      if(screen==="result"&&result?.report?.mode==="ai"&&!result.partial){
-        if(result.type==="annual"){
-          const pending=readKioskOrder();
-          if(pending){
-            // Do not clear a different receipt written by another view of this browser.
-            const samePaid=pending.kind==="annual"&&pending.id===paidOrder?.id&&pending.proof===paidOrder?.proof&&pending.amount===paidOrder?.amount;
-            if(!samePaid)setRecoverable(pending);
-            finishSession(!samePaid||pending.id!==result.id||annualQrReadyOrder.current!==result.id);
-            return;
-          }
-        }
-        finishSession();
-      }
-      else reset();
-    }
+    if(!remaining)expire();
   },1000);
-  return()=>{clearInterval(timer);events.forEach(event=>removeEventListener(event,activity,true));};
-},[screen,settings.idleSeconds,busy,mobileView,admin,preview,livePremium,result?.id,result?.partial,result?.report?.mode,keepsakeOfferActive]);
+  return()=>{
+    closed=true;clearInterval(timer);
+    seen.clear();
+    events.forEach(event=>removeEventListener(event,activity,true));
+    document.removeEventListener("visibilitychange",resume,true);
+    removeEventListener("focus",resume,true);
+    removeEventListener("pagehide",resume,true);
+    removeEventListener("pageshow",resume,true);
+    removeEventListener("click",check,true);
+    uncover();
+  };
+},[screen,paidOrder?.id,timedReading?null:settings.idleSeconds,busy,mobileView,admin,preview,livePremium,result?.id,result?.partial,result?.report?.mode,keepsakeOfferActive]);
 useEffect(()=>{
   const prevent=event=>event.preventDefault();
   addEventListener("contextmenu",prevent);
@@ -1176,6 +1277,12 @@ const annualNotice=React.useMemo(()=>screen==="input"&&p?.[0]==="annual"&&!paidO
   ?annualEvidenceNotice(form,locale):"",[screen,p,paidOrder,recoverable,form,locale]);
 if(!mobileView&&!admin&&!preview&&!KIOSK_REVIEW&&mayRefreshKioskBuild({client:packageInfo.version,server:settings.kioskBuildVersion,screen,pending:Boolean(recoverable),paid:Boolean(paidOrder),busy:Boolean(busy||paymentLock.current)}))return <main className="box center"><h2>새 버전이 준비됐습니다</h2><p role="status">아직 결제하거나 분석하지 않았습니다. 최신 버전으로 이동하면 현재 입력한 정보는 초기화되므로 다시 입력해 주세요.</p><button type="button" className="primary" onClick={()=>{if(readKioskOrder()||paymentLock.current||paidOrder){setPaymentError("기존 접수를 먼저 확인해 주세요.");return;}location.reload();}}>최신 버전으로 새로고침</button>{paymentError&&<p role="alert">{paymentError}</p>}</main>;
 if(REHEARSAL&&!mobileView&&!admin&&screen==="result"&&paidOrder?.rehearsalLive&&result?.staffVoicePlan?.ready===false)return <main className="box"><h2>전체 음성 검증 보류</h2><p role="alert">풀이 생성은 완료했지만 전체 음성 계획을 현재 기준으로 승인할 수 없습니다. 추가 음성 합성은 시작하지 않았습니다.</p><p>{result.staffVoicePlan.characters??"미확인"}자 / {result.staffVoicePlan.maxCharacters}자 · {result.staffVoicePlan.calls??"미확인"}회 / {result.staffVoicePlan.maxCalls}회</p><button onClick={()=>finishSession(true)}>관리자 확인 후 종료</button></main>;
+const idleOffer=screen==="result"&&!admin&&!mobileView&&!foreign&&result&&idleFallback?.result===result&&idleFallback.guest===sessionEpoch.current;
+if(idleOffer&&idleFallback.open)return <main className="box center" data-idle-report="">
+  <p>음성 상담을 끝까지 듣지 못했습니다. 발급된 풀이를 휴대전화에서 확인해 주세요.</p>
+  <IdleReportQr requireHttps result={{viewToken:result.viewToken,tarotSelectedShare:tarotQrChoice?.orderId===result.id?result.tarotShareKeys?.[tarotQrChoice.id]:undefined}}/>
+  <button type="button" onClick={()=>finishSession(true)}>처음으로</button>
+</main>;
 if(showLanguages&&screen==="language"&&!admin)return <LanguagePicker available={languageMenu} onChoose={selectLanguage} onBack={reset}/>;
 if(foreign&&!admin&&screen!=="admin"){
   const t=entryCopy[locale],kind=p?.[0];
@@ -1200,7 +1307,11 @@ if(foreign&&!admin&&screen!=="admin"){
 }
 if(mobileView&&(!result||result.report||result.certificate))return <Suspense fallback={productLoading}><MobileReader key={mobileRead.identity} result={result} error={viewError} readStatus={mobileRead.status} retryRead={mobileRead.retry} clearResult={setResult}/></Suspense>;
  if(admin&&!mobileView)return <Admin cardChargingBlocked={REHEARSAL} onRehearsalSession={value=>{setRehearsalLive(value);readKioskSettings(API).then(setSettings).catch(()=>{});}} stats={stats} pin={pin} settings={settings} setSettings={setSettings} close={()=>{setAdmin(false);setPin("");setScreen(recoverable?"home":"attract");}}/>;
-return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!mobileView&&!intro&&screen!=="result"&&screen!=="loading"&&<div className="fortune-utilities"><div className="audioDock" aria-label="음향 설정"><button onClick={toggleSound}>{soundOn?"🔊 음성 ON":"🔇 음성 OFF"}</button><button disabled={settings.storyMusic===false} onClick={toggleBgm}>{musicEnabled&&settings.storyMusic!==false?"♫ 분위기 ON":"♪ 분위기 OFF"}</button>{!online&&<div className="net bad" role="status">오프라인 · 일부 기능 제한</div>}{idleScreens.has(screen)&&idle<=15&&<span className="net" role="status">대기 화면까지 {idle}초</span>}</div><header> <b>FORTUNE</b><div className="headBtns">{REHEARSAL&&<button onClick={()=>setScreen("admin")}>관리자</button>}<button onClick={()=>document.documentElement.requestFullscreen?.()}>전체화면</button></div><button disabled={Boolean(preview)||busy||tarotShuffling||["loading","approved","tarotPick","tarotReveal","reportError"].includes(screen)} className="adminSecret" hidden={Boolean(preview)||KIOSK_REVIEW} type="button" aria-label="관리자 로그인" title="" onClick={()=>setScreen("admin")}></button></header></div>}{mobileView&&<div className="mobileResultHeader"><b>🔮 나의 운세 결과</b><small>개인 결과 열람 전용</small></div>}{mobileView&&viewError&&<main className="box center"><h2 role="status">{viewError}</h2></main>}
+return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>
+{idleOffer&&<button type="button" className="secondary" style={{position:"fixed",top:12,right:12,zIndex:100}} onClick={()=>{
+  if(idleFallback.guest!==sessionEpoch.current)return;
+  stopVoice();stopBgm();setIdleFallback({...idleFallback,open:true});
+}}>낭독을 중단하고 발급된 풀이 QR 보기</button>}{!mobileView&&!intro&&screen!=="result"&&screen!=="loading"&&<div className="fortune-utilities"><div className="audioDock" aria-label="음향 설정"><button onClick={toggleSound}>{soundOn?"🔊 음성 ON":"🔇 음성 OFF"}</button><button disabled={settings.storyMusic===false} onClick={toggleBgm}>{musicEnabled&&settings.storyMusic!==false?"♫ 분위기 ON":"♪ 분위기 OFF"}</button>{!online&&<div className="net bad" role="status">오프라인 · 일부 기능 제한</div>}{idleScreens.has(screen)&&idle<=15&&<span className="net" role="status">대기 화면까지 {idle}초</span>}</div><header> <b>FORTUNE</b><div className="headBtns">{REHEARSAL&&<button onClick={()=>setScreen("admin")}>관리자</button>}<button onClick={()=>document.documentElement.requestFullscreen?.()}>전체화면</button></div><button disabled={Boolean(preview)||busy||tarotShuffling||["loading","approved","tarotPick","tarotReveal","reportError"].includes(screen)} className="adminSecret" hidden={Boolean(preview)||KIOSK_REVIEW} type="button" aria-label="관리자 로그인" title="" onClick={()=>setScreen("admin")}></button></header></div>}{mobileView&&<div className="mobileResultHeader"><b>🔮 나의 운세 결과</b><small>개인 결과 열람 전용</small></div>}{mobileView&&viewError&&<main className="box center"><h2 role="status">{viewError}</h2></main>}
 {screen==="admin"&&<main className="box center"><h2>🔐 관리자 로그인</h2><input className="pin" type="password" inputMode="numeric" placeholder="PIN" value={pin} onChange={e=>setPin(e.target.value)}/><button className="primary" disabled={loginBusy} onClick={adminLogin}>{loginBusy?"확인 중...":"로그인"}</button>{loginError&&<p role="alert" style={{color:"#ffd28a",fontWeight:700,overflowWrap:"anywhere"}}>{loginError}</p>}<button className="secondary" onClick={reset}>취소</button></main>}
 {!mobileView&&(screen==="attract"||screen==="home"&&entering)&&<AttractScreen greetingRef={welcomeAudio} source={voiceAllowed&&voiceVolume>0&&!welcomed.current?guidanceClip(settings.consultantVoice,"welcome"):null} touchBank={soundOn?lobbyAudio:null} warming={!languageMenu&&!foreign} holding={entering&&screen==="home"} start={showLanguages?openLanguages:openLobby} languageMenu={languageMenu} posterOnly={posterOnly}/>}
 {!mobileView&&(screen==="home"||screen==="attract"&&!languageMenu&&!foreign)&&<HomeScreen priming={screen==="attract"} entering={entering} greeting={voiceAllowed&&voiceVolume>0&&!welcomed.current?welcomeAudio.current?.player:null} onReady={ok=>{if(!ok)welcomed.current=true;setEntering(false);}} products={shownOffers} price={price} choose={chooseProduct} effects={lobbyEffects} available={available} saleStatusKnown={Array.isArray(settings.offers)} recoverable={recoverable} recoveryUnlocked={recoveryUnlocked} unlockRecovery={()=>setScreen("admin")}/>}
