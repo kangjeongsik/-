@@ -1297,9 +1297,11 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
 function NavButtons({onBack,onHome}){return <div className="navButtons">{onBack&&<button type="button" onClick={onBack}>← 뒤로가기</button>}{onHome&&<button type="button" onClick={onHome}>⌂ 메인화면</button>}</div>}
 
 
-function Admin({cardChargingBlocked=false,onRehearsalSession,stats,pin,settings,setSettings,close}){const[draft,setDraft]=useState(JSON.parse(JSON.stringify(settings)));const [original,setOriginal]=useState(JSON.parse(JSON.stringify(settings)));const [modelStatus,setModelStatus]=useState(null);useEffect(()=>{fetch(API+"/api/admin/report-model",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})}).then(r=>r.ok?r.json():null).then(setModelStatus).catch(()=>{});},[pin]);async function saveSettings(){let r=await fetch(API+"/api/admin/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin,settings:changedAdminSettings(original,draft),expectedSettings:Object.fromEntries(Object.keys(changedAdminSettings(original,draft)).map(key=>[key,original[key]??null]))})});let j=await r.json();if(j.ok){setOriginal(JSON.parse(JSON.stringify(draft)));readKioskSettings(API).then(setSettings).catch(()=>{});alert("설정을 저장했습니다.")}else alert(j.error??"설정 저장 실패")}async function clear(kind){if(!confirm(kind==="sales"?"매출 데이터를 삭제할까요?":"저장된 결과를 삭제할까요?"))return;await fetch(API+`/api/admin/clear-${kind}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})});alert("처리했습니다.")}async function backup(){let r=await fetch(API+"/api/admin/export",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})});let j=await r.json();let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(j,null,2)],{type:"application/json"}));a.download=`kiosk-backup-${new Date().toISOString().slice(0,10)}.json`;a.click()}async function restoreFile(e){const f=e.target.files?.[0];if(!f)return;try{const backup=JSON.parse(await f.text());if(!confirm("백업 데이터를 복원할까요? 현재 데이터가 변경됩니다."))return;let r=await fetch(API+"/api/admin/restore",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin,backup})});if(r.ok)alert("복원했습니다. 키오스크를 다시 열어주세요.");else alert("복원 실패")}catch{alert("올바른 JSON 백업 파일이 아닙니다.")}}async function changePin(){const np=prompt("새 PIN을 숫자 4~8자리로 입력하세요.");if(!np)return;let r=await fetch(API+"/api/admin/change-pin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin,newPin:np})});let j=await r.json();alert(j.ok?"PIN을 변경했습니다. 다음 로그인부터 새 PIN을 사용하세요.":j.error||"변경 실패")}async function cleanup(){let r=await fetch(API+"/api/admin/cleanup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})});let j=await r.json();alert(`${j.deleted||0}개의 오래된 결과를 삭제했습니다.`)}
-return <div className="app"><header><b>⚙️ 관리자센터 <small>{VERSION}</small></b><button onClick={close}>키오스크</button></header><main className="box admin">{cardChargingBlocked&&<AdminLiveAnalysis pin={pin} onSession={onRehearsalSession}/>}<h2>매출 현황</h2>{Object.entries(stats.totals??{}).map(([key,total])=><p key={key}>{key} · {total.count}건 · {total.amount.toLocaleString("ko-KR")}원</p>)}<div className="stats"><div><small>오늘 이용</small><b>{stats.dayCount}건</b></div><div><small>오늘 매출</small><b>{stats.dayRevenue.toLocaleString()}원</b></div><div><small>이번 달 이용</small><b>{stats.monthCount}건</b></div><div><small>이번 달 매출</small><b>{stats.monthRevenue.toLocaleString()}원</b></div></div>{CUSTOMER_VALIDATION&&<OperatorBenchmark/>}<CatalogAdmin api={API} pin={pin} onSaved={setSettings}/><EquipmentCheck api={API} pin={pin} paymentStatus={settings.paymentStatus}/><FaceFinaleSettings api={API} pin={pin} value={settings.faceFinaleMode} onSaved={async()=>setSettings(await readKioskSettings(API))}/><h2>매장 설정</h2><label>매장명<input value={draft.storeName} onChange={e=>setDraft({...draft,storeName:e.target.value})}/></label><label>결제 전 대기 화면 복귀(초)<input type="number" min="1" value={draft.idleSeconds} onChange={e=>setDraft({...draft,idleSeconds:Number(e.target.value)})}/></label><label>결과 보관기간(일)<input type="number" min="1" value={draft.resultRetentionDays||30} onChange={e=>setDraft({...draft,resultRetentionDays:Number(e.target.value)})}/></label><p>상품 가격·판매 상태는 위 상품 판매와 매장 설정에서만 변경하세요.</p>{cardChargingBlocked?<p>카드 결제 차단 · 무료결제 검증 모드. 상품별 실제 모델과 녹화 준비 상태를 아래에서 확인하세요.</p>:<><label>결제 공급자<select value={draft.paymentProvider} onChange={e=>setDraft({...draft,paymentProvider:e.target.value})}><option value="mock">테스트(Mock)</option><option value="toss">토스페이먼츠 연결 예정</option><option value="nice">NICE 연결 예정</option><option value="kcp">KCP 연결 예정</option></select></label><p>결제 연결 상태 · {modelStatus?.paymentStatus==="mock"?"모의 승인 전용":modelStatus?.paymentStatus==="preview"?"무료 미리보기":modelStatus?"실단말 미연결":"확인 중"}</p></>}<ConsultantSettings settings={draft} setSettings={setDraft}/><ReportModelSettings settings={draft} setSettings={setDraft} status={modelStatus} products={products}/><fieldset className="fortune-admin-story"><legend>AI 분석 대기 연출</legend>{[["storyEnabled","스토리 애니메이션 사용"],["storyMusic","배경음악 허용"]].map(([key,label])=><label className="check" key={key}><input type="checkbox" checked={draft[key]!==false} onChange={e=>setDraft({...draft,[key]:e.target.checked})}/> {label}</label>)}{[["storyMusicVolume","배경음악 음량",48]].map(([key,label,initial])=><label key={key}>{label}<input type="range" min="0" max="100" value={draft[key]??initial} onChange={e=>setDraft({...draft,[key]:Number(e.target.value)})}/></label>)}</fieldset><fieldset><legend>상담 영화 재생</legend><label>읽기 속도<select value={draft.filmSpeed??1} onChange={e=>setDraft({...draft,filmSpeed:Number(e.target.value)})}><option value={.75}>여유롭게</option><option value={1}>기본</option><option value={1.25}>빠르게</option></select></label><p>상담 음성은 기본으로 켜집니다. 고객이 직접 끄면 다시 켤 때까지 꺼짐 상태를 유지합니다.</p></fieldset><fieldset><legend>소망의 인장 · 판매 준비 중</legend><label>예정가 (원)<input type="number" min="0" max="1000000" step="1" value={draft.wishSealPrice??0} onChange={e=>setDraft({...draft,wishSealPrice:Number(e.target.value)})}/></label>{import.meta.env.DEV&&<a href="/preview/wish-seal">소망의 인장 시안 보기</a>}</fieldset><button className="primary" onClick={saveSettings}>설정 저장</button><h2>데이터 관리</h2><button className="secondary" onClick={backup}>⬇ 설정·매출 백업 JSON 다운로드</button><label className="restore">⬆ 백업 JSON 복원<input type="file" accept=".json,application/json" onChange={restoreFile}/></label><button className="secondary" onClick={cleanup}>🧹 보관기간 지난 결과 지금 정리</button><button className="secondary" onClick={changePin}>🔐 관리자 PIN 변경</button><div className="dangerRow"><button onClick={()=>clear("results")}>결과 데이터 삭제</button><button onClick={()=>clear("sales")}>매출 데이터 삭제</button></div><h3>최근 결제</h3>{stats.recent.map(x=><div className="sale" key={x.orderId}><span>{new Date(x.createdAt).toLocaleString("ko-KR")}</span><b>{serviceDesign[x.productKey]?.name||x.product} · {x.reportReady?"결과 완료":x.lastReportFailure?"분석 오류":"결과 대기"}</b><small>{x.orderId}</small><strong>{x.amount.toLocaleString()}원</strong></div>)}</main></div>}
-function AdminLiveAnalysis({pin,onSession}){
+function Admin({cardChargingBlocked=false,onRehearsalSession,stats,pin,settings,setSettings,close}){const[draft,setDraft]=useState(JSON.parse(JSON.stringify(settings)));const [original,setOriginal]=useState(JSON.parse(JSON.stringify(settings)));const [faceStatus,setFaceStatus]=useState(null);const [modelStatus,setModelStatus]=useState(null);useEffect(()=>{fetch(API+"/api/admin/report-model",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})}).then(r=>r.ok?r.json():null).then(setModelStatus).catch(()=>{});},[pin]);async function saveSettings(){let r=await fetch(API+"/api/admin/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin,settings:changedAdminSettings(original,draft),expectedSettings:Object.fromEntries(Object.keys(changedAdminSettings(original,draft)).map(key=>[key,original[key]??null]))})});let j=await r.json();if(j.ok){setOriginal(JSON.parse(JSON.stringify(draft)));readKioskSettings(API).then(setSettings).catch(()=>{});alert("설정을 저장했습니다.")}else alert(j.error??"설정 저장 실패")}async function clear(kind){if(!confirm(kind==="sales"?"매출 데이터를 삭제할까요?":"저장된 결과를 삭제할까요?"))return;await fetch(API+`/api/admin/clear-${kind}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})});alert("처리했습니다.")}async function backup(){let r=await fetch(API+"/api/admin/export",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})});let j=await r.json();let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(j,null,2)],{type:"application/json"}));a.download=`kiosk-backup-${new Date().toISOString().slice(0,10)}.json`;a.click()}async function restoreFile(e){const f=e.target.files?.[0];if(!f)return;try{const backup=JSON.parse(await f.text());if(!confirm("백업 데이터를 복원할까요? 현재 데이터가 변경됩니다."))return;let r=await fetch(API+"/api/admin/restore",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin,backup})});if(r.ok)alert("복원했습니다. 키오스크를 다시 열어주세요.");else alert("복원 실패")}catch{alert("올바른 JSON 백업 파일이 아닙니다.")}}async function changePin(){const np=prompt("새 PIN을 숫자 4~8자리로 입력하세요.");if(!np)return;let r=await fetch(API+"/api/admin/change-pin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin,newPin:np})});let j=await r.json();alert(j.ok?"PIN을 변경했습니다. 다음 로그인부터 새 PIN을 사용하세요.":j.error||"변경 실패")}async function cleanup(){let r=await fetch(API+"/api/admin/cleanup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})});let j=await r.json();alert(`${j.deleted||0}개의 오래된 결과를 삭제했습니다.`)}
+return <div className="app"><header><b>⚙️ 관리자센터 <small>{VERSION}</small></b><button onClick={close}>키오스크</button></header><main className="box admin">{cardChargingBlocked&&<AdminLiveAnalysis onFaceStatus={setFaceStatus} pin={pin} onSession={onRehearsalSession}/>}<h2>매출 현황</h2>{Object.entries(stats.totals??{}).map(([key,total])=><p key={key}>{key} · {total.count}건 · {total.amount.toLocaleString("ko-KR")}원</p>)}<div className="stats"><div><small>오늘 이용</small><b>{stats.dayCount}건</b></div><div><small>오늘 매출</small><b>{stats.dayRevenue.toLocaleString()}원</b></div><div><small>이번 달 이용</small><b>{stats.monthCount}건</b></div><div><small>이번 달 매출</small><b>{stats.monthRevenue.toLocaleString()}원</b></div></div>{CUSTOMER_VALIDATION&&<OperatorBenchmark/>}<CatalogAdmin api={API} pin={pin} onSaved={setSettings}/><EquipmentCheck api={API} pin={pin} paymentStatus={settings.paymentStatus}/><FaceFinaleSettings api={API} pin={pin} value={settings.faceFinaleMode} onSaved={async()=>setSettings(await readKioskSettings(API))}/><h2>매장 설정</h2><label>매장명<input value={draft.storeName} onChange={e=>setDraft({...draft,storeName:e.target.value})}/></label><label>결제 전 대기 화면 복귀(초)<input type="number" min="1" value={draft.idleSeconds} onChange={e=>setDraft({...draft,idleSeconds:Number(e.target.value)})}/></label><label>결과 보관기간(일)<input type="number" min="1" value={draft.resultRetentionDays||30} onChange={e=>setDraft({...draft,resultRetentionDays:Number(e.target.value)})}/></label><p>상품 가격·판매 상태는 위 상품 판매와 매장 설정에서만 변경하세요.</p>{cardChargingBlocked?<p>카드 결제 차단 · 무료결제 검증 모드. 상품별 실제 모델과 녹화 준비 상태를 아래에서 확인하세요.</p>:<><label>결제 공급자<select value={draft.paymentProvider} onChange={e=>setDraft({...draft,paymentProvider:e.target.value})}><option value="mock">테스트(Mock)</option><option value="toss">토스페이먼츠 연결 예정</option><option value="nice">NICE 연결 예정</option><option value="kcp">KCP 연결 예정</option></select></label><p>결제 연결 상태 · {modelStatus?.paymentStatus==="mock"?"모의 승인 전용":modelStatus?.paymentStatus==="preview"?"무료 미리보기":modelStatus?"실단말 미연결":"확인 중"}</p></>}<ConsultantSettings settings={draft} setSettings={setDraft}/><ReportModelSettings settings={draft} setSettings={setDraft} status={modelStatus} faceStatus={faceStatus} products={products}/><fieldset className="fortune-admin-story"><legend>AI 분석 대기 연출</legend>{[["storyEnabled","스토리 애니메이션 사용"],["storyMusic","배경음악 허용"]].map(([key,label])=><label className="check" key={key}><input type="checkbox" checked={draft[key]!==false} onChange={e=>setDraft({...draft,[key]:e.target.checked})}/> {label}</label>)}{[["storyMusicVolume","배경음악 음량",48]].map(([key,label,initial])=><label key={key}>{label}<input type="range" min="0" max="100" value={draft[key]??initial} onChange={e=>setDraft({...draft,[key]:Number(e.target.value)})}/></label>)}</fieldset><fieldset><legend>상담 영화 재생</legend><label>읽기 속도<select value={draft.filmSpeed??1} onChange={e=>setDraft({...draft,filmSpeed:Number(e.target.value)})}><option value={.75}>여유롭게</option><option value={1}>기본</option><option value={1.25}>빠르게</option></select></label><p>상담 음성은 기본으로 켜집니다. 고객이 직접 끄면 다시 켤 때까지 꺼짐 상태를 유지합니다.</p></fieldset><fieldset><legend>소망의 인장 · 판매 준비 중</legend><label>예정가 (원)<input type="number" min="0" max="1000000" step="1" value={draft.wishSealPrice??0} onChange={e=>setDraft({...draft,wishSealPrice:Number(e.target.value)})}/></label>{import.meta.env.DEV&&<a href="/preview/wish-seal">소망의 인장 시안 보기</a>}</fieldset><button className="primary" onClick={saveSettings}>설정 저장</button><h2>데이터 관리</h2><button className="secondary" onClick={backup}>⬇ 설정·매출 백업 JSON 다운로드</button><label className="restore">⬆ 백업 JSON 복원<input type="file" accept=".json,application/json" onChange={restoreFile}/></label><button className="secondary" onClick={cleanup}>🧹 보관기간 지난 결과 지금 정리</button><button className="secondary" onClick={changePin}>🔐 관리자 PIN 변경</button><div className="dangerRow"><button onClick={()=>clear("results")}>결과 데이터 삭제</button><button onClick={()=>clear("sales")}>매출 데이터 삭제</button></div><h3>최근 결제</h3>{stats.recent.map(x=><div className="sale" key={x.orderId}><span>{new Date(x.createdAt).toLocaleString("ko-KR")}</span><b>{serviceDesign[x.productKey]?.name||x.product} · {x.reportReady?"결과 완료":x.lastReportFailure?"분석 오류":"결과 대기"}</b><small>{x.orderId}</small><strong>{x.amount.toLocaleString()}원</strong></div>)}</main></div>}
+function AdminLiveAnalysis({pin,onSession,onFaceStatus}){
+ const reading=useRef(null);
+ const [check,setCheck]=useState("idle");
  const [session,setSession]=useState(null);
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState("");
@@ -1321,9 +1323,10 @@ function AdminLiveAnalysis({pin,onSession}){
    fetch(API+"/api/rehearsal/session",{cache:"no-store",signal:controller.signal})
      .then(r=>r.ok?r.json():null).then(data=>{if(active&&data&&!requested.current)apply(data);}).catch(()=>{});
    const tick=setInterval(()=>setSeconds(Math.max(0,Math.ceil((expiry.current-Date.now())/1000))),1000);
-   return()=>{active=false;clearInterval(tick);controller.abort();request.current?.abort();};
+   return()=>{active=false;clearInterval(tick);controller.abort();cancelRead();request.current?.abort();request.current=null;};
  },[]);
  async function change(live){
+   if(reading.current){cancelRead();setCheck("unknown");}
    setTrialView(null);
    if(request.current)return;
    const controller=new AbortController();
@@ -1338,7 +1341,7 @@ function AdminLiveAnalysis({pin,onSession}){
      const data=await response.json();
      if(controller.signal.aborted)return;
      if(data.enabled!==live||(live&&(!data.ready||!(data.remainingMs>0))))throw Error("분석 세션을 확인하지 못했습니다.");
-     apply(data);
+     apply(data);setCheck("idle");
      setMessage(live?"시작했습니다. 위의 ‘키오스크’를 눌러 같은 브라우저에서 진행하세요.":"실제 AI 분석 테스트를 종료했습니다.");
    }catch(e){if(!controller.signal.aborted)setMessage(e?.message||"서버 연결을 확인해 주세요.");}
    finally{if(request.current===controller)request.current=null;if(!controller.signal.aborted)setBusy(false);}
@@ -1365,28 +1368,90 @@ function AdminLiveAnalysis({pin,onSession}){
    }catch{if(!controller.signal.aborted)setMessage("확인할 신년 진단이 없습니다.");}
    finally{if(request.current===controller)request.current=null;if(!controller.signal.aborted)setBusy(false);}
  }
- async function changeRecording(action){
-   if(request.current||!session?.operatorRecordingEnabled)return;
-   const controller=new AbortController();request.current=controller;setBusy(true);setMessage("");
-   try{const body=action==="prepare"?{pin,caseAction:action,nonce:caseNonce.current??=crypto.randomUUID()}:{pin,caseAction:action,caseId:session.operatorRecording?.id};
-     const r=await fetch(API+"/api/admin/rehearsal-menu",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store",signal:controller.signal});
-     if(!r.ok)throw Error("녹화 허용 상태를 확인하지 못했습니다. 동일한 버튼을 다시 확인해 주세요.");
-     const data=await r.json();if(controller.signal.aborted)return;caseNonce.current=null;apply(data);setMessage(action==="prepare"?"관상 녹화 1건이 준비됐습니다. 키오스크에서 별도 사진 동의 후 진행해 주세요.":"이번 녹화를 종료했습니다. 이미 사용된 비용 기록은 그대로 유지됩니다.");
-   }catch(e){if(!controller.signal.aborted)setMessage(e.message);}finally{if(request.current===controller)request.current=null;setBusy(false);}
- }
  const active=seconds>0;
+ const recording=session?.operatorRecording;
+ const expired=recording&&(!Number.isFinite(recording.until)||recording.until<=Date.now());
+ const faceStatus=!session?.operatorRecordingEnabled?null:!active?"직원 시험 종료":expired?"녹화 만료 · 상태 확인 필요":
+   check==="reading"?"상태 확인 중":check==="unknown"?"상태 확인 필요":!recording?"녹화 허용 없음":
+   recording.status==="claimed"?"이미 사용 시작됨":
+   recording.status!=="authorized"||typeof session.faceReady!=="boolean"?"상태 확인 필요":
+   session.faceReady?"녹화 허용됨 · 관상 접수 준비 완료":"녹화 허용됨 · 관상 접수 준비 보류";
+ useEffect(()=>{onFaceStatus(faceStatus);return ()=>onFaceStatus(null);},[faceStatus,onFaceStatus]);
+ function cancelRead(){
+   reading.current?.abort();
+   reading.current=null;
+ }
+ async function refreshRecording(){
+   if(request.current||reading.current||Date.now()>=expiry.current)return;
+   const controller=new AbortController(),start=Date.now();
+   reading.current=controller;
+   setCheck("reading");
+   const timer=setTimeout(()=>controller.abort(),6000);
+   try{
+     const response=await fetch(API+"/api/rehearsal/session",{cache:"no-store",signal:controller.signal});
+     const data=response.ok?await response.json():null;
+     if(reading.current!==controller)return;
+     if(controller.signal.aborted||!data?.operatorRecordingEnabled||data.customerFacePreview||
+        typeof data.enabled!=="boolean"||!Number.isFinite(data.remainingMs)||typeof data.faceReady!=="boolean"||
+        (data.operatorRecording!==null&&(!data.operatorRecording?.id||!Number.isFinite(data.operatorRecording.until)||
+        !["claimed","authorized"].includes(data.operatorRecording.status))))throw Error();
+     // A status read cannot extend this staff session or replace another product's state.
+     expiry.current=Math.min(expiry.current,data.enabled?start+data.remainingMs:0);
+     setSeconds(Math.max(0,Math.ceil((expiry.current-Date.now())/1000)));
+     setSession(data);
+     setCheck("idle");
+   }catch{if(reading.current===controller)setCheck("unknown");}
+   finally{clearTimeout(timer);if(reading.current===controller)reading.current=null;}
+ }
+ useEffect(()=>{
+   if(!active||!session?.operatorRecordingEnabled||!recording?.id)return;
+   const refresh=()=>{if(!document.hidden)void refreshRecording();};
+   const interval=setInterval(refresh,30000);
+   window.addEventListener("focus",refresh);
+   document.addEventListener("visibilitychange",refresh);
+   if(expired)refresh();
+   return ()=>{clearInterval(interval);window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",refresh);};
+ },[active,session?.operatorRecordingEnabled,recording?.id,expired]);
+ async function changeRecording(action){
+   if(request.current||!session?.operatorRecordingEnabled||Date.now()>=expiry.current)return;
+   if(action==="prepare"&&(recording||reading.current||check!=="idle"))return;
+   if(action==="close"&&!recording?.id)return;
+   cancelRead();
+   const controller=new AbortController();
+   request.current=controller;requested.current=true;setBusy(true);setMessage("");setCheck("reading");
+   const timer=setTimeout(()=>controller.abort(),10000);
+   try{
+     const body=action==="prepare"?{pin,caseAction:action,nonce:caseNonce.current??=crypto.randomUUID()}:{pin,caseAction:action,caseId:recording.id};
+     const r=await fetch(API+"/api/admin/rehearsal-menu",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store",signal:controller.signal});
+     if(!r.ok)throw Error(String(r.status));
+     const data=await r.json();
+     if(request.current!==controller||controller.signal.aborted)throw Error();
+     if(!data?.operatorRecordingEnabled||!Number.isFinite(data.remainingMs)||!data.enabled||
+        (action==="prepare"&&!data.operatorRecording?.id))throw Error();
+     caseNonce.current=null;
+     apply({...data,remainingMs:Math.max(0,Math.min(data.remainingMs,expiry.current-Date.now()))});
+     setMessage(action==="prepare"?"녹화 허용 요청이 처리됐습니다.":"녹화 종료 요청이 처리됐습니다. 기존 비용 기록은 유지됩니다.");
+   }catch(e){
+     if(request.current===controller){setCheck("unknown");setMessage(e.message==="401"?"관리자 화면에 다시 로그인해 주세요.":"요청 결과를 확인해 주세요.");}
+     return;
+   }finally{
+     clearTimeout(timer);
+     if(request.current===controller){request.current=null;setBusy(false);}
+   }
+   await refreshRecording();
+ }
  const display=[Math.floor(seconds/60),seconds%60].map(value=>String(value).padStart(2,"0")).join(":");
  return <section aria-label="관리자 실제 AI 분석">
    <h2>관리자 실제 AI 분석</h2>
    <p>관리자 테스트 전용 · 카드 결제 없음 · 시작 후 30분</p>
    <p>{active?"진행 가능 · 남은 시간 "+display:"테스트 꺼짐"}</p>
-   {active&&session?.staffFaceScoped&&session?.faceReady===false&&<p>현재 관상 분석은 준비되지 않았습니다.</p>}
+   {active&&!session?.operatorRecordingEnabled&&session?.staffFaceScoped&&session?.faceReady===false&&<p>현재 관상 분석은 준비되지 않았습니다.</p>}
    <button type="button" disabled={busy||active} onClick={()=>change(true)}>실제 AI 분석 시작</button>
    {active&&<button type="button" disabled={busy} onClick={()=>change(false)}>테스트 종료</button>}
    {active&&session?.staffFaceScoped&&!session?.customerFacePreview&&(trialView?
     <div><pre style={{whiteSpace:"pre-wrap"}}>{JSON.stringify(trialView.detail,null,2)}</pre><button type="button" onClick={()=>setTrialView(null)}>닫고 삭제</button></div>:
     <button type="button" disabled={busy} onClick={readTrial}>가상 신년 실패 진단 한 번 보기 · 60초 후 닫힘</button>)}
-   {active&&session?.operatorRecordingEnabled&&<fieldset><legend>관상 녹화 1건 허용</legend><p>추정 최대 3,200원 (분석·음성 2,200원, 선택 사진 변환 1,000원). 카드 결제는 없으며 준비 버튼만으로 외부 API를 호출하지 않습니다.</p>{session.operatorRecording?<><p>{session.operatorRecording.status==="authorized"?"촬영 준비":"이미 사용 시작됨"} · 추가 녹화는 종료 후 새로 준비해야 합니다.</p><button type="button" disabled={busy} onClick={()=>changeRecording("close")}>이번 관상 녹화 종료</button></>:<button type="button" disabled={busy} onClick={()=>changeRecording("prepare")}>관상 녹화 1건 준비</button>}</fieldset>}
+   {active&&session?.operatorRecordingEnabled&&<fieldset><legend>관상 녹화 1건 허용</legend><p>추정 최대 3,200원 (분석·음성 2,200원, 선택 사진 변환 1,000원). 카드 결제는 없으며 준비 버튼만으로 외부 API를 호출하지 않습니다.</p><p role="status">{faceStatus}</p><button type="button" disabled={busy} onClick={refreshRecording}>관상 상태 다시 확인</button>{recording?<><p>추가 녹화는 종료 후 새로 준비해야 합니다. 키오스크에서 별도 사진 동의가 필요합니다.</p><button type="button" disabled={busy} onClick={()=>changeRecording("close")}>이번 관상 녹화 종료</button></>:check!=="idle"?null:<button type="button" disabled={busy} onClick={()=>changeRecording("prepare")}>관상 녹화 1건 준비</button>}</fieldset>}
    {message&&<p role="status">{message}</p>}
  </section>;
 }
