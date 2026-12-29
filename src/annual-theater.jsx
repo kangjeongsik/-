@@ -232,6 +232,7 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
   const season=month?month<3?"winter":month<6?"spring":month<9?"summer":month<12?"autumn":"winter":scene?.id;
   return <main ref={theater} className="time-theater time-consultation" data-annual-cue={key} data-annual-remembrance={remembrance||undefined} data-annual-result-qr={showQr||undefined}
     data-annual-scenery={scenic||undefined} data-annual-intro={scenicIntro||undefined} style={scenicIntro?{"--annual-intro-ms":sceneryLeadMs+"ms"}:undefined}>
+    {showQr&&!qrVisible&&!program?.sample&&exitRef.current&&<Remaining key={result.id} seconds={qrHoldMs/1000+15} kind={4} quiet/>}
     {showQr&&qrVisible&&<Remaining seconds={qrSeconds} kind={4}/>}
     {waitingForChoice&&visible&&<Remaining seconds={choiceSeconds}/>}
     {voiceFailed&&visible&&!result.partial&&!result.failed&&!result.failureRecoveryRequired&&result.report?.sections?.length>0&&<StageClock kind={6} key={voiceCue} onElapsed={()=>{voiceRun.current++;voiceApi.current?.stop();setFailedVoiceCue(null);setInPlaceRecoveryCue(null);setVoice(false);onVoiceChange?.(false);}}/>}
