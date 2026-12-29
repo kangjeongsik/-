@@ -1326,7 +1326,15 @@ function AdminLiveAnalysis({pin,onSession,onFaceStatus}){
    const tick=setInterval(()=>setSeconds(Math.max(0,Math.ceil((expiry.current-Date.now())/1000))),1000);
    return()=>{active=false;clearInterval(tick);controller.abort();cancelRead();request.current?.abort();request.current=null;};
  },[]);
- async function change(live){
+ async function armRecheck(){
+   if(busy||!session?.nightActive)return;
+   setBusy(true);
+   try{
+     const response=await fetch(API+"/api/admin/rehearsal-menu",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin,nightRecheck:true}),cache:"no-store"});
+     setMessage(response.status===204?"2분 안에 같은 상품·언어 재검수 1건 가능":"재검수 권한 확인 필요");
+   }catch{setMessage("재검수 권한 확인 필요");}finally{setBusy(false);}
+ }
+ async function change(live,nightOnce=false){
    if(reading.current){cancelRead();setCheck("unknown");}
    setTrialView(null);
    if(request.current)return;
@@ -1337,7 +1345,7 @@ function AdminLiveAnalysis({pin,onSession,onFaceStatus}){
    try{
      let deviceLabel;
      try{if(live&&localStorage.getItem("fortuneRehearsalDeviceLabel")==="pc1")deviceLabel="pc1";}catch{}
-     const response=await fetch(API+"/api/admin/rehearsal-menu",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin,live,...(deviceLabel?{deviceLabel}:{})}),cache:"no-store",signal:controller.signal});
+     const response=await fetch(API+"/api/admin/rehearsal-menu",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin,live,...(nightOnce?{nightOnce:true}:{}),...(deviceLabel?{deviceLabel}:{})}),cache:"no-store",signal:controller.signal});
      if(!response.ok)throw Error(response.status===401?"관리자 화면에 다시 로그인해 주세요.":response.status===429?"잠시 후 다시 시도해 주세요.":response.status===503?"실제 AI 분석을 시작할 수 없습니다. 서버 준비 상태를 확인해 주세요.":"분석 세션을 변경하지 못했습니다.");
      const data=await response.json();
      if(controller.signal.aborted)return;
@@ -1448,6 +1456,8 @@ function AdminLiveAnalysis({pin,onSession,onFaceStatus}){
    <p>{active?"진행 가능 · 남은 시간 "+display:"테스트 꺼짐"}</p>
    {active&&!session?.operatorRecordingEnabled&&session?.staffFaceScoped&&session?.faceReady===false&&<p>현재 관상 분석은 준비되지 않았습니다.</p>}
    <button type="button" disabled={busy||active} onClick={()=>change(true)}>실제 AI 분석 시작</button>
+   {!active&&session?.staffFaceScoped&&!session.customerFacePreview&&Date.now()>=Date.parse("2026-12-29T21:45:54+09:00")&&Date.now()<Date.parse("2026-12-30T00:00:00+09:00")&&<button type="button" disabled={busy} onClick={()=>change(true,true)}>이번 기기 야간 시험 1회 시작 · 최대 12시간 · 사진 제외 · 16종 조합 · 총 3만원 이내</button>}
+   {active&&session?.nightActive&&<button type="button" disabled={busy} onClick={armRecheck}>필요한 재검수 1회 허용 · 같은 조합당 1회</button>}
    {active&&<button type="button" disabled={busy} onClick={()=>change(false)}>테스트 종료</button>}
    {active&&session?.staffFaceScoped&&!session?.customerFacePreview&&(trialView?
     <div><pre style={{whiteSpace:"pre-wrap"}}>{JSON.stringify(trialView.detail,null,2)}</pre><button type="button" onClick={()=>setTrialView(null)}>닫고 삭제</button></div>:
