@@ -22,7 +22,7 @@ import {CommonWaitMusic} from "./common-wait-music.jsx";
 import {startFaceAnalysisSound} from "./face-analysis-audio.js";
 import {isPhotoProduct} from "./product-catalog";
 import {PhotoCapture} from "./photo-capture";
-import {FaceAgeForm} from "./face-age-form.jsx";
+import {FaceBeforeCheckout} from "./face-before-checkout.jsx";
 import {photoReadinessIssue,photoReadinessText} from "./photo-readiness";
 import {PhotoPrivacy} from "./photo-privacy";
 import {PhotoInterlude} from "./photo-stage.jsx";
@@ -87,7 +87,7 @@ const loadPremium=()=>import("./premium-experience");
 const PremiumCinema=lazy(()=>loadPremium().then(m=>({default:m.PremiumCinema})));
 const MobileReader=lazy(()=>import("./mobile-report"));
 const loadLanguages=()=>import("./language-entry.jsx");
-const LanguagePicker=lazy(()=>loadLanguages().then(m=>({default:m.LanguagePicker})));
+import {LanguagePicker} from "./language-entry.jsx";
 const ForeignLobby=lazy(()=>loadLanguages().then(m=>({default:m.ForeignLobby})));
 const ForeignJourney=lazy(()=>import("./foreign-journey.jsx").then(m=>({default:m.ForeignJourney})));
 import {fetchFixedVoicePack} from "./foreign-qa-voice-client.js";
@@ -159,6 +159,7 @@ function TarotWaitNote({question}){
 function App({initialScreen="attract",posterOnly=false,preview,livePremium=false}){const mobileView=preview?.mobile||location.pathname.startsWith("/view/")||new URLSearchParams(location.search).has("result");const blank={name:"",birth:"",time:"",calendar:"solar",leap:false,gender:"male",ziSect:2};const[details,setDetails]=useState(false),[screen,setScreen]=useState(initialScreen),[paymentError,setPaymentError]=useState(""),[p,setP]=useState(()=>livePremium?products.find(([key])=>key==="premium"):preview?.product??null),[form,setForm]=useState(blank),[partner,setPartner]=useState({...blank,gender:"female"}),[result,setResult]=useState(initialScreen==="result"?preview?.result??null:null),[admin,setAdmin]=useState(false),[pin,setPin]=useState(""),[loginError,setLoginError]=useState(""),[loginBusy,setLoginBusy]=useState(false),[stats,setStats]=useState(null),[settings,setSettings]=useState({storeName:"오늘의 운세",idleSeconds:120,prices:{saju:5000,tarot:5000,couple:7000,premium:9000},paymentProvider:"mock"}),[online,setOnline]=useState(navigator.onLine),[idle,setIdle]=useState(120),[busy,setBusy]=useState(false),[tarotOrder,setTarotOrder]=useState([]),[paidOrder,setPaidOrder]=useState(null),[selectedCards,setSelectedCards]=useState([]),[tarotTopic,setTarotTopic]=useState("general"),[tarotQuestionId,setTarotQuestionId]=useState(null),[failures,setFailures]=useState(0);
 const [annualTrialReceipt,setAnnualTrialReceipt]=useState(null);
 const [rehearsalLive,setRehearsalLive]=useState({enabled:false,photoReady:false});
+const showLanguages=!preview&&!livePremium&&!mobileView;
 const languageMenu=(publicLocaleEnabled(import.meta.env.VITE_FORTUNE_MULTILINGUAL_RELEASE)||REHEARSAL&&rehearsalLive.foreignQaReady===true)&&!preview&&!livePremium&&!mobileView;
 const [locale,setLocale]=useState("ko"),[languageReady,setLanguageReady]=useState("idle");
 const foreign=languageMenu&&foreignLanguage(locale);
@@ -166,7 +167,7 @@ const languageDevice=useRef(null),foreignVoicePack=useRef(null);
 function clearLanguageDevice(){foreignVoicePack.current=null;const old=languageDevice.current;languageDevice.current=null;old?.controller.abort();old?.localize?.dispose?.();}
 function openLanguages(){clearLanguageDevice();setLocale("ko");setLanguageReady("idle");setScreen("language");}
 async function selectLanguage(tag){
-  if(!languageMenu||!(tag==="ko"||foreignLanguage(tag)))return;
+  if(!showLanguages||!(tag==="ko"||languageMenu&&foreignLanguage(tag)))return;
   clearLanguageDevice();setLocale(tag);
   if(tag==="ko"){setLanguageReady("idle");openLobby();return;}
   // Do not store language, names or report data across customers. Keep the Korean
@@ -794,7 +795,7 @@ async function sendPhoto(input,localPortrait=null,captured=null,transformation=n
     if(!response.ok){
       if(staffTerminalPhoto){
         setAnalysisPhoto(null);faceRetryFrame.current=null;faceTransform.clear();
-        setPaymentError(parsed.code==="photo_retake"?"이 촬영 사진에서 필요한 얼굴 특징을 충분히 확인하지 못했습니다. 새 검증이 승인되면 정면에서 다시 촬영해 주세요.":parsed.code==="ai_attempt_limit"?"이 접수의 분석 한도가 이미 사용되었습니다.":"분석을 완료하지 못했습니다. 관리자에게 검증 상태를 확인해 주세요.");setScreen("photoStaffHold");return;
+        setPaymentError(parsed.code==="photo_retake"?(parsed.retakeHint==="look_forward"?"사진 각도와 확인 가능한 부위만으로는 풀이 근거가 부족했습니다. 새 검증이 승인되면 턱을 수평으로 두고 렌즈를 정면으로 봐 주세요.":"이 촬영 사진에서 필요한 얼굴 특징을 충분히 확인하지 못했습니다. 새 검증이 승인되면 정면에서 다시 촬영해 주세요."):parsed.code==="ai_attempt_limit"?"이 접수의 분석 한도가 이미 사용되었습니다.":"분석을 완료하지 못했습니다. 관리자에게 검증 상태를 확인해 주세요.");setScreen("photoStaffHold");return;
       }
       if(parsed.code==="order_closed"){finishSession();return;}
        if(isReportRecoveryRequired(parsed.code)){setAnalysisPhoto(null);setPaymentError(reportErrorMessage(parsed.code));setScreen("reportError");return;}
@@ -1175,7 +1176,7 @@ const annualNotice=React.useMemo(()=>screen==="input"&&p?.[0]==="annual"&&!paidO
   ?annualEvidenceNotice(form,locale):"",[screen,p,paidOrder,recoverable,form,locale]);
 if(!mobileView&&!admin&&!preview&&!KIOSK_REVIEW&&mayRefreshKioskBuild({client:packageInfo.version,server:settings.kioskBuildVersion,screen,pending:Boolean(recoverable),paid:Boolean(paidOrder),busy:Boolean(busy||paymentLock.current)}))return <main className="box center"><h2>새 버전이 준비됐습니다</h2><p role="status">아직 결제하거나 분석하지 않았습니다. 최신 버전으로 이동하면 현재 입력한 정보는 초기화되므로 다시 입력해 주세요.</p><button type="button" className="primary" onClick={()=>{if(readKioskOrder()||paymentLock.current||paidOrder){setPaymentError("기존 접수를 먼저 확인해 주세요.");return;}location.reload();}}>최신 버전으로 새로고침</button>{paymentError&&<p role="alert">{paymentError}</p>}</main>;
 if(REHEARSAL&&!mobileView&&!admin&&screen==="result"&&paidOrder?.rehearsalLive&&result?.staffVoicePlan?.ready===false)return <main className="box"><h2>전체 음성 검증 보류</h2><p role="alert">풀이 생성은 완료했지만 전체 음성 계획을 현재 기준으로 승인할 수 없습니다. 추가 음성 합성은 시작하지 않았습니다.</p><p>{result.staffVoicePlan.characters??"미확인"}자 / {result.staffVoicePlan.maxCharacters}자 · {result.staffVoicePlan.calls??"미확인"}회 / {result.staffVoicePlan.maxCalls}회</p><button onClick={()=>finishSession(true)}>관리자 확인 후 종료</button></main>;
-if(languageMenu&&screen==="language"&&!admin)return <Suspense fallback={languageLoading}><LanguagePicker onChoose={selectLanguage} onBack={reset}/></Suspense>;
+if(showLanguages&&screen==="language"&&!admin)return <LanguagePicker available={languageMenu} onChoose={selectLanguage} onBack={reset}/>;
 if(foreign&&!admin&&screen!=="admin"){
   const t=entryCopy[locale],kind=p?.[0];
   if(screen==="result"&&result)return <Suspense fallback={languageLoading}><ForeignReport key={result.id} result={result} locale={locale} localize={languageDevice.current?.localize} voiceEnabled={soundOn&&consultationVoiceAvailable} voicePack={foreignVoicePack.current?.orderId===result.id?foreignVoicePack.current.load:undefined} onFinish={finishSession}/></Suspense>;
@@ -1201,7 +1202,7 @@ if(mobileView&&(!result||result.report||result.certificate))return <Suspense fal
  if(admin&&!mobileView)return <Admin cardChargingBlocked={REHEARSAL} onRehearsalSession={value=>{setRehearsalLive(value);readKioskSettings(API).then(setSettings).catch(()=>{});}} stats={stats} pin={pin} settings={settings} setSettings={setSettings} close={()=>{setAdmin(false);setPin("");setScreen(recoverable?"home":"attract");}}/>;
 return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!mobileView&&!intro&&screen!=="result"&&screen!=="loading"&&<div className="fortune-utilities"><div className="audioDock" aria-label="음향 설정"><button onClick={toggleSound}>{soundOn?"🔊 음성 ON":"🔇 음성 OFF"}</button><button disabled={settings.storyMusic===false} onClick={toggleBgm}>{musicEnabled&&settings.storyMusic!==false?"♫ 분위기 ON":"♪ 분위기 OFF"}</button>{!online&&<div className="net bad" role="status">오프라인 · 일부 기능 제한</div>}{idleScreens.has(screen)&&idle<=15&&<span className="net" role="status">대기 화면까지 {idle}초</span>}</div><header> <b>FORTUNE</b><div className="headBtns">{REHEARSAL&&<button onClick={()=>setScreen("admin")}>관리자</button>}<button onClick={()=>document.documentElement.requestFullscreen?.()}>전체화면</button></div><button disabled={Boolean(preview)||busy||tarotShuffling||["loading","approved","tarotPick","tarotReveal","reportError"].includes(screen)} className="adminSecret" hidden={Boolean(preview)||KIOSK_REVIEW} type="button" aria-label="관리자 로그인" title="" onClick={()=>setScreen("admin")}></button></header></div>}{mobileView&&<div className="mobileResultHeader"><b>🔮 나의 운세 결과</b><small>개인 결과 열람 전용</small></div>}{mobileView&&viewError&&<main className="box center"><h2 role="status">{viewError}</h2></main>}
 {screen==="admin"&&<main className="box center"><h2>🔐 관리자 로그인</h2><input className="pin" type="password" inputMode="numeric" placeholder="PIN" value={pin} onChange={e=>setPin(e.target.value)}/><button className="primary" disabled={loginBusy} onClick={adminLogin}>{loginBusy?"확인 중...":"로그인"}</button>{loginError&&<p role="alert" style={{color:"#ffd28a",fontWeight:700,overflowWrap:"anywhere"}}>{loginError}</p>}<button className="secondary" onClick={reset}>취소</button></main>}
-{!mobileView&&(screen==="attract"||screen==="home"&&entering)&&<AttractScreen greetingRef={welcomeAudio} source={voiceAllowed&&voiceVolume>0&&!welcomed.current?guidanceClip(settings.consultantVoice,"welcome"):null} touchBank={soundOn?lobbyAudio:null} warming={!languageMenu&&!foreign} holding={entering&&screen==="home"} start={languageMenu?openLanguages:openLobby} languageMenu={languageMenu} posterOnly={posterOnly}/>}
+{!mobileView&&(screen==="attract"||screen==="home"&&entering)&&<AttractScreen greetingRef={welcomeAudio} source={voiceAllowed&&voiceVolume>0&&!welcomed.current?guidanceClip(settings.consultantVoice,"welcome"):null} touchBank={soundOn?lobbyAudio:null} warming={!languageMenu&&!foreign} holding={entering&&screen==="home"} start={showLanguages?openLanguages:openLobby} languageMenu={languageMenu} posterOnly={posterOnly}/>}
 {!mobileView&&(screen==="home"||screen==="attract"&&!languageMenu&&!foreign)&&<HomeScreen priming={screen==="attract"} entering={entering} greeting={voiceAllowed&&voiceVolume>0&&!welcomed.current?welcomeAudio.current?.player:null} onReady={ok=>{if(!ok)welcomed.current=true;setEntering(false);}} products={shownOffers} price={price} choose={chooseProduct} effects={lobbyEffects} available={available} saleStatusKnown={Array.isArray(settings.offers)} recoverable={recoverable} recoveryUnlocked={recoveryUnlocked} unlockRecovery={()=>setScreen("admin")}/>}
 
 {screen==="tarotBook"&&<FortuneOrbitInterlude onDone={()=>setScreen(current=>current==="tarotBook"?"tarotTopics":current)}/>}
@@ -1216,8 +1217,8 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>{!
   }} />}
 {screen==="input"&&p?.[0]==="couple"&&<Suspense fallback={productLoading}><CoupleInput relationship={relationship} setRelationship={setRelationship} people={[form,partner]} setPeople={[setForm,setPartner]} price={price(p)} back={reset} confirm={()=>setScreen("pay")}/></Suspense>}
 {screen==="pay"&&p?.[0]==="couple"&&<Suspense fallback={productLoading}><CouplePayment relationship={relationship} people={[form,partner]} price={price(p)} test={PAYMENT_TEST_MODE} title={p[1]} art={p[3]?.image||"/fortune-art/lobby/couple.webp"} description={p[3]?.description} terminalUnavailable={terminalPending(PAYMENT_TEST_MODE,recoverable,settings.paymentStatus)} error={paymentError} busy={busy} recovering={Boolean(recoverable)} mock={settings.mockPayments&&settings.paymentProvider==="mock"} edit={()=>setScreen("input")} approve={approvePayment}/></Suspense>}
-{screen==="faceAge"&&p?.[0]==="face"&&<Stage className="face-age-stage" label="관상풀이" title="이용 연령 확인">
-  <FaceAgeForm onAdult={stage=>{faceAgeApproved.current=true;faceConsultationStage.current=stage;setScreen("pay");}}
+{screen==="faceAge"&&p?.[0]==="face"&&<Stage className="face-age-stage" label="관상풀이" title="연령 및 촬영 준비 확인">
+  <FaceBeforeCheckout onAdult={stage=>{faceAgeApproved.current=true;faceConsultationStage.current=stage;setScreen("pay");}}
     onBack={()=>{reset();setLobbyUnlocked(true);setScreen("home");}}/>
 </Stage>}
 {screen==="photoIntro"&&p&&(p[0]==="face"&&!preview&&!faceAdvisor?

@@ -6,6 +6,12 @@ const graphemes=text=>segmenter?Array.from(segmenter.segment(text),x=>x.segment)
 const sentenceEnd=/[.!?。！？…][”’"']?$/u;
 const softEnd=/[\s,，、;；:：.!?。！？…]$/u;
 export function faceCaptionPages(text){
+  const pages=paginate(text,false);
+  if(!pages.some((p,i)=>i<pages.length-1&&/(?:^|\s)(?:이번|지난|다음|혼자서)\s*$/u.test(p.raw)))return pages;
+  const joined=paginate(text,true);
+  return joined.length===pages.length?joined:pages;
+}
+function paginate(text,repair){
   if(typeof text!=="string"||!text)return [];
   const chars=graphemes(text),lines=[];let at=0;
   while(at<chars.length){
@@ -26,9 +32,11 @@ export function faceCaptionPages(text){
     if(end<chars.length){
       const prefix=chars.slice(at,end).join("");
       const dangling=/(^|\s)(이|그|저|어떤|이런|그런|저런|한|두|세|몇|새|참|아주|매우|정말|더|덜|또|늘|곧|바로|서로|그런데|하지만|다만|그래서|그러니|그리고|그러면|그러나|오히려)\s*$/u.exec(prefix);
-      if(dangling){
-        const prior=graphemes(prefix.slice(0,dangling.index+dangling[1].length)).length;
-        if(prior>=Math.ceil(columns/2)||prior>0&&sentenceEnd.test(prefix.slice(0,dangling.index).trimEnd()))end=at+prior;
+      const attached=repair&&lines.length&&!lines.at(-1).sentence&&/(^|\s)(이번|지난|다음|혼자서)\s*$/u.exec(prefix);
+      const edge=dangling||attached;
+      if(edge){
+        const prior=graphemes(prefix.slice(0,edge.index+edge[1].length)).length;
+        if(prior>=Math.ceil(columns/2)||prior>0&&sentenceEnd.test(prefix.slice(0,edge.index).trimEnd()))end=at+prior;
       }
     }
     // Preserve all text including punctuation and separators; only trim visual edges.

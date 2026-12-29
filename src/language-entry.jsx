@@ -2,14 +2,14 @@ import React,{useEffect,useRef} from "react";
 import {kioskLanguageOptions,entryCopy,intlProducts,formatLocalePrice} from "./locale-entry.js";
 import "./language-entry.css";
 
-export function LanguagePicker({onChoose,onBack}){
+export function LanguagePicker({onChoose,onBack,available=false}){
  const ref=useRef(null);useEffect(()=>{ref.current?.focus({preventScroll:true});globalThis.speechSynthesis?.getVoices?.();},[]);
  return <main className="fg-locale" data-locale-picker="" aria-labelledby="fg-language-title">
   <div className="fg-locale-shell"><span className="fg-locale-brand">FORTUNE · 운명의 문</span>
   <h1 id="fg-language-title" tabIndex="-1" ref={ref}>언어를 선택해 주세요</h1>
   <p className="fg-locale-desc"><span lang="en">Choose your language</span> · <span lang="ja">言語を選択</span> · <span lang="zh-CN">请选择语言</span></p>
-  <div className="fg-lang-options">{kioskLanguageOptions.map(({tag,native,caption},n)=><button type="button" key={tag} lang={tag} data-lang={tag} aria-label={native} onClick={()=>onChoose(tag)}>
-   <span className="fg-locale-number" aria-hidden="true">0{n+1}</span><strong>{native}</strong><span aria-hidden="true" className="fg-locale-arrow">↗</span>
+  <div className="fg-lang-options">{kioskLanguageOptions.map(({tag,native,caption},n)=><button type="button" key={tag} lang={tag} data-lang={tag} disabled={tag!=="ko"&&!available} onClick={()=>onChoose(tag)}>
+   <span className="fg-locale-number" aria-hidden="true">0{n+1}</span><strong>{tag==="zh-CN"?"中文":native}</strong>{tag!=="ko"&&!available?<span>{{en:"Currently unavailable",ja:"現在ご利用いただけません","zh-CN":"暂不可用"}[tag]}</span>:<span aria-hidden="true" className="fg-locale-arrow">↗</span>}
   </button>)}</div><button type="button" className="fg-locale-back" onClick={onBack}>← 처음으로 · Back</button>
  </div></main>;
 }

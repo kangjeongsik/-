@@ -299,7 +299,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
     finishedCue:finishedVoiceCue,expiredCue:voiceStartExpiredCue
   });
   const captionMode=filmCaptionEligible({kind:result.type,scene,script,voice,brandScene:narration.brandScene,clockAvailable:typeof narration.captionProgress==="function",tarotDoorReady});
-  const captionPages=useMemo(()=>captionMode?filmCaptionPages(script):[],[captionMode,script]);
+  const captionPages=useMemo(()=>captionMode?filmCaptionPages(script,result.type):[],[captionMode,script,result.type]);
   const captionActive=captionPages.length>0;
   const tarotTopic=result.type==="tarot"&&captionActive&&expectsVoice&&!tarotDoors;
   const tarotFirstLayout=result.type==="tarot"&&scene?.key==="summary-0"&&captionActive&&expectsVoice&&!tarotDoors;

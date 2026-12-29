@@ -212,7 +212,13 @@ export function mirrorReading(source,audience,stage,{angleLimited=false}={}){
     }
     for(const sentence of text.replace(/\s+/gu," ").trim().split(/(?<=[.!?])\s+/u)){
       if(count(line+" "+sentence)>sourcedFaceVoiceSceneLimit)emit();
-      line+=(line?" ":"")+sentence;
+      // Spoken normalization can expand one verified sentence beyond the clip limit.
+      if(count(sentence)>sourcedFaceVoiceSceneLimit){
+        for(const word of sentence.split(" ")){
+          if(line&&count(line+" "+word)>sourcedFaceVoiceSceneLimit)emit();
+          line+=(line?" ":"")+word;
+        }
+      }else line+=(line?" ":"")+sentence;
     }
     emit();
   }

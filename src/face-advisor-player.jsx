@@ -292,17 +292,24 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
     },1000);
     return()=>clearInterval(timer);
   },[playing]);
-  // Some browsers wait ~250 ms before the first timeupdate. Use the same
-  // seek/clock checks for the first caption, then return to normal events.
+  // Sample the media clock at onset and across the final 500 ms. A short
+  // final caption may fall entirely between timeupdate and ended.
   useEffect(()=>{
-    if(!playing||voiceStarted||!visible||deviceVoice.current)return;
+    if(!playing||!visible||deviceVoice.current)return;
     const token=run.current;
-    const poll=()=>{
-      if(token===run.current&&!document.hidden&&cueStart.current!==null)updateCue();
-    };
+    let timer;
+    function poll(){
+      if(token!==run.current||document.hidden)return;
+      const el=media.current,clip=loaded.current[clipIndex.current];
+      if(!el||el.ended||el.paused||!clip)return;
+      const last=clip.points.at(-1);
+      if(voiceStarted&&last?.index!==scenes.length-1)return;
+      const left=last?.end-el.currentTime;
+      if(cueStart.current!==null||left<=.5)updateCue();
+      timer=setTimeout(poll,voiceStarted&&left>.5?Math.min(500,Math.max(32,(left-.5)*1000/Math.max(1,el.playbackRate))):32);
+    }
     poll();
-    const timer=setInterval(poll,32);
-    return()=>clearInterval(timer);
+    return()=>clearTimeout(timer);
   },[playing,voiceStarted,visible,shown,mode]);
   function updateCue(){
     const el=media.current,clip=loaded.current[clipIndex.current];

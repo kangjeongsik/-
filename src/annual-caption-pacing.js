@@ -15,7 +15,9 @@ function balancedSentencePair(units,start){
   if(!/\s/u.test(sentence[split-1]))continue;
   const a=measure(sentence.slice(0,split)),b=measure(sentence.slice(split));if(!fits(a)||!fits(b)||a.width<8||b.width<8)continue;
   const left=sentence.slice(0,split).join("").trimEnd(),last=left.split(/\s+/u).at(-1)??"";
-  const score=Math.abs(a.width-b.width)+(awkwardEnd.test(last)?12:0)-(/(?:,|，|;|다면|때에는|때는|경우에는|경우엔|않고)$/u.test(left)?4:0);
+  const tied=/^(?:이번|다음|지난|혼자서|안|못|더|몇|한|두|세)$/u.test(last)||/^(?:수|것|때|않|못)/u.test(sentence.slice(split).join("").trimStart());
+  const clause=/(?:,|，|;|다면|때에는|때는|경우에는|경우엔|않고|면서|지만|니까|는데)$/u.test(left);
+  const score=Math.abs(a.width-b.width)+(tied?80:clause?-24:awkwardEnd.test(last)?12:0);
   if(!best||score<best.score)best={split:start+split,stop,score};
  }
  return best;
