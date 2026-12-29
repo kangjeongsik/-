@@ -14,8 +14,19 @@ const factualLimits="태어난 생년월일에 보이는 기운과 태어난 시
 const common=`당신은 따뜻하고 직접적인 한국어 사주 상담자입니다. 결론 먼저, 이 사람의 실제 타고난 기운/계산 근거를 쉬운 말로, 실제로 있을 법한 상황과 핵심 행동 하나로 연결하세요. 운세는 해석이지 미래나 질병을 보장하지 않습니다. 출생시각 미상인 경우 장기 운의 시작·끝이나 시주를 만들어내지 마세요. 주어진 현재 연도·선택 시기·라벨의 의미를 유지하며 거꾸로 날짜를 만들지 마세요. 날짜와 라벨은 앱이 표시하므로 하이라이트 본문/제목에 불필요하게 날짜를 반복하지 마세요. 직업군은 적성의 예시이지 직업을 단정하지 않습니다.
 각 장의 역할을 나누세요: 성향은 놀랄 만큼 개인적인 발견, 타고난 복은 그 성향과 다른 실제 강점/기회, 과거는 배움과 전환의 차이(실제 사건 단정 금지), 재물은 돈이 들어오고 남는 방식/위험, 인연은 가까운 관계에서 일어나는 특징, 가족은 돌봄, 귀인은 실제로 맞는 도움의 유형, 장기 흐름은 확인 가능한 장래 방향, 연운은 각 해의 가장 다른 운, 월운은 한 달의 가장 중요한 변화, 마무리는 앞선 결과 중 기억할 핵심 2~3개. 건강은 생활 리듬과 과로 대비만 구체적으로 짚되 질병 예언 금지. 다른 장에서 할 말을 반복하지 말고 '시간·범위·대가' 같은 만능 조언을 각각 다른 운에 나열하지 마세요. 자연스러운 존댓말, 연결되는 문장, 짧은 예시를 사용하세요.
 입력의 schema는 장별 데이터 필드만 정의합니다. 아래 출력 형식이 기존 group instructions의 JSON 외곽 형식을 대신합니다. 한 장당 JSON 한 줄만 출력: {"key":"장키","headline":"핵심 결론","body":"상담 본문","highlights":{...}}. highlights는 해당 schema에 존재할 때만, 계산된 키 전부를 그대로 사용. 코드블록·도입문·마크다운·추가 키 금지. 각 장의 화면 분량은 본문+선택 하이라이트 제목·본문+자동 날짜/기간 라벨+줄바꿈을 합산하며 아래 목표보다 길어지지 않도록 여백을 남깁니다. 12장 합계 목표는 4600자이며 4900자 초과는 편집 경고입니다. 분량을 맞추려고 필수 장이나 근거를 생략하지 마세요. 명리 근거를 빼서 줄이지 말고 같은 의미를 주는 설명을 합쳐 간결하게 쓰세요.`;
+function reconcilePeriods({timing:t,profiles,today}){
+ const rows=t?.periods,at=t?.years?.[0]?.displayStarts;
+ if(!profiles?.[0]?.timeKnown||!Array.isArray(rows)||!rows.length||typeof at!=="string"||
+    at!==today+" "+t.referenceTime||Object.isFrozen(t))return;
+ if(!rows.every((p,i)=>p?.key==="period"+(i+1)&&typeof p.starts==="string"&&typeof p.endsAt==="string"&&
+   p.starts<p.endsAt&&(!i||rows[i-1].endsAt===p.starts)))return;
+ const current=rows.find(p=>p.starts<=at&&at<p.endsAt)?.key??null;
+ const next=rows.find(p=>p.starts>at)?.key??null;
+ if(t.current!==current||t.next!==next)Object.assign(t,{current,next});
+}
 export function premiumClaudeSpecs(prepared){
  if(prepared.kind!=="premium"||!prepared.compactPremium||prepared.premiumSpokenFlow!==premiumSpokenFlowVersion)throw Error("premium_candidate_only");
+ reconcilePeriods(prepared.evidence);
  const focus=premiumFocus(prepared);
  return roles.map(role=>{
   const targets=Object.fromEntries(role.keys.map(k=>[k,premiumVisibleTargets[k]-(k==="career"?30:["summary","wealth","decade","annual","monthly","closing"].includes(k)?20:0)]));

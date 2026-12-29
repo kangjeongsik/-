@@ -45,10 +45,10 @@ export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=f
     faceVolume.current=captureVoiceVolume;
     if(!captureVoiceVolume)faceCue.current?.stop();
   },[captureVoiceVolume]);
-  function stopFaceCountdown(){
+  function stopFaceCountdown(keepGuide=false){
     faceTimer.current?.();
     faceTimer.current=null;
-    faceCue.current?.stop();
+    if(!keepGuide)faceCue.current?.stop();
   }
   function primeFaceCue(){
     if(!faceVolume.current)return;
@@ -188,6 +188,7 @@ export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=f
     motion.current={bounds:null,stable:0};
     const interval=setInterval(()=>{
       if((guidedFace||palm)&&performance.now()<faceRetryAt.current)return;
+      if(guidedFace&&faceCue.current?.preparing())return;
       const canvas=frame(palm?1024:512);
       if(!canvas)return;
       if(!tracker.current){canvas.width=0;return;}
@@ -379,7 +380,9 @@ export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=f
     let reason="",misses=0;
     faceTimer.current=startFaceCaptureCountdown({
       prepareMs:3200,prepareMissTolerance:guidedFace?3:0,
+      preparing:()=>guidedFace&&faceCue.current?.preparing(),
       isStable:()=>{
+        reason="";
         const canvas=frame(palm?1024:512);
         if(!canvas)return false;
         try{
@@ -399,7 +402,7 @@ export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=f
       },
       onStep:step=>{setCount(step);faceCue.current?.play(step);},
       onCancel:()=>{
-        stopFaceCountdown();setCount(null);
+        stopFaceCountdown(guidedFace&&!!reason&&!document.hidden&&faceCue.current?.preparing());setCount(null);
         faceRetryAt.current=performance.now()+(guidedFace?1200:500);
         setQualityPreview(reason||(palm?"손을 다시 안내 영역에 맞춰 주세요.":"얼굴 위치가 바뀌어 촬영을 멈췄습니다. 안내선에 맞춰 주세요."));
       },
@@ -417,6 +420,7 @@ export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=f
     primeFaceCue();
     faceTimer.current=startFaceCaptureCountdown({
       prepareMs:3200,
+      preparing:()=>kind==="face"&&faceCue.current?.preparing(),
       isStable:()=>Boolean(stream.current)&&!document.hidden,
       onStep:step=>{setCount(step);faceCue.current?.play(step);},
       onCancel:()=>{stopFaceCountdown();setCount(null);},
@@ -424,6 +428,7 @@ export function PhotoCapture({kind,offerKioskPortrait=false,offerFaceTransform=f
     });
   }
   function retake(){
+    stopFaceCountdown();
     setSelection({});
     palmRegion.current=null;setManualReview(false);scanRef.current?.clear();
     setImage(null);portraitFrameRef.current=null;setGeometry(null);setIssue("");setPalmConfirmed(false);

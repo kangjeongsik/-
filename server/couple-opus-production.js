@@ -44,6 +44,22 @@ export function coupleOpusRequest(prepared,policy={}){
  if(inputBound>MAX_INPUT_BOUND||!int(amount)||amount<1||!billingAdvisory(policy)&&amount>coupleOpusOrderReserve)throw budgetError("ai_input_limit");
  return {request,amount,inputBound,outputBound:MAX_TOKENS,factsSha:createHash("sha256").update(facts).digest("hex")};
 }
+function roleEdits({names,relationshipType},sections,grounding){
+ if(!relationshipType||!Array.isArray(names)||names.length!==2||names.some(n=>typeof n!=="string"||!n.trim())||names[0]===names[1])return;
+ const roles=[["첫 번째 사람",names[0]],["두 번째 사람",names[1]]];
+ const edits={};
+ for(const [i,key] of ["first","second"].entries()){
+  const text=sections[key].trim(),other=roles[1-i];
+  if(!grounding[key]?.includes(key+"_chart")||roles[i].some(s=>text.includes(s)))return;
+  if(!other.some(s=>["은 ","는 ","님은 "].some(p=>text.startsWith(s+p))))return;
+  const lead=text.split(/[.!?。！？]/u,1)[0];
+  if(!/(?:수 있어요|수 있습니다|편입니다|편이에요|성향입니다)$/u.test(lead)||/면\s|때\s|경우|주세요|세요|다면|[“”"'‘’]/u.test(lead))return;
+  const tail=text.replace(/^[^.!?。！？]+[.!?。！？](?:\s+|$)/u,"").trim();
+  if((tail&&!/^(?:함께 |두 분이 |서로 )/u.test(tail))||other.some(s=>tail.includes(s)))return;
+  edits[key]=tail||(i?"상대의 이야기를 들은 뒤 서로 이해한 점을 확인해 보세요.":"두 분이 각자 중요하게 여기는 점을 한 가지씩 말해 보세요.");
+ }
+ return edits;
+}
 export function validateCoupleOpus(prepared,parsed){
  if(!parsed||Object.keys(parsed).sort().join(",")!=="grounding,sections"||!parsed.sections||!parsed.grounding)throw budgetError("report_evidence_missing");
  for(const o of [parsed.sections,parsed.grounding])if(Object.keys(o).length!==KEYS.length||KEYS.some(k=>!Object.hasOwn(o,k)))throw budgetError("report_evidence_missing");
@@ -58,6 +74,17 @@ export function validateCoupleOpus(prepared,parsed){
   const unsupported=content.sections.filter(s=>outsideCoupleTiming(s.body,prepared.evidence.relationshipTiming));
   if(unsupported.length)throw Object.assign(budgetError("report_unfounded_prediction"),{sectionKeys:unsupported.map(s=>s.key)});
   if(prepared.adaptation?.minor&&content.sections.some(s=>/(?:배우자와\s*결혼|혼인\s*(?:하게|합니다)|임신\s*(?:합니다|하게)|(?:입시|시험|취업|승진|수익)\s*(?:에|이|은|는)?\s*(?:확정|보장|반드시|합격합니다))/u.test(s.body)))throw budgetError("report_unfounded_prediction");
+  const edits=roleEdits(prepared.evidence,parsed.sections,parsed.grounding);
+  if(edits){
+   for(const pair of [edits,{first:"각자 원하는 대화 방식을 한마디씩 나눠 보세요.",second:"함께 정한 약속을 서로 어떻게 이해했는지 확인해 보세요."}]){
+    if(roleEdits(prepared.evidence,pair,parsed.grounding))continue;
+    try{
+     const fixed=validateCoupleOpus(prepared,{...parsed,sections:{...parsed.sections,...pair}});
+     verdict="accepted";
+     return fixed;
+    }catch{/* Only the replacement failed. Keep the original validated path available. */}
+   }
+  }
   const result=attachCoupleClosing(prepared,{...content,mode:"ai"});
   verdict="accepted";
   return result;
