@@ -1,3 +1,4 @@
+import {take17} from './staff-trial17.js';
 import {compactGroups,compactRequest,compactReport,premiumFocus} from "./premium-compact-r31-candidate.js";
 import {premiumSpokenFlowVersion,premiumSpokenTargets} from "./premium-spoken-flow.js";
 import {computedPremiumYear,premiumVisibleTargets} from "./premium-cost-preview-r31.js";
@@ -54,8 +55,9 @@ function failureSummary(first,spec,book,receipt,firstChapterMs){
   missingCount:missing.length,stop:["end_turn","max_tokens","stop_sequence","refusal","pause_turn","tool_use"].includes(receipt?.stop)?receipt.stop:"unknown",
   output:Number.isSafeInteger(receipt?.output)&&receipt.output>=0?receipt.output:null,cap:spec.outputBound,firstChapterMs};
 }
-export async function validatePremiumClaudeStreams({prepared,transport,approveMicroUsd=0,signal,onOpening}){
- const specs=premiumClaudeSpecs(prepared),gross=specs.reduce((a,b)=>a+b.reserveMicroUsd,0),focus=premiumFocus(prepared),started=performance.now();
+export async function validatePremiumClaudeStreams({prepared,renderKey,transport,approveMicroUsd=0,signal,onOpening}){
+ const pinned=renderKey&&take17(renderKey,prepared);
+ const specs=pinned?[pinned]:premiumClaudeSpecs(prepared),gross=specs.reduce((a,b)=>a+b.reserveMicroUsd,0),focus=premiumFocus(prepared),started=performance.now();
  if(!Number.isSafeInteger(approveMicroUsd)||gross>approveMicroUsd)throw Error("premium_claude_budget");
  const book={},raw=[],issues=[],warnings=[];let firstOpeningMs=null,openingTask=null;
  async function run(spec){

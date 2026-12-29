@@ -1,3 +1,4 @@
+import {take17} from './staff-trial17.js';
 import {warnRepetition} from "./reading-repetition.js";
 import {createHash} from "node:crypto";
 import {buildAnnualSemanticManifest} from "./annual-semantic-counsel.js";
@@ -119,8 +120,8 @@ export function parseSonnetAnnualLine(line,row){
  if(!annualHasText(v.body))return {error:"unsafe_or_length",detail:"body_no_text"};
  return {key:v.key,title:row.title,body:v.body,witnesses:got};
 }
-async function streamAnnualAnthropic({prepared,transport,signal,onCandidate},target,variant="current"){
- const spec=annualAnthropicRequest(prepared,target,variant);if(!spec)throw Error("manifest_missing");
+async function streamAnnualAnthropic({prepared,renderKey,transport,signal,onCandidate},target,variant="current"){
+ const spec=(renderKey&&take17(renderKey,prepared))||annualAnthropicRequest(prepared,target,variant);if(!spec)throw Error("manifest_missing");
  const started=performance.now(),rows=[],issues=[];let raw="",pending="",firstDeltaMs=null,firstUsableCandidateMs=null,providerModel=null,input=null,output=null,cacheWrite=0,cacheRead=0,messageId=null,requestId=null,stop=null,done=false;
  const response=await transport(spec.wire,signal);requestId=response.headers?.get?.("request-id")??null;if(!response.ok)throw Error("anthropic_http_"+response.status);
  const decoder=new TextDecoder();let buffer="";
