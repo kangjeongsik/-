@@ -1,3 +1,4 @@
+import {StageClock} from "./stage-clock.jsx";
 import {FaceTransformInline} from "./face-transform-inline.jsx";
 import {FaceTransformFinale,FaceTransformationStatus} from "./face-transform.jsx";
 import {KioskPortraitReceipt} from "./face-portrait-kiosk.jsx";
@@ -117,12 +118,12 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
   useEffect(()=>{
     if(!hasTheater&&faceTransformation&&!showReport&&!finalePlayed.current)completeConsultation();
   },[hasTheater,faceTransformation?.status,showReport]);
-  useEffect(()=>{if(!earlyTransformFinale||showFinale!=="transform"||faceTransformation?.status!=="pending")return;const timer=setTimeout(()=>{onFaceTransformSkip?.();openReport(true);},15000);return()=>clearTimeout(timer);},[earlyTransformFinale,showFinale,faceTransformation?.status]);
+  useEffect(()=>{if(showFinale!=="transform"||faceTransformation?.status!=="pending")return;const timer=setTimeout(()=>{onFaceTransformSkip?.();openReport(true);},15000);return()=>clearTimeout(timer);},[earlyTransformFinale,showFinale,faceTransformation?.status]);
   if(showFinale==="transform"){
     if(faceTransformation?.status==="ready"&&faceTransformation.image)return <FaceTransformFinale
       transformation={faceTransformation} source={capturedPhoto?.image} onContinue={finishTransform}/>;
-    return <FaceTransformationStatus pending={faceTransformation?.status==="pending"} source={capturedPhoto?.image}
-      onContinue={()=>{onFaceTransformSkip?.();openReport(true);}}/>;
+    return <>{faceTransformation?.status!=="pending"&&<StageClock onElapsed={()=>{onFaceTransformSkip?.();openReport(true);}}/>}<FaceTransformationStatus pending={faceTransformation?.status==="pending"} source={capturedPhoto?.image}
+      onContinue={()=>{onFaceTransformSkip?.();openReport(true);}}/></>;
   }
   if(showFinale)return <FaceFinale onContinue={()=>openReport(true)}/>;
   if(hasTheater&&!showReport&&!sample&&kind==="face"&&result.report.mode==="ai")return <><FaceAdvisorPlayer
@@ -144,6 +145,11 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
     new URL("/view/"+result.viewToken+"?source=photo-local",location.origin).href:null;
   return <PhotoStage kind={kind} phase="result">
     <article className="photo-report">
+      {!mobile&&!sample&&kind==="face"&&!share&&!preparingQr&&finish&&<StageClock key={allowInlineFaceTransform&&!faceTransformation?"choose":"report"} seconds={allowInlineFaceTransform&&!faceTransformation?30:15} kind={allowInlineFaceTransform&&!faceTransformation?3:2} onElapsed={()=>{
+        if(allowInlineFaceTransform&&!faceTransformation)onInlineFaceSkip?.();
+        // Only display the existing report. Never generate a poster or grant photo sharing here.
+        if(result.viewToken){setPosterKey(null);setShare(true);}else finish(true);
+      }}/>}
       <div className="photo-result-heading">
         <p className="photo-kicker">{d.name}</p>
         <h1 ref={reportHeading} tabIndex={-1}>{d.title}</h1>
@@ -209,7 +215,7 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
         <button type="button" className="photo-secondary" onClick={()=>setShare(false)}>닫기</button>
       </section>}
     </article>
-    {share&&!previewUrl&&<ReportQrDialog result={localUrl&&!shareLocalValidation?{...result,previewUrl:localUrl}:kind==="face"?{...result,facePosterShareKey:posterKey}:result} localOnly={Boolean(localUrl&&!shareLocalValidation)}
+    {share&&!previewUrl&&<ReportQrDialog autoExit={!mobile&&!sample&&kind==="face"?finish:undefined} result={localUrl&&!shareLocalValidation?{...result,previewUrl:localUrl}:kind==="face"?{...result,facePosterShareKey:posterKey}:result} localOnly={Boolean(localUrl&&!shareLocalValidation)}
       allowLan={allowLan} close={()=>setShare(false)}/>}
   </PhotoStage>;
 }

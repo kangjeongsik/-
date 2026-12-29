@@ -1,3 +1,4 @@
+import {StageClock} from "./stage-clock.jsx";
 import React,{useEffect,useRef,useState} from "react";
 import {primeFaceVoiceOutput,releaseFaceVoiceOutput} from "./face-voice-output.js";
 import {faceAdvisors} from "./face-advisors.js";
@@ -362,6 +363,7 @@ export function FaceAdvisorPlayer({report,consultation,request,voiceOutput,portr
         }
       }};
   return <>
+    {voiceUnavailableMode&&visible&&<StageClock kind={6} onElapsed={selectCaption}/>}
     {voiceOutput?<span hidden ref={sharedHost}/>:<audio ref={media} preload="auto" hidden onTimeUpdate={updateCue} onEnded={finish}
       onPause={eventHandlers.current.pause} onCanPlay={eventHandlers.current.canplay} onError={eventHandlers.current.error} onLoadedMetadata={eventHandlers.current.loadedmetadata}/>}
     <PhotoConsultationTheater faceRoot={theater} pendingTitle={presented&&firstLine.pendingTitle} firstLine={presented?firstLine.token:undefined} waitingForSpeech={presented&&firstLine.waiting} kind="face" report={report} consultation={consultation} portrait={portrait} capturedPhoto={capturedPhoto}

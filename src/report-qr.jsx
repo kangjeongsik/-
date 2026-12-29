@@ -1,3 +1,4 @@
+import {StageClock} from "./stage-clock.jsx";
 import {posterShareKey} from "./face-transform-client.js";
 import React, {useEffect,useRef,useState} from "react";
 import QRCode from "qrcode";
@@ -76,16 +77,17 @@ export function ReportQrCode({result,allowLan,openLabel,requireHttps=false,onIma
     void generate();
     return ()=>controller.abort();
   },[allowLan,attempt,result.viewToken,result.previewUrl,result.tarotSelectedShare,result.facePosterShareKey,requireHttps,language]);
-  useEffect(()=>{if(status.image)onImageReady?.(true);},[status.image,onImageReady]);
+
   return <>
-    {status.image&&<img className="fortune-share-image" src={status.image} alt={copy?.alt??(openLabel?"전체 풀이 QR 코드":"운세 결과 열람 QR 코드")}/>}
+    {status.image&&<img className="fortune-share-image" onLoad={e=>{if(e.currentTarget.naturalWidth>0)onImageReady?.(true);}} src={status.image} alt={copy?.alt??(openLabel?"전체 풀이 QR 코드":"운세 결과 열람 QR 코드")}/>}
     {openLabel&&status.href&&<a className="time-qr-link" href={status.href} target="_blank" rel="noreferrer">{openLabel}</a>}
     {status.error&&<div className="fortune-share-feedback"><p role="alert">{copy?.error??status.error}</p>{status.retryable!==false&&<button type="button" className="secondary" onClick={()=>setAttempt(value=>value+1)}>{copy?.retry??"QR 다시 시도"}</button>}</div>}
     {!status.image&&!status.error&&<p role="status">{copy?.wait??"결과 열람 QR을 준비하고 있습니다."}</p>}
   </>;
 }
 
-export function ReportQrDialog({result,allowLan,close,certificate=false,privateDetail=false,leave,localOnly=false}){
+export function ReportQrDialog({result,allowLan,close,certificate=false,privateDetail=false,leave,localOnly=false,autoExit}){
+  const [scannable,setScannable]=useState(false);
   const ref=useRef(null);
   useEffect(()=>{
     ref.current.showModal();
@@ -97,7 +99,8 @@ export function ReportQrDialog({result,allowLan,close,certificate=false,privateD
     <p>{localOnly?"개발용 QR입니다. 이 PC에서만 열립니다.":privateDetail?"두 사람의 상세 상담이 포함된 개인 링크입니다. 보관기간 내 링크를 가진 사람이 열 수 있으므로 공개 공유에 사용하지 마세요.":
       certificate?"카메라로 QR을 스캔하고 증서를 이미지로 저장하세요. 링크를 가진 사람은 보관기간 동안 두 사람의 애칭이 담긴 증서를 열 수 있습니다.":
         "카메라로 QR을 스캔하세요. 링크를 가진 사람은 보관기간 동안 결과를 열 수 있습니다."}</p>
-    <ReportQrCode result={result} allowLan={allowLan} requireHttps={!localOnly&&location.protocol==="https:"}
+    {autoExit&&<StageClock key={String(scannable)} seconds={scannable?60:75} quiet={!scannable} kind={4} onElapsed={()=>autoExit(!scannable)}/>}
+    <ReportQrCode result={result} onImageReady={autoExit?setScannable:undefined} allowLan={allowLan} requireHttps={!localOnly&&location.protocol==="https:"}
       openLabel={certificate?"증서 열기":privateDetail?"상세 궁합 열기":localOnly?"이 기기에서 열기":"전체 풀이 열기"}/>
     {leave&&<><p>지금 QR을 저장하면 체험을 마친 뒤에도 운명서를 받을 수 있습니다.</p><button className="secondary" onClick={leave}>체험 마치기</button></>}
     <button className="primary" onClick={close}>닫기</button>

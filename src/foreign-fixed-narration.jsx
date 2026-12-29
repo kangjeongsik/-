@@ -1,7 +1,8 @@
+import {StageClock} from "./stage-clock.jsx";
 import React,{useEffect,useRef,useState} from "react";
 import {createFixedVoicePlayback,prepareFixedVoice} from "./fixed-language-voice.mjs";
 
-export default function ForeignFixedNarration({numberedLines,locale,voicePack,words,onComplete,onStart,onFailure}){
+export default function ForeignFixedNarration({numberedLines,locale,voicePack,words,onComplete,onStart,onSkip,onFailure}){
  const [state,setState]=useState("idle");
  const [caption,setCaption]=useState(null);
  const [fault,setFault]=useState(null);
@@ -53,6 +54,7 @@ export default function ForeignFixedNarration({numberedLines,locale,voicePack,wo
   return ()=>{document.removeEventListener("visibilitychange",stop);if(owner.current)release(owner.current);};
  },[locale,numberedLines,voicePack]);
  return <div className="foreign-voice" data-fixed-foreign-voice={state} data-voice-fault={fault??undefined} data-voice-delta-ms={delta??undefined}>
+  {state==="idle"&&<StageClock locale={locale} kind={6} onElapsed={()=>{if(!owner.current)onSkip?.();}}/>}
   {state==="idle"&&<button type="button" className="primary" onClick={start}>{words.start}</button>}
   {state==="preparing"&&<p role="status">{words.ready}</p>}
   {caption&&state==="playing"&&<p className="foreign-caption" data-cue={caption.order} aria-live="off">{caption.text}</p>}

@@ -51,9 +51,9 @@ function cabinet(t,{request={endpoint:"/mock"}}={}){
  paint(React.createElement(FaceAdvisorPlayer,{report:{faceAdvisorId:"female"},consultation,sound:true,onVoiceChange:noop,request,onComplete:()=>finishes.push(1)}));
  return {tick,byType,finishes,host:(()=>{function find(n){if(n)return n.type==="audio"?n.stateNode:find(n.child)??find(n.sibling);}return find(root.current);})()};
 }
-test("face pending play() holds until the user chooses captions",async t=>{
- const {tick,finishes,byType}=cabinet(t);tick(100);await new Promise(r=>setImmediate(r));renderer.flushPassiveEffects();tick(70000);assert.equal(finishes.length,0);assert.equal(byType("theater").index,-1);
- byType("theater").onMute();renderer.flushPassiveEffects();tick(8000);assert.equal(finishes.length,1);
+test("face pending play() holds during warning then continues with captions",async t=>{
+ const {tick,finishes,byType}=cabinet(t);tick(100);await new Promise(r=>setImmediate(r));renderer.flushPassiveEffects();tick(12000);assert.equal(finishes.length,0);assert.equal(byType("theater").index,-1);
+ tick(32000);assert.equal(finishes.length,1);
 });
 test("face ignores late end from an older cue during seek",async t=>{
  const {tick,byType,finishes,host}=cabinet(t);tick(100);await new Promise(r=>setImmediate(r));renderer.flushPassiveEffects();
@@ -100,11 +100,11 @@ test("live report without branded voice holds cues and never offers manual retri
  const {tick,byType,finishes}=cabinet(t,{request:null});
  const spoken=[];
  window.speechSynthesis={getVoices:()=>[{lang:"ko-KR",name:"Korean local",localService:true}],resume:noop,cancel:noop,speak:s=>spoken.push(s)};
- tick(35000);
+ tick(13000);
  const theater=byType("theater");
  assert.equal(theater.index,-1);assert.equal(finishes.length,0);
  assert.equal(React.Children.toArray(theater.voiceOptions.props.children).filter(e=>e.type==="button").length,0);
- assert.deepEqual(spoken,[]);
+ tick(20000);assert.equal(finishes.length,1);assert.deepEqual(spoken,[]);
 });
 
 test("face retries blocked playback once on the same loaded media without a retry button",async t=>{

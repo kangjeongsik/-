@@ -1,3 +1,4 @@
+import {StageClock} from "./stage-clock.jsx";
 
 import React,{useEffect,useMemo,useRef,useState} from "react";
 import {isForeignLocale,localizedSections,canTranslatePrivateReport,readSubtitleLines,selectLocalVoice} from "./foreign-report-local.js";
@@ -14,11 +15,14 @@ const copy={
 };
 export default function ForeignReport({result,locale,onFinish,voiceEnabled=true,mobile=false,error,readStatus,retryRead,expired=false,localize,voicePack}){
   const [chapter,setChapter]=useState(0),[caption,setCaption]=useState(""),[state,setState]=useState("idle");
+  const [qrReady,setQrReady]=useState(false);
   const active=useRef(null); const [fixedComplete,setFixedComplete]=useState(false);
+  const [skipped,setSkipped]=useState(null);
+  const fixedSkipped=skipped===result;
   const [fixedFault,setFixedFault]=useState(null);
   const fixed=typeof voicePack==="function"&&!mobile;
   const fixedVoiceFailed=Boolean(fixed&&!fixedComplete&&result?.id&&fixedFault?.id===result.id&&fixedFault.locale===locale&&fixedFault.voicePack===voicePack);
-  const readFixed=fixed&&(!voiceEnabled||fixedVoiceFailed);
+  const readFixed=fixed&&(!voiceEnabled||fixedSkipped||fixedVoiceFailed);
   const [translation,setTranslation]=useState(null);
   const mobileRequest=useRef(null);
   const translated=translation?.source===result&&translation?.locale===locale;
@@ -74,7 +78,7 @@ export default function ForeignReport({result,locale,onFinish,voiceEnabled=true,
       if(started||!selectLocalVoice(engine?.getVoices(),locale))return;
       started=true;speak();
     };
-    const wait=setTimeout(()=>{if(!started)setState("failed");},2500);
+    const wait=setTimeout(()=>{if(!started){started=true;setState("failed");}},2500);
     engine?.addEventListener?.("voiceschanged",start);
     start();
     return ()=>{clearTimeout(wait);engine?.removeEventListener?.("voiceschanged",start);clear();};
@@ -103,7 +107,7 @@ export default function ForeignReport({result,locale,onFinish,voiceEnabled=true,
       {onFinish&&<button type="button" className="secondary" onClick={onFinish}>{words.finish}</button>}
     </main>;
   }
-  function go(index){clear();setCaption("");setState("idle");setChapter(index);}
+  function go(index){setQrReady(false);clear();setCaption("");setState("idle");setChapter(index);}
   function speak(){
     clear();setCaption("");
     const engine=globalThis.speechSynthesis;
@@ -137,14 +141,21 @@ export default function ForeignReport({result,locale,onFinish,voiceEnabled=true,
     };
     play(0);
   }
+  const atEnd=finished&&(fixed&&!readFixed?fixedComplete:current+1===sections.length);
+  const idleText=readFixed||(!fixed&&(!voiceEnabled||state==="failed"||state==="done"));
+  // Reading pace is independent of selection time and never advances a playing voice.
+  const textSeconds=Math.max(15,Math.ceil(Array.from(scene.body).length/(locale==="en"?12:locale==="ja"?5:6)));
+  const auto=Boolean(!mobile&&onFinish&&finished&&!result.partial);
   return <main className="mobile-reader foreign-report" lang={locale} data-foreign-report={locale}
-    data-fixed-status={fixed?(fixedVoiceFailed?"incomplete":fixedComplete?"complete":!voiceEnabled?"muted":"pending"):undefined}>
+    data-fixed-status={fixed?(fixedSkipped?"skipped":fixedVoiceFailed?"incomplete":fixedComplete?"complete":!voiceEnabled?"muted":"pending"):undefined}>
+    {auto&&idleText&&!atEnd&&<StageClock key={current} seconds={state==="done"?15:textSeconds} locale={locale} onElapsed={()=>go(current+1)}/>}
+    {auto&&atEnd&&(idleText||fixedComplete)&&<StageClock key={qrReady?"scan":"loading"} seconds={qrReady?60:75} quiet={!qrReady} locale={locale} kind={4} onElapsed={()=>{clear();onFinish(!qrReady||fixedSkipped||fixedVoiceFailed||state==="failed");}}/>}
     <header><small>FORTUNE</small><h1>{words.title}</h1></header>
     {mobile?sections.map(({title,body},index)=><article key={index} className="mobile-reader-reading">
       <h2>{title}</h2><p>{body}</p>
     </article>):fixed&&!readFixed?<article className="mobile-reader-reading">
-      {voiceEnabled?<ForeignFixedNarration key={result.id+locale} locale={locale} numberedLines={numberedLines} voicePack={voicePack} words={words} onComplete={()=>setFixedComplete(true)} onFailure={()=>setFixedFault({id:result.id,locale,voicePack})}/>:<p role="status">{words.unavailable}</p>}
-      {fixedComplete&&finished&&/^[a-f0-9]{48}$/u.test(result?.viewToken??"")&&<section className="foreign-qr"><h3>{words.qr}</h3><p>{words.qrNote}</p><ReportQrCode result={result} locale={locale} requireHttps openLabel={words.open}/></section>}
+      {voiceEnabled?<ForeignFixedNarration key={result.id+locale} locale={locale} numberedLines={numberedLines} voicePack={voicePack} words={words} onSkip={()=>setSkipped(result)} onComplete={()=>setFixedComplete(true)} onFailure={()=>setFixedFault({id:result.id,locale,voicePack})}/>:<p role="status">{words.unavailable}</p>}
+      {fixedComplete&&finished&&/^[a-f0-9]{48}$/u.test(result?.viewToken??"")&&<section className="foreign-qr"><h3>{words.qr}</h3><p>{words.qrNote}</p><ReportQrCode onImageReady={setQrReady} result={result} locale={locale} requireHttps openLabel={words.open}/></section>}
       {onFinish&&<button type="button" className="secondary" onClick={()=>onFinish(!fixedComplete)}>{words.finish}</button>}
     </article>:<article className="mobile-reader-reading">
       <span>{current+1} / {early?.total??sections.length}</span><h2>{sections[current].title}</h2>
@@ -157,14 +168,14 @@ export default function ForeignReport({result,locale,onFinish,voiceEnabled=true,
       </div>}
       {finished&&current+1===sections.length&&/^[a-f0-9]{48}$/u.test(result?.viewToken??"")&&<section className="foreign-qr">
         <h3>{words.qr}</h3><p>{words.qrNote}</p>
-        <ReportQrCode result={result} locale={locale} requireHttps openLabel={words.open}/>
+        <ReportQrCode onImageReady={setQrReady} result={result} locale={locale} requireHttps openLabel={words.open}/>
       </section>}
       {early&&pending&&current+1===sections.length&&<p role="status">{words.translating}</p>}
       {early&&translation.failed&&<p role="alert">{words.unavailable}</p>}
       <nav>
         {current>0&&<button type="button" className="secondary" onClick={()=>go(current-1)}>{words.previous}</button>}
         {current+1<sections.length&&<button type="button" className="primary" onClick={()=>go(current+1)}>{words.next}</button>}
-        {finished&&current+1===sections.length&&onFinish&&<button type="button" className="primary" onClick={()=>{clear();if(fixedVoiceFailed||state==="failed")onFinish(true);else onFinish();}}>{words.finish}</button>}
+        {finished&&current+1===sections.length&&onFinish&&<button type="button" className="primary" onClick={()=>{clear();if(fixedSkipped||fixedVoiceFailed||state==="failed")onFinish(true);else onFinish();}}>{words.finish}</button>}
       </nav>
     </article>}
     <footer>{words.note}</footer>

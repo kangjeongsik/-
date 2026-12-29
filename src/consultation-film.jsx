@@ -1,3 +1,4 @@
+import {StageClock,Remaining} from "./stage-clock.jsx";
 import {armPremiumLongWait,pendingPremiumVoice,premiumLongWaitPresentation} from "./premium-long-wait.mjs";
 import {premiumBranchHandoff, premiumBranchVoiceLoading, PREMIUM_BRANCH_STATUS_DELAY_MS} from "./premium-branch-handoff.js";
 import {filmVoiceDeadline,filmVoiceGate,filmVoiceStartDeadlineMs} from "./film-voice-lifecycle.js";
@@ -243,23 +244,24 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   // Optional products are not for sale. Never delay the purchased report QR with the separate preview.
   const premiumQrActive=premiumEnd;
   const tarotEnd=Boolean(tarotLive&&scene?.finale&&!result.partial);
+  const coupleEnd=result.type==="couple"&&scene?.finale&&!result.partial;
   const [qrScannable,setQrScannable]=useState(false);
   const [qrSeconds,setQrSeconds]=useState(PREMIUM_QR_VIEW_MS/1000);
   const endSession=useRef(finish);
   endSession.current=finish;
   useEffect(()=>{
-    if(!premiumQrActive&&!tarotEnd)return;
+    if(!premiumQrActive&&!tarotEnd&&!coupleEnd)return;
     if(share&&!qrScannable){
       // Do not leave a cabinet stuck indefinitely if QR generation itself fails.
-      const failSafe=setTimeout(()=>endSession.current(false),PREMIUM_QR_VIEW_MS+15000);
+      const failSafe=setTimeout(()=>endSession.current(true),PREMIUM_QR_VIEW_MS+15000);
       return ()=>clearTimeout(failSafe);
     }
     const deadline=performance.now()+PREMIUM_QR_VIEW_MS;
     setQrSeconds(PREMIUM_QR_VIEW_MS/1000);
     const tick=setInterval(()=>setQrSeconds(Math.max(0,Math.ceil((deadline-performance.now())/1000))),200);
-    const finishTimer=setTimeout(()=>endSession.current(false),PREMIUM_QR_VIEW_MS);
+    const finishTimer=setTimeout(()=>endSession.current(!share),PREMIUM_QR_VIEW_MS);
     return ()=>{clearInterval(tick);clearTimeout(finishTimer);};
-  },[premiumQrActive,tarotEnd,share,qrScannable,result.id]);
+  },[premiumQrActive,tarotEnd,coupleEnd,share,qrScannable,result.id]);
   const [delayed,setDelayed]=useState(false);
   const reachedAt=useRef(performance.now());
   const stalledAt=useRef(null);
@@ -455,9 +457,9 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
     if(!playing||!waitingForChoice)return;
     const defaultPremiumPath=premium&&scene?.fork;
     const countdownTarot=tarotV3&&tarotDoors;
-    const deadline=performance.now()+(countdownTarot?CONSULTATION_CHOICE_MS:PREMIUM_CHOICE_MS);
-    if(countdownTarot)setTarotSeconds(CONSULTATION_CHOICE_MS/1000);
-    const ticking=countdownTarot?setInterval(()=>setTarotSeconds(Math.max(0,Math.ceil((deadline-performance.now())/1000))),175):null;
+    const deadline=performance.now()+(defaultPremiumPath?PREMIUM_CHOICE_MS:CONSULTATION_CHOICE_MS);
+    if(!defaultPremiumPath)setTarotSeconds(CONSULTATION_CHOICE_MS/1000);
+    const ticking=!defaultPremiumPath?setInterval(()=>setTarotSeconds(Math.max(0,Math.ceil((deadline-performance.now())/1000))),175):null;
     if(defaultPremiumPath)setForkSeconds(PREMIUM_CHOICE_MS/1000);
     const countdown=defaultPremiumPath?setInterval(()=>setForkSeconds(Math.max(0,Math.ceil((deadline-performance.now())/1000))),175):null;
     const timer=setTimeout(()=>{
@@ -627,6 +629,9 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const currentPeriodProgress=scene?.key==="current-daeun"&&Number.isFinite(scene?.period?.progress)?Math.max(0,Math.min(1,scene.period.progress)):null;
   const doorDisplay=doorCaption?tarotChoices.map(choice=>({...choice,body:choice.id===tarotEnding.id&&captionStarted?currentCaptionPage:""})):(revealReading?tarotChoices:tarotChoices.map(choice=>({...choice,body:""})));
   return <main ref={filmRoot} data-reading-end={scene?.finale&&finishedReading||undefined} data-reading-scene={scene?.key} className="consultation-film continuity-film" data-film-product={result.type} data-film-caption={showFilmCaption||undefined} data-film-caption-door={doorCaption||undefined} data-film-caption-card={showFilmCaption&&Boolean(scene?.card)||undefined} data-tarot-v3={tarotV3||undefined} data-premium={premium||undefined} data-phase={phase} data-tarot-door-choice={tarotDoorChoice||undefined} data-speaking={speaking||undefined} style={{"--film-accent":scene?.color,"--element-light":strongest?.[1]>0?colors[strongest[0]]:undefined}}>
+    {waitingForChoice&&playing&&<Remaining seconds={premium&&scene?.fork?forkSeconds:tarotSeconds}/>}
+    {(premiumEnd||tarotEnd||coupleEnd)&&qrScannable&&<Remaining seconds={qrSeconds} kind={4}/>}
+    {result.type==="couple"&&voiceFailed&&playing&&!result.partial&&!result.failed&&!result.failureRecoveryRequired&&result.report?.sections?.length>0&&<StageClock key={voiceCue} kind={6} onElapsed={mute}/>}
     <div className="film-world" aria-hidden="true" style={stageFirstLayout?{willChange:"transform"}:undefined}>
       {bridge&&<AnalysisWaitLoop kind="premium-bridge"/>}
       {tarotDoorChoice&&<div className="tarot-door-bleed"/>}
@@ -691,7 +696,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
             {result.certificate&&<Certificate certificate={result.certificate}/>}
             {share&&<div className="film-keepsake">
               {!tarotV3&&<strong>{keepsakes[result.type]} 받기</strong>}
-              <ReportQrCode result={result} allowLan={allowLan} requireHttps={location.protocol==="https:"} openLabel={premiumEnd||tarotEnd?undefined:result.certificate?"증서 열기":"전체 풀이 열기"} onImageReady={premiumEnd||tarotEnd?setQrScannable:undefined}/>
+              <ReportQrCode result={result} allowLan={allowLan} requireHttps={location.protocol==="https:"} openLabel={premiumEnd||tarotEnd?undefined:result.certificate?"증서 열기":"전체 풀이 열기"} onImageReady={premiumEnd||tarotEnd||coupleEnd?setQrScannable:undefined}/>
               {result.detailToken&&<button type="button" onClick={()=>setQr("detail")}>개인 상담 전문 QR</button>}
               <small>{tarotV3&&!tarotLive?"테스트 기기에서 전체 풀이를 열어 보세요.":premiumEnd?PREMIUM_QR_SPOKEN:"휴대전화 카메라로 QR코드를 스캔해 주세요."}</small>
               {result.type==="premium"&&<small>{result.partial?"상세 운명서를 작성 중입니다. 같은 QR에서 완성 상태와 월별 운세를 확인하세요.":"월별 운세와 전체 상세 풀이가 담겨 있습니다."}</small>}

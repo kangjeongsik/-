@@ -57,9 +57,9 @@ test("annual hides content until its own audio plays, never advances before natu
  spoken.at(-1).onFinished();render("ended");tick(900);assert.equal(cue(),"opening");
  tick(200);assert.notEqual(cue(),"opening");assert.equal(reading(),undefined);
 });
-test("annual keeps a failed cue and receipt with no automatic subtitles, retry, or abandonment",t=>{
+test("annual keeps a failed cue and receipt with no premature captions or automatic retry during warning",t=>{
  const {render,tick,cue,byType,finishes}=cabinet(t);
- render("loading");tick(1700);render("unavailable");tick(200000);
+ render("loading");tick(1700);render("unavailable");tick(14900);
  assert.equal(cue(),"opening");assert.deepEqual(finishes,[]);assert.equal(byType("div",p=>p.className==="time-reading"),undefined);
  assert.equal(byType("button",p=>p.children==="음성 다시 재생"),undefined);
  assert.equal(byType("button",p=>p.className==="consultation-skip"),undefined);
@@ -75,19 +75,19 @@ test("annual no-choice advances to closing; QR stays hidden until both voice and
  render("idle");
  for(let n=0;n<8&&!byType("div",p=>p.className==="time-doors");n++)skip();
  assert.ok(byType("div",p=>p.className==="time-doors"));
- tick(21900);assert.equal(cue(),undefined);tick(100);assert.equal(cue(),"closing");
+ tick(29900);assert.equal(cue(),undefined);tick(100);assert.equal(cue(),"closing");
  tick(300);render("playing");
  byType("annual-media",p=>p.scene?.id==="closing").onClosingMediaSettled();renderer.flushPassiveEffects();
  tick(5000);assert.equal(byType("aside"),undefined);assert.deepEqual(finishes,[]);
  assert.equal(spoken.at(-1).text,"Sample closing.");
  spoken.at(-1).onFinished();render("ended");tick(1100);assert.ok(byType("aside"));
- tick(59800);assert.deepEqual(finishes,[]);tick(500);assert.deepEqual(finishes,[1]);
+ tick(5000);byType("qr").onImageReady(true);renderer.flushPassiveEffects();tick(59800);assert.deepEqual(finishes,[]);tick(500);assert.deepEqual(finishes,[1]);
 });
-test("annual failed epilogue preserves current scene and does not reveal QR",t=>{
+test("annual failed epilogue holds 15s then text leads to QR",t=>{
  const {render,tick,cue,byType,skip,finishes}=cabinet(t);
  render("idle");
  for(let n=0;n<8&&!byType("div",p=>p.className==="time-doors");n++)skip();
- tick(22300);assert.equal(cue(),"closing");render("unavailable");tick(200000);
+ tick(30300);assert.equal(cue(),"closing");render("unavailable");tick(14900);
  assert.equal(cue(),"closing");assert.equal(byType("aside"),undefined);assert.deepEqual(finishes,[]);
  assert.equal(byType("button",p=>p.className==="consultation-skip"),undefined);
 });

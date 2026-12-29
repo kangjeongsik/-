@@ -1,3 +1,4 @@
+import {StageClock,Remaining} from "./stage-clock.jsx";
 import {scenePresentation,withFirstCaption,sampleWhileVisible} from "./scene-output-clock.js";
 import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {annualTheaterProgram,annualHighlightTimeline,annualCinematicSpeech,seasons,theaterMediaFor} from "./annual-theater.js";
@@ -72,6 +73,7 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
   const choiceIndex=timeline.length-2,closingIndex=timeline.length-1;
   const [index,setIndex]=useState(0),[door,setDoor]=useState(null);
   const [choiceSeconds,setChoiceSeconds]=useState(CONSULTATION_CHOICE_MS/1000);
+  const [qrVisible,setQrVisible]=useState(false);
   const [qrSeconds,setQrSeconds]=useState(qrHoldMs/1000);
   const [closingReady,setClosingReady]=useState(false);
   const [closingMediaReady,setClosingMediaReady]=useState(false);
@@ -215,11 +217,12 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
   },[visible,waitingForChoice,closingIndex]);
   useEffect(()=>{
     if(!showQr||program?.sample||!exitRef.current)return;
+    if(!qrVisible){const failSafe=setTimeout(()=>exit(true),qrHoldMs+15000);return()=>clearTimeout(failSafe);}
     const deadline=Date.now()+qrHoldMs;
     const ticker=setInterval(()=>setQrSeconds(Math.max(0,Math.ceil((deadline-Date.now())/1000))),1000);
     const timer=setTimeout(exit,qrHoldMs);
     return()=>{clearTimeout(timer);clearInterval(ticker);};
-  },[showQr,program?.sample]);
+  },[showQr,program?.sample,qrVisible]);
   if(!program)return legacy??null;
   let sampleQr;
   if(program.sample&&(result.previewReportUrl||result.previewUrl)){
@@ -229,6 +232,9 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
   const season=month?month<3?"winter":month<6?"spring":month<9?"summer":month<12?"autumn":"winter":scene?.id;
   return <main ref={theater} className="time-theater time-consultation" data-annual-cue={key} data-annual-remembrance={remembrance||undefined} data-annual-result-qr={showQr||undefined}
     data-annual-scenery={scenic||undefined} data-annual-intro={scenicIntro||undefined} style={scenicIntro?{"--annual-intro-ms":sceneryLeadMs+"ms"}:undefined}>
+    {showQr&&qrVisible&&<Remaining seconds={qrSeconds} kind={4}/>}
+    {waitingForChoice&&visible&&<Remaining seconds={choiceSeconds}/>}
+    {voiceFailed&&visible&&!result.partial&&!result.failed&&!result.failureRecoveryRequired&&result.report?.sections?.length>0&&<StageClock kind={6} key={voiceCue} onElapsed={()=>{voiceRun.current++;voiceApi.current?.stop();setFailedVoiceCue(null);setInPlaceRecoveryCue(null);setVoice(false);onVoiceChange?.(false);}}/>}
     <Set season={season} scene={closingSkipped?null:scene} month={month} onClosingMediaSettled={closing?()=>setClosingMediaReady(true):undefined}/>
     <header className="time-header"><span>FORTUNE <b>시간의 극장</b></span>{program.sample&&<span className="time-sample">예시 풀이</span>}
       {narration&&!voiceFailed&&<NarrationMute voice={voice} onMute={()=>{voiceApi.current.stop();setVoice(false);onVoiceChange?.(false);}} onEnable={onVoiceChange?()=>{onVoiceChange(true);setVoice(true);}:undefined}/>}
@@ -252,10 +258,10 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
     {showQr&&<aside className="time-qr" aria-label={program.sample?"예시 전체 풀이 받기":"휴대전화로 전체 풀이 받기"}>
       <h2 ref={qrHeading} tabIndex={-1}>{program.sample?"예시 전체 풀이 받기":"휴대전화로 전체 풀이 받기"}</h2>
       <p>{program.sample?"예시 리포트입니다. 개인 상담 결과는 포함하지 않아요.":"QR을 스캔하거나 링크를 누르면 다른 질문의 답과 12개월 풀이를 볼 수 있어요."}</p>
-      <ReportQrCode result={program.sample?{previewUrl:sampleQr}:{viewToken:result.viewToken}} allowLan={allowLan} requireHttps onImageReady={program.sample?undefined:()=>onQrReady?.(result.id)}
+      <ReportQrCode result={program.sample?{previewUrl:sampleQr}:{viewToken:result.viewToken}} allowLan={allowLan} requireHttps onImageReady={program.sample?undefined:()=>{setQrVisible(true);onQrReady?.(result.id);}}
         openLabel={program.sample?"예시 전체 풀이 열기":"전체 풀이 열기"}/>
     </aside>}
-    {showQr&&<nav className="time-actions time-exit" aria-label="체험 종료"><button type="button" className="time-primary" onClick={()=>exit()}>처음으로</button>{!program.sample&&<p className="time-foot">남은 시간 {qrSeconds}초 · 시간 종료 후 첫 화면으로 돌아갑니다.</p>}</nav>}
+    {showQr&&<nav className="time-actions time-exit" aria-label="체험 종료"><button type="button" className="time-primary" onClick={()=>exit()}>처음으로</button>{!program.sample&&qrVisible&&<p className="time-foot">남은 시간 {qrSeconds}초 · 시간 종료 후 첫 화면으로 돌아갑니다.</p>}</nav>}
     <footer className="time-timeline" aria-label="계절별 상담 진행">
       {seasons.map((x,i)=><span key={x.id} aria-current={season===x.id?"step":undefined} data-visited={Boolean(month&&month>[5,8,11,12][i]||index>=choiceIndex)||undefined}><small>{x.mark}</small> {x.label}</span>)}
       {!voiceFailed&&!(inPlaceRecoveryCue===voiceCue&&!finished)&&(canAdvance||closing&&!showQr)&&<ConsultationSkip onClick={closing?skipClosing:()=>go(index+1)}/>}

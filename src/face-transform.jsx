@@ -1,3 +1,4 @@
+import {StageClock} from "./stage-clock.jsx";
 import React,{useEffect,useId,useRef,useState} from "react";
 import {faceTransformConcepts,isFaceTransformConcept,transformClientMs,transformDisplayMs,transformImage,posterShareKey} from "./face-transform-client.js";
 import "./face-transform.css";
@@ -21,6 +22,7 @@ export function FaceEndingChooser({value,onChange,disabled,available,onBack}){
    onChange(next?{concept:next}:{});
  };
  return <section className="face-examples" aria-labelledby={title} aria-describedby={intro}>
+     {!disabled&&<StageClock seconds={30} kind={3} onElapsed={()=>choose("")}/>}
      <header className="face-ending-head">
        <div><span className="face-ending-kicker">FORTUNE · 관상 엔딩</span>
        <h2 id={title}>만약 내가 이렇게 된다면?</h2>

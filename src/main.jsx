@@ -1,3 +1,4 @@
+import {StageClock} from "./stage-clock.jsx";
 import {ReportQrCode as IdleReportQr} from "./report-qr.jsx";
 import {resumeLobbyContext,prepareAfterWelcome} from "./lobby-context.js";
 import {annualEvidenceNotice} from "./annual-checkout-evidence.js";
@@ -615,7 +616,7 @@ useEffect(()=>{
   window.addEventListener("pagehide",hide);window.addEventListener("pageshow",restore);
   return()=>{window.removeEventListener("pagehide",hide);window.removeEventListener("pageshow",restore);};
 },[]);
-const reset=()=>{setIdleFallback(null);sessionEpoch.current++;setAnnualTrialReceipt(null);if(openingMuted.current){openingMuted.current=false;setSoundOn(true);}setOpeningIssue(null);setOpeningRetry(null);setVoicePreparedFor(null);voicePreparation.current=null;finishIntent.current=null;paymentLock.current=null;annualQrReadyOrder.current=null;clearLanguageDevice();setLocale("ko");setLanguageReady("idle");faceAgeApproved.current=false;faceConsultationStage.current="";annualWait.current?.abort();clearAnalysisMedia();faceRetryFrame.current=null;setFacePortraitSession(null);photoRequest.current?.abort();if(livePremium){location.assign("/");return;}if(preview){preview.home();return;}if(!PAYMENT_TEST_MODE)setRecoverable(readKioskOrder());setIntro(false);introducedOrder.current=null;readingLock.current=null;welcomed.current=false;reportTiming.current=null;setRelationship("partners");setRecoveryUnlocked(false);clearTimeout(menuTransition.current);menuTransition.current=null;setPaidOrder(null);stopVoice();stopBgm();setScreen("attract");setPaymentError("");setP(null);setResult(null);setDetails(false);setBusy(false);setForm({...blank});setPartner({...blank,gender:"female"});setTarotOrder([]);setSelectedCards([]);setTarotTopic("general");setTarotQuestionId(null);setTarotQrChoice(null);setStoryIndex(null);narratedOrder.current=null;setFailures(0)};
+const reset=()=>{setIdleQrReady(null);setIdleFallback(null);sessionEpoch.current++;setAnnualTrialReceipt(null);if(openingMuted.current){openingMuted.current=false;setSoundOn(true);}setOpeningIssue(null);setOpeningRetry(null);setVoicePreparedFor(null);voicePreparation.current=null;finishIntent.current=null;paymentLock.current=null;annualQrReadyOrder.current=null;clearLanguageDevice();setLocale("ko");setLanguageReady("idle");faceAgeApproved.current=false;faceConsultationStage.current="";annualWait.current?.abort();clearAnalysisMedia();faceRetryFrame.current=null;setFacePortraitSession(null);photoRequest.current?.abort();if(livePremium){location.assign("/");return;}if(preview){preview.home();return;}if(!PAYMENT_TEST_MODE)setRecoverable(readKioskOrder());setIntro(false);introducedOrder.current=null;readingLock.current=null;welcomed.current=false;reportTiming.current=null;setRelationship("partners");setRecoveryUnlocked(false);clearTimeout(menuTransition.current);menuTransition.current=null;setPaidOrder(null);stopVoice();stopBgm();setScreen("attract");setPaymentError("");setP(null);setResult(null);setDetails(false);setBusy(false);setForm({...blank});setPartner({...blank,gender:"female"});setTarotOrder([]);setSelectedCards([]);setTarotTopic("general");setTarotQuestionId(null);setTarotQrChoice(null);setStoryIndex(null);narratedOrder.current=null;setFailures(0)};
 async function finishSession(keepOrder=false){
   if(finishIntent.current)return;const intent=Symbol("finish");finishIntent.current=intent;
   setFaceAdvisor("");
@@ -1104,6 +1105,7 @@ useEffect(()=>{
   return()=>{clearInterval(timer);removeEventListener("online",restored);};
 },[mobileView]);
 
+const [idleQrReady,setIdleQrReady]=useState(null);
 const [idleFallback,setIdleFallback]=useState(null);
 // Only a receipted consultation can wait ten minutes on an input step.
 const paidWait=Boolean(paidOrder?.id)&&["approved","photoIntro","photo","tarotPick","tarotReveal","reportError","input","pay"].includes(screen);
@@ -1277,10 +1279,36 @@ const annualNotice=React.useMemo(()=>screen==="input"&&p?.[0]==="annual"&&!paidO
   ?annualEvidenceNotice(form,locale):"",[screen,p,paidOrder,recoverable,form,locale]);
 if(!mobileView&&!admin&&!preview&&!KIOSK_REVIEW&&mayRefreshKioskBuild({client:packageInfo.version,server:settings.kioskBuildVersion,screen,pending:Boolean(recoverable),paid:Boolean(paidOrder),busy:Boolean(busy||paymentLock.current)}))return <main className="box center"><h2>새 버전이 준비됐습니다</h2><p role="status">아직 결제하거나 분석하지 않았습니다. 최신 버전으로 이동하면 현재 입력한 정보는 초기화되므로 다시 입력해 주세요.</p><button type="button" className="primary" onClick={()=>{if(readKioskOrder()||paymentLock.current||paidOrder){setPaymentError("기존 접수를 먼저 확인해 주세요.");return;}location.reload();}}>최신 버전으로 새로고침</button>{paymentError&&<p role="alert">{paymentError}</p>}</main>;
 if(REHEARSAL&&!mobileView&&!admin&&screen==="result"&&paidOrder?.rehearsalLive&&result?.staffVoicePlan?.ready===false)return <main className="box"><h2>전체 음성 검증 보류</h2><p role="alert">풀이 생성은 완료했지만 전체 음성 계획을 현재 기준으로 승인할 수 없습니다. 추가 음성 합성은 시작하지 않았습니다.</p><p>{result.staffVoicePlan.characters??"미확인"}자 / {result.staffVoicePlan.maxCharacters}자 · {result.staffVoicePlan.calls??"미확인"}회 / {result.staffVoicePlan.maxCalls}회</p><button onClick={()=>finishSession(true)}>관리자 확인 후 종료</button></main>;
+// Only continue a previously approved reading. No payment, new consent or retry.
+const canDraw=screen==="tarotPick"&&p?.[0]==="tarot"&&selectedCards.length<3&&tarotOrder.length>=3&&
+  new Set(tarotOrder.map(c=>c.id)).size===tarotOrder.length&&selectedCards.every(c=>tarotOrder.some(t=>t.id===c.id));
+const autoBegin=screen==="approved"&&["premium","couple","annual","tarot","saju"].includes(p?.[0]);
+const autoRead=screen==="tarotReveal"&&p?.[0]==="tarot"&&selectedCards.length===3&&new Set(selectedCards.map(c=>c.id)).size===3;
+function continuePaid(){
+  if(!paidOrder?.id||busy||readingLock.current||finishIntent.current)return;
+  if(autoBegin){begin();return;}
+  if(canDraw){
+    const next=selectedCards.slice();
+    for(const card of tarotOrder){
+      if(next.length===3)break;
+      if(!next.some(c=>c.id===card.id))next.push({...card,reversed:Math.random()<.5});
+    }
+    if(next.length===3){setSelectedCards(next);return;}
+  }
+  if(autoRead){void sendReport(PAYMENT_TEST_MODE&&!paidOrder.rehearsalLive?"demo":"live");return;}
+  finishSession(true);
+}
+const waitClock=paidWait&&!busy&&!admin&&!mobileView&&!preview&&!livePremium&&
+  ["approved","tarotPick","tarotReveal","reportError","photoIntro"].includes(screen)&&
+  !(screen==="tarotPick"&&selectedCards.length===3)&&
+  <StageClock key={paidOrder.id+":"+screen} locale={locale} kind={canDraw?7:autoBegin||autoRead?2:5}
+    seconds={screen==="tarotPick"||screen==="photoIntro"?30:15}
+    onElapsed={continuePaid}/>;
 const idleOffer=screen==="result"&&!admin&&!mobileView&&!foreign&&result&&idleFallback?.result===result&&idleFallback.guest===sessionEpoch.current;
 if(idleOffer&&idleFallback.open)return <main className="box center" data-idle-report="">
+  <StageClock seconds={idleQrReady===result?60:75} quiet={idleQrReady!==result} kind={4} onElapsed={()=>finishSession(true)}/>
   <p>음성 상담을 끝까지 듣지 못했습니다. 발급된 풀이를 휴대전화에서 확인해 주세요.</p>
-  <IdleReportQr requireHttps result={{viewToken:result.viewToken,tarotSelectedShare:tarotQrChoice?.orderId===result.id?result.tarotShareKeys?.[tarotQrChoice.id]:undefined}}/>
+  <IdleReportQr onImageReady={()=>setIdleQrReady(result)} requireHttps result={{viewToken:result.viewToken,tarotSelectedShare:tarotQrChoice?.orderId===result.id?result.tarotShareKeys?.[tarotQrChoice.id]:undefined}}/>
   <button type="button" onClick={()=>finishSession(true)}>처음으로</button>
 </main>;
 if(showLanguages&&screen==="language"&&!admin)return <LanguagePicker available={languageMenu} onChoose={selectLanguage} onBack={reset}/>;
@@ -1293,7 +1321,7 @@ if(foreign&&!admin&&screen!=="admin"){
     if(screen==="tarotQuestions"){setTarotQuestionId(null);setScreen("tarotTopics");return;}
     if(!paidOrder){setForm({...languageDevice.current?.fixed?syntheticPeople[0]:blank});setPartner({...languageDevice.current?.fixed?syntheticPeople[1]:{...blank,gender:"female"}});setRelationship("partners");setTarotQuestionId(null);setTarotTopic("general");setP(null);setScreen("home");}
   };
-  return <Suspense fallback={languageLoading}><ForeignJourney annualNotice={annualNotice} locale={locale} screen={screen} kind={kind} title={t.names[kind]}
+  return <Suspense fallback={languageLoading}>{waitClock}<ForeignJourney annualNotice={annualNotice} locale={locale} screen={screen} kind={kind} title={t.names[kind]}
     price={Number(p[2]).toLocaleString(locale)} noCharge={PAYMENT_TEST_MODE||settings.mockPayments&&settings.paymentProvider==="mock"} fixedQa={languageDevice.current?.fixed===true}
     recovering={Boolean(recoverable)} terminalUnavailable={terminalPending(PAYMENT_TEST_MODE,recoverable,settings.paymentStatus)}
     busy={busy} voiceEnabled={!languageDevice.current?.fixed&&soundOn&&consultationVoiceAvailable} error={paymentError} form={form} setForm={setForm} partner={partner} setPartner={setPartner}
@@ -1308,6 +1336,7 @@ if(foreign&&!admin&&screen!=="admin"){
 if(mobileView&&(!result||result.report||result.certificate))return <Suspense fallback={productLoading}><MobileReader key={mobileRead.identity} result={result} error={viewError} readStatus={mobileRead.status} retryRead={mobileRead.retry} clearResult={setResult}/></Suspense>;
  if(admin&&!mobileView)return <Admin cardChargingBlocked={REHEARSAL} onRehearsalSession={value=>{setRehearsalLive(value);readKioskSettings(API).then(setSettings).catch(()=>{});}} stats={stats} pin={pin} settings={settings} setSettings={setSettings} close={()=>{setAdmin(false);setPin("");setScreen(recoverable?"home":"attract");}}/>;
 return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>
+{waitClock}
 {idleOffer&&<button type="button" className="secondary" style={{position:"fixed",top:12,right:12,zIndex:100}} onClick={()=>{
   if(idleFallback.guest!==sessionEpoch.current)return;
   stopVoice();stopBgm();setIdleFallback({...idleFallback,open:true});

@@ -70,7 +70,7 @@ test("Live tarot speaks only the selected answer after reveal; QR clock starts w
  render("playing");tick(16000);
  assert.equal(spoken.at(-1),"첫 장면입니다.");
  skip();assert.equal(spoken.at(-1),"stop");tick(1000);assert.equal(spoken.at(-1),"세 카드를 종합합니다. 먼저 작은 행동 하나를 정해 보세요.");
- while(!byType("doors"))skip();tick(2000);assert.equal(byType("doors").secondsLeft,20);
+ while(!byType("doors"))skip();tick(2000);assert.equal(byType("doors").secondsLeft,28);
  const choose=byType("doors").onSelect;
  choose("second");choose("third");tick(2000);
  assert.deepEqual(choices,["second"]);assert.equal(spoken.at(-1),"stop");
@@ -84,9 +84,9 @@ test("Live tarot speaks only the selected answer after reveal; QR clock starts w
  tick(5000);byType("qr").onImageReady(true);tick(59000);assert.equal(finishes.length,0);
  tick(1300);assert.deepEqual(finishes,[false]);
 });
-test("No tap after 22s speaks one authorized caption before the unselected QR",t=>{
+test("No tap after 30s speaks one authorized caption before the unselected QR",t=>{
  const {render,tick,skip,byType,choices,spoken,result,audioEnd}=cabinet(t);
- render("playing");while(!byType("doors"))skip();tick(21900);assert.equal(byType("doors").secondsLeft,1);
+ render("playing");while(!byType("doors"))skip();tick(29900);assert.equal(byType("doors").secondsLeft,1);
  const late=byType("doors").onSelect;
  tick(200);late("second");assert.deepEqual(choices,[]);assert.ok(!byType("qr"));
  const text="먼저 작은 행동 하나를 정해 보세요.";
