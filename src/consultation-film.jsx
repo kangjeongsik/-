@@ -36,7 +36,46 @@ function playFilmCue(cue,volume){
 }
 const keepsakes={premium:"운명서",saju:"하루 운세서",tarot:"타로 상담서",couple:"인연 증서",annual:"올해의 운세서"};
 
-export function ConsultationOpening({kind,narration,voice,onVoiceChange,finish,review=false}){
+export function ContinueReading({narration,cue,proceed,exit}){
+  const [phase,setPhase]=useState("idle"),[seconds,setSeconds]=useState(15);
+  const actions=useRef(null),started=useRef(false),mounted=useRef(false),stopAt=useRef(0);
+  const verify=narration.readingAccess?.(cue);
+  actions.current={verify,proceed,exit};
+  const leave=()=>{if(mounted.current){mounted.current=false;actions.current.exit?.(true);}};
+  async function begin(){
+    if(!mounted.current||started.current)return;
+    started.current=true;
+    if(!actions.current.verify||document.hidden){leave();return;}
+    stopAt.current=Date.now()+10500;
+    setPhase("checking");
+    let accepted=false;
+    try{await actions.current.verify(()=>{if(mounted.current&&!document.hidden&&Date.now()<stopAt.current){mounted.current=false;actions.current.proceed();accepted=true;}});}catch{}
+    if(!accepted)leave();
+  }
+  useEffect(()=>{
+    mounted.current=true;
+    let deadline=Date.now()+15000;
+    const input=()=>{if(!started.current&&Date.now()<deadline){deadline=Date.now()+15000;setSeconds(15);}};
+    const tick=()=>{
+      if(started.current){if(Date.now()>=stopAt.current)leave();return;}
+      const left=Math.ceil((deadline-Date.now())/1000);
+      if(left<=0)void begin();else setSeconds(left);
+    };
+    const hidden=()=>{if(document.hidden)leave();};
+    const timer=setInterval(tick,200);
+    document.addEventListener("visibilitychange",hidden);
+    document.addEventListener("pointerdown",input,true);
+    document.addEventListener("keydown",input,true);
+    return ()=>{mounted.current=false;clearInterval(timer);document.removeEventListener("visibilitychange",hidden);
+      document.removeEventListener("pointerdown",input,true);document.removeEventListener("keydown",input,true);};
+  },[cue]);
+  return <div role="group" aria-label="음성 미완료">
+    <p role="timer">{phase==="checking"?"접수 확인 중":<>{verify?"접수를 확인하고 직접 읽기로 전환":"접수를 보존하고 처음으로"} · <strong style={{fontSize:seconds<=5?"1.4em":"1em"}}>{seconds}초</strong></>}</p>
+    {verify&&<button className="voice-read-on" type="button" disabled={phase!=="idle"} onClick={begin}>음성 없이 이어 읽기</button>}
+    <button type="button" onClick={leave}>접수 보존하고 상담 종료</button>
+  </div>;
+}
+export function ConsultationOpening({kind,narration,voice,onVoiceChange,onReadOnly,onAbort,firstIssue,finish,review=false}){
   const keepsake=keepsakes[kind];
   const title=kind==="annual"?"시간의 극장이 열립니다.":"지금부터 당신의 이야기가 시작됩니다.";
   const keepsakeLine=review?"지금은 예시 풀이입니다. 이 예시에서는 QR이 제공되지 않아요.":`상담이 끝나면 QR코드로 당신만의 ${keepsake}를 받아보실 수 있습니다.`;
@@ -114,8 +153,9 @@ export function ConsultationOpening({kind,narration,voice,onVoiceChange,finish,r
     {!openingFailed&&<NarrationMute voice={enabled} onMute={()=>{enabledRef.current=false;callbacks.current.stop();setEnabled(false);onVoiceChange?.(false);}} onEnable={onVoiceChange?()=>{enabledRef.current=true;onVoiceChange(true);setEnabled(true);}:undefined}/>}
     <div className="consultation-opening-copy" data-opening={gateReady||undefined}><span>FORTUNE · {premium?journeyBrand:"운명의 문"} <small>V{packageInfo.version}</small></span>
       <h1>{premium?"당신의 운명 여행이 시작됩니다.":title}</h1>
-      {!liveTarotOpening?<p role="status">첫 상담 장면을 준비하고 있어요.</p>:openingReady?lines.map(line=><p key={line}>{line}</p>):<p role="status">{openingFailed?"상담 시작 음성을 불러오지 못했어요. 접수는 그대로 유지됩니다. 직원에게 알려 주세요.":"상담 시작 음성을 준비하고 있어요."}</p>}
+      {!liveTarotOpening?<p role="status">첫 상담 장면을 준비하고 있어요.</p>:openingReady?lines.map(line=><p key={line}>{line}</p>):<p role="status">{openingFailed?"시작 음성을 재생하지 못했어요. 접수 상태와 풀이를 확인합니다.":"상담 시작 음성을 준비하고 있어요."}</p>}
     </div>
+    {openingFailed&&onReadOnly&&narration.readingReady&&firstIssue!=="waiting"&&<ContinueReading exit={onAbort} narration={narration} cue={firstIssue&&!narration.readingAccess?.(openingId)?"denied":firstIssue?"first:tarot":openingId} proceed={()=>{enabledRef.current=false;setEnabled(false);onReadOnly();}}/>}
     {!openingFailed&&<div className="consultation-opening-skip"><ConsultationSkip onClick={opening?closeGate:proceed}/></div>}
   </main>;
 }
@@ -197,7 +237,7 @@ function Arrival({scene,complete,music,volume,premium,outgoing,controls}){
   </main>;
 }
 
-export function ConsultationFilm({result,settings,allowLan,finish,retry,music,volume,soundOn,narration,onVoiceChange,onPreviewTarotDoor,onTarotDoorChoice}){
+export function ConsultationFilm({result,foreign=false,incomplete=false,settings,allowLan,finish,retry,music,volume,soundOn,narration,onVoiceChange,onPreviewTarotDoor,onTarotDoorChoice}){
   const premium=result.type==="premium";
   const tarotLive=result.type==="tarot"&&result.report?.editorialVersion==="card-answers-v3-live";
   const tarotV3=tarotLive||result.type==="tarot"&&result.report?.editorialVersion==="card-answers-v3-preview";
@@ -237,7 +277,8 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const share=Boolean(/^[a-f0-9]{48}$/u.test(result.viewToken??"")||result.previewUrl);
   const waitingForChoice=(tarotDoors&&!tarotEnding)||(scene?.fork&&!firstDoor);
   const [voiceOverride,setVoiceOverride]=useState(null);
-  const voice=voiceOverride??soundOn??false;
+  const [readingOnly,setReadingOnly]=useState(incomplete);
+  const voice=!readingOnly&&(voiceOverride??soundOn??false);
   const [elapsed,setElapsed]=useState(0);
   const [forkSeconds,setForkSeconds]=useState(PREMIUM_CHOICE_MS/1000);
   const premiumEnd=Boolean(premium&&scene?.finale&&!result.partial);
@@ -272,7 +313,8 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   callbacks.current=narration;
   const script=premiumQrActive&&share&&qrScannable?PREMIUM_QR_SPOKEN:tarotDoors?tarotEndingText:["premium","saju","annual","couple"].includes(result.type)?sceneNarrationText(scene):tarotNarrationText(scene);
   const tarotPriority=result.type==="tarot"&&(isTarotPriorityScene(scene)||scene?.tarotExpandedBeat===true||tarotDoors);
-  const duration=scene?.branchDirection?1800:scene?.fiveMinute?premiumFilmSceneMs(scene,script,{speed:settings.filmSpeed,voice}):sceneDuration({...scene,text:script},settings.filmSpeed)+(voice&&script?(scene?.clock?5000:2500):0);
+  const normalDuration=scene?.branchDirection?1800:scene?.fiveMinute?premiumFilmSceneMs(scene,script,{speed:settings.filmSpeed,voice}):sceneDuration({...scene,text:script},settings.filmSpeed)+(voice&&script?(scene?.clock?5000:2500):0);
+  const duration=readingOnly&&script&&isTimedFilmScene(scene)?Math.max(normalDuration,15000,2000+Array.from(script).length*200):normalDuration;
   const playing=!qr;
   const filmRoot=useRef(null);
   const canNarrate=useRef(playing);
@@ -307,7 +349,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   const tarotFirstLayout=result.type==="tarot"&&scene?.key==="summary-0"&&captionActive&&expectsVoice&&!tarotDoors;
   const premiumOpening=premium&&scene?.key==="summary-0"&&captionActive&&expectsVoice&&!tarotDoors;
   const [captionState,setCaptionState]=useState({cue:null,script:null,page:0,started:false,voice:false});
-  const priorCaption=captionState.cue===voiceCue&&captionState.script===script?captionState:{page:0,started:false};
+  const priorCaption=captionState.cue===voiceCue&&captionState.script===script&&(!readingOnly||!captionState.voice)?captionState:{page:0,started:false};
   const [firstCue,setFirstCue]=useState(null);
   const firstId=firstCue&&firstCue.run===voiceRun.current&&firstCue.cue===voiceCue&&firstCue.script===script&&!voiceFailed?firstCue.id:undefined;
   // Prepaint the couple opening band before the first live glyph, as for premium and tarot.
@@ -332,7 +374,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
     if(!captionActive||!voiceCue)return;
     if(!expectsVoice){
       setCaptionState(previous=>{
-        const same=previous.cue===voiceCue&&previous.script===script;
+        const same=previous.cue===voiceCue&&previous.script===script&&(!readingOnly||!previous.voice);
         const page=filmCaptionIndex({pages:captionPages,previous:same?previous.page:0,voiceExpected:false,elapsed,duration,visible:!document.hidden});
         return same&&previous.page===page&&previous.started&&previous.voice===expectsVoice?previous:{cue:voiceCue,script,page,started:true,voice:expectsVoice};
       });
@@ -518,7 +560,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
     };
   },[voiceCue,script,expectsVoice,playing,narration.enabled,coupleVoiceRetry]);
   useEffect(()=>{
-    if(!playing||!voice||!narration.enabled||!scene||scene.fork||scene.tarotDoors||scene.finale)return;
+    if((voiceFailed&&!foreign&&!result.localized&&!result.foreignQaLocale&&(premium||tarotLive))||!playing||!voice||!narration.enabled||!scene||scene.fork||scene.tarotDoors||scene.finale)return;
     // Tarot: wait for actual playback before warming just the next scene.
     if(result.type==="tarot"&&!speaking)return;
     // Warm narration even while a connecting clip is playing. Do not synthesize
@@ -601,8 +643,12 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
   }
   const mute=()=>{callbacks.current.stop();setVoiceOverride(false);onVoiceChange?.(false);};
   const canRetryCoupleVoice=result.type==="couple"&&voiceFailed&&narration.enabled;
-  const narrationControl=voiceFailed?null:<NarrationMute voice={voice} onMute={mute} onEnable={onVoiceChange?()=>{onVoiceChange(true);setVoiceOverride(true);}:undefined}/>;
+  const narrationControl=readingOnly?<small>음성 미완료 · 직접 읽기{script&&isTimedFilmScene(scene)&&<span role="timer"> · {Math.ceil(Math.max(0,duration-elapsed)/1000)}초</span>}</small>:voiceFailed?null:<NarrationMute voice={voice} onMute={mute} onEnable={onVoiceChange?()=>{onVoiceChange(true);setVoiceOverride(true);}:undefined}/>;
   const transitionControls=<div className="consultation-transition-controls">{narrationControl}{next&&!(premium&&result.partial)&&<ConsultationSkip onClick={()=>move(next)}/>}</div>;
+  if(voiceFailed&&!foreign&&!result.localized&&!result.foreignQaLocale&&(premium||tarotLive)&&!result.partial&&!result.failed)return <main className="box center" aria-label="상담 음성 중단">
+    <h2>음성 미완료</h2>
+    <ContinueReading key={voiceCue} cue={voiceCue} exit={finish} narration={narration} proceed={()=>{callbacks.current.stop();setElapsed(0);setReadingOnly(true);}}/>
+  </main>;
   if(scene?.branchDirection){
     const door=journeyDoorsForStage(result.lifeStage).find(item=>item.id===scene.theme);
     return <JourneyRouteTransition scene={scene} direction={scene.branchDirection} title={door?.name} controls={transitionControls}/>;
@@ -641,7 +687,7 @@ export function ConsultationFilm({result,settings,allowLan,finish,retry,music,vo
       {outgoing&&<div key={scene?.key} className="premium-outgoing" style={{backgroundImage:`url("${outgoing}")`}}/>}
       {!scene?.fork&&<div className="film-dust"/>}
     </div>
-    <header className="film-header"><span>FORTUNE · 운명의 문 <small>{result.report.editorialVersion==="card-answers-v3-preview"?"타로 테스트판":"V"+packageInfo.version}</small></span><span>{result.report.mode==="demo"?"개발 예시 · AI 해석 없음":(result.type==="couple"&&Array.isArray(result.certificate?.names)&&result.certificate.names.length===2&&result.certificate.names.every(name=>typeof name==="string")?<span className="film-couple-names">{result.certificate.names.map((name,index)=><span className="film-couple-name" key={index}>{index>0&&<span className="film-couple-name-divider" aria-hidden="true"> · </span>}{name}</span>)}</span>:result.certificate?.names?.join(" · "))??(result.displayName&&result.displayName+" 님")}</span>{!premiumEnd&&!tarotEnd&&narrationControl}</header>
+    <header className="film-header"><span>FORTUNE · 운명의 문 <small>{result.report.editorialVersion==="card-answers-v3-preview"?"타로 테스트판":"V"+packageInfo.version}</small></span><span>{result.report.mode==="demo"?"개발 예시 · AI 해석 없음":(result.type==="couple"&&Array.isArray(result.certificate?.names)&&result.certificate.names.length===2&&result.certificate.names.every(name=>typeof name==="string")?<span className="film-couple-names">{result.certificate.names.map((name,index)=><span className="film-couple-name" key={index}>{index>0&&<span className="film-couple-name-divider" aria-hidden="true"> · </span>}{name}</span>)}</span>:result.certificate?.names?.join(" · "))??(result.displayName&&result.displayName+" 님")}</span>{(readingOnly||!premiumEnd&&!tarotEnd)&&narrationControl}</header>
     <div className={scene?.fork?"film-stage adventure-crossroads":"film-stage"}>
       {tarotDoors?<TarotDoors cinematic={tarotV3} secondsLeft={tarotV3&&waitingForChoice?tarotSeconds:undefined} choices={doorDisplay} question={result.report.tarotQuestion?.title} selectedId={tarotEnding?.id} revealed={tarotDoorReady} playbackActive={playing}
         onSelect={chooseTarotDoor} onReveal={revealTarotDoor}/>:bridge&&(bridgeTimeline?.length||bridgeElements?.length)?<section className="film-scene film-bridge" aria-label="명리 계산 보기">

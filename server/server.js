@@ -1,3 +1,4 @@
+import {readingBinding} from "../src/reading-continuity.js";
 import {AsyncLocalStorage} from "node:async_hooks";
 import {snapshot,accountNight,armNight} from "./night-cap.js";
 const nightScope=new AsyncLocalStorage();
@@ -1746,6 +1747,39 @@ app.post("/api/face-voice",asyncRoute(async(q,s)=>{
  if(result?.type!=="face"||!Number.isFinite(created)||created+30*60000<=Date.now()||
    resultExpiry(result,reportRetentionDays(await readSettings()))<=Date.now())return s.sendStatus(404);
  try{s.json(await paidFaceVoice.get("paid:"+orderId,result,{commercialPaid:verifiedPaidBilling(sale,{kind:"face"})}));}catch(err){console.warn("[FACE VOICE]",{scope:"paid",code:err?.code??"provider"});sendFaceVoiceError(s,err);}
+}));
+app.post("/api/bomisori-reading-current",asyncRoute(async(q,s)=>{
+ s.set({"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"});
+ s.removeHeader("Access-Control-Allow-Origin");
+ const {orderId,reportProof,kind,binding}=q.body??{};
+ const deny=()=>s.sendStatus(403);
+ if(localReports||!["premium","tarot"].includes(kind)||typeof orderId!=="string"||
+    typeof binding!=="string"||!/^[a-f0-9]{64}$/.test(binding)||
+    Object.keys(q.body).some(k=>!["orderId","reportProof","kind","binding"].includes(k)))return deny();
+ let result,until;
+ if(publicPrelaunch){
+   const session=rehearsalSessionsActive.get(q)||finishNight(q,orderId,"ko");
+   if(!session||!rehearsalOrigin(q)||!rehearsalOrder.test(orderId)||reportProof!==undefined||customerFaceSession(q))return deny();
+   result=rehearsalResults.get("rehearsal:"+proofHash(session)+":"+orderId);
+   if(!result?.viewToken||renderFieldCache.get(result.viewToken)?.id!==orderId)return deny();
+   until=Date.parse(result.expiresAt);
+ }else{
+   const origin=q.get("origin");
+   if(!origin||![process.env.RENDER_EXTERNAL_HOSTNAME&&"https://"+process.env.RENDER_EXTERNAL_HOSTNAME,
+     configuredShareOrigin&&new URL(configuredShareOrigin).origin].includes(origin)||
+     !["same-origin",undefined].includes(q.get("sec-fetch-site"))||mockPayments||!/^K[0-9]{8,24}$/.test(orderId)||
+     typeof reportProof!=="string"||!/^[a-f0-9]{64}$/.test(reportProof))return deny();
+   const approved=row=>row.orderId===orderId&&row.productKey===kind&&row.reportProofHash===proofHash(reportProof)&&!row.refund&&!row.cancellation;
+   if(!(await readSales()).some(approved))return deny();
+   result=(await read())[orderId];
+   if(!result)return deny();
+   until=Math.min(Date.parse(result.createdAt)+30*60000,resultExpiry(result,reportRetentionDays(await readSettings())));
+   if(!(await readSales()).some(approved))return deny();
+ }
+ const text=result?.id===orderId&&result.type===kind&&readingBinding(result);
+ if(!text||proofHash(text)!==binding||!(until>Date.now()))return deny();
+ s.set("X-Reading-Remaining",String(until-Date.now()));
+ return s.sendStatus(204);
 }));
 app.post(["/api/bomisori-voice","/api/tarot/bomisori-voice"],asyncRoute(async(q,s)=>{
  const tarotOnly=q.path==="/api/tarot/bomisori-voice";
