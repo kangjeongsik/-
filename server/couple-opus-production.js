@@ -51,11 +51,22 @@ export function validateCoupleOpus(prepared,parsed){
  // Preserve the shared factual/duplication/editorial validators; word length remains an advisory, not release rejection.
  for(const k of KEYS.filter(k=>k!=="first"&&k!=="second"))if(!["first_chart","second_chart"].every(id=>parsed.grounding[k]?.includes?.(id)))throw budgetError("report_evidence_missing");
  const content=validateReportText(parsed.sections,prepared);
- validateEditorial(prepared,content.sections,undefined,parsed.grounding);
- const unsupported=content.sections.filter(s=>outsideCoupleTiming(s.body,prepared.evidence.relationshipTiming));
- if(unsupported.length)throw Object.assign(budgetError("report_unfounded_prediction"),{sectionKeys:unsupported.map(s=>s.key)});
- if(prepared.adaptation?.minor&&content.sections.some(s=>/(?:배우자와\s*결혼|혼인\s*(?:하게|합니다)|임신\s*(?:합니다|하게)|(?:입시|시험|취업|승진|수익)\s*(?:에|이|은|는)?\s*(?:확정|보장|반드시|합격합니다))/u.test(s.body)))throw budgetError("report_unfounded_prediction");
- return attachCoupleClosing(prepared,{...content,mode:"ai"});
+ const warnings=[];
+ let verdict="blocked";
+ try{
+  validateEditorial(prepared,content.sections,undefined,parsed.grounding,warnings);
+  const unsupported=content.sections.filter(s=>outsideCoupleTiming(s.body,prepared.evidence.relationshipTiming));
+  if(unsupported.length)throw Object.assign(budgetError("report_unfounded_prediction"),{sectionKeys:unsupported.map(s=>s.key)});
+  if(prepared.adaptation?.minor&&content.sections.some(s=>/(?:배우자와\s*결혼|혼인\s*(?:하게|합니다)|임신\s*(?:합니다|하게)|(?:입시|시험|취업|승진|수익)\s*(?:에|이|은|는)?\s*(?:확정|보장|반드시|합격합니다))/u.test(s.body)))throw budgetError("report_unfounded_prediction");
+  const result=attachCoupleClosing(prepared,{...content,mode:"ai"});
+  verdict="accepted";
+  return result;
+ }finally{
+  for(const warning of warnings){
+   try{console.warn(JSON.stringify({...warning,severity:"warning",stage:"couple_opus_style",verdict,version:1}));}
+   catch{/* A diagnostic sink failure must not change validation. */}
+  }
+ }
 }
 async function transportDefault(request,signal,key){
  const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",redirect:"error",headers:{"x-api-key":key,"anthropic-version":"2023-06-01","Content-Type":"application/json"},body:JSON.stringify(request),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(110000)]):AbortSignal.timeout(110000)});

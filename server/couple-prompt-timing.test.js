@@ -81,3 +81,92 @@ test("ordinary scheduling is not a forecast; lists retain their explicit year",(
   assert.throws(()=>validateCoupleOpus(p,response(p,line)),e=>e.message==="report_unfounded_prediction"&&e.sectionKeys?.includes("recovery"),line);
  }
 });
+
+import {readFileSync} from "node:fs";
+import {consultationStyleIssues,validateEditorial} from "./report-editorial.js";
+import {createOpusCoupleReport} from "./couple-opus-production.js";
+const style="읽힙니다. 해석됩니다.";
+for(const [label,line,metrics] of [
+ ["phrase1","읽힙니다.",[]],["phrase2",style,[["section",2,2]]],["phrase3",style+" 살펴보세요.",[["section",3,2]]],
+ ["term2","정재 편재",[]],["term3","정재 편재 비견",[["sentence",3,3]]],["term4","정재 편재 비견 겁재",[["sentence",4,3],["density",4,3]]],
+ ["density3","정재.편재.비견.",[]],["density4","정재.편재.비견.겁재.",[["density",4,3]]],
+ ["density700","정재.편재.비견.겁재.".padEnd(700,"가"),[]],["density699","정재.편재.비견.겁재.".padEnd(699,"가"),[["density",4,3]]]
+])test("style boundary "+label,()=>{
+ const issues=consultationStyleIssues("summary",line,true);
+ assert.deepEqual(issues.map(i=>[i.metric,i.count,i.limit]),metrics);
+ const common=consultationStyleIssues("summary",line);
+ assert.deepEqual(common.map(i=>i.rule),[...new Set(issues.map(i=>i.rule))]);
+ for(const i of common)assert.deepEqual(Object.keys(i),["key","rule","count"]);
+});
+function capture(t){
+ const logs=[];t.mock.method(console,"warn",line=>logs.push(JSON.parse(line)));return logs;
+}
+test("15 sections retain original bytes and numeric warnings",t=>{
+ const p=prepared(),r=response(p),logs=capture(t);
+ for(const k of Object.keys(r.sections))r.sections[k]=r.sections[k].trim()+" "+style;
+ const before=JSON.stringify(r),out=validateCoupleOpus(p,r);
+ assert.equal(JSON.stringify(r),before);assert.equal(logs.length,15);
+ for(const [i,s] of out.sections.entries()){
+  assert.deepEqual(Buffer.from(s.body),Buffer.from(r.sections[s.key]));
+  assert.deepEqual(logs[i],{rule:"repeated_editorial_phrases",metric:"section",section:i+1,count:2,limit:2,severity:"warning",stage:"couple_opus_style",verdict:"accepted",version:1});
+ }
+});
+test("ordinary report no warning",t=>{
+ const logs=capture(t),p=prepared();assert.equal(validateCoupleOpus(p,response(p,"함께해요.")).sections.length,15);assert.deepEqual(logs,[]);
+});
+test("sentence and density measurements distinct",t=>{
+ const logs=capture(t),p=prepared();validateCoupleOpus(p,response(p,"정재 편재 비견. 겁재."));
+ assert.deepEqual(logs.map(x=>[x.metric,x.count,x.limit]),[["sentence",3,3],["density",4,3]]);
+});
+test("unavailable diagnostic sink does not alter decision",t=>{
+ t.mock.method(console,"warn",()=>{throw Error("sink")});const p=prepared();
+ assert.equal(validateCoupleOpus(p,response(p,style)).sections.length,15);
+ assert.throws(()=>validateCoupleOpus(p,response(p,style+" 2039년 8월에 월운이 좋아요.")),/report_unfounded_prediction/);
+});
+for(const [label,alter,reason,post] of [
+ ["cliche",r=>r.sections.recovery+=" 자신을 믿으세요. 천천히 한 걸음씩. 참고용입니다.",/report_generic/,true],
+ ["month",r=>r.sections.recovery+=" 2039년 8월에 월운이 좋아요.",/report_unfounded_prediction/,true],
+ ["minor",(r,p)=>{p.adaptation={...p.adaptation,minor:true};r.sections.recovery+=" 배우자와 결혼";},/report_unfounded_prediction/,true],
+ ["unknown evidence",r=>r.grounding.first.push("unknown"),/report_evidence_missing/],
+ ["missing evidence",r=>r.grounding.second=[],/report_evidence_missing/],
+ ["missing section",r=>delete r.sections.first,/report_evidence_missing/],
+ ["empty section",r=>r.sections.first=" ",/missing_sections/],
+ ["probability",r=>r.sections.recovery+=" 화해할 확률은 90%입니다.",/report_unfounded_prediction/],
+ ["duplicate evidence",r=>r.grounding.first.push("first_chart"),/report_evidence_missing/]
+])test("warning never masks "+label,t=>{
+ const p=prepared(),r=response(p,style),logs=capture(t);alter(r,p);
+ assert.throws(()=>validateCoupleOpus(p,r),reason);
+ if(post)assert.deepEqual(logs.map(x=>x.verdict),["blocked"]);else assert.deepEqual(logs,[]);
+});
+for(const [name,injection] of [["unknown",'return [{key,rule:"unregistered",count:2,limit:2,metric:"section"}]'],["missing","return undefined"],["exception",'throw Error("detector")'],["missing count",'return [{key,rule:"repeated_editorial_phrases",limit:2,metric:"section"}]']]){
+ test("fail closed "+name,async()=>{
+  const source=readFileSync(new URL("./report-editorial.js",import.meta.url),"utf8")
+   .replace(/from "(\.\/[^"]+)"/g,(_,path)=>'from "'+new URL(path,import.meta.url).href+'"')
+   .replace(/export function consultationStyleIssues[^{]+\{/,m=>m+injection+";");
+  const mod=await import("data:text/javascript;base64,"+Buffer.from(source).toString("base64"));
+  const p=prepared(),r=response(p,style);
+  assert.throws(()=>mod.validateEditorial(p,[{key:"recovery",body:style}],undefined,r.grounding,[]),/report_consultation_style|detector/);
+ });
+}
+for(const [name,line,stop,error] of [["valid",style,"end_turn"],["blocked",style+" 2039년 8월에 월운이 좋아요.","end_turn",/report_unfounded_prediction/],["truncated",style,"max_tokens",/report_evidence_missing/]]){
+ test("single mock call and settlement "+name,async t=>{
+  const p=prepared(),r=response(p,line),ledger={},logs=capture(t);let calls=0,writes=0;
+  const run=createOpusCoupleReport({prepared:p,env:{ANTHROPIC_API_KEY:"mock",FORTUNE_COUPLE_OPUS_FUND_LIMIT_USD:"1"},
+   policy:{orderId:"mock-order",orderLimit:300000,attemptLimit:1,maxInput:25000,maxOutput:8500},
+   transaction:work=>{writes++;return work(ledger)},transport:async req=>{
+    calls++;return {payload:{model:req.model,usage:{input_tokens:9178,output_tokens:5174},stop_reason:stop,content:[{type:"text",text:JSON.stringify(r)}]}};
+   }});
+  if(error)await assert.rejects(run,error);else{
+   const result=await run;assert.equal(result.usage.retries,0);assert.equal(result.sections.find(s=>s.key==="recovery").body,r.sections.recovery);
+  }
+  assert.equal(calls,1);assert.equal(writes,2);assert.equal(ledger.orders["mock-order"].attempts,1);
+  assert.equal(Object.keys(ledger.entries).length,1);assert.equal(Object.values(ledger.entries)[0].status,"settled");
+  assert.equal(ledger.orders["mock-order"].used,Math.ceil(1.1*(9178*4+5174*20)));
+  assert.equal(logs.length,stop==="end_turn"?1:0);
+ });
+}
+for(const kind of ["couple","annual","tarot","premium","saju"])test("shared strict default "+kind,()=>{
+ const p={kind,labels:{summary:""},validationBaseline:true,today:"2026-12-26",evidence:{charts:[{}],timing:{months:[],years:[],periods:[]}}};
+ const check=()=>validateEditorial(p,[{key:"summary",body:style}],undefined,{summary:evidenceIds(p)},kind==="couple"?undefined:[]);
+ assert.throws(check,e=>e.message==="report_consultation_style"&&e.issues[0].rule==="repeated_editorial_phrases");
+});

@@ -218,19 +218,28 @@ function annualDateIssue(text){
   return relative.test(value)||absolute.test(value);
 }
 
-export function consultationStyleIssues(key,body){
+export function consultationStyleIssues(key,body,measured=false){
   const coaching=body.match(/읽힙니다|해석됩니다|살펴보세요|확인해\s*보세요|책임과 결정권|업무 분담|상징으로 볼 수 있습니다|근거로 (?:읽을|볼) 수 있습니다|기준을 확인하세요|역할을 조정하세요|조건을 협의하세요/gu)??[];
   const terms=/비견|겁재|식신|상관격|편재|정재|편관|정관|편인|정인|용신|희신|월령|통근|지장간|일지|일간/gu;
   const sentences=body.split(/[.!?。\n]+/u);
   const jargon=sentences.map(sentence=>sentence.match(terms)?.length??0);
   const issues=[];
-  if(coaching.length>=2)issues.push({key,rule:"repeated_editorial_phrases",count:coaching.length});
-  if(jargon.some(count=>count>=3)||jargon.reduce((a,b)=>a+b,0)>Math.max(3,Math.floor(body.length/175)))
-    issues.push({key,rule:"concentrated_technical_terms",count:jargon.reduce((a,b)=>a+b,0)});
+  const total=jargon.reduce((a,b)=>a+b,0),peak=jargon.reduce((a,b)=>Math.max(a,b),0);
+  const limit=Math.max(3,Math.floor(body.length/175));
+  if(coaching.length>=2)issues.push({key,rule:"repeated_editorial_phrases",count:coaching.length,
+    ...(measured===true?{metric:"section",limit:2}:{})});
+  if(peak>=3||total>limit){
+    const rule="concentrated_technical_terms";
+    if(measured!==true)issues.push({key,rule,count:total});
+    else{
+      if(peak>=3)issues.push({key,rule,metric:"sentence",count:peak,limit:3});
+      if(total>limit)issues.push({key,rule,metric:"density",count:total,limit});
+    }
+  }
   return issues;
 }
 
-export function validateEditorial(prepared,sections,overview,grounding){
+export function validateEditorial(prepared,sections,overview,grounding,coupleOpusWarnings){
   const allowed=evidenceIds(prepared);
   const invalid=Object.keys(prepared.labels).filter(key=>{
     const refs=grounding?.[key];
@@ -254,7 +263,22 @@ export function validateEditorial(prepared,sections,overview,grounding){
   const badOverview=Boolean(overview)&&unfounded(overviewText,timingDates(prepared,"overview"));
   if(sectionKeys.length||badOverview)throw Object.assign(new Error("report_unfounded_prediction"),{sectionKeys,overview:badOverview});
   const clichés=text=>text.match(/긍정적인 마음을 유지|균형을 유지하는 것이 중요|천천히 한 걸음씩|자신을 믿으세요|참고용(?:입니다|으로)|확정적인 예측은 아닙니다/gu)||[];
-  const issues=sections.flatMap(({key,body})=>consultationStyleIssues(key,body));
+  const advisory=prepared.kind==="couple"&&Array.isArray(coupleOpusWarnings);
+  const issues=sections.flatMap(({key,body},index)=>{
+    const hits=consultationStyleIssues(key,body,advisory);
+    if(!advisory)return hits;
+    if(!Array.isArray(hits))throw new Error("report_consultation_style");
+    for(const hit of hits){
+      const {rule,metric,count,limit}=hit;
+      const known=rule==="repeated_editorial_phrases"&&metric==="section"&&limit===2||
+        rule==="concentrated_technical_terms"&&(metric==="sentence"&&limit===3||
+          metric==="density"&&limit===Math.max(3,Math.floor(body.length/175)));
+      if(!known||hit.key!==key||!Number.isSafeInteger(count)||count<limit+(metric==="density"?1:0))
+        throw new Error("report_consultation_style");
+      coupleOpusWarnings.push({rule,metric,section:index+1,count,limit});
+    }
+    return [];
+  });
   if(issues.length)throw Object.assign(new Error("report_consultation_style"),{sectionKeys:[...new Set(issues.map(issue=>issue.key))],issues});
   const genericSections=sections.filter(({body})=>clichés(body).length>2).map(({key})=>key);
   const genericOverview=Boolean(overview)&&clichés(overviewText).length>2;
