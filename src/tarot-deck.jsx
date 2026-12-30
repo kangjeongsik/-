@@ -134,7 +134,9 @@ function CardScene({ cards, picked, motion, back, effects, shuffling, shuffleSta
       onSceneReady(true);
     }
     if (shuffling && sceneReady && shuffleStarted.current === null) startShuffle();
-    const scale = Math.min(stageHeight * units / 2.94, viewport.width / 2.52);
+    // The renderer is the deck surface, not the whole screen. Only the physical portrait kiosk uses a smaller card fit.
+    const portraitKiosk = surface.current.ownerDocument.defaultView?.matchMedia("(orientation: portrait) and (min-width: 700px) and (min-height: 950px)").matches;
+    const scale = Math.min(stageHeight * units / (portraitKiosk ? 3.35 : 2.94), viewport.width / (portraitKiosk ? 3.18 : 2.52));
     const time = effects ? clock.elapsedTime : 0;
     const progress = shuffleProgress(shuffleStarted.current);
     const spread = MathUtils.smoothstep(progress, .04, .35) * (1 - MathUtils.smoothstep(progress, .68, 1));

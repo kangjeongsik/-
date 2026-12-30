@@ -250,7 +250,8 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
       </ul>:scene&&<div className="time-reading">
         <p key={firstId} data-first-cue={firstId} elementtiming={"annual-caption-"+key+(firstId?"-"+firstId:"")} data-caption-page={captionPage+1} data-caption-total={captionPages.length}>{annualCaptionDisplay(captionText.trim())}</p>
       </div>)}
-      {index===choiceIndex&&!door&&<div className="time-doors" aria-label="관심 분야">
+      {index===choiceIndex&&!door&&<details key="annual-choice-home" className="kiosk-return-control"><summary>⌂ 처음으로</summary><div role="group" aria-label="상담 종료 확인"><p>상담을 중단하고 처음 화면으로 돌아갈까요? 결제된 접수는 유지됩니다.</p><button type="button" onClick={()=>exit(true)}>처음으로 이동</button><button type="button" onClick={event=>{event.currentTarget.closest("details").open=false;}}>계속 상담하기</button></div></details>}
+       {index===choiceIndex&&!door&&<div className="time-doors" aria-label="관심 분야">
         {program.branches.map(x=><button key={x.id} type="button" onClick={()=>{setReadKey(null);setDoor(selected=>selected??x.id);}}><span>{x.mark} · {x.label}</span><strong>{x.title}</strong></button>)}
       </div>}
       {voiceFailed&&<div className="time-actions">{canRetryCurrentVoice&&<button type="button" className="time-primary annual-retry-cached" onClick={()=>{const owned=++voiceRun.current;if(voiceApi.current?.retryAnnualClip?.(voiceCue,()=>{if(owned===voiceRun.current)setReadKey(key);})){setReadKey(null);setFailedVoiceCue(null);setInPlaceRecoveryCue(voiceCue);}}}>이 장면 음성 다시 연결</button>}{!result.partial&&!result.failed&&!result.failureRecoveryRequired&&result.report?.sections?.length>0&&<button className="time-primary voice-read-on" type="button" onClick={()=>{voiceRun.current++;voiceApi.current?.stop();setFailedVoiceCue(null);setInPlaceRecoveryCue(null);setVoice(false);onVoiceChange?.(false);}}>음성 없이 이어 읽기</button>}<button ref={safeExitButton} type="button" className="time-primary annual-safe-exit" onClick={()=>exit(true)}>접수 보존하고 상담 종료</button></div>}
@@ -262,7 +263,7 @@ export function AnnualTheater({result,allowLan,finish,narration,soundOn,onVoiceC
       <ReportQrCode result={program.sample?{previewUrl:sampleQr}:{viewToken:result.viewToken}} allowLan={allowLan} requireHttps onImageReady={program.sample?undefined:()=>{setQrVisible(true);onQrReady?.(result.id);}}
         openLabel={program.sample?"예시 전체 풀이 열기":"전체 풀이 열기"}/>
     </aside>}
-    {showQr&&<nav className="time-actions time-exit" aria-label="체험 종료"><button type="button" className="time-primary" onClick={()=>exit()}>처음으로</button>{!program.sample&&qrVisible&&<p className="time-foot">남은 시간 {qrSeconds}초 · 시간 종료 후 첫 화면으로 돌아갑니다.</p>}</nav>}
+    {showQr&&<nav className="time-actions time-exit" aria-label="체험 종료"><button type="button" className="time-primary" onClick={()=>exit(!program.sample&&!qrVisible)}>처음으로</button>{!program.sample&&qrVisible&&<p className="time-foot">남은 시간 {qrSeconds}초 · 시간 종료 후 첫 화면으로 돌아갑니다.</p>}</nav>}
     <footer className="time-timeline" aria-label="계절별 상담 진행">
       {seasons.map((x,i)=><span key={x.id} aria-current={season===x.id?"step":undefined} data-visited={Boolean(month&&month>[5,8,11,12][i]||index>=choiceIndex)||undefined}><small>{x.mark}</small> {x.label}</span>)}
       {!voiceFailed&&!(inPlaceRecoveryCue===voiceCue&&!finished)&&(canAdvance||closing&&!showQr)&&<ConsultationSkip onClick={closing?skipClosing:()=>go(index+1)}/>}

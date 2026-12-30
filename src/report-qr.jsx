@@ -102,7 +102,8 @@ export function ReportQrDialog({result,allowLan,close,certificate=false,privateD
     {autoExit&&<StageClock key={String(scannable)} seconds={scannable?60:75} quiet={!scannable} kind={4} onElapsed={()=>autoExit(!scannable)}/>}
     <ReportQrCode result={result} onImageReady={autoExit?setScannable:undefined} allowLan={allowLan} requireHttps={!localOnly&&location.protocol==="https:"}
       openLabel={certificate?"증서 열기":privateDetail?"상세 궁합 열기":localOnly?"이 기기에서 열기":"전체 풀이 열기"}/>
-    {leave&&<><p>지금 QR을 저장하면 체험을 마친 뒤에도 운명서를 받을 수 있습니다.</p><button className="secondary" onClick={leave}>체험 마치기</button></>}
+    {leave&&<><p>지금 QR을 저장하면 체험을 마친 뒤에도 운명서를 받을 수 있습니다.</p><button className="secondary" onClick={leave}>처음으로</button></>}
+     {autoExit&&<button className="primary kiosk-final-home" type="button" onClick={()=>autoExit(!scannable)}>⌂ 처음으로</button>}
     <button className="primary" onClick={close}>닫기</button>
   </dialog>;
 }

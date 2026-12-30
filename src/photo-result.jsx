@@ -119,14 +119,15 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
     if(!hasTheater&&faceTransformation&&!showReport&&!finalePlayed.current)completeConsultation();
   },[hasTheater,faceTransformation?.status,showReport]);
   useEffect(()=>{if(showFinale!=="transform"||faceTransformation?.status!=="pending")return;const timer=setTimeout(()=>{onFaceTransformSkip?.();openReport(true);},15000);return()=>clearTimeout(timer);},[earlyTransformFinale,showFinale,faceTransformation?.status]);
+  const homeControl=!mobile&&!sample&&finish&&!share&&<details className="kiosk-return-control photo-return-control"><summary>⌂ 처음으로</summary><div role="group" aria-label="상담 종료 확인"><p>상담을 중단하고 처음 화면으로 돌아갈까요? 결제된 접수는 유지됩니다.</p><button type="button" onClick={()=>finish(true)}>처음으로 이동</button><button type="button" onClick={event=>{event.currentTarget.closest("details").open=false;}}>계속 상담하기</button></div></details>;
   if(showFinale==="transform"){
-    if(faceTransformation?.status==="ready"&&faceTransformation.image)return <FaceTransformFinale
-      transformation={faceTransformation} source={capturedPhoto?.image} onContinue={finishTransform}/>;
-    return <>{faceTransformation?.status!=="pending"&&<StageClock onElapsed={()=>{onFaceTransformSkip?.();openReport(true);}}/>}<FaceTransformationStatus pending={faceTransformation?.status==="pending"} source={capturedPhoto?.image}
+    if(faceTransformation?.status==="ready"&&faceTransformation.image)return <>{homeControl}<FaceTransformFinale
+      transformation={faceTransformation} source={capturedPhoto?.image} onContinue={finishTransform}/></>;
+    return <>{homeControl}{faceTransformation?.status!=="pending"&&<StageClock onElapsed={()=>{onFaceTransformSkip?.();openReport(true);}}/>}<FaceTransformationStatus pending={faceTransformation?.status==="pending"} source={capturedPhoto?.image}
       onContinue={()=>{onFaceTransformSkip?.();openReport(true);}}/></>;
   }
-  if(showFinale)return <FaceFinale onContinue={()=>openReport(true)}/>;
-  if(hasTheater&&!showReport&&!sample&&kind==="face"&&result.report.mode==="ai")return <><FaceAdvisorPlayer
+  if(showFinale)return <>{homeControl}<FaceFinale onContinue={()=>openReport(true)}/></>;
+  if(hasTheater&&!showReport&&!sample&&kind==="face"&&result.report.mode==="ai")return <>{homeControl}<FaceAdvisorPlayer
     report={result.report} consultation={consultation} request={faceVoiceRequest} voiceOutput={faceVoiceOutput} portrait={portrait}
     capturedPhoto={capturedPhoto} sound={sound} onVoiceChange={onVoiceChange} volume={faceVoiceVolume} advisor={advisor}
     onReport={directReport} onVoiceUnavailableReport={()=>earlyTransformFinale?completeConsultation():openReport(true)} onComplete={staffInlineDuringVoice?directReport:completeConsultation}
@@ -139,12 +140,13 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
       {faceTransformation&&<p role="status">{faceTransformation.status==="unavailable"?"사진을 변환하지 못했어요. 풀이는 계속됩니다.":"풀이가 끝난 뒤 사진을 확인할 수 있어요."}</p>}
     </aside>}
   </>;
-  if(hasTheater&&!showReport)return <PhotoConsultationPlayer kind={kind} report={result.report} consultation={consultation}
-    speak={speak} stop={stop} sound={faceBrief?false:sound} onVoiceChange={faceBrief?undefined:onVoiceChange} faceNotice={faceNotice} autoStart={kind==="face"} theater portrait={mobile?null:portrait} capturedPhoto={mobile?null:capturedPhoto} advisor={advisor} onReport={directReport} onComplete={completeConsultation} sample={sample} focusRef={stageHeading}/>;
+  if(hasTheater&&!showReport)return <>{homeControl}<PhotoConsultationPlayer kind={kind} report={result.report} consultation={consultation}
+    speak={speak} stop={stop} sound={faceBrief?false:sound} onVoiceChange={faceBrief?undefined:onVoiceChange} faceNotice={faceNotice} autoStart={kind==="face"} theater portrait={mobile?null:portrait} capturedPhoto={mobile?null:capturedPhoto} advisor={advisor} onReport={directReport} onComplete={completeConsultation} sample={sample} focusRef={stageHeading}/></>;
   const localUrl=localValidation&&/^[a-f0-9]{48}$/.test(result.viewToken??"")?
     new URL("/view/"+result.viewToken+"?source=photo-local",location.origin).href:null;
   return <PhotoStage kind={kind} phase="result">
     <article className="photo-report">
+       {homeControl}
       {!mobile&&!sample&&kind==="face"&&!share&&!preparingQr&&finish&&<StageClock key={allowInlineFaceTransform&&!faceTransformation?"choose":"report"} seconds={allowInlineFaceTransform&&!faceTransformation?30:15} kind={allowInlineFaceTransform&&!faceTransformation?3:2} onElapsed={()=>{
         if(allowInlineFaceTransform&&!faceTransformation)onInlineFaceSkip?.();
         // Only display the existing report. Never generate a poster or grant photo sharing here.
@@ -204,7 +206,7 @@ export function PhotoResult({portrait,capturedPhoto,palmStoryDisplay,result,prev
         {!mobile&&(previewUrl||result.viewToken)&&<button type="button" className="photo-primary" disabled={preparingQr&&!staffInlineDuringVoice} onClick={()=>void shareReport()}>{preparingQr&&!staffInlineDuringVoice?"QR 준비 중…":"결과 QR 보기"}</button>}
         {!liveFace&&<button type="button" className="photo-secondary" disabled={saving} onClick={save}>{saving?"저장 중…":"리포트 저장"}</button>}
         {!mobile&&!sample&&kind==="face"&&portrait?.aiPortrait&&<KioskPortraitReceipt portrait={portrait} sections={sections} report={result.report}/>}
-        {finish&&<button type="button" className="photo-secondary" onClick={finish}>체험 마치기</button>}
+        {finish&&sample&&<button type="button" className="photo-secondary" onClick={()=>finish(false)}>처음으로</button>}
       </div>
       {posterError&&<p role="status">사진 링크를 만들지 못했어요. QR에서 관상풀이를 확인할 수 있습니다.</p>}
       {!liveFace&&saveError&&<p role="alert">{saveError}</p>}

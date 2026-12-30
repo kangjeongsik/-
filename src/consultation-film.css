@@ -398,3 +398,42 @@
 .consultation-film[data-film-product="tarot"][data-film-caption-card="true"] .continuity-vignette{
  background:linear-gradient(180deg,#100918a3 0%,transparent 14%,transparent 77%,#100918ca 100%),radial-gradient(ellipse 74% 65% at 50% 48%,#100a17e8 2%,#140c19b5 48%,#10081505 90%)
 }
+
+/* 43-inch portrait tarot: keep the title, card and caption in one sightline.
+   The third flexible row is deliberate visual breathing room below the reading.
+   Do not change text, caption paging, voice, scene ownership or automatic advance. */
+@media(orientation:portrait) and (min-width:700px) and (min-height:950px){
+ .consultation-film[data-film-product="tarot"][data-film-caption="true"]:not([data-film-caption-door]) .film-stage{
+   grid-template-rows:minmax(0,1fr) auto minmax(0,.66fr);padding-block-end:0;gap:clamp(12px,1.1dvh,22px)
+ }
+ .consultation-film[data-film-product="tarot"][data-film-caption="true"]:not([data-film-caption-door]) .film-stage>.film-scene{
+   align-self:end;justify-self:center;max-height:100%;width:min(100%,920px);gap:10px
+ }
+ .consultation-film[data-film-product="tarot"][data-film-caption-card="true"] .film-stage>.film-scene{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;gap:10px}
+ .consultation-film[data-film-product="tarot"][data-film-caption-card="true"] .film-card{width:min(40vw,430px);min-width:0}
+ .consultation-film[data-film-product="tarot"][data-film-caption-card="true"] .film-card img{
+   width:auto;height:auto;max-width:100%;max-height:min(29dvh,510px);margin:6px auto;object-fit:contain;aspect-ratio:auto
+ }
+ .consultation-film[data-film-product="tarot"][data-film-caption-card="true"] .film-card-name{margin:3px 0 1px;font-size:clamp(24px,3vw,32px)}
+ .consultation-film[data-film-product="tarot"][data-film-caption-card="true"] .film-card small{font-size:clamp(20px,2.3vw,26px)}
+ .consultation-film[data-film-product="tarot"][data-film-caption="true"] .film-copy h1{margin:0;font-size:clamp(36px,4.6vw,50px);line-height:1.15}
+ .consultation-film[data-film-product="tarot"][data-film-caption="true"] .film-caption-band{grid-row:2;align-self:start}
+ .consultation-film[data-film-product="tarot"][data-film-caption-door="true"] .tarot-door-ending{
+   top:54%;bottom:auto;max-height:none;width:min(92%,1000px);overflow:visible
+ }
+ .consultation-film[data-film-product="tarot"] .film-header{align-items:center;padding:14px clamp(24px,5vw,60px);font-size:clamp(19px,2.4vw,26px);letter-spacing:.03em}
+ .consultation-film[data-film-product="tarot"] .film-header small{font-size:clamp(14px,1.5vw,18px)}
+ .consultation-film[data-film-product="tarot"] :is(.consultation-narration-mute,.consultation-skip){min-width:136px;min-height:64px;padding:9px 18px;font-size:clamp(23px,2.6vw,28px)}
+ .consultation-film[data-film-product="tarot"] .film-controls :is(small,.film-status){font-size:clamp(20px,2.4vw,26px);line-height:1.3}
+ .consultation-film[data-film-product="tarot"][data-reading-end] .film-finale{
+   flex-direction:column;align-items:center;gap:clamp(18px,2dvh,36px);margin-top:22px
+ }
+ .consultation-film[data-film-product="tarot"][data-reading-end] .film-finale .fortune-share-image{
+   width:min(52vw,440px);max-height:min(38dvh,440px);max-width:100%;object-fit:contain;border-radius:6px
+ }
+ .consultation-film[data-film-product="tarot"][data-reading-end] .film-keepsake small,
+ .consultation-film[data-film-product="tarot"][data-reading-end] .film-finale>small{font-size:clamp(23px,2.65vw,30px);max-width:32ch;line-height:1.5;text-align:center}
+ .consultation-film[data-film-product="tarot"][data-reading-end] .film-finale>button{min-width:min(70%,400px);min-height:80px;font-size:clamp(28px,3.2vw,36px);font-weight:700;padding:12px 24px}
+ .consultation-film[data-film-product="tarot"]:has(>[data-stage-countdown]:not([hidden])) .film-header{padding-block-start:clamp(76px,6dvh,110px)}
+}
+

@@ -1,0 +1,14 @@
+/* Kiosk navigation: no state, payment, timer or authentication changes. */
+.fortune-kiosk .kiosk-owner-hotspot{position:fixed;inset-block-start:0;inset-inline-end:0;width:64px;height:64px;z-index:125;background:transparent;border:0;box-shadow:none;border-radius:0;touch-action:manipulation;opacity:0;pointer-events:auto}
+.fortune-kiosk .kiosk-owner-hotspot:focus-visible{opacity:1;outline:2px solid #ffdda0;outline-offset:-5px}
+.fortune-kiosk .kiosk-return-control{position:fixed;inset-block-start:clamp(72px,6dvh,115px);inset-inline-start:clamp(12px,3vw,38px);z-index:120;max-width:min(86vw,430px);text-align:left}
+.fortune-kiosk .kiosk-return-control:is(button,details)>summary,.fortune-kiosk button.kiosk-return-control,.fortune-kiosk .kiosk-return-control button,.consultation-film .kiosk-final-home{min-height:64px;padding:10px 20px;font-size:clamp(18px,2.4vw,28px);font-weight:750;border:1px solid #d4b47e;border-radius:12px;background:#211a24;color:#fff2d9;cursor:pointer}
+.fortune-kiosk .kiosk-return-control summary{display:flex;align-items:center;list-style:none}
+.fortune-kiosk .kiosk-return-control summary::-webkit-details-marker{display:none}
+.fortune-kiosk .kiosk-return-control[open]>div{margin-top:8px;padding:16px;border:1px solid #d4b47e;border-radius:12px;background:#211a24;box-shadow:0 10px 35px #0009;color:#fff2d9;display:grid;gap:10px;font-size:clamp(16px,2vw,23px);line-height:1.5}
+.fortune-kiosk .kiosk-return-control[open]>div p{margin:0}
+.consultation-film .kiosk-final-home{min-width:180px}
+@media (orientation:portrait) and (min-width:700px) and (min-height:950px){.fortune-kiosk .kiosk-return-control:is(button,details)>summary,.fortune-kiosk button.kiosk-return-control,.fortune-kiosk .kiosk-return-control button,.consultation-film .kiosk-final-home{min-height:80px}.fortune-kiosk .film-return-control{inset-block-start:clamp(100px,7dvh,135px)}}
+
+.fortune-kiosk .photo-return-control{inset-block-start:clamp(84px,8dvh,145px)}
+.fortune-qr .kiosk-final-home{min-height:64px;font-size:clamp(18px,2.4vw,28px);font-weight:750}
