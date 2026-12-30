@@ -119,3 +119,54 @@
  .fortune-kiosk .fortune-share-feedback button,.fortune-kiosk .time-qr .time-qr-link,.fortune-kiosk .film-keepsake .time-qr-link{min-height:var(--k43-hit);font-size:var(--k43-help);line-height:1.3;white-space:normal}
  .fortune-kiosk .fortune-qr :is(button,.time-qr-link){min-height:76px;font-size:var(--k43-choice);padding:12px 18px;line-height:1.3;white-space:normal}
 }
+
+/* Front-door navigation, never shown for a pending receipt, preview or locked choice.
+   Display on desktop and portrait without changing a payment or timer. */
+.fortune-orbit-lobby .lobby-return-nav{position:relative;z-index:2;display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:4px auto;min-width:0}
+.fortune-orbit-lobby .lobby-return-nav button{min-height:46px;padding:8px 18px;font-size:clamp(16px,1.8vw,22px);background:#1a131d;border:1px solid #debc7a;color:#ffe5bd;border-radius:10px;cursor:pointer}
+.fortune-orbit-lobby:has(>.lobby-return-nav){grid-template-rows:auto auto auto auto;align-content:start}
+@media (orientation:portrait) and (min-width:800px) and (min-height:1200px){
+ .fortune-orbit-lobby .lobby-return-nav{gap:14px;margin:12px auto}
+ .fortune-orbit-lobby .lobby-return-nav button{min-height:80px;padding:12px 24px;font-size:var(--k43-choice)}
+ .fortune-orbit-lobby :is(.lobby-subtitle,.lobby-orbit-legal,.sale-notice,[role=status]){font-size:var(--k43-help);line-height:1.4;word-break:keep-all}
+ .fortune-orbit-lobby .fortune-orbit-actions>div>span,.fortune-orbit-lobby .fortune-orbit-object[data-focused=true] .fortune-orbit-plate b{font-size:var(--k43-help);font-weight:700;line-height:1.35}
+ .fortune-kiosk:has(>.fortune-spread.tarot-cinematic :is(.tarot-deck,.tarot-deck-loading)),.fortune-kiosk:has(>.tarot-story){display:grid;grid-template-rows:minmax(0,1fr) auto;width:100%;height:100dvh;min-height:0;min-width:0;overflow-x:hidden;box-sizing:border-box}
+ .fortune-kiosk>.fortune-spread.tarot-cinematic:has(:is(.tarot-deck,.tarot-deck-loading)){width:100%;max-width:100%;height:100%;min-height:0;min-width:0;padding-block-start:clamp(120px,8dvh,160px);overflow:hidden;box-sizing:border-box}
+ .fortune-kiosk>.fortune-spread.tarot-cinematic .tarot-deck{width:100%;min-width:0;max-width:100%;min-height:0;grid-template-rows:minmax(0,1fr) auto auto auto}
+ .fortune-kiosk>.fortune-spread.tarot-cinematic :is(.tarot-deck-stage,.tarot-holding-slots){min-width:0;max-width:100%}
+ .fortune-kiosk>.fortune-spread.tarot-cinematic .tarot-slot-card{height:clamp(88px,8dvh,148px)}
+ .fortune-kiosk>.tarot-story{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto auto;width:100%;height:100%;min-height:0;max-width:none;padding:clamp(100px,7dvh,140px) 32px 28px;gap:12px;box-sizing:border-box}
+ .fortune-kiosk>.tarot-story>:is(.fortune-brand,.fortune-title,.fortune-disclaimer){position:static;inset:auto;transform:none;min-width:0;width:100%;margin:0;white-space:normal;text-align:center}
+ .fortune-kiosk>.tarot-story>.fortune-story-scene{position:relative;inset:auto;bottom:auto;min-height:0;min-width:0;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;margin:0}
+ .fortune-kiosk>.tarot-story .fortune-story-copy p.fortune-story-caption{font-size:clamp(25px,3vw,34px);line-height:1.5;max-width:none;min-height:0;word-break:keep-all}
+ .fortune-kiosk>.tarot-story :is(.fortune-story-status,.fortune-story-ready p,.fortune-disclaimer){font-size:var(--k43-help);line-height:1.35}
+ .fortune-kiosk>.tarot-story>.fortune-story-ready{position:static;inset:auto;width:100%;min-width:0;box-sizing:border-box;flex-wrap:wrap;gap:12px}
+ .fortune-kiosk .consultation-film:has(>[data-stage-countdown]:not([hidden])) .film-header{padding-block-start:clamp(126px,7.2dvh,150px);height:auto;min-height:calc(clamp(126px,7.2dvh,150px) + 100px);box-sizing:border-box;position:relative;z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px}
+ .fortune-kiosk .consultation-film:has(>[data-stage-countdown="2"]:not([hidden])) :is(.premium-fork-countdown,.tarot-door-hint)>strong[role=timer]{display:none}
+ .fortune-kiosk .consultation-film:has(>[data-stage-countdown="4"]:not([hidden])) :is(.premium-qr-countdown,.film-finale>small[role=timer]){display:none}
+ .fortune-kiosk .consultation-film:is([data-film-product="premium"],[data-film-product="couple"])[data-film-caption="true"]:not([data-film-caption-door]) .film-stage{grid-template-rows:minmax(0,1fr) auto minmax(0,.55fr);padding-block-end:0;gap:clamp(12px,1.1dvh,22px)}
+ .fortune-kiosk .consultation-film:is([data-film-product="premium"],[data-film-product="couple"])[data-film-caption="true"]:not([data-film-caption-door]) .film-stage>.film-scene{align-self:end;max-height:100%;min-width:0}
+ .fortune-kiosk .consultation-film[data-film-caption="true"] .film-caption-band{align-self:start;min-width:0;padding-inline:20px;width:min(100%,1000px)}
+ .fortune-kiosk .consultation-film[data-film-caption="true"] .film-caption-band p{word-break:keep-all;overflow-wrap:normal;text-wrap:pretty;max-width:100%}
+ .fortune-kiosk .consultation-film .film-copy :is(.film-reading,.adventure-clock-reading){word-break:keep-all;overflow-wrap:normal;text-wrap:pretty}
+ .fortune-kiosk .consultation-film .film-finale{min-width:0}
+ .fortune-kiosk .consultation-film .film-keepsake{width:min(100%,760px);min-width:0;max-width:none;box-sizing:border-box}
+ .fortune-kiosk .consultation-film .film-keepsake>small{display:block;width:min(100%,760px);min-width:0;max-width:none;font-size:clamp(24px,2.6vw,30px)!important;line-height:1.45;word-break:keep-all;overflow-wrap:normal;text-wrap:pretty;text-align:center}
+}
+
+/* 43-inch premium crossroads: the global header height was still 72px, so its padded controls overflowed the grid row. */
+@media (orientation:portrait) and (min-width:800px) and (min-height:1200px){
+ .fortune-kiosk .consultation-film:has(>.adventure-crossroads):has(>[data-stage-countdown]:not([hidden])) .film-header{height:auto;min-height:calc(clamp(126px,7.2dvh,150px) + 100px);box-sizing:border-box;position:relative;z-index:4}
+}
+
+/* Keep the existing confirmation control in the fork header's flow; only its open panel overlays the scene. */
+@media (orientation:portrait) and (min-width:800px) and (min-height:1200px){
+ .fortune-kiosk .consultation-film:has(>.adventure-crossroads):has(>[data-stage-countdown]:not([hidden])) .film-header>.film-return-control{position:relative;inset:auto;order:-1;flex:none;max-width:none;z-index:6}
+ .fortune-kiosk .consultation-film:has(>.adventure-crossroads):has(>[data-stage-countdown]:not([hidden])) .film-header>.film-return-control[open]>div{position:absolute;top:calc(100% + 8px);left:0;width:min(430px,calc(100vw - 72px));box-sizing:border-box;margin:0}
+}
+
+/* CJK has valid word break opportunities without spaces; preserve Korean keep-all. */
+@media (orientation:portrait) and (min-width:800px) and (min-height:1200px){
+ :is(html:lang(ja),html:lang(zh)) .fortune-kiosk :is(.film-caption-band p,.film-copy .film-reading,.film-copy .adventure-clock-reading,.film-keepsake>small,.fortune-story-caption,.lobby-subtitle,.lobby-orbit-legal){word-break:normal;line-break:strict;overflow-wrap:anywhere}
+}
+.fortune-orbit-lobby .lobby-return-nav button:disabled{visibility:hidden;pointer-events:none}
