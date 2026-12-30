@@ -1,0 +1,121 @@
+/* 43-inch portrait kiosk readability. No customer flow, timer, sale, voice or
+   language capability changes. Compact phone and landscape styles stay untouched. */
+@media (orientation:portrait) and (min-width:800px) and (min-height:1200px){
+ :root{
+   --k43-choice:clamp(26px,2.8vw,36px);
+   --k43-help:clamp(20px,2.12vw,26px);
+   --k43-hit:64px;
+   --k43-gap:clamp(12px,1.6vw,22px);
+   --k43-ink:#fff3dc;
+   --k43-muted:#e2cdb3;
+ }
+ /* Common controls and trusted informational text. */
+ .fortune-kiosk .fortune-utilities{min-height:80px;gap:8px 18px}
+ .fortune-kiosk .fortune-utilities .audioDock{flex-wrap:wrap;gap:8px}
+ .fortune-kiosk .fortune-utilities .audioDock button{min-height:var(--k43-hit);padding:10px 14px;font-size:var(--k43-help);white-space:normal;line-height:1.25}
+ .fortune-kiosk .fortune-utilities .audioDock .net{font-size:var(--k43-help);white-space:normal;overflow:visible;line-height:1.3}
+ .fortune-kiosk .navButtons button{min-height:var(--k43-hit);font-size:var(--k43-help);padding:10px 14px;white-space:normal}
+ .fortune-kiosk .fortune-stage :is(.fortune-brand,.fortune-disclaimer){font-size:var(--k43-help);line-height:1.35}
+ .fortune-kiosk .fortune-stage .fortune-subtitle{font-size:var(--k43-help);line-height:1.5;color:var(--k43-muted)}
+ .fortune-kiosk .fortune-stage :is(.primary,.secondary){min-height:var(--k43-hit);font-size:var(--k43-choice);line-height:1.25;white-space:normal}
+ .fortune-kiosk .kiosk-return-control,.fortune-kiosk .kiosk-return-control button{line-height:1.3}
+ .fortune-kiosk [data-stage-countdown] span{font-size:var(--k43-help)!important;overflow-wrap:anywhere}
+ .fortune-kiosk .analysis-request-status{font-size:var(--k43-help);line-height:1.4;padding:12px 22px}
+ /* The desktop 16:9 stage previously constrained the tall screen's form.
+    Reflow just the plain input stage and preserve its exact children and controls. */
+ .fortune-kiosk:has(>.fortune-stage.fortune-input){height:auto;min-height:100dvh;align-items:start}
+ .fortune-kiosk>.fortune-stage.fortune-input{box-sizing:border-box;display:grid;grid-template-rows:auto auto auto minmax(0,1fr) auto auto;width:100%;max-width:none;min-height:calc(100dvh - 80px);height:auto;aspect-ratio:auto;overflow:visible;gap:var(--k43-gap);padding:clamp(115px,8dvh,150px) clamp(30px,5vw,62px) 26px;margin:0}
+ .fortune-kiosk>.fortune-input>:is(.fortune-brand,.fortune-title,.fortune-subtitle,.fortune-input-body,.fortune-bottom,.fortune-disclaimer){position:static;inset:auto;margin:0;width:auto;max-width:none}
+ .fortune-kiosk>.fortune-stage.fortune-input>.fortune-title{font-size:clamp(38px,5.2vw,58px);overflow-wrap:anywhere}
+ .fortune-kiosk>.fortune-stage.fortune-input .fortune-input-body{display:grid;grid-template-columns:minmax(0,.68fr) minmax(0,1.32fr);gap:var(--k43-gap);align-items:center;min-width:0}
+ .fortune-kiosk>.fortune-stage.fortune-input .fortune-service-art{width:100%;max-height:46dvh;object-fit:contain}
+ .fortune-kiosk>.fortune-stage.fortune-input .fortune-bottom{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+ .fortune-kiosk>.fortune-stage.fortune-input .fortune-bottom>b{font-size:var(--k43-choice);white-space:normal}
+ .fortune-kiosk>.fortune-stage.fortune-input .fortune-bottom>.primary{width:auto;min-width:min(100%,300px)}
+ .fortune-kiosk .fortune-touch-form{height:auto;min-height:0;min-width:0;overflow:visible;gap:var(--k43-gap);padding:clamp(18px,2.3vw,28px)}
+ .fortune-kiosk .fortune-touch-form h2{font-size:clamp(30px,3.1vw,38px);line-height:1.25;overflow-wrap:anywhere}
+ .fortune-kiosk .fortune-touch-form small{display:block;font-size:var(--k43-help);line-height:1.4;color:var(--k43-muted)}
+ .fortune-kiosk .fortune-touch-form button,.fortune-kiosk .fortune-input .choice button{min-width:0;min-height:var(--k43-hit);padding:12px 16px;font-size:var(--k43-choice);line-height:1.3;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+ .fortune-kiosk .fortune-touch-form .fortune-name-entry{font-size:clamp(30px,3.4vw,40px)}
+ .fortune-kiosk .fortune-options{display:flex;flex-wrap:wrap;gap:10px}
+ .fortune-kiosk .fortune-options button{flex:1 1 auto}
+ .fortune-kiosk .fortune-input label{font-size:var(--k43-help)}
+ .fortune-kiosk .fortune-input :is(input:not([type=checkbox]),select,textarea){min-height:var(--k43-hit);font-size:var(--k43-choice);padding:10px 12px}
+ /* Modal keyboard is a separate surface; preserve native focus and cancel. */
+ .fortune-keyboard{width:min(94vw,900px);max-height:90dvh;padding:clamp(22px,3vw,32px)}
+ .fortune-keyboard h2{font-size:clamp(32px,3.6vw,44px);line-height:1.25}
+ .fortune-keyboard :is(button,input,select){min-height:var(--k43-hit);font-size:var(--k43-choice);line-height:1.25}
+ .fortune-keyboard .fortune-hangul-pad button{min-height:var(--k43-hit);font-size:var(--k43-choice)}
+ .fortune-keyboard .fortune-time-fields label{font-size:var(--k43-help)}
+ .fortune-keyboard .fortune-editor-actions button{min-height:var(--k43-hit);padding:10px 16px}
+ /* Product, language, question picks. Secondary decorative orbit spines unchanged. */
+ .fortune-kiosk :is(.fortune-orbit-lobby,.tarot-orbit-stage) .fortune-orbit-actions strong{font-size:var(--k43-choice);line-height:1.3;overflow-wrap:anywhere}
+ .fortune-kiosk :is(.fortune-orbit-lobby,.tarot-orbit-stage) .fortune-orbit-actions small,.fortune-kiosk .fortune-orbit-count{font-size:var(--k43-help);line-height:1.3;white-space:normal}
+ .fortune-kiosk .fortune-orbit-actions .fortune-orbit-confirm.primary{min-height:var(--k43-hit);font-size:var(--k43-choice);white-space:normal;line-height:1.25}
+ .fortune-kiosk .tarot-question-orbit .tarot-question-option{font-size:var(--k43-choice)}
+ .fortune-kiosk .tarot-question-orbit .tarot-question-option strong{font-size:var(--k43-choice);line-height:1.35;overflow-wrap:anywhere}
+ .fortune-kiosk .tarot-question-orbit :is(.tarot-question-number,.tarot-question-arrow){font-size:var(--k43-help)}
+ .fortune-kiosk .tarot-question-orbit.tarot-question-stage .fortune-disclaimer{font-size:var(--k43-help)}
+ .fortune-kiosk .tarot-cinematic .fortune-question{font-size:var(--k43-help);line-height:1.4;overflow-wrap:anywhere}
+ .fortune-kiosk .tarot-deck-controls .tarot-deck-select,.fortune-kiosk .tarot-cinematic .fortune-reveal-actions button{min-height:76px;font-size:var(--k43-choice);line-height:1.3}
+ .fg-lang-options button,.fg-product-grid button{min-height:var(--k43-hit);font-size:var(--k43-choice);line-height:1.3;overflow-wrap:anywhere}
+ .fg-lang-options button :is(small,span),.fg-product-grid button :is(small,span){font-size:var(--k43-help);line-height:1.4}
+ .fg-locale .fg-locale-desc,.fg-locale .fg-locale-warning,.fg-locale footer{font-size:var(--k43-help);line-height:1.45;overflow-wrap:anywhere}
+ .fg-locale .fg-locale-back{min-height:var(--k43-hit);font-size:var(--k43-help);white-space:normal;line-height:1.3}
+ /* Checkout and couple relationship/consent. No price or eligibility change. */
+ .fortune-kiosk>.checkout-screen{padding-block-start:clamp(112px,7dvh,138px)}
+ .fortune-kiosk .checkout-layout{grid-template-columns:minmax(0,1fr);gap:var(--k43-gap)}
+ .fortune-kiosk .checkout-feature{min-height:clamp(200px,19dvh,320px)}
+ .fortune-kiosk .checkout-feature-copy p,.fortune-kiosk .checkout-header>span,.fortune-kiosk .checkout-birth dt,.fortune-kiosk .checkout-instruction,.fortune-kiosk .checkout-error,.fortune-kiosk .checkout-relationship,.fortune-kiosk .checkout-total .checkout-catalog-price,.fortune-kiosk .checkout-footer small{font-size:var(--k43-help);line-height:1.45}
+ .fortune-kiosk .checkout-birth dd small,.fortune-kiosk .checkout-consent small{font-size:var(--k43-help);line-height:1.4}
+ .fortune-kiosk .checkout-screen button:is(.checkout-primary,.checkout-quiet){min-height:var(--k43-hit);font-size:var(--k43-choice);line-height:1.3;white-space:normal;overflow-wrap:anywhere}
+ .fortune-kiosk .checkout-consent{min-height:var(--k43-hit);font-size:var(--k43-help);line-height:1.5;align-items:flex-start;gap:14px}
+ .fortune-kiosk .checkout-consent input{flex:none;width:30px;height:30px;margin:5px 0}
+ .fortune-kiosk>.couple-stage.couple-entry{min-height:calc(100dvh - 80px);padding-block-start:clamp(112px,7dvh,138px)}
+ .fortune-kiosk .couple-entry button,.fortune-kiosk .couple-actions button{min-height:var(--k43-hit);font-size:var(--k43-choice);line-height:1.25;white-space:normal;overflow-wrap:anywhere}
+ .fortune-kiosk .couple-relationships legend,.fortune-kiosk .couple-input-person>p,.fortune-kiosk .couple-result-header p{font-size:var(--k43-help);line-height:1.45}
+ .fortune-kiosk .couple-relationships{display:flex;flex-wrap:wrap;gap:10px}
+ .fortune-kiosk .couple-relationships button{flex:1 1 130px;margin:0}
+ .fortune-kiosk .couple-entry .couple-pair{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--k43-gap)}
+ /* Annual and premium topic picks. Four annual themes fit in two columns. */
+ .fortune-kiosk .time-theater.time-consultation .time-doors{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--k43-gap)}
+ .fortune-kiosk .time-theater.time-consultation .time-doors button{min-height:104px;padding:14px;font-size:var(--k43-choice);line-height:1.28;white-space:normal;overflow-wrap:anywhere}
+ .fortune-kiosk .time-theater.time-consultation .time-doors span{font-size:var(--k43-help);line-height:1.3}
+ .fortune-kiosk .time-theater.time-consultation .time-copy .time-foot{font-size:var(--k43-help)!important;color:var(--k43-muted)!important;line-height:1.45}
+ .fortune-kiosk .time-theater.time-consultation .time-qr p,.fortune-kiosk .time-theater.time-consultation .time-exit .time-foot{font-size:var(--k43-help);line-height:1.45}
+ .fortune-kiosk .time-theater.time-consultation:has(.time-doors) .time-header{padding-block-start:clamp(170px,10dvh,205px)}
+ .fortune-kiosk .consultation-film .journey-doors button{min-height:104px;font-size:var(--k43-choice);line-height:1.3}
+ .fortune-kiosk .consultation-film .journey-doors:not(.adventure-paths) button{padding:14px 12px}
+ .fortune-kiosk .consultation-film .adventure-paths button{padding:12px 12px clamp(100px,7dvh,150px)}
+ .fortune-kiosk .consultation-film .journey-doors strong{font-size:var(--k43-choice);line-height:1.3;white-space:normal;overflow-wrap:anywhere}
+ .fortune-kiosk .consultation-film .journey-doors small,.fortune-kiosk .consultation-film .premium-fork-countdown p{font-size:var(--k43-help);line-height:1.4;white-space:normal;overflow-wrap:anywhere}
+ .fortune-kiosk .consultation-film .tarot-door-label{font-size:clamp(24px,2.6vw,30px);line-height:1.3}
+ .fortune-kiosk .consultation-film .tarot-door-hint small{font-size:var(--k43-help);line-height:1.4}
+ /* Face example / inline photo transformations; options and consent stay unchanged. */
+ .fortune-kiosk .face-examples:has([data-stage-countdown]:not([hidden])){box-sizing:border-box;padding-block-start:calc(clamp(72px,6dvh,115px) + 90px)}
+ .fortune-kiosk .face-examples .face-ending-card strong,.fortune-kiosk .face-ending-dialog .face-ending-card strong{font-size:var(--k43-choice);line-height:1.28;overflow-wrap:anywhere}
+ .fortune-kiosk :is(.face-examples,.face-ending-dialog) .face-ending-card{font-size:var(--k43-choice);min-height:var(--k43-hit)}
+ .fortune-kiosk .face-examples .face-ending-head{height:auto;min-height:0;flex:0 0 auto;gap:18px;padding-block:0 12px}
+ .fortune-kiosk .face-examples .face-ending-head>div{min-width:0;overflow-wrap:anywhere}
+ .fortune-kiosk :is(.face-examples,.face-ending-dialog) .face-ending-card small,.fortune-kiosk :is(.face-examples,.face-ending-dialog) .face-ending-head p,.fortune-kiosk .face-ending-pair span,.fortune-kiosk .face-ending-kicker{font-size:var(--k43-help);line-height:1.35;white-space:normal}
+ .fortune-kiosk :is(.face-ending-open,.face-ending-close,.face-ending-footer button){min-height:var(--k43-hit);font-size:var(--k43-choice);line-height:1.3;white-space:normal}
+ .fortune-kiosk .face-ending-open span:last-child{white-space:normal;font-size:var(--k43-help)}
+ .fortune-kiosk :is(.face-transform-consent,.face-transform-inline) :is(label,p){font-size:var(--k43-help);line-height:1.48}
+ .fortune-kiosk :is(.face-transform-consent,.face-transform-inline) label{min-height:var(--k43-hit);padding-block:10px;align-items:flex-start}
+ .fortune-kiosk :is(.face-transform-consent,.face-transform-inline) input[type=checkbox]{width:30px;height:30px;flex:none}
+ .fortune-kiosk .face-transform-inline-grid,.fortune-kiosk .face-transform-voice-dock .face-transform-inline-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--k43-gap)}
+ .fortune-kiosk .face-transform-inline-grid button{min-height:var(--k43-hit);font-size:var(--k43-choice);line-height:1.3;padding:12px;overflow-wrap:anywhere}
+ .fortune-kiosk .photo-cinema :is(.photo-primary,.photo-secondary){min-height:var(--k43-hit);font-size:var(--k43-choice);line-height:1.3;white-space:normal}
+ .fortune-kiosk .photo-capture-tips{font-size:var(--k43-help);line-height:1.4}
+ /* Optional keepsake presentation only; purchase disabled/consent rules unchanged. */
+ .keepsake-offer :is(.keepsake-styles,.keepsake-grid){gap:var(--k43-gap)}
+ .keepsake-offer :is(.keepsake-styles,.keepsake-grid) strong{font-size:var(--k43-choice);line-height:1.3}
+ .keepsake-offer :is(.keepsake-styles span,.keepsake-grid small,.keepsake-badge,.keepsake-example,.keepsake-recommend,.keepsake-ready,.keepsake-note){font-size:var(--k43-help);line-height:1.38;overflow-wrap:anywhere}
+ .keepsake-offer :is(button,.keepsake-example-nav a){min-height:var(--k43-hit);font-size:var(--k43-choice);line-height:1.3;white-space:normal}
+ .keepsake-offer nav{flex-wrap:wrap}
+ .keepsake-offer nav button{flex:1 1 240px}
+ /* QR text/links, not the QR image geometry or exposure timer. */
+ .fortune-kiosk .consultation-film .film-keepsake small,.fortune-kiosk .consultation-film .film-finale .fortune-share-feedback p,.fortune-kiosk .time-qr p,.fortune-qr p{font-size:var(--k43-help);line-height:1.45}
+ .fortune-kiosk .fortune-share-feedback button,.fortune-kiosk .time-qr .time-qr-link,.fortune-kiosk .film-keepsake .time-qr-link{min-height:var(--k43-hit);font-size:var(--k43-help);line-height:1.3;white-space:normal}
+ .fortune-kiosk .fortune-qr :is(button,.time-qr-link){min-height:76px;font-size:var(--k43-choice);padding:12px 18px;line-height:1.3;white-space:normal}
+}

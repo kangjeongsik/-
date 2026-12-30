@@ -57,6 +57,7 @@ import "./tarot-deck.css";
 import "./fortune-editorial.css";
 import "./saju-cosmos.css";
 import "./kiosk-transaction.css";
+import "./kiosk-legibility-43.css";
 import {Checkout, CheckoutBirth} from "./kiosk-checkout";
 import { FortuneStory } from "./fortune-story";
 import { nextStoryIndex } from "./fortune-stories";
