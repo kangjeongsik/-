@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import express from "express";
+import {randomBytes,scryptSync} from "node:crypto";
+import {spawn} from "node:child_process";
+import {mkdtemp,readFile} from "node:fs/promises";
+import path from "node:path";
+import {operationsAuth} from "../server/operations-auth.js";
+import {remoteOwnerService} from "../server/owner-web-live.js";
+import {installRemoteOwnerReadOnly} from "../server/owner-web-view.js";
+
+const app=express();app.use(express.json());
+const password="synthetic-"+randomBytes(20).toString("hex"),salt=randomBytes(16);
+const auth=operationsAuth({hqfixture:{role:"hq",passwordHash:salt.toString("hex")+":"+scryptSync(password,salt,64).toString("hex")}},{fixture:false,secure:true});
+const wrap=f=>(q,s,next)=>Promise.resolve(f(q,s,next)).catch(next);
+app.get("/",(q,s)=>s.type("html").send("<!doctype html><title>Synthetic owner cookie QA</title>"));
+app.get("/cookie-probe",(q,s)=>s.json({cookie:Boolean(q.headers.cookie?.includes("fortune_ops="))}));
+app.post("/api/operations/login",wrap(auth.login));
+const data={},service=remoteOwnerService({enabled:true,readOnly:true,store:{read:async()=>data,change:async f=>f(data)},readSettings:async()=>({stores:{direct1:{}}}),readSales:async()=>[]});
+const server=await new Promise(resolve=>{const h=app.listen(0,"127.0.0.1",()=>resolve(h))});
+const origin="http://127.0.0.1:"+server.address().port;
+installRemoteOwnerReadOnly(app,{service,expectedOrigin:origin,transport:async()=>true,authorizeHq:async(q,s)=>{const actor=await auth.role(q);if(actor?.role!=="hq"){s.sendStatus(403);return null}return actor},asyncRoute:wrap});
+const profile=await mkdtemp(path.resolve(".","owner-view-cookie-"));
+const edge=path.join(process.env["ProgramFiles(x86)"]??"C:/Program Files (x86)","Microsoft/Edge/Application/msedge.exe");
+const browser=spawn(edge,["--headless=new","--disable-gpu","--disable-background-networking","--no-first-run","--disable-extensions","--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1","--remote-debugging-port=0","--user-data-dir="+profile,"about:blank"],{windowsHide:true,stdio:"ignore"});
+let ws;
+const delay=ms=>new Promise(r=>setTimeout(r,ms)), get=async f=>{for(let i=0;i<100;i++){const v=await f();if(v)return v;await delay(100)}throw Error("Browser startup timeout")};
+try{
+ const port=(await get(()=>readFile(path.join(profile,"DevToolsActivePort"),"utf8").catch(()=>null))).split(/\r?\n/)[0];
+ const tab=(await (await fetch("http://127.0.0.1:"+port+"/json/list")).json()).find(t=>t.type==="page");
+ ws=new WebSocket(tab.webSocketDebuggerUrl);await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject});
+ let serial=0;const pending=new Map();
+ ws.addEventListener("message",e=>{const r=JSON.parse(e.data);if(pending.has(r.id)){const [resolve,reject]=pending.get(r.id);pending.delete(r.id);r.error?reject(Error(r.error.message)):resolve(r.result)}});
+ const cdp=(method,params={})=>new Promise((resolve,reject)=>{const id=++serial;pending.set(id,[resolve,reject]);ws.send(JSON.stringify({id,method,params}));});
+ const evalJS=async expression=>(await cdp("Runtime.evaluate",{expression,awaitPromise:true,returnByValue:true})).result.value;
+ await cdp("Page.enable");await cdp("Runtime.enable");await cdp("Network.enable");await cdp("Page.navigate",{url:origin+"/"});
+ await get(()=>evalJS("document.title==='Synthetic owner cookie QA'"));
+ let code=await evalJS("fetch('/api/operations/owner-view/hq').then(r=>r.status)");assert.equal(code,403);
+ code=await evalJS("fetch('/api/operations/login',{method:'POST',headers:{'Content-Type':'application/json'},body:"+JSON.stringify(JSON.stringify({username:"hqfixture",password}))+"}).then(r=>r.status)");
+ assert.equal(code,200);
+ const cookies=(await cdp("Network.getCookies",{urls:[origin+"/api/operations/owner-view/hq"]})).cookies;
+ const cookie=cookies.find(x=>x.name==="fortune_ops");assert(cookie&&cookie.path==="/api/operations"&&cookie.httpOnly&&cookie.secure&&cookie.sameSite==="Strict");
+ assert.equal((await cdp("Network.getCookies",{urls:[origin+"/"]})).cookies.some(x=>x.name==="fortune_ops"),false);
+ assert.equal(await evalJS("fetch('/cookie-probe').then(r=>r.json()).then(r=>r.cookie)"),false);
+ assert.equal(await evalJS("fetch('/api/operations/owner-view/hq').then(r=>r.status)"),200);
+ console.log("PASS real Edge cookie jar: anonymous denied; actual synthetic HQ login; Secure HttpOnly Strict path=/api/operations; root cookie absent; corrected HQ route authorized.");
+}finally{ws?.close();browser.kill();await new Promise(r=>server.close(r))}

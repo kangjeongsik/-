@@ -34,7 +34,10 @@ import {validWishSealPrice} from "../src/wish-seal-data.js";
 import {createCertificate} from "./couple.js";
 import {ownerOverview,updateLead,recordSettlement,recordRefund,scheduleSettlement,projectSettlementAdjustments,commissionPayment,productCostOverview,validationCostSamples,modelComparisonSample} from "./operations.js";
 import {operationsAuth} from "./operations-auth.js";
+import {ownerKioskQuery} from "./owner-kiosk-query.js";
 import {installRemoteOwnerWeb,remoteOwnerService} from "./owner-web-live.js";
+import {installRemoteOwnerReadOnly} from "./owner-web-view.js";
+import {appendOwnerCostPolicy} from "./owner-cost-preview.js";
 import {enforceOwnerPayout} from "./owner-payout-interlock.js";
 import {operationsTransport,renderIngressVerifier} from "./operations-ingress.js";
 import {editDirectory,editOperationsCatalog} from "./operations-settings.js";
@@ -166,7 +169,7 @@ const operationsFixture=Boolean(isolatedDir&&process.env.FORTUNE_OPERATIONS_FIXT
 const fieldCheck=operationsFixture&&process.env.FORTUNE_ENABLE_FIELD_CHECK==="1"&&!process.env.RENDER;
 if(isolatedDir)fs.mkdirSync(isolatedDir,{recursive:true});
 const filePath=name=>path.resolve(isolatedDir??"server",name+".json");
-const defaults={settings:defaultSettings,rehearsalMenu:null,sales:[],results:{},leads:{},deviceStatus:{},aiBudget:{},rehearsalAiBudget:{},staffFaceAiBudget:{},staffFaceBomiBudget:{},staffFaceContinuingAiBudget:{},staffFaceContinuingBomiBudget:{},staffFaceOpusRecordingAiBudget:{},staffFaceOpusRecordingBomiBudget:{},staffFaceOpusRecordingEditBudget:{},staffFaceOperatorCases:{},staffFaceTransformBudget:{},staffFaceContinuingTransformBudget:{},tarotRehearsalVoiceBudget:{},operationsAuth:{},remoteOwnerWeb:{},photoAudits:{},costFxEcos:{},costFxEcbReference:{}};
+const defaults={settings:defaultSettings,rehearsalMenu:null,sales:[],results:{},leads:{},deviceStatus:{},aiBudget:{},rehearsalAiBudget:{},staffFaceAiBudget:{},staffFaceBomiBudget:{},staffFaceContinuingAiBudget:{},staffFaceContinuingBomiBudget:{},staffFaceOpusRecordingAiBudget:{},staffFaceOpusRecordingBomiBudget:{},staffFaceOpusRecordingEditBudget:{},staffFaceOperatorCases:{},staffFaceTransformBudget:{},staffFaceContinuingTransformBudget:{},tarotRehearsalVoiceBudget:{},operationsAuth:{},remoteOwnerWeb:{},ownerCostPolicyV2:{},photoAudits:{},costFxEcos:{},costFxEcbReference:{}};
 let operators={};
 try{operators=JSON.parse(process.env.FORTUNE_OPERATORS_JSON??"{}")??{};}
 catch{console.error("[OPERATIONS] invalid role configuration");}
@@ -839,7 +842,32 @@ async function operationsRole(q,s,allowPasswordChange=false){
 }
 // Separate default-off remote store owner portal. Never accepts kiosk owner PIN/session.
 const ownerWebOrigin=(()=>{try{const u=new URL(process.env.FORTUNE_OWNER_WEB_ORIGIN??"");return u.protocol==="https:"&&u.origin===process.env.FORTUNE_OWNER_WEB_ORIGIN?u.origin:null}catch{return null}})();
-const ownerWeb=remoteOwnerService({enabled:Boolean(pool&&!localReports&&!operationsFixture&&ownerPayoutGuardEnabled&&ownerWebOrigin&&process.env.FORTUNE_OWNER_WEB_ENABLED==="1"),store:operationsStore("remoteOwnerWeb",270075),readSettings,readSales,bankEncryptionKey:process.env.FORTUNE_OWNER_WEB_BANK_KEY});
+const ownerCostPolicyEnabled=Boolean(pool&&!localReports&&!operationsFixture&&process.env.FORTUNE_OWNER_COST_PREVIEW_ENABLED==="1");
+const ownerCostPolicyStore=operationsStore("ownerCostPolicyV2",270076);
+const readOwnerCostPolicy=ownerCostPolicyEnabled?async storeId=>{
+ const [saved,settings]=await Promise.all([ownerCostPolicyStore.read(),readSettings()]);
+ const store=Object.hasOwn(settings.stores??{},storeId)?settings.stores[storeId]:null;
+ return store?{history:Object.hasOwn(saved.stores??{},storeId)?saved.stores[storeId]:[]}:null;
+}:undefined;
+app.post("/api/operations/owner-cost-policy",asyncRoute(async(q,s)=>{
+ const actor=await operationsRole(q,s);if(!actor)return;
+ if(actor.role!=="hq")return s.sendStatus(403);
+ if(!ownerCostPolicyEnabled)return s.sendStatus(404);
+ const {action,storeId,policy}=q.body??{},settings=await readSettings();
+ if(action==="list"){
+  const saved=await ownerCostPolicyStore.read();return s.json({stores:Object.keys(settings.stores??{}).map(id=>({id,name:settings.stores[id].name??id,history:Object.hasOwn(saved.stores??{},id)?saved.stores[id]:[]})),today:saleDay()});
+ }
+ if(action!=="save")return s.sendStatus(400);
+ try{
+  const result=await ownerCostPolicyStore.change(state=>appendOwnerCostPolicy(state,{actor,settings,storeId,today:saleDay(),input:policy}));
+  return s.json(result);
+ }catch(e){if(e.message==="invalid_policy"||e.message==="stale_policy")return s.status(409).json({code:e.message});throw e;}
+}));
+const ownerReadOnly=remoteOwnerService({enabled:Boolean(pool&&!localReports&&!operationsFixture&&ownerWebOrigin&&process.env.FORTUNE_OWNER_READ_ONLY_ENABLED==="1"),store:operationsStore("remoteOwnerWeb",270075),readSettings,readSales,readCostPolicy:readOwnerCostPolicy,readOnly:true});
+installRemoteOwnerReadOnly(app,{service:ownerReadOnly,expectedOrigin:ownerWebOrigin,asyncRoute,
+ transport:q=>operationsTransport({secure:q.secure,peer:q.socket.remoteAddress,scheme:q.get("x-forwarded-proto"),host:q.get("host"),pinned:opsTlsProxies,verify:verifyOperationsIngress}),
+ authorizeHq:async(q,s)=>{const actor=await operationsRole(q,s);if(!actor)return null;if(actor.role!=="hq"){s.sendStatus(403);return null}return actor}});
+const ownerWeb=remoteOwnerService({enabled:Boolean(pool&&!localReports&&!operationsFixture&&ownerPayoutGuardEnabled&&ownerWebOrigin&&process.env.FORTUNE_OWNER_WEB_ENABLED==="1"),store:operationsStore("remoteOwnerWeb",270075),readSettings,readSales,readCostPolicy:readOwnerCostPolicy,bankEncryptionKey:process.env.FORTUNE_OWNER_WEB_BANK_KEY});
 installRemoteOwnerWeb(app,{service:ownerWeb,expectedOrigin:ownerWebOrigin,asyncRoute,
  transport:q=>operationsTransport({secure:q.secure,peer:q.socket.remoteAddress,scheme:q.get("x-forwarded-proto"),host:q.get("host"),pinned:opsTlsProxies,verify:verifyOperationsIngress}),
  authorizeHq:async(q,s)=>{const actor=await operationsRole(q,s);if(!actor)return null;if(actor.role!=="hq"){s.sendStatus(403);return null}return actor}});
@@ -864,7 +892,13 @@ app.post("/api/operations/overview",asyncRoute(async(q,s)=>{
      online:Date.now()-Date.parse(lastSeen)<180000
    }));
  const meta={role:operator.role,id:operator.id,today:saleDay(),version,fixture:operationsFixture};
- if(operator.role==="owner")return s.json({...meta,storeId:operator.storeId,devices,...ownerOverview(await readSales(),operator.storeId)});
+ if(operator.role==="owner"){
+   const overview=ownerOverview(await readSales(),operator.storeId);
+   const sameStore=operator.storeId===configuredStore;
+   const query=ownerKioskQuery({actor:operator,settings,configuredStore,configuredDevice,
+     offers:sameStore?runtimeCatalog(settings):[],paymentStatus:customerValidation?"unavailable":paymentReadiness(settings.paymentProvider??"mock",mockPayments),transactions:overview.transactions});
+   return s.json({...meta,storeId:operator.storeId,devices,...overview,ownerKiosk:query});
+ }
  const leads=Object.values(await getData("leads")).filter(lead=>operator.role==="hq"||lead.assignee===operator.id);
  const sales=operator.role==="hq"?await readSales():null;
  const stores=sales?[...new Set([configuredStore,...Object.keys(settings.stores??{}),
@@ -897,7 +931,7 @@ app.post("/api/operations/overview",asyncRoute(async(q,s)=>{
  const transactions=sales?ownerOverview(sales).transactions:undefined;
  const accounts=settings?await opsAuth.list():undefined;
  const testHistory=operator.role==="hq"?await rehearsalTransactionView():undefined;
- s.json({...meta,leads,stores,storeSales,devices,transactions,testTransactions:testHistory,accounts,exchangeRate:settings?.exchangeRate,costFx:settings?{...(await orderCostFx(settings)),autoEnabled:fxEnabled,schedule:fxSource.scheduleKst}:undefined,ecbReference:settings?await hqEcbReference(settings):undefined,validationSamples,modelComparisons,productCosts:sales?productCostOverview(sales,await getData("aiBudget")):undefined,
+ s.json({...meta,...(operator.role==="hq"?{ownerReadOnlyEnabled:ownerReadOnly.enabled()}:{}),leads,stores,storeSales,devices,transactions,testTransactions:testHistory,accounts,exchangeRate:settings?.exchangeRate,costFx:settings?{...(await orderCostFx(settings)),autoEnabled:fxEnabled,schedule:fxSource.scheduleKst}:undefined,ecbReference:settings?await hqEcbReference(settings):undefined,validationSamples,modelComparisons,productCosts:sales?productCostOverview(sales,await getData("aiBudget")):undefined,
    photoSamples:sales&&operationsFixture?(await photoAudits.read()).samples??[]:undefined,
    ai:settings?aiStatus(settings):undefined});
 }));

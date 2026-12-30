@@ -86,10 +86,11 @@ export function ownerOverview(rows,storeId){
     storeId:row.storeId??"default",productKey:row.productKey??"legacy",
     deviceId:kioskId(row.deviceId)??"default",
     amount:row.amount,mock:row.provider==="mock",fee:row.settlement?.fee??null,supply:row.settlement?.supply??null,
-    storeBps:row.settlement?.storeBps??null,storeShare:row.settlement?.storeShare??null,
+    settlementType:row.settlement?.type??null,storeBps:row.settlement?.storeBps??null,storeShare:row.settlement?.storeShare??null,
     refundAmount:refundTotal(row),refunded:refundTotal(row)>0,cancelled:Boolean(row.cancellation),closed:Boolean(row.refund||row.cancellation),
     state:payoutState(row),settledAt:row.settledAt??null,settlementPeriod:row.settlementPeriod??null,
     adjustments:(row.adjustments??[]).map(({mode,amount,shareDeduction})=>({mode,amount,shareDeduction})),
+    unappliedAdjustmentCandidates:(row.adjustments??[]).filter(a=>a.candidate===true&&Number.isSafeInteger(a.amount)&&a.amount>0).map(({amount,shareDeduction})=>({amount,shareDeduction})),
     appliedShare:row.provider==="mock"?null:payoutState(row)==="pending"?pendingShare(row):
       row.refund||row.cancellation?null:row.payout?.amount??row.settlement?.storeShare??null
   }));

@@ -1,4 +1,5 @@
 import {ownerOverview} from './operations.js';
+import {previewOwnerCosts} from './owner-cost-preview.js';
 import {kioskId,validDay} from '../src/product-catalog.js';
 
 const plain=x=>x&&typeof x==='object'&&!Array.isArray(x);
@@ -19,7 +20,7 @@ export const ownerWebTenant='smartviewplus';
 // Candidate only. No route is installed in existing server.js. Production callers
 // must supply durable verified remote sessions, contract membership and secure vault.
 export function createOwnerWeb({enabled=false,resolveSession,lookupMembership,readSales,readBank,
- readInvoiceStatus,consumeStepUp,requestBankReview,now=()=>Date.now()}={}){
+ readInvoiceStatus,consumeStepUp,requestBankReview,readCostPolicy,now=()=>Date.now()}={}){
  const ready=enabled&&typeof resolveSession==='function'&&typeof lookupMembership==='function'&&typeof readSales==='function';
  async function authorize(request){
   if(!ready)return fail(503,'portal_not_ready');
@@ -37,6 +38,21 @@ export function createOwnerWeb({enabled=false,resolveSession,lookupMembership,re
   const {actor,member}=auth;
   const body=request.body??{};
   if(!plain(body)||Object.keys(body).some(k=>!['month','bankLabel','account','holder','stepUpProof','requestId'].includes(k)))return fail(400,'unexpected_fields');
+  if(request.action==='sales-status'){
+   const range=monthRange(body.month);
+   if(!range||Object.keys(body).some(k=>k!=='month'))return fail(400,'invalid_month');
+   const at=now(),today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(at));
+   const rows=ownerOverview(await readSales(),actor.storeId).transactions.filter(r=>r.storeId===actor.storeId&&!r.mock&&validDay(r.date));
+   const summarize=items=>{
+    const sum=(key,state)=>items.reduce((total,r)=>total+(!state||r.state===state?(Number.isSafeInteger(r[key])?r[key]:0):0),0);
+    const gross=sum('amount'),refund=sum('refundAmount'),cancelled=items.reduce((n,r)=>n+(r.cancelled&&!r.refunded?r.amount:0),0);
+    const adjustments=items.flatMap(r=>r.unappliedAdjustmentCandidates??[]);
+    return {count:items.length,gross,refund,cancelled,net:gross-refund-cancelled,pending:sum('appliedShare','pending'),confirmed:sum('appliedShare','confirmed'),paid:sum('appliedShare','paid'),unappliedAdjustmentCount:adjustments.length,unappliedAdjustmentAmount:adjustments.reduce((n,a)=>n+a.amount,0),unrated:items.filter(r=>r.appliedShare==null&&!r.closed).length};
+   };
+   const policy=typeof readCostPolicy==='function'?await readCostPolicy(actor.storeId):null;
+   const costPreview=policy?previewOwnerCosts({rows,storeId:actor.storeId,history:policy.history,from:range.start,to:range.end}):null;
+   return ok({asOf:new Date(at).toISOString(),today,range,daily:summarize(rows.filter(r=>r.date===today)),monthly:summarize(rows.filter(r=>r.date>=range.start&&r.date<=range.end)),costPreview});
+  }
   if(request.action==='dashboard'){
    const range=monthRange(body.month);
    if(!range||Object.keys(body).some(k=>k!=='month'))return fail(400,'invalid_month');

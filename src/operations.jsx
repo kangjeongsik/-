@@ -97,6 +97,43 @@ function rangeFor(preset,today,custom){
   date.setUTCDate(date.getUTCDate()-(date.getUTCDay()+6)%7);
   return {start:date.toISOString().slice(0,10),end:today};
 }
+function OwnerCostPolicyPanel({run,busy}){
+ const [info,setInfo]=useState(null),[store,setStore]=useState(""),[analysis,setAnalysis]=useState(""),[development,setDevelopment]=useState(""),[day,setDay]=useState(""),[notice,setNotice]=useState("");
+ const load=()=>run(async()=>{setInfo(await request("owner-cost-policy",{action:"list"}));setNotice("");});
+ const selected=info?.stores.find(row=>row.id===store),latest=selected?.history.at(-1);
+ const decimal=value=>/^\d{1,3}(?:\.\d{1,2})?$/.test(value)?Math.round(Number(value)*100):null;
+ const a=decimal(analysis),d=decimal(development);
+ const valid=Boolean(selected&&a!==null&&d!==null&&a>=0&&d>=0&&a+d<=10000&&day>info.today&&(!latest||day>latest.effectiveDay));
+ return <Panel title="점주 정산 원가율 · 사전보기 정책">
+  <p className="ops-note">승인 매출에서 환불·취소를 차감하고 분석비·개발비를 계산합니다. 향후 적용일 기준의 예상 조회만 변경하며 기존 정산·송금에는 적용하지 않습니다.</p>
+  {!info?<button type="button" disabled={busy} onClick={load}>원가율 관리 불러오기</button>:<>
+   <label>매장<select value={store} onChange={e=>{setStore(e.target.value);setAnalysis("");setDevelopment("");setDay("");setNotice("");}}><option value="">매장 선택</option>{info.stores.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
+   {selected&&<><p>{latest?"최근 정책 "+latest.effectiveDay+" / 분석 "+latest.analysisBps/100+"% · 개발 "+latest.developmentBps/100+"%":"설정된 원가율이 없습니다."}</p>
+    <form className="ops-filters" onSubmit={e=>{e.preventDefault();if(!valid)return;void run(async()=>{await request("owner-cost-policy",{action:"save",storeId:store,policy:{analysisBps:a,developmentBps:d,effectiveDay:day,expectedRevision:latest?.revision??0}});setInfo(await request("owner-cost-policy",{action:"list"}));setNotice("사전보기 정책이 저장되었습니다. 실제 지급은 변경되지 않았습니다.");setAnalysis("");setDevelopment("");setDay("");});}}>
+     <label>분석비 (%)<input required type="number" min="0" max="100" step="0.01" value={analysis} onChange={e=>setAnalysis(e.target.value)}/></label>
+     <label>개발비 (%)<input required type="number" min="0" max="100" step="0.01" value={development} onChange={e=>setDevelopment(e.target.value)}/></label>
+     <label>향후 적용일<input type="date" required value={day} onChange={e=>setDay(e.target.value)}/></label>
+     <button disabled={!valid||busy}>사전보기 원가율 저장</button></form>
+    {notice&&<p role="status">{notice}</p>}</>}
+  </>}
+ </Panel>;
+}
+
+function OwnerKioskSummary({context}){
+ if(!context)return null;
+ const device=context.serverDevice;
+ return <Panel title={context.storeName+" · 매장 운영 현황"}>
+  <p className="ops-note">등록 기기 {context.registeredDeviceCount}대 · 본 매장 조회 전용</p>
+  {!context.registered?<p role="status">본사 매장 등록 확인이 필요합니다.</p>:device?<dl className="ops-facts">
+    <div><dt>현재 서버 배정 기기</dt><dd>{device.name} ({device.id})</dd></div>
+    <div><dt>운영 설정</dt><dd>{device.operating?"운영":"중지"}</dd></div>
+    <div><dt>고객 판매</dt><dd>{device.customerSaleReady?"판매 설정 허용 · 단말 실결제 별도 확인":device.paymentStatus==="unavailable"?"결제 준비 중 · 실제 고객 판매 불가":"판매 준비 상태 확인 필요"}</dd></div>
+  </dl>:<p role="status">현재 서버에 배정된 이 매장 기기가 아직 확인되지 않았습니다.</p>}
+  <p className="ops-note">모의 결제 {number(context.mockCount)}건은 실매출과 정산에서 제외됩니다. 직원 시험 내역도 별도 관리되며 이 점주 화면에는 포함하지 않습니다.</p>
+  <p className="ops-note">이 화면은 서버 배정 정보를 표시합니다. 실시간 화면 보기와 원격 장치 제어는 아직 연결되지 않았습니다.</p>
+ </Panel>;
+}
+
 function Dashboard({data,navigate}){
   const [preset,setPreset]=useState("month"),[custom,setCustom]=useState({start:data.today,end:data.today});
   const period=rangeFor(preset,data.today,custom);
@@ -131,6 +168,7 @@ function Dashboard({data,navigate}){
       <button type="button" className="ops-pos-card" onClick={()=>navigate("settlement","",period)}><span>정산 예정</span><strong>{won(settlementAmount(rows,"pending"))}</strong><small>정산 내역 보기 →</small></button>
     </div>:<Metrics items={[["총매출",won(gross(rows))],["순매출",won(salesNet)],["판매 건수",number(rows.length)],
       ["정산 예정",won(settlementAmount(rows,"pending"))],["정산 확정",won(settlementAmount(rows,"confirmed"))],["지급 완료",won(settlementAmount(rows,"paid"))]]}/>}
+    {!isHq&&data.role==="owner"&&<OwnerKioskSummary context={data.ownerKiosk}/>}
     {isHq&&<Panel title="점포별 매출" tools={<div className="ops-mobile-actions"><button type="button" onClick={()=>navigate("devices")}>키오스크 관리</button><button type="button" onClick={()=>navigate("catalog")}>상품 설정</button></div>}>
       <div className="ops-store-cards">{storeRows.map(store=><button type="button" key={store.id} className="ops-store-card"
         onClick={()=>navigate("sales",store.id,period)} aria-label={store.name+" 매출 상세"}>
@@ -659,7 +697,7 @@ export function Operations(){
       {selected==="leads"&&<Leads data={data} run={run} refresh={refresh} busy={busy}/>}
       {selected==="costs"&&<Costs data={data} run={run} refresh={refresh} busy={busy}/>}
       {selected==="accounts"&&<Accounts data={data} run={run} refresh={refresh} busy={busy} ownerDevicePin={access?.ownerDevicePin} onEnrolled={id=>{setData(null);setUsername(id);setPassword("");setEnrolled(true);}}/>}
-      {selected==="settings"&&<>{data.role==="hq"&&<RetentionSettings run={run} busy={busy}/>}<Panel title="서비스 환경"><dl className="ops-facts">
+      {selected==="settings"&&<>{data.role==="hq"&&<>{data.ownerReadOnlyEnabled&&<Panel title="점주 모바일 조회 계정"><a href="/api/operations/owner-view/hq">원격 점주 조회 계정 등록 및 관리</a></Panel>}<OwnerCostPolicyPanel run={run} busy={busy}/><RetentionSettings run={run} busy={busy}/></>}<Panel title="서비스 환경"><dl className="ops-facts">
         <div><dt>화면 버전</dt><dd>V{packageInfo.version}</dd></div><div><dt>API 버전</dt><dd>V{data.version} {data.version!==packageInfo.version&&"· 버전 불일치"}</dd></div>
         <div><dt>인증</dt><dd>서버 세션{data.fixture?" · 개발 전용 토큰 사용 가능":""}</dd></div>
         <div><dt>AI 키</dt><dd>{data.ai?.keyConfigured?"설정됨":"미설정"}</dd></div>

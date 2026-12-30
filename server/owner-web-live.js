@@ -33,16 +33,18 @@ function bankRecordValid(row,key,storeId){
  return /^\d{8,20}$/.test(plain.account)&&plain.account.slice(-4)===row.masked.slice(-4)&&plain.bankLabel===row.bankLabel&&Boolean(trim(plain.holder,80));
  }catch{return false}
 }
-export function remoteOwnerService({enabled=false,store,readSettings,readSales,bankEncryptionKey,invoiceEnabled=false,invoiceEvidenceKey,readFinalInvoiceBasis,readVerifiedExternalEvidence,now=()=>Date.now()}={}){
+export function remoteOwnerService({enabled=false,store,readSettings,readSales,bankEncryptionKey,invoiceEnabled=false,invoiceEvidenceKey,readFinalInvoiceBasis,readVerifiedExternalEvidence,readCostPolicy,readOnly=false,now=()=>Date.now()}={}){
  const key=bankKey(bankEncryptionKey);
  const ready=enabled&&store&&typeof readSettings==='function'&&typeof readSales==='function';
+ const scope=readOnly?'view':'full';
  let concurrent=0;
  const storeExists=async id=>own((await readSettings()).stores,id);
  const memberOf=(d,id)=>own(d.members,id);
+ const scopeMember=member=>Boolean(member&&(member.accessScope??'full')===scope);
  function session(d,t){
   if(!tokenOk(t))return null;
   const entry=own(d.sessions,hash(t)),member=entry&&memberOf(d,entry.id);
-  if(!member||member.active!==true||member.hqVerified!==true||member.tenantId!==ownerWebTenant||member.revision!==entry.revision||entry.expiresAt<=now())return null;
+  if(!scopeMember(member)||member.active!==true||member.hqVerified!==true||member.tenantId!==ownerWebTenant||member.revision!==entry.revision||(entry.scope??'full')!==scope||entry.expiresAt<=now())return null;
   return {entry,member,id:entry.id};
  }
  function issue(d,id,member,old,t){
@@ -50,7 +52,7 @@ export function remoteOwnerService({enabled=false,store,readSettings,readSales,b
   for(const [k,v] of Object.entries(d.sessions))if(v.expiresAt<=time||!memberOf(d,v.id)||memberOf(d,v.id).revision!==v.revision)delete d.sessions[k];
   if(tokenOk(old))delete d.sessions[hash(old)];
   if(Object.keys(d.sessions).length>=3000)return false;
-  d.sessions[hash(t)]={id,revision:member.revision,expiresAt:time+sessionMs};return true;
+  d.sessions[hash(t)]={id,revision:member.revision,expiresAt:time+sessionMs,scope};return true;
  }
  function limit(d,id,operation){
   // One durable global bound limits random unknown IDs without unbounded per-ID entries.
@@ -66,20 +68,28 @@ export function remoteOwnerService({enabled=false,store,readSettings,readSales,b
  async function resolve(t){const found=session(await store.read(),t);if(!found||!await storeExists(found.member.storeId))return null;
   return {userId:found.id,storeId:found.member.storeId,memberRevision:found.member.revision,tenantId:ownerWebTenant,role:'remote_store_owner',expiresAt:found.entry.expiresAt}}
  async function lookupMembership(id,storeId){const member=memberOf(await store.read(),id),saved=await storeExists(storeId);
-  if(!member||!saved||member.storeId!==storeId)return null;
+  if(!scopeMember(member)||!saved||member.storeId!==storeId)return null;
   return {...member,userId:id,storeName:saved.name??storeId};
  }
  const invoice=createOwnerInvoiceWorkflow({enabled:Boolean(ready&&invoiceEnabled),store,session,memberOf,storeExists,checkPassword,limit,reset,audit,readFinalInvoiceBasis,readVerifiedExternalEvidence,evidenceKey:invoiceEvidenceKey,now});
- const dashboard=createOwnerWeb({enabled:ready,resolveSession:r=>resolve(r.token),lookupMembership,readSales,
-  readBank:async id=>{const v=own((await store.read()).banks,id);return v?.pending??v?.approved??null}});
+ const dashboard=createOwnerWeb({enabled:ready,resolveSession:r=>resolve(r.token),lookupMembership,readSales,now,readCostPolicy,
+  readBank:readOnly?undefined:async id=>{const v=own((await store.read()).banks,id);return v?.pending??v?.approved??null}});
  async function remote(action,body,t){
   if(!ready)return fail(404,'portal_disabled');
   if(!body||typeof body!=='object'||Array.isArray(body))return fail(400,'invalid_request');
-  if(action==='logout'){if(tokenOk(t))await store.change(d=>{if(d.sessions)delete d.sessions[hash(t)]});return {...OK({ok:true}),clear:true}}
+  if(readOnly&&!['dashboard','sales-status','login','enroll','logout'].includes(action))return fail(403,'operation_not_allowed');
+  if(action==='logout'){if(tokenOk(t))await store.change(d=>{const entry=own(d.sessions,hash(t));if(entry&&(entry.scope??'full')===scope)delete d.sessions[hash(t)]});return {...OK({ok:true}),clear:true}}
+  if(action==='sales-status'){
+   const response=await dashboard({action,body,token:t});
+   if(response.status!==200)return response;
+   if(!session(await store.read(),t))return fail(401,'login_required');
+   return response;
+  }
   if(action==='dashboard'){
    const response=await dashboard({action,body,token:t});
    if(response.status!==200)return response;
    const current=session(await store.read(),t);if(!current)return fail(401,'login_required');
+   if(readOnly){const {store,range,totals,transactions}=response.body;return OK({store,range,totals,transactions});}
    const bank=own((await store.read()).banks,current.member.storeId);
    response.body.bankApproved=safeBank(bank?.approved);response.body.bankPending=safeBank(bank?.pending);
    response.body.bankEnrollmentReady=Boolean(key&&current.member.payeeVerified);
@@ -96,6 +106,7 @@ export function remoteOwnerService({enabled=false,store,readSettings,readSales,b
     const allowed=await store.change(d=>limit(d,id,action));
     if(!allowed)return fail(429,'rate_limited');
     const member=memberOf(await store.read(),id);
+    if(member&&!scopeMember(member))return fail(401,'login_required');
     let passwordHashValue=member?.passwordHash;
     let valid=false;
     if(action==='login')valid=await checkPassword(body.password,passwordHashValue);
@@ -104,11 +115,11 @@ export function remoteOwnerService({enabled=false,store,readSettings,readSales,b
        member.activationHash===hash(body.activation)&&!member.passwordHash;
      if(valid)passwordHashValue=await passwordHash(body.password);
     }
-    if(!valid||!member?.active||!member.hqVerified||!await storeExists(member.storeId))return fail(401,'login_required');
+    if(!valid||!scopeMember(member)||!member?.active||!member.hqVerified||!await storeExists(member.storeId))return fail(401,'login_required');
     const next=token();
     const result=await store.change(d=>{
      const fresh=memberOf(d,id);
-     if(!fresh?.active||fresh.revision!==member.revision||fresh.passwordHash!==member.passwordHash||
+     if(!scopeMember(fresh)||!fresh?.active||fresh.revision!==member.revision||fresh.passwordHash!==member.passwordHash||
        action==='enroll'&&(fresh.activationHash!==member.activationHash||fresh.activationUntil<=now()))return false;
      const updated=action==='enroll'?{...fresh,passwordHash:passwordHashValue,activationHash:null,activationUntil:null}:fresh;
      if(action==='enroll'&&!audit(d,{action:'enrolled',id,storeId:fresh.storeId}))return false;
@@ -157,11 +168,12 @@ export function remoteOwnerService({enabled=false,store,readSettings,readSales,b
  async function hq(action,body,actor){
   if(!ready)return fail(404,'portal_disabled');
   if(actor?.role!=='hq'||actor.mustChange||!kioskId(actor.id))return fail(403,'hq_required');
+  if(readOnly&&!['list','provision','reset','revoke'].includes(action))return fail(403,'operation_not_allowed');
   if(action==='invoice-list')return invoice.hqList(actor);
   if(action==='invoice-review')return invoice.review(body,actor);
   if(action==='list'){
    const d=await store.read();
-   return OK({members:Object.entries(d.members??{}).map(([id,r])=>({id,storeId:r.storeId,active:r.active,payeeVerified:r.payeeVerified,status:r.passwordHash?'enrolled':'awaiting_enrollment'})),banks:Object.entries(d.banks??{}).map(([storeId,r])=>({storeId,pending:safeBank(r.pending),approved:safeBank(r.approved)}))});
+   return OK({members:Object.entries(d.members??{}).filter(([,r])=>scopeMember(r)).map(([id,r])=>({id,storeId:r.storeId,active:r.active,payeeVerified:r.payeeVerified,status:r.passwordHash?'enrolled':'awaiting_enrollment'})),banks:readOnly?[]:Object.entries(d.banks??{}).map(([storeId,r])=>({storeId,pending:safeBank(r.pending),approved:safeBank(r.approved)}))});
   }
   if(action==='provision'){
    const id=accountId(body.id),storeId=kioskId(body.storeId),supplierReference=kioskId(body.supplierReference);
@@ -170,7 +182,7 @@ export function remoteOwnerService({enabled=false,store,readSettings,readSales,b
    const result=await store.change(d=>{
     d.members??={};if(memberOf(d,id)||Object.keys(d.members).length>=3000)return fail(409,'already_exists');
     if(!audit(d,{action:'member_provisioned',id,storeId,hq:actor.id,supplierReference}))return fail(503,'audit_capacity');
-    d.members[id]={tenantId:ownerWebTenant,storeId,active:true,hqVerified:true,payeeVerified:true,supplierReference,revision:revision(),activationHash:hash(activation),activationUntil:now()+validity};
+    d.members[id]={tenantId:ownerWebTenant,accessScope:scope,storeId,active:true,hqVerified:true,payeeVerified:true,supplierReference,revision:revision(),activationHash:hash(activation),activationUntil:now()+validity};
     return OK({activation,expiresInSeconds:validity/1000,id});
    });return result;
   }
@@ -178,7 +190,7 @@ export function remoteOwnerService({enabled=false,store,readSettings,readSales,b
    const id=accountId(body.id);if(!id)return fail(400,'invalid_member');
    const activation=action==='reset'?token():null;
    return store.change(d=>{
-    const m=memberOf(d,id);if(!m||action==='reset'&&!m.active)return fail(409,'member_not_found');
+    const m=memberOf(d,id);if(!scopeMember(m)||action==='reset'&&!m.active)return fail(409,'member_not_found');
     if(!audit(d,{action:'member_'+action,id,storeId:m.storeId,hq:actor.id})&&action!=='revoke')return fail(503,'audit_capacity');
     d.members[id]={...m,revision:revision(),...(action==='revoke'?{active:false,activationHash:null,activationUntil:null,revokedBy:actor.id,revokedAt:new Date(now()).toISOString()}:{passwordHash:null,activationHash:hash(activation),activationUntil:now()+validity})};
     for(const [k,v] of Object.entries(d.sessions??{}))if(v.id===id)delete d.sessions[k];
