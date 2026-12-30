@@ -14,7 +14,7 @@ import {createVoiceMetadataCheck,paidVoiceConfigured} from "./paid-voice-readine
 import {facePhotoGatePassed} from "../src/face-age-gate.js";
 import {faceRetakeDetails} from "../src/face-analysis-status.js";
 import {createLiveTarot} from "./tarot-live.js";
-import {tarotOpusRequested,tarotOpusPaymentReady,tarotOpusAtPayment,tarotOpusForOrder,tarotOpusModel,tarotOpusPolicy,tarotOpusMaxInput,tarotOpusMaxOutput,tarotOpusOrderReserve,createOpusTarotReport,markTarotOpusDelivered} from "./tarot-opus-production.js";
+import {tarotOpusRequested,tarotOpusPaymentReady,tarotOpusAtPayment,tarotOpusForOrder,tarotOpusModel,tarotOpusPolicy,tarotOpusMaxInput,tarotStaffMaxOutput,tarotStaffOrderReserve,tarotStaffConfigured,createOpusTarotReport,markTarotOpusDelivered} from "./tarot-opus-production.js";
 import {newTarotReceipt,projectTarotPublic,tarotLiveEdition,tarotLivePolicy,tarotReceiptLimits,tarotShareKeys,tarotStarter} from "./tarot-release.js";
 import express from "express";
 import {makeFaceTransform} from "./face-transform.js";
@@ -1223,7 +1223,7 @@ app.post("/api/admin/report-model",asyncRoute(async(q,s)=>{
  const settings=await readSettings();
  const vision=photoVisionConfig();
  const staffVoiceEnabled=customerValidation&&rehearsalBomisori.enabled;
- const modelPolicyBounds={premium:[premiumOpusOrderReserve,premiumOpusMaxInput,premiumOpusMaxOutput],couple:[coupleOpusOrderReserve,25000,8500],annual:annualOpusRequested()?[annualOpusOrderReserve,annualOpusMaxInput,annualOpusMaxOutput]:[annualSonnetOrderReserve,annualSonnetMaxInput,annualSonnetMaxOutput],tarot:[tarotOpusOrderReserve,tarotOpusMaxInput,tarotOpusMaxOutput]};
+ const modelPolicyBounds={premium:[premiumOpusOrderReserve,premiumOpusMaxInput,premiumOpusMaxOutput],couple:[coupleOpusOrderReserve,25000,8500],annual:annualOpusRequested()?[annualOpusOrderReserve,annualOpusMaxInput,annualOpusMaxOutput]:[annualSonnetOrderReserve,annualSonnetMaxInput,annualSonnetMaxOutput],tarot:[tarotStaffOrderReserve,tarotOpusMaxInput,tarotStaffMaxOutput]};
  const tariffPolicy=staffRecordingPolicy(reportPolicy(settings,"tarot","model-status-read-only",false),settings.aiBudgetByProduct?.tarot,"tarot",tarotOpusModel);
  const tariffRequested=tarotOpusRequested();
  const paidPolicyStatus=kind=>paidBillingPolicy({},paidBillingEnabled(process.env,kind)); // Configuration status only, never used for report/charge.
@@ -1232,7 +1232,7 @@ app.post("/api/admin/report-model",asyncRoute(async(q,s)=>{
   premium:{paid:premiumOpusRequested()?premiumOpusModel:"gpt-6.2-sol → 필요한 경우 Astra",configured:premiumOpusRequested()?Boolean(premiumOpusAtPayment("premium",process.env,paidPolicyStatus("premium"))):Boolean(ai),staffConfigured:premiumOpusRequested()?premiumOpusConfigured():Boolean(ai)},
   couple:{paid:coupleOpusRequested()?coupleOpusModel:reportModel(settings,"couple"),configured:coupleOpusRequested()?Boolean(coupleOpusAtPayment("couple",process.env,paidPolicyStatus("couple"))):Boolean(ai),staffConfigured:coupleOpusRequested()?coupleOpusConfigured():Boolean(ai)},
   annual:{paid:annualOpusRequested()?annualOpusModel:annualSonnetRequested()?annualSonnetModel:reportModel(settings,"annual"),configured:annualOpusRequested()?annualStatus.paidModelConfigured:annualSonnetRequested()?Boolean(annualSonnetAtPayment("annual",process.env,paidPolicyStatus("annual"))):Boolean(ai),staffConfigured:annualOpusRequested()?annualStatus.staffFiniteConfigured:annualSonnetRequested()?annualSonnetConfigured():Boolean(ai)},
-  tarot:{paid:tariffRequested?tarotOpusModel:tarotLiveEnabled?tarotStarter:reportModel(settings,"tarot"),configured:tariffRequested?Boolean(tarotLiveEnabled&&tarotOpusAtPayment("tarot",process.env,paidPolicyStatus("tarot"))):Boolean(ai),staffConfigured:tariffRequested?Boolean(tarotLiveEnabled&&tarotOpusAtPayment("tarot")&&tariffPolicy.maxOutput>=tarotOpusMaxOutput&&tariffPolicy.orderLimit>=tarotOpusOrderReserve):Boolean(ai)},
+  tarot:{paid:tariffRequested?tarotOpusModel:tarotLiveEnabled?tarotStarter:reportModel(settings,"tarot"),configured:tariffRequested?Boolean(tarotLiveEnabled&&tarotOpusAtPayment("tarot",process.env,paidPolicyStatus("tarot"))):Boolean(ai),staffConfigured:tariffRequested?Boolean(tarotLiveEnabled&&tarotStaffConfigured()&&tariffPolicy.maxOutput>=tarotStaffMaxOutput&&tariffPolicy.orderLimit>=tarotStaffOrderReserve):Boolean(ai)},
   face:{paid:faceOpusRequested()?faceOpusModel:vision?.model??null,configured:faceOpusRequested()?faceOpusConfigured():Boolean(vision&&staffFaceActive(staffFaceQa,vision)),voice:"보미 · 최대 3개 예약 단위"},
   saju:{paid:reportModel(settings,"saju"),configured:Boolean(ai)},palm:{paid:vision?.model??null,configured:Boolean(vision)}
  };

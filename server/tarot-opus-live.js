@@ -268,9 +268,9 @@ export async function createLiveTarot(ai,prepared,{withProviderSlot,reportFailur
 }
 const tarotEditorialCheck="연결은 첫 판단→세 장의 자리와 정역의 인과→작은 행동에 담긴 두 마음→두 신호와 각각의 대응→기억할 결론 하나. 그림은 visualAnchor 범위만. 그림과 해석을 구별. 없는 사건·표정 변화 금지. 질문 예시·마감·상황은 가정으로만. 주의는 오해 하나, advice는 선택의 갈림점, 각 문은 질문에 맞는 고유한 말·행동과 관찰 기준. 같은 조언 대신 새 근거로, 주체가 보이는 짧은 구어로.";
 // Separate provider contract; authoring instruction and strict output schema shared with GPT.
-export function tarotOpusRequest(prepared){
+export function tarotOpusRequest(prepared,maxOutput){
  const input=liveTarotInput(prepared),schema=obj(Object.fromEntries(all.map(k=>[k,unit(input,k)])));
- return {model:"claude-opus-5-6",max_tokens:11200,system:instructions+"\n"+tarotEditorialCheck+questionInstructions(input),messages:[{role:"user",content:JSON.stringify(input)}],output_config:{effort:"low",format:{type:"json_schema",schema}}};
+ return {model:"claude-opus-5-6",max_tokens:maxOutput,system:instructions+"\n"+tarotEditorialCheck+questionInstructions(input),messages:[{role:"user",content:JSON.stringify(input)}],output_config:{effort:"low",format:{type:"json_schema",schema}}};
 }
 export function validateTarotOpus(prepared,data){
  const input=liveTarotInput(prepared),schema=obj(Object.fromEntries(all.map(k=>[k,unit(input,k)])));

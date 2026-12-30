@@ -2,13 +2,13 @@ import {premiumOpusFundScope,premiumOpusPolicy,premiumOpusModel,premiumOpusOrder
 import {coupleOpusFundScope,coupleOpusPolicy,coupleOpusModel,coupleOpusOrderReserve} from "./couple-opus-production.js";
 import {annualSonnetModel,annualSonnetOrderReserve,annualSonnetMaxInput,annualSonnetMaxOutput} from "./annual-sonnet-production.js";
 import {annualOpusFundScope,annualOpusPolicy,annualOpusModel,annualOpusOrderReserve,annualOpusMaxInput,annualOpusMaxOutput} from "./annual-opus-production.js";
-import {tarotOpusFundScope,tarotOpusPolicy,tarotOpusModel,tarotOpusOrderReserve,tarotOpusMaxInput,tarotOpusMaxOutput} from "./tarot-opus-production.js";
+import {tarotOpusFundScope,tarotOpusPolicy,tarotOpusModel,tarotStaffOrderReserve,tarotOpusMaxInput,tarotStaffMaxOutput} from "./tarot-opus-production.js";
 import {staffScopeCheck} from "./ai-budget.js";
 const bounds={
  premium:{model:premiumOpusModel,reserve:premiumOpusOrderReserve,maxInput:premiumOpusMaxInput,maxOutput:premiumOpusMaxOutput},
  couple:{model:coupleOpusModel,reserve:coupleOpusOrderReserve,maxInput:25000,maxOutput:8500},
  annual:{model:annualSonnetModel,reserve:annualSonnetOrderReserve,maxInput:annualSonnetMaxInput,maxOutput:annualSonnetMaxOutput},
- tarot:{model:tarotOpusModel,reserve:tarotOpusOrderReserve,maxInput:tarotOpusMaxInput,maxOutput:tarotOpusMaxOutput}
+ tarot:{model:tarotOpusModel,reserve:tarotStaffOrderReserve,maxInput:tarotOpusMaxInput,maxOutput:tarotStaffMaxOutput}
 };
 export function staffRecordingBounds(kind,model){if(kind==="annual"&&model===annualOpusModel)return {model:annualOpusModel,reserve:annualOpusOrderReserve,maxInput:annualOpusMaxInput,maxOutput:annualOpusMaxOutput};const b=bounds[kind];return b?.model===model?b:null;}
 export function staffRecordingPolicyReady(policy,kind,model){const b=staffRecordingBounds(kind,model);return Boolean(b&&Number.isSafeInteger(policy?.orderLimit)&&policy.orderLimit>=b.reserve&&Number.isSafeInteger(policy.maxInput)&&policy.maxInput>=b.maxInput&&Number.isSafeInteger(policy.maxOutput)&&policy.maxOutput>=b.maxOutput&&Number.isSafeInteger(policy.attemptLimit)&&policy.attemptLimit>=1); }
