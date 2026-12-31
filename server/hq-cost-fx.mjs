@@ -2,6 +2,11 @@ const primary="https://ecos.bok.or.kr",series="731Y001",item="0000001";
 export const fxSource=Object.freeze({name:"한국은행 ECOS",url:"https://ecos.bok.or.kr/api/",series,item,scheduleKst:"20:00",cronUtc:"0 11 * * *"});
 export const publicVoiceRate=Object.freeze({provider:"ElevenLabs",model:"eleven_v4",microUsdPerCharacter:80,
  label:"공개 문자당 요금 기준 추정",source:"https://elevenlabs.io/pricing/api",checkedOn:"2026-12-19"});
+export const publicVoiceRates=Object.freeze({[publicVoiceRate.model]:publicVoiceRate,
+ eleven_v4_turbo:Object.freeze({...publicVoiceRate,model:"eleven_v4_turbo",microUsdPerCharacter:40,checkedOn:"2026-12-31"})});
+const modelVoiceRate=model=>typeof model==="string"&&Object.hasOwn(publicVoiceRates,model)?publicVoiceRates[model]:null;
+const validProviderCharacterCost=cost=>typeof cost==="number"&&Number.isFinite(cost)&&cost>=0&&cost<100000000;
+const validProviderRequestId=id=>typeof id==="string"&&/^[a-zA-Z0-9_-]{1,128}$/u.test(id);
 const isoDay=/^\d{4}-\d{2}-\d{2}$/u;
 const unit=86400000;
 const validDay=s=>typeof s==="string"&&isoDay.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
@@ -94,11 +99,12 @@ export function estimateBomiVoice(scenes,rate){
  for(const s of scenes){
    if(!s||typeof s.scene!=="string"||! /^[a-f0-9]{64}$/u.test(s.scene)){unknown++;continue;}
    if(seen.has(s.scene))continue;
-   const complete=s.status==="provider_audio"&&s.provider===publicVoiceRate.provider&&s.model===publicVoiceRate.model&&
+   const modelRate=modelVoiceRate(s.model);
+   const complete=s.status==="provider_audio"&&s.provider===publicVoiceRate.provider&&modelRate&&
      Number.isSafeInteger(s.characters)&&s.characters>=1&&s.characters<=700;
    if(!complete){unknown++;continue;}
    seen.add(s.scene);characters+=s.characters;
-   estimated+=s.characters*(Number.isSafeInteger(s.unitMicroUsd)&&s.unitMicroUsd>0&&s.unitMicroUsd<=10000?s.unitMicroUsd:publicVoiceRate.microUsdPerCharacter);
+   estimated+=s.characters*(Number.isSafeInteger(s.unitMicroUsd)&&s.unitMicroUsd>0&&s.unitMicroUsd<=10000?s.unitMicroUsd:modelRate.microUsdPerCharacter);
  }
  const microUsd=characters?estimated:null;
  return {characters,microUsd,knownKrw:currencyCost(microUsd,rate),unknown,providerBilledKrw:null,rateBasis:publicVoiceRate.label};
@@ -126,10 +132,13 @@ export function fxSelection(cache,settings,{enabled,now}={}) {
    manualKrwPerUsd:settings?.exchangeRate,mode:validRate(settings?.exchangeRate)?"manual":"auto",now});
 }
 export function recordProviderVoice(row,voice) {
- if(!row||voice?.provider!=="ElevenLabs"||voice.model!=="eleven_v4"||
+ const modelRate=modelVoiceRate(voice?.model);
+ if(!row||voice?.provider!=="ElevenLabs"||!modelRate||
   !/^[a-f0-9]{64}$/u.test(voice.scene??"")||!Number.isSafeInteger(voice.characters)||voice.characters<1||voice.characters>700)return false;
  const scenes=row.bomiVoiceScenes??=[];
  if(scenes.length>=24||scenes.some(x=>x.scene===voice.scene))return false;
- scenes.push({scene:voice.scene,characters:voice.characters,provider:voice.provider,model:voice.model,status:"provider_audio",unitMicroUsd:publicVoiceRate.microUsdPerCharacter});
+ scenes.push({scene:voice.scene,characters:voice.characters,provider:voice.provider,model:voice.model,status:"provider_audio",unitMicroUsd:modelRate.microUsdPerCharacter,
+  ...(validProviderCharacterCost(voice.providerCharacterCost)?{providerCharacterCost:voice.providerCharacterCost}:{}),
+  ...(validProviderRequestId(voice.providerRequestId)?{providerRequestId:voice.providerRequestId}:{})});
  return true;
 }

@@ -1629,7 +1629,7 @@ app.post("/api/report",(q,s,next)=>{
     // Staff recording must preflight the complete voice plan before any TTS; paid streaming unchanged.
      if(staffModelValidation||!stream||s.destroyed||!sections.length)return;
     if(!s.headersSent)s.set({"Content-Type":"application/x-ndjson","X-Accel-Buffering":"no"});
-    const chapter={...context,...(!rehearsal&&kind==="premium"?{viewToken}:{}),partial:true,readyAreas,report:partialReport??{mode:"ai",sections}};
+    const chapter={...context,...(scopedLocale?{foreignQaLocale:scopedLocale}:{}),...(!rehearsal&&kind==="premium"?{viewToken}:{}),partial:true,readyAreas,report:partialReport??{mode:"ai",sections}};
     if(["annual","premium"].includes(kind)&&(rehearsal||!dev)){
       for(const [key,entry] of annualVoiceDrafts)if(entry.expiresAt<=Date.now())annualVoiceDrafts.delete(key);
       if(!annualVoiceDrafts.has(id)&&annualVoiceDrafts.size>=40)annualVoiceDrafts.delete(annualVoiceDrafts.keys().next().value);

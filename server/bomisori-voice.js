@@ -7,7 +7,14 @@ import {faceAdvisors} from "../src/face-advisors.js";
 import {vettedJourneyScene} from "../src/journey-continuity.js";
 import {bomisoriScriptPages,bomisoriSceneCharacterLimit} from "../src/bomisori-script-pages.js";
 
-const model="eleven_v4";
+// Explicit opt-in only; unset, invalid or eleven_v4 retains the original dialogue endpoint.
+const legacyModel="eleven_v4",turboModel="eleven_v4_turbo";
+const configuredBomisoriModel=env=>env.FORTUNE_BOMISORI_MODEL===turboModel?turboModel:legacyModel;
+const providerEvidence=headers=>{
+  const raw=headers.get("character-cost"),id=headers.get("request-id");
+  const cost=typeof raw==="string"&&/^\d{1,8}(?:\.\d{1,6})?$/u.test(raw)?Number(raw):null;
+  return {...(cost!==null?{providerCharacterCost:cost}:{}),...(typeof id==="string"&&/^[a-zA-Z0-9_-]{1,128}$/u.test(id)?{providerRequestId:id}:{})};
+};
 const voiceId=faceAdvisors.female.voiceId; // Bomisori - Warm and Clear, winning audition.
 const timingProducts=new Set(["annual","premium","couple","tarot"]);
 const supported=new Set(["tarot","annual","premium","saju","couple"]);
@@ -156,20 +163,44 @@ async function readBounded(response){
   }finally{await reader.cancel().catch(()=>{});}
   try{return JSON.parse(Buffer.concat(parts).toString("utf8"));}catch{throw err("bomisori_invalid_audio",502);}
 }
-export async function synthesizeBomisori({key,text,fetcher=globalThis.fetch,includeAlignment=false}){
-  const response=await fetcher("https://api.elevenlabs.io/v1/text-to-dialogue/with-timestamps?output_format=mp3_22050_32",{
+// A magic prefix alone is not playable MPEG audio. Check Turbo's MP3 framing
+// locally; this is a format sanity check, not a substitute for actual decoding.
+function plausibleTurboMp3(bytes){
+  let start=0;
+  if(bytes.subarray(0,3).toString()==="ID3"){
+    if(bytes.length<10||![2,3,4].includes(bytes[3])||bytes[4]===255||bytes.subarray(6,10).some(x=>(x&128)!==0))return false;
+    start=10+((bytes[6]<<21)|(bytes[7]<<14)|(bytes[8]<<7)|bytes[9])+(bytes[3]===4&&(bytes[5]&16)?10:0);
+  }
+  const frameLength=at=>{
+    if(at+4>bytes.length||bytes[at]!==255||(bytes[at+1]&224)!==224)return 0;
+    const version=(bytes[at+1]>>3)&3,layer=(bytes[at+1]>>1)&3,rateIndex=(bytes[at+2]>>4)&15,sampleIndex=(bytes[at+2]>>2)&3;
+    if(version===1||layer!==1||rateIndex===0||rateIndex===15||sampleIndex===3)return 0;
+    const rates=version===3?[0,32,40,48,56,64,80,96,112,128,160,192,224,256,320]:[0,8,16,24,32,40,48,56,64,80,96,112,128,144,160];
+    const sample=[44100,48000,32000][sampleIndex]/(version===3?1:version===2?2:4);
+    return Math.floor((version===3?144000:72000)*rates[rateIndex]/sample)+((bytes[at+2]>>1)&1);
+  };
+  const first=frameLength(start),second=first?frameLength(start+first):0;
+  return first>4&&second>4&&start+first+second<=bytes.length;
+}
+export async function synthesizeBomisori({key,text,fetcher=globalThis.fetch,includeAlignment=false,includeProviderEvidence=false,model=legacyModel}){
+  if(model!==legacyModel&&model!==turboModel)throw err("bomisori_unknown_model",500);
+  const turbo=model===turboModel;
+  const path=turbo?"/v1/text-to-speech/"+encodeURIComponent(voiceId)+"/with-timestamps":"/v1/text-to-dialogue/with-timestamps";
+  const response=await fetcher("https://api.elevenlabs.io"+path+"?output_format=mp3_22050_32",{
     method:"POST",redirect:"error",signal:AbortSignal.timeout(28000),
     headers:{"xi-api-key":key,"Content-Type":"application/json",accept:"application/json"},
-    body:JSON.stringify({model_id:model,language_code:"ko",inputs:[{text,voice_id:voiceId}]})
+    body:JSON.stringify(turbo?{model_id:model,language_code:"ko",text}:{model_id:model,language_code:"ko",inputs:[{text,voice_id:voiceId}]})
   });
   const value=await readBounded(response);
   const encoded=value.audio_base64;
   if(typeof encoded!=="string"||! /^[A-Za-z0-9+/]+={0,2}$/u.test(encoded)||
-    (value.voice_segments??[]).some(item=>item?.voice_id!==voiceId))throw err("bomisori_invalid_audio",502);
+    (value.voice_id!=null&&value.voice_id!==voiceId)||
+    (value.voice_segments!=null&&(!Array.isArray(value.voice_segments)||value.voice_segments.some(item=>item?.voice_id!==voiceId))))throw err("bomisori_invalid_audio",502);
   const bytes=Buffer.from(encoded,"base64");
   if(bytes.length<512||bytes.length>maxAudio||!(bytes.subarray(0,3).toString()==="ID3"||
-    bytes[0]===255&&(bytes[1]&224)===224))throw err("bomisori_invalid_audio",502);
-  return includeAlignment?{bytes,timing:verifiedBomisoriAlignment(value.alignment,text)}:bytes;
+    bytes[0]===255&&(bytes[1]&224)===224)||turbo&&!plausibleTurboMp3(bytes))throw err("bomisori_invalid_audio",502);
+  const timing=includeAlignment?verifiedBomisoriAlignment(value.alignment,text):null;
+  return includeProviderEvidence?{bytes,timing,providerEvidence:providerEvidence(response.headers)}:includeAlignment?{bytes,timing}:bytes;
 }
 export function createBomisoriVoice({scope,env=process.env,transaction,synthesize=synthesizeBomisori,fallbackVoice,onProviderAudio}){
   if(scope!=="rehearsal"&&scope!=="production")throw Error("unknown-voice-scope");
@@ -177,6 +208,8 @@ export function createBomisoriVoice({scope,env=process.env,transaction,synthesiz
   const enabled=Boolean((key||typeof fallbackVoice==="function")&&typeof transaction==="function"&&
     (scope==="rehearsal"?env.FORTUNE_BOMISORI_REHEARSAL_VOICE!=="0":env.FORTUNE_BOMISORI_PAID_VOICE==="1"));
   const cache=new Map(),pending=new Map();
+  const requestedModel=configuredBomisoriModel(env);
+  let turboUnavailable=false;
   async function get(orderId,result,hash,expiresAt,{commercialPaid=false,withTiming=false}={}){
     const strictStaff=scope==="rehearsal"&&result?.staffVoicePaging===true;
     if(!enabled||(result?.type==="tarot"||strictStaff)&&!key)throw err("bomisori_disabled",503);
@@ -197,14 +230,32 @@ export function createBomisoriVoice({scope,env=process.env,transaction,synthesiz
     const job=(async()=>{
       const outcome=await transaction(ledger=>reserveBomisori(ledger,{scope,orderId,hash,characters:count(text),product:result.type,commercialPaid:scope==="production"&&commercialPaid===true,premiumQrNudge:result.type==="premium"&&text===PREMIUM_QR_SPOKEN,staffPaths:routes}));
       if(outcome!=="ok")throw err("bomisori_"+outcome,outcome==="already_requested"?409:429);
-      let bytes,timing=null,providerAudio=false;
-      if(key){try{const generated=await synthesize({key,text,includeAlignment:timingProducts.has(result.type)});bytes=Buffer.isBuffer(generated)?generated:generated?.bytes;timing=Buffer.isBuffer(generated)?null:generated?.timing??null;providerAudio=Boolean(bytes);}catch(error){if(result?.type==="tarot"||strictStaff||!fallbackVoice)throw error;}}
+      let bytes,timing=null,providerAudio=false,evidence={};
+      // Explicit foreign-QA results retain the prior provider path; Korean Turbo must not inherit foreign authorization.
+      const model=turboUnavailable||result.foreignQaLocale!=null?legacyModel:requestedModel;
+      if(key){try{
+        const generated=await synthesize({key,text,model,includeAlignment:timingProducts.has(result.type),includeProviderEvidence:true});
+        bytes=Buffer.isBuffer(generated)?generated:generated?.bytes;
+        timing=Buffer.isBuffer(generated)?null:generated?.timing??null;
+        evidence=Buffer.isBuffer(generated)?{}:generated?.providerEvidence??{};
+        providerAudio=Boolean(bytes);
+      }catch(error){
+        // Never make a second paid provider request for a reserved scene. A timeout/error
+        // can still have incurred provider cost. For a later, different reservation only,
+        // restore the prior same-speaker endpoint on explicit permission/unsupported errors or
+        // invalid audio response; other auth/rate-limit/transient errors retain existing behavior.
+        if(model===turboModel&&["bomisori_provider_400","bomisori_provider_403","bomisori_provider_404","bomisori_provider_422","bomisori_invalid_audio"].includes(error?.code)){
+          turboUnavailable=true;
+          console.warn("[VOICE] Turbo unavailable; future new scenes use the prior v4 endpoint");
+        }
+        if(result?.type==="tarot"||strictStaff||!fallbackVoice)throw error;
+      }}
       if(!bytes&&!strictStaff&&fallbackVoice)bytes=await fallbackVoice(text);
       if(!bytes||bytes.length<512||bytes.length>maxAudio)throw err("bomisori_invalid_audio",502);
       while(cache.size>=entriesLimit)cache.delete(cache.keys().next().value);
       cache.set(entryId,{bytes,timing,expiresAt:Math.min(expiresAt,Date.now()+15*60000)});
       if(providerAudio&&typeof onProviderAudio==="function")void Promise.resolve()
-        .then(()=>onProviderAudio(orderId,{scene:hash,characters:count(text),provider:"ElevenLabs",model}))
+        .then(()=>onProviderAudio(orderId,{...evidence,scene:hash,characters:count(text),provider:"ElevenLabs",model}))
         .catch(()=>console.error("[VOICE COST] audit unavailable"));
       return {bytes,timing};
     })();
