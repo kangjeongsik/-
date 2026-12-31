@@ -48,9 +48,11 @@ export function AttractScreen({greetingRef,source,touchBank,warming=false,holdin
   useEffect(()=>{
     if(!warming||holding)return;
     setReady(null);
-    const timer=window.setTimeout(()=>setReady({ok:false}),12000);
-    if(!posterReady||work)return ()=>window.clearTimeout(timer);
-    window.clearTimeout(timer);
+    if(!posterReady||work){
+      // Poster/raster warm-up is decoration, not a service availability gate.
+      const timer=window.setTimeout(()=>{setPosterReady(true);setStep(warmGroups.length);},2500);
+      return ()=>window.clearTimeout(timer);
+    }
     const menu=currentMenu();
     const touch=touchBank?.touchPlayer();
     if(attempt){
@@ -58,7 +60,7 @@ export function AttractScreen({greetingRef,source,touchBank,warming=false,holdin
       for(const img of menu?.querySelectorAll(".fortune-orbit-object img")||[])if(!img.naturalWidth)img.src=img.src;
       primeLobby(menu);
     }
-    return awaitLobbyStart(menu,()=>greetingRef?.current,source,touch,ok=>setReady({ok,source,touchBank}));
+    return awaitLobbyStart(menu,()=>greetingRef?.current,source,touch,(ok,degraded)=>setReady({ok,degraded,source,touchBank}));
   },[warming,holding,posterReady,work,source,touchBank,attempt]);
   function activate(event){
     if(holding||accepted.current)return;
@@ -69,7 +71,7 @@ export function AttractScreen({greetingRef,source,touchBank,warming=false,holdin
       return;
     }
     if(preparing)return;
-    if(!checkLobbyStart(currentMenu(),greetingRef?.current,source,touchBank?.touchPlayer(),document)){
+    if(!checkLobbyStart(currentMenu(),greetingRef?.current,source,touchBank?.touchPlayer(),document,ready?.degraded===true)){
       setReady(null);retry(n=>n+1);return;
     }
     accepted.current=true;
@@ -144,7 +146,7 @@ export function HomeScreen({priming=false,entering=false,greeting,onReady,produc
     if(staged.current)primeLobby(menu.current);
   },[priming,covers]);
   React.useLayoutEffect(()=>{
-    if(entering)return waitForOrbit(menu.current,()=>stageLobby(menu.current,greeting,ok=>release.current(ok)));
+    if(entering)return waitForOrbit(menu.current,()=>stageLobby(menu.current,greeting&&!greeting.error&&greeting.readyState>=3?greeting:null,ok=>release.current(ok)));
   },[entering,greeting,covers]);
   function confirm(entry){if(covered||committed.current||entry.disabled)return;committed.current=true;setLocked(true);choose(entry.product,effects);}
   const annualRecovery=recoverable?.kind==="annual";
