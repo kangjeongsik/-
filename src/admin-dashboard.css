@@ -36,3 +36,4 @@
 .admin-dashboard button:not(.primary),.admin-shell .admin-top button{font:inherit;font-weight:650;border-radius:9px;padding:10px 15px;border:1px solid #a685c577;background:#32214a;color:#fff}
 .admin-dashboard .admin-test-status>button,.admin-dashboard .dangerRow button{background:#422330;border-color:#d68e9c;color:#ffe5e8}
 .admin-dashboard .admin-card p,.admin-dashboard .admin-card label,.admin-dashboard .admin-card li,.admin-dashboard details>summary{font-size:clamp(15px,1.7vw,18px)}
+.admin-dashboard .admin-test-notice{margin:0;padding:12px 16px;border:1px solid #a685c577;border-radius:10px;background:#21182f;color:#f2e8ff}

@@ -60,6 +60,7 @@ import "./kiosk-transaction.css";
 import "./kiosk-legibility-43.css";
 import "./kiosk-navigation-layout.css";
 import "./admin-dashboard.css";
+import {createPortal} from "react-dom";
 import {Checkout, CheckoutBirth} from "./kiosk-checkout";
 import { FortuneStory } from "./fortune-story";
 import { nextStoryIndex } from "./fortune-stories";
@@ -1468,7 +1469,7 @@ return <div className={mobileView?"app mobileResultView":"app fortune-kiosk"}>
 function NavButtons({onBack,onHome}){return <div className="navButtons">{onBack&&<button type="button" onClick={onBack}>← 뒤로가기</button>}{onHome&&<button type="button" onClick={onHome}>⌂ 처음으로</button>}</div>}
 
 
-function Admin({cardChargingBlocked=false,onRehearsalSession,stats,pin,settings,setSettings,close}){const[draft,setDraft]=useState(JSON.parse(JSON.stringify(settings)));const [original,setOriginal]=useState(JSON.parse(JSON.stringify(settings)));const [faceStatus,setFaceStatus]=useState(null);const [modelStatus,setModelStatus]=useState(null);useEffect(()=>{fetch(API+"/api/admin/report-model",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})}).then(r=>r.ok?r.json():null).then(setModelStatus).catch(()=>{});},[pin]);async function saveSettings(){let r=await fetch(API+"/api/admin/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin,settings:changedAdminSettings(original,draft),expectedSettings:Object.fromEntries(Object.keys(changedAdminSettings(original,draft)).map(key=>[key,original[key]??null]))})});let j=await r.json();if(j.ok){setOriginal(JSON.parse(JSON.stringify(draft)));readKioskSettings(API).then(setSettings).catch(()=>{});alert("설정을 저장했습니다.")}else alert(j.error??"설정 저장 실패")}async function clear(kind){if(!confirm(kind==="sales"?"매출 데이터를 삭제할까요?":"저장된 결과를 삭제할까요?"))return;await fetch(API+`/api/admin/clear-${kind}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})});alert("처리했습니다.")}async function backup(){let r=await fetch(API+"/api/admin/export",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})});let j=await r.json();let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(j,null,2)],{type:"application/json"}));a.download=`kiosk-backup-${new Date().toISOString().slice(0,10)}.json`;a.click()}async function restoreFile(e){const f=e.target.files?.[0];if(!f)return;try{const backup=JSON.parse(await f.text());if(!confirm("백업 데이터를 복원할까요? 현재 데이터가 변경됩니다."))return;let r=await fetch(API+"/api/admin/restore",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin,backup})});if(r.ok)alert("복원했습니다. 키오스크를 다시 열어주세요.");else alert("복원 실패")}catch{alert("올바른 JSON 백업 파일이 아닙니다.")}}async function changePin(){const np=prompt("새 PIN을 숫자 4~8자리로 입력하세요.");if(!np)return;let r=await fetch(API+"/api/admin/change-pin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin,newPin:np})});let j=await r.json();alert(j.ok?"PIN을 변경했습니다. 다음 로그인부터 새 PIN을 사용하세요.":j.error||"변경 실패")}async function cleanup(){let r=await fetch(API+"/api/admin/cleanup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})});let j=await r.json();alert(`${j.deleted||0}개의 오래된 결과를 삭제했습니다.`)}
+function Admin({cardChargingBlocked=false,onRehearsalSession,stats,pin,settings,setSettings,close}){const[draft,setDraft]=useState(JSON.parse(JSON.stringify(settings)));const [original,setOriginal]=useState(JSON.parse(JSON.stringify(settings)));const [faceStatus,setFaceStatus]=useState(null);const [modelStatus,setModelStatus]=useState(null);const [testSlot,setTestSlot]=useState(null);useEffect(()=>{fetch(API+"/api/admin/report-model",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})}).then(r=>r.ok?r.json():null).then(setModelStatus).catch(()=>{});},[pin]);async function saveSettings(){let r=await fetch(API+"/api/admin/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin,settings:changedAdminSettings(original,draft),expectedSettings:Object.fromEntries(Object.keys(changedAdminSettings(original,draft)).map(key=>[key,original[key]??null]))})});let j=await r.json();if(j.ok){setOriginal(JSON.parse(JSON.stringify(draft)));readKioskSettings(API).then(setSettings).catch(()=>{});alert("설정을 저장했습니다.")}else alert(j.error??"설정 저장 실패")}async function clear(kind){if(!confirm(kind==="sales"?"매출 데이터를 삭제할까요?":"저장된 결과를 삭제할까요?"))return;await fetch(API+`/api/admin/clear-${kind}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})});alert("처리했습니다.")}async function backup(){let r=await fetch(API+"/api/admin/export",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})});let j=await r.json();let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(j,null,2)],{type:"application/json"}));a.download=`kiosk-backup-${new Date().toISOString().slice(0,10)}.json`;a.click()}async function restoreFile(e){const f=e.target.files?.[0];if(!f)return;try{const backup=JSON.parse(await f.text());if(!confirm("백업 데이터를 복원할까요? 현재 데이터가 변경됩니다."))return;let r=await fetch(API+"/api/admin/restore",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin,backup})});if(r.ok)alert("복원했습니다. 키오스크를 다시 열어주세요.");else alert("복원 실패")}catch{alert("올바른 JSON 백업 파일이 아닙니다.")}}async function changePin(){const np=prompt("새 PIN을 숫자 4~8자리로 입력하세요.");if(!np)return;let r=await fetch(API+"/api/admin/change-pin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin,newPin:np})});let j=await r.json();alert(j.ok?"PIN을 변경했습니다. 다음 로그인부터 새 PIN을 사용하세요.":j.error||"변경 실패")}async function cleanup(){let r=await fetch(API+"/api/admin/cleanup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin})});let j=await r.json();alert(`${j.deleted||0}개의 오래된 결과를 삭제했습니다.`)}
 return <div className="app admin-shell">
 <header className="admin-top"><div><b>관리자센터</b><small>{VERSION}</small></div><button type="button" onClick={close}>관리 종료 · 키오스크</button></header>
 <main className="box admin admin-dashboard">
@@ -1479,7 +1480,7 @@ return <div className="app admin-shell">
     <details className="admin-fold"><summary>상품별 매출 내역</summary>{Object.entries(stats.totals??{}).map(([key,total])=><p key={key}>{key} · {total.count}건 · {total.amount.toLocaleString("ko-KR")}원</p>)}</details>
     <details className="admin-fold"><summary>최근 결제 ({stats.recent.length}건)</summary>{stats.recent.map(x=><div className="sale" key={x.orderId}><span>{new Date(x.createdAt).toLocaleString("ko-KR")}</span><b>{serviceDesign[x.productKey]?.name||x.product} · {x.reportReady?"결과 완료":x.lastReportFailure?"분석 오류":"결과 대기"}</b><small>{x.orderId}</small><strong>{x.amount.toLocaleString()}원</strong></div>)}</details>
   </section>
-  {cardChargingBlocked&&<AdminLiveAnalysis onFaceStatus={setFaceStatus} pin={pin} onSession={onRehearsalSession}/>}
+  {cardChargingBlocked&&<AdminLiveAnalysis onFaceStatus={setFaceStatus} pin={pin} onSession={onRehearsalSession} idleTarget={testSlot}/>}
   <section className="admin-card" aria-label="상품 판매 관리"><CatalogAdmin compact api={API} pin={pin} onSaved={setSettings}/></section>
   <section className="admin-card" aria-label="매장 및 재생 설정">
     <h2>매장 및 재생 설정</h2><label>매장명<input value={draft.storeName} onChange={e=>setDraft({...draft,storeName:e.target.value})}/></label><label>결제 전 대기 화면 복귀(초)<input type="number" min="1" value={draft.idleSeconds} onChange={e=>setDraft({...draft,idleSeconds:Number(e.target.value)})}/></label><label>결과 보관기간(일)<input type="number" min="1" value={draft.resultRetentionDays||30} onChange={e=>setDraft({...draft,resultRetentionDays:Number(e.target.value)})}/></label><p>상품 가격·판매 상태는 위 상품 판매와 매장 설정에서만 변경하세요.</p>
@@ -1492,15 +1493,15 @@ return <div className="app admin-shell">
     <details className="admin-fold"><summary>백업 · 보관 · 관리자 PIN</summary><button className="secondary" onClick={backup}>⬇ 설정·매출 백업 JSON 다운로드</button><label className="restore">⬆ 백업 JSON 복원<input type="file" accept=".json,application/json" onChange={restoreFile}/></label><button className="secondary" onClick={cleanup}>🧹 보관기간 지난 결과 지금 정리</button><button className="secondary" onClick={changePin}>🔐 관리자 PIN 변경</button></details>
     <details className="admin-fold admin-danger"><summary>데이터 삭제 (주의)</summary><p>삭제 시 데이터가 변경됩니다. 필요한 경우에만 진행하세요.</p><div className="dangerRow"><button onClick={()=>clear("results")}>결과 데이터 삭제</button><button onClick={()=>clear("sales")}>매출 데이터 삭제</button></div></details>
   </section>
-  <details className="admin-card admin-fold admin-development"><summary>고급 설정 · 개발/검수 전용</summary><p>일반 운영에 필요할 때만 열어주세요. 기존 승인 정책과 서버 적용 값이 우선합니다.</p>
+  <details className="admin-card admin-fold admin-development"><summary>고급 설정 · 개발/검수 전용</summary><p>일반 운영에 필요할 때만 열어주세요. 기존 승인 정책과 서버 적용 값이 우선합니다.</p><div className="admin-idle-test-slot" ref={setTestSlot}/>
     {cardChargingBlocked?<p>카드 결제 차단 · 무료결제 검증 모드. 상품별 실제 모델과 녹화 준비 상태를 아래에서 확인하세요.</p>:<><label>결제 공급자<select value={draft.paymentProvider} onChange={e=>setDraft({...draft,paymentProvider:e.target.value})}><option value="mock">테스트(Mock)</option><option value="toss">토스페이먼츠 연결 예정</option><option value="nice">NICE 연결 예정</option><option value="kcp">KCP 연결 예정</option></select></label><p>결제 연결 상태 · {modelStatus?.paymentStatus==="mock"?"모의 승인 전용":modelStatus?.paymentStatus==="preview"?"무료 미리보기":modelStatus?"실단말 미연결":"확인 중"}</p></>}<ConsultantSettings settings={draft} setSettings={setDraft}/><ReportModelSettings settings={draft} setSettings={setDraft} status={modelStatus} faceStatus={faceStatus} products={products}/><FaceFinaleSettings api={API} pin={pin} value={settings.faceFinaleMode} onSaved={async()=>setSettings(await readKioskSettings(API))}/><fieldset><legend>소망의 인장 · 판매 준비 중</legend><label>예정가 (원)<input type="number" min="0" max="1000000" step="1" value={draft.wishSealPrice??0} onChange={e=>setDraft({...draft,wishSealPrice:Number(e.target.value)})}/></label>{import.meta.env.DEV&&<a href="/preview/wish-seal">소망의 인장 시안 보기</a>}</fieldset>{CUSTOMER_VALIDATION&&<OperatorBenchmark/>}
     <button className="primary" onClick={saveSettings}>고급 설정 저장</button>
   </details>
 </main></div>}
-function AdminLiveAnalysis({pin,onSession,onFaceStatus}){
+function AdminLiveAnalysis({pin,onSession,onFaceStatus,idleTarget}){
  const reading=useRef(null);
  const [check,setCheck]=useState("idle");
- const [session,setSession]=useState(null);
+ const [session,setSession]=useState(null); const [sessionLoad,setSessionLoad]=useState("loading");
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState("");
  const [seconds,setSeconds]=useState(0);
@@ -1519,7 +1520,7 @@ function AdminLiveAnalysis({pin,onSession,onFaceStatus}){
    const controller=new AbortController();
    let active=true;
    fetch(API+"/api/rehearsal/session",{cache:"no-store",signal:controller.signal})
-     .then(r=>r.ok?r.json():null).then(data=>{if(active&&data&&!requested.current)apply(data);}).catch(()=>{});
+     .then(r=>r.ok?r.json():null).then(data=>{if(active&&!requested.current){if(data){apply(data);setSessionLoad("ready");}else setSessionLoad("unknown");}}).catch(()=>{if(active&&!requested.current)setSessionLoad("unknown");});
    const tick=setInterval(()=>setSeconds(Math.max(0,Math.ceil((expiry.current-Date.now())/1000))),1000);
    return()=>{active=false;clearInterval(tick);controller.abort();cancelRead();request.current?.abort();request.current=null;};
  },[]);
@@ -1647,12 +1648,12 @@ function AdminLiveAnalysis({pin,onSession,onFaceStatus}){
    await refreshRecording();
  }
  const display=[Math.floor(seconds/60),seconds%60].map(value=>String(value).padStart(2,"0")).join(":");
- return <section className="admin-card admin-test-status" aria-label="직원 시험 상태">
-   <h2>직원 시험 상태</h2>
+ const quiet=Boolean(session&&!active&&(!session.enabled||session.customerFacePreview)); const panel=<section className={quiet?"admin-test-idle":"admin-card admin-test-status"} aria-label="직원 시험 상태">
+   {!quiet&&<h2>직원 시험 상태</h2>}
 
-   <p><span role="status">{active?"시험 진행 중":!session?"시험 상태 확인 중":session.customerFacePreview?"고객 미리보기 모드 · 실제 AI 시험 꺼짐":"테스트 꺼짐"}</span>{active&&<span> · 남은 시간 {display}</span>}</p>
+   {!quiet&&<p><span role="status">{active?"시험 진행 중":!session?(sessionLoad==="unknown"?"시험 상태 확인 필요":"시험 상태 확인 중"):"시험 시간이 종료됨 · 상태 확인 필요"}</span>{active&&<span> · 남은 시간 {display}</span>}</p>}
    {active&&!session?.operatorRecordingEnabled&&session?.staffFaceScoped&&session?.faceReady===false&&<p>현재 관상 분석은 준비되지 않았습니다.</p>}
-   {active&&<button type="button" disabled={busy} onClick={()=>change(false)}>테스트 종료</button>}<details className="admin-fold admin-development"><summary>개발/검수 전용 시험 설정</summary><p>관리자 테스트 전용 · 카드 결제 없음 · 시작 후 30분</p><button type="button" disabled={busy||active} onClick={()=>change(true)}>실제 AI 분석 시작</button>
+   {active&&<button type="button" disabled={busy} onClick={()=>change(false)}>테스트 종료</button>}<details className="admin-fold admin-development"><summary>{quiet?(session.customerFacePreview?"직원 시험 · 고객 미리보기":"직원 시험 · 테스트 꺼짐"):"개발/검수 전용 시험 설정"}</summary><p>관리자 테스트 전용 · 카드 결제 없음 · 시작 후 30분</p><button type="button" disabled={busy||active} onClick={()=>change(true)}>실제 AI 분석 시작</button>
    {!active&&session?.staffFaceScoped&&!session.customerFacePreview&&Date.now()>=Date.parse("2026-12-29T21:45:54+09:00")&&Date.now()<Date.parse("2026-12-30T00:00:00+09:00")&&<button type="button" disabled={busy} onClick={()=>change(true,true)}>이번 기기 야간 시험 1회 시작 · 최대 12시간 · 사진 제외 · 16종 조합 · 총 3만원 이내</button>}
    {active&&session?.nightActive&&<button type="button" disabled={busy} onClick={armRecheck}>필요한 재검수 1회 허용 · 같은 조합당 1회</button>}
 
@@ -1660,8 +1661,8 @@ function AdminLiveAnalysis({pin,onSession,onFaceStatus}){
     <div><pre style={{whiteSpace:"pre-wrap"}}>{JSON.stringify(trialView.detail,null,2)}</pre><button type="button" onClick={()=>setTrialView(null)}>닫고 삭제</button></div>:
     <button type="button" disabled={busy} onClick={readTrial}>가상 신년 실패 진단 한 번 보기 · 60초 후 닫힘</button>)}
    {active&&session?.operatorRecordingEnabled&&<fieldset><legend>관상 녹화 1건 허용</legend><p>추정 최대 3,200원 (분석·음성 2,200원, 선택 사진 변환 1,000원). 카드 결제는 없으며 준비 버튼만으로 외부 API를 호출하지 않습니다.</p><p role="status">{faceStatus}</p><button type="button" disabled={busy} onClick={refreshRecording}>관상 상태 다시 확인</button>{recording?<><p>추가 녹화는 종료 후 새로 준비해야 합니다. 키오스크에서 별도 사진 동의가 필요합니다.</p><button type="button" disabled={busy} onClick={()=>changeRecording("close")}>이번 관상 녹화 종료</button></>:check!=="idle"?null:<button type="button" disabled={busy} onClick={()=>changeRecording("prepare")}>관상 녹화 1건 준비</button>}</fieldset>}
-   </details>{message&&<p role="status">{message}</p>}
- </section>;
+   </details>{message&&(!quiet||!idleTarget)&&<p role="status">{message}</p>}
+ </section>; return quiet&&idleTarget?<>{createPortal(panel,idleTarget)}{message&&<p className="admin-test-notice" role="status">{message}</p>}</>:panel;
 }
 
 function PremiumLiveUsage(){
