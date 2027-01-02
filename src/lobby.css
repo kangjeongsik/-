@@ -359,3 +359,45 @@
   .lobby-attract .lobby-start { box-sizing:border-box; justify-content:flex-start; padding:61dvh 16px 0; }
   .lobby-attract .lobby-start > span { font-size:clamp(31px,3vh,37px); }
 }
+
+/* Product browsing only: stable identity/price, navigation outside the art. */
+.fortune-orbit-lobby .fortune-book-navigation{display:flex;align-items:center;justify-content:center;gap:clamp(14px,3vw,42px);margin:4px auto 8px}
+.fortune-orbit-lobby .fortune-book-navigation .fortune-orbit-arrow{position:static;inset:auto;flex:none;min-width:44px;min-height:44px}
+.fortune-orbit-lobby .fortune-book-navigation .prev{order:0}
+.fortune-orbit-lobby .fortune-book-navigation .fortune-orbit-count{order:1}
+.fortune-orbit-lobby .fortune-book-navigation .next{order:2}
+.fortune-orbit-lobby .fortune-book-actions{grid-template-columns:minmax(0,1fr) auto;min-height:116px;box-sizing:border-box}
+.fortune-book-information{min-width:0}
+.fortune-orbit-lobby .fortune-book-title{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 12px;min-width:0}
+.fortune-orbit-lobby .fortune-book-title strong{word-break:keep-all;overflow-wrap:normal}
+.fortune-orbit-lobby .fortune-book-price{display:inline-block;white-space:nowrap;font-weight:700;color:#fff0cc}
+.fortune-orbit-lobby .fortune-book-description{word-break:keep-all;overflow-wrap:normal;text-wrap:pretty}
+.fortune-orbit-lobby .fortune-sale-badge{display:inline-block;max-width:100%;margin-top:5px;padding:3px 10px;border:1px solid #b68b54;border-radius:7px;background:#302317;color:#ffe0a8;font-weight:650}
+.fortune-orbit-lobby .fortune-book-actions .fortune-orbit-confirm:disabled{background:#30243c;color:#d2c8d8;border:1px solid #81708c;opacity:1;cursor:default}
+.fortune-orbit-lobby .fortune-book-actions .fortune-orbit-confirm{min-width:145px;word-break:keep-all;overflow-wrap:normal;text-wrap:balance}
+@media(max-width:650px){
+ .fortune-orbit-lobby .fortune-book-actions{grid-template-columns:minmax(0,1fr);min-height:136px}
+ .fortune-orbit-lobby .fortune-orbit-viewport{--stage-h:clamp(200px,36vh,338px)}
+ .fortune-orbit-lobby .fortune-book-navigation{margin:2px auto 5px}
+}
+@media(orientation:portrait) and (min-width:720px) and (min-height:1200px){
+ .lobby-attract .lobby-start small{font-size:clamp(22px,2.1vw,24px);color:#fff0dc;text-shadow:0 2px 5px #08040dee,0 0 7px #08040dee;padding:2px 9px;border-radius:6px;background:#140b20b8}
+ .fortune-kiosk:has(>.lobby-attract)>.fortune-utilities>.audioDock{position:absolute!important;left:clamp(20px,3vw,34px);top:calc(100dvh - 92px)!important;right:auto!important;bottom:auto;margin:0;padding:0}
+ .fortune-kiosk:has(>.lobby-menu)>.fortune-utilities{padding-bottom:28px;min-height:98px;box-sizing:border-box}
+ .fortune-orbit-lobby .fortune-orbit-viewport{--stage-h:min(47vh,880px)}
+ .fortune-orbit-lobby .fortune-book-navigation .fortune-orbit-arrow{width:72px;height:72px;font-size:44px}
+ .fortune-orbit-lobby .fortune-book-actions{min-height:184px;padding:18px 22px}
+ .fortune-orbit-lobby .fortune-book-actions .fortune-orbit-confirm{width:220px;height:96px;min-height:96px;max-width:100%;padding:10px 12px;box-sizing:border-box;font-size:clamp(22px,2.35vw,26px)}
+ .fortune-orbit-lobby .fortune-book-price{font-size:clamp(22px,2.3vw,27px)}
+ .fortune-orbit-lobby .lobby-return-nav{margin:4px auto}
+ .fortune-orbit-lobby .lobby-return-nav button{min-height:64px}
+}
+@media(orientation:portrait) and (min-width:720px) and (max-width:799px) and (min-height:1200px){
+ /* The approved CTA remains at its earlier compact position; do not overlap it. */
+ .fortune-kiosk:has(>.lobby-attract)>.fortune-utilities>.audioDock{position:relative!important;top:auto!important;left:auto;bottom:auto}
+}
+@media(orientation:landscape) and (max-height:1100px){
+ .fortune-orbit-lobby .fortune-orbit-viewport{--stage-h:clamp(244px,47vh,610px)}
+ .fortune-orbit-lobby .fortune-book-actions{min-height:122px}
+ .fortune-orbit-lobby .fortune-book-navigation{margin:2px auto}
+}

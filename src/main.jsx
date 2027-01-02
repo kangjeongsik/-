@@ -1332,7 +1332,7 @@ if(idleOffer&&idleFallback.open)return <main className="box center" data-idle-re
   <IdleReportQr onImageReady={()=>setIdleQrReady(result)} requireHttps result={{viewToken:result.viewToken,tarotSelectedShare:tarotQrChoice?.orderId===result.id?result.tarotShareKeys?.[tarotQrChoice.id]:undefined}}/>
   <button type="button" onClick={()=>finishSession(true)}>처음으로</button>
 </main>;
-if(showLanguages&&screen==="language"&&!admin)return <LanguagePicker available={languageMenu} onChoose={selectLanguage} onBack={reset}/>;
+if(showLanguages&&screen==="language"&&!admin)return <LanguagePicker available={languageMenu} onChoose={selectLanguage} onBack={reset} audio={{soundOn,musicAvailable:settings.storyMusic!==false,musicOn:bgmOn!==false&&settings.storyMusic!==false,toggleSound,toggleBgm:()=>{if(settings.storyMusic!==false){const n=bgmOn===false;setBgmOn(n);localStorage.setItem("kioskBgm",n?"on":"off");}}}}/>;
 if(foreign&&!admin&&screen!=="admin"){
   const t=entryCopy[locale],kind=p?.[0];
   if(screen==="result"&&result)return <Suspense fallback={languageLoading}><ForeignReport key={result.id} result={result} locale={locale} localize={languageDevice.current?.localize} voiceEnabled={soundOn&&consultationVoiceAvailable} voicePack={foreignVoicePack.current?.orderId===result.id?foreignVoicePack.current.load:undefined} onFinish={finishSession}/></Suspense>;

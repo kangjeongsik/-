@@ -159,8 +159,8 @@ export function HomeScreen({priming=false,entering=false,greeting,onReady,produc
         :(recoveryUnlocked?"이전 접수의 상품을 골라 상담을 이어갈 수 있습니다.":"이전 접수를 확인하려면 직원을 불러 주세요.")}
         {!recoveryUnlocked&&<button className="secondary" type="button" onClick={unlockRecovery}>{annualRecovery?"운영자용 결제 확인":"직원 확인"}</button>}</p>}
     </div>
-    {returnSlot&&<nav className="lobby-return-nav" aria-label="이전 단계" aria-hidden={covered||locked||(!onHome&&!onLanguage)||undefined} style={covered||locked||(!onHome&&!onLanguage)?{visibility:"hidden"}:undefined}><button type="button" disabled={covered||locked||!onHome} onClick={onHome}>⌂ 처음으로</button><button type="button" disabled={covered||locked||!onLanguage} onClick={onLanguage}>← 언어 선택</button></nav>}
     {entries.length?<FortuneOrbit items={entries} kind="book" label="운명서 선택" confirmText="이 운명서 열기" onConfirm={confirm} locked={locked}/>:saleStatusKnown!==false?<p role="status">현재 판매 중인 상담이 없습니다.</p>:null}
+    {returnSlot&&<nav className="lobby-return-nav" aria-label="이전 단계" aria-hidden={covered||locked||(!onHome&&!onLanguage)||undefined} style={covered||locked||(!onHome&&!onLanguage)?{visibility:"hidden"}:undefined}><button type="button" disabled={covered||locked||!onHome} onClick={onHome}>⌂ 처음으로</button><button type="button" disabled={covered||locked||!onLanguage} onClick={onLanguage}>← 언어 선택</button></nav>}
     <small className="lobby-orbit-legal">본 콘텐츠는 전통 사주·타로 해석과 AI 기술을 활용한 오락 및 참고용 콘텐츠입니다.</small>
   </main>;
 }
