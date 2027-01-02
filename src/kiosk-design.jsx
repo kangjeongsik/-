@@ -39,12 +39,12 @@ export function TarotFace({card, className}) {
     }}/>;
 }
 
-export function TarotTopics({choose,back,cue,effects}) {
+export function TarotTopics({choose,back,cue,effects,homeControl}) {
   const locked=useRef(false);
   const choices=Object.entries(tarotTopics).map(([key,label])=>({key,label,art:topicArt(key),description:tarotCategories[key]?.description??"다가갈 타이밍과 마음 표현"}));
   return <Stage className="tarot-orbit-stage" label="운명의 타로" title="어떤 운세가 궁금하세요?" subtitle="카드를 좌우로 돌려 상담 주제를 골라보세요.">
     <FortuneOrbit kind="topic" items={choices} label="타로 관심 분야" confirmText="이 운세 고르기" opening={effects} onConfirm={({key})=>{if(locked.current)return;locked.current=true;cue("topic");choose(key);}}/>
-    <button type="button" className="secondary tarot-topics-back" onClick={back}>처음으로</button>
+    <nav className="tarot-stage-nav" aria-label="이전 단계">{homeControl||<button type="button" className="secondary tarot-topics-back" onClick={back}>처음으로</button>}</nav>
   </Stage>;
 }
 

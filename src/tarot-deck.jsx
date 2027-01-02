@@ -136,7 +136,7 @@ function CardScene({ cards, picked, motion, back, effects, shuffling, shuffleSta
     if (shuffling && sceneReady && shuffleStarted.current === null) startShuffle();
     // The renderer is the deck surface, not the whole screen. Only the physical portrait kiosk uses a smaller card fit.
     const portraitKiosk = surface.current.ownerDocument.defaultView?.matchMedia("(orientation: portrait) and (min-width: 700px) and (min-height: 950px)").matches;
-    const scale = Math.min(stageHeight * units / (portraitKiosk ? 3.35 : 2.94), viewport.width / (portraitKiosk ? 3.18 : 2.52));
+    const scale = Math.min(stageHeight * units / (portraitKiosk ? 3.35 : 2.94), viewport.width / (portraitKiosk ? 3.18 : 2.52)) * (portraitKiosk ? .83 : 1);
     const time = effects ? clock.elapsedTime : 0;
     const progress = shuffleProgress(shuffleStarted.current);
     const spread = MathUtils.smoothstep(progress, .04, .35) * (1 - MathUtils.smoothstep(progress, .68, 1));
@@ -371,7 +371,8 @@ export default function TarotDeck({ cards, selected, select, back, effects, shuf
       const arc = Math.sin(travel * Math.PI);
       const x = MathUtils.lerp(origin.left + origin.width / 2, target.left + target.width / 2, travel) - bounds.left;
       const y = MathUtils.lerp(origin.top + origin.height / 2 - 18 * lift, target.top + target.height / 2, travel) - bounds.top - arc * 26;
-      const height = MathUtils.lerp(Math.min(origin.height * .76, origin.width * .48) * (1 + .17 * lift), target.height, travel);
+      const portraitKiosk = surface.current.ownerDocument.defaultView?.matchMedia("(orientation: portrait) and (min-width: 700px) and (min-height: 950px)").matches;
+      const height = MathUtils.lerp(Math.min(origin.height * .76, origin.width * .48) * (portraitKiosk ? .83 : 1) * (1 + .17 * lift), target.height, travel);
       element.style.height = `${height}px`;
       element.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-50%) rotate(${arc * -12}deg)`;
     }

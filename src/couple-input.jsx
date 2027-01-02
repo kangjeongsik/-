@@ -21,9 +21,9 @@ export function CoupleInput({people,setPeople,back,confirm,price,relationship,se
   </main>;
 }
 
-export function CouplePayment({people,edit,approve,busy,error,price,test,recovering,mock,relationship,terminalUnavailable=false,title,art,description}){
+export function CouplePayment({people,edit,approve,busy,error,price,test,recovering,mock,relationship,terminalUnavailable=false,title,art,description,homeControl}){
   const [consent,setConsent]=useState(false);
-  return <Checkout kind="couple" title={title} art={art} description={description} price={price} heading="두 사람의 출생 정보 확인"
+  return <Checkout homeControl={homeControl} kind="couple" title={title} art={art} description={description} price={price} heading="두 사람의 출생 정보 확인"
     edit={edit} editLabel="출생 정보 수정" back={edit} approve={approve} busy={busy} error={error}
     recovering={recovering} noCharge={test||mock} terminalUnavailable={terminalUnavailable} consent={consent}>
     <div className="checkout-relationship">두 분의 관계 <strong>{relationships[relationship]}</strong></div>

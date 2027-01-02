@@ -3,7 +3,7 @@ import {Stage} from "./kiosk-design";
 import "./tarot-question-pick.css";
 import {OrbitCard,topicArt} from "./fortune-orbit.jsx";
 
-export function TarotQuestionPick({topic,topicKey,questions,picked,onPick,onBack}){
+export function TarotQuestionPick({topic,topicKey,questions,picked,onPick,onBack,homeControl}){
   const focus=useRef(null);
   useEffect(()=>{
     window.scrollTo(0,0);
@@ -29,6 +29,6 @@ export function TarotQuestionPick({topic,topicKey,questions,picked,onPick,onBack
       {questions.length===0&&<p className="tarot-question-unavailable" role="status">질문을 찾을 수 없어요. 관심 분야를 다시 골라 주세요.</p>}
     </div>
     </div>
-    <button type="button" className="secondary tarot-question-back" onClick={onBack}>운세 다시 고르기</button>
+    <nav className="tarot-stage-nav" aria-label="이전 단계">{homeControl}<button type="button" className="secondary tarot-question-back" onClick={onBack}>운세 다시 고르기</button></nav>
   </Stage>;
 }

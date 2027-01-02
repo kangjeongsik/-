@@ -12,14 +12,14 @@ export function CheckoutBirth({person, title}) {
   </article>;
 }
 
-export function Checkout({kind, title, art, description, price, heading, children, edit, editLabel, back, approve, busy, error, recovering, noCharge, terminalUnavailable, consent=true}) {
+export function Checkout({kind, title, art, description, price, heading, children, edit, editLabel, back, approve, busy, error, recovering, noCharge, terminalUnavailable, consent=true, homeControl}) {
   const titleRef=useRef(null);
   useEffect(()=>{
     window.scrollTo(0,0);
     titleRef.current?.focus({preventScroll:true});
   },[kind]);
   return <main className="checkout-screen" data-product={kind}>
-    <header className="checkout-header"><span>FORTUNE <i/> 운명의 문</span><h1 ref={titleRef} tabIndex={-1}>선택한 콘텐츠 확인</h1></header>
+    <header className="checkout-header">{homeControl&&<nav className="checkout-home-nav" aria-label="처음으로">{homeControl}</nav>}<span>FORTUNE <i/> 운명의 문</span><h1 ref={titleRef} tabIndex={-1}>선택한 콘텐츠 확인</h1></header>
     <div className="checkout-layout">
       <section className="checkout-feature" aria-label="선택한 콘텐츠">
         <img src={art} alt="" fetchPriority="high" draggable="false"/>

@@ -1,0 +1,72 @@
+/* Visible secondary navigation owns its own row: never intercept title or notice. */
+.fortune-kiosk :is(.tarot-stage-nav,.checkout-home-nav) .kiosk-return-control{position:relative;inset:auto;max-width:none;text-align:center;z-index:2;margin:0}
+.fortune-kiosk :is(.tarot-stage-nav,.checkout-home-nav) :is(button.kiosk-return-control,.kiosk-return-control>summary,.tarot-topics-back,.tarot-question-back){width:auto;min-width:44px;min-height:44px;padding:9px 18px;margin:0!important;font-size:clamp(14px,1.9vw,22px);line-height:1.25;white-space:normal}
+.fortune-kiosk :is(.tarot-stage-nav,.checkout-home-nav) .kiosk-return-control[open]>div{position:relative;max-width:min(86vw,430px);text-align:left}
+.fortune-kiosk .tarot-stage-nav{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:12px;width:100%;margin:12px auto 0;flex:none}
+.fortune-kiosk>.fortune-stage.tarot-orbit-stage{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;box-sizing:border-box;height:auto;min-height:0;overflow:visible}
+.fortune-kiosk>.fortune-stage.tarot-orbit-stage>:is(.fortune-brand,.fortune-title,.fortune-subtitle,.fortune-disclaimer){position:static;inset:auto;margin:0;width:100%;max-width:100%;text-align:center;line-height:1.35;word-break:keep-all;overflow-wrap:anywhere}
+.fortune-kiosk>.fortune-stage.tarot-orbit-stage>.fortune-orbit-shell{flex:none;margin:0 auto}
+.fortune-kiosk>.fortune-stage:is(.tarot-orbit-stage,.tarot-question-orbit)>.fortune-disclaimer{position:static;inset:auto;margin:12px auto 0;display:block;width:100%;max-width:100%;line-height:1.4;text-align:center;overflow-wrap:anywhere;word-break:keep-all}
+.fortune-kiosk .checkout-home-nav{display:flex;justify-content:flex-start;margin:0 0 12px;min-width:0}
+.fortune-kiosk .checkout-footer{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;justify-items:start;align-items:start}
+.fortune-kiosk .checkout-footer>.checkout-quiet{width:auto;min-height:44px;padding:9px 18px;font-size:clamp(14px,1.9vw,22px)}
+.fortune-kiosk .checkout-footer small{display:block;width:100%;max-width:100%;text-align:center;line-height:1.45;word-break:keep-all;overflow-wrap:anywhere}
+@media(orientation:portrait) and (min-width:700px) and (min-height:950px){
+ .fortune-kiosk>.fortune-stage.tarot-orbit-stage{min-height:calc(100dvh - 80px);padding:clamp(24px,3dvh,54px) clamp(18px,4vw,48px);gap:clamp(12px,1.4dvh,24px)}
+ .fortune-kiosk :is(.tarot-stage-nav,.checkout-home-nav) :is(button.kiosk-return-control,.kiosk-return-control>summary,.tarot-topics-back,.tarot-question-back),.fortune-kiosk .checkout-footer>.checkout-quiet{min-height:52px}
+ .fortune-kiosk>.checkout-screen:has(.checkout-home-nav){padding-block-start:clamp(24px,3dvh,48px)}
+}
+
+/* Portrait deck: keep the flight/selection and timer contract; shrink only card model/flat art and visible deck stage. */
+@media(orientation:portrait) and (min-width:700px) and (min-height:950px){
+ .fortune-kiosk>.fortune-spread.tarot-cinematic .tarot-deck{height:auto;max-height:100%;grid-template-rows:minmax(0,1fr) auto auto auto;align-self:start}
+ .fortune-kiosk>.fortune-spread.tarot-cinematic .tarot-deck-stage{height:clamp(340px,43dvh,760px);max-height:100%}
+ .fortune-kiosk>.fortune-spread.tarot-cinematic .tarot-deck-flat img{height:71%;max-width:36%;object-fit:contain}
+}
+@media(orientation:portrait) and (min-width:700px) and (min-height:950px){
+ .fortune-kiosk:has(>.fortune-stage:is(.tarot-orbit-stage,.tarot-question-orbit)){display:grid;height:100dvh;min-height:0;grid-template-rows:minmax(0,1fr) auto}
+ .fortune-kiosk:has(>.fortune-stage:is(.tarot-orbit-stage,.tarot-question-orbit))>.fortune-utilities{grid-row:2}
+ .fortune-kiosk>.fortune-stage:is(.tarot-orbit-stage,.tarot-question-orbit){grid-row:1;min-height:0;height:100%;padding-block-start:clamp(88px,9dvh,164px);padding-block-end:24px;overflow:auto;justify-content:flex-start}
+ .fortune-kiosk>.fortune-stage.tarot-orbit-stage .fortune-orbit-topic .fortune-orbit-viewport{height:clamp(300px,32dvh,540px)}
+ .fortune-kiosk>.fortune-stage.tarot-orbit-stage .fortune-orbit-topic .fortune-orbit-object{height:clamp(172px,24dvh,340px)}
+ .fortune-kiosk>.fortune-reveal.tarot-cinematic{grid-template-rows:auto auto auto auto auto auto minmax(0,1fr);align-content:start;align-items:center;padding-block-start:clamp(120px,8dvh,160px);gap:clamp(10px,1.1dvh,20px);overflow:visible}
+ .fortune-kiosk>.fortune-reveal.tarot-cinematic .fortune-three-reveal{container-type:inline-size;inset:auto;align-self:auto;height:auto;min-height:0;align-content:start;margin:clamp(30px,4dvh,68px) auto 0;width:min(94%,1040px)}
+ .fortune-kiosk>.fortune-reveal.tarot-cinematic .fortune-three-reveal .fortune-flip{width:min(100%,25vw,230px);aspect-ratio:2/3}
+ .fortune-kiosk>.fortune-reveal.tarot-cinematic .fortune-three-reveal :is(p,small){font-size:clamp(17px,2vw,23px);line-height:1.25}
+ .fortune-kiosk>.fortune-reveal.tarot-cinematic .fortune-reveal-actions{position:static;inset:auto;width:min(90%,630px);margin:16px auto 0}
+ .fortune-kiosk>.fortune-reveal.tarot-cinematic .fortune-reveal-actions .primary{width:auto;min-height:64px;padding:14px 24px}
+ .fortune-kiosk>.fortune-reveal.tarot-cinematic>.fortune-disclaimer{position:static;align-self:end;margin:0 auto;max-width:92%;padding:0;line-height:1.4;white-space:normal;word-break:keep-all}
+ .fortune-kiosk>.tarot-story{grid-template-rows:auto auto auto auto minmax(0,1fr);align-content:start;justify-items:center;gap:clamp(16px,2dvh,32px);padding-block-start:clamp(100px,7dvh,140px);padding-block-end:28px;overflow:hidden}
+ .fortune-kiosk>.tarot-story>.fortune-story-scene{align-self:start;align-items:center;width:100%;min-height:0;height:auto;max-height:none;margin:clamp(20px,4dvh,60px) auto 0;gap:22px}
+ .fortune-kiosk>.tarot-story .fortune-story-art{height:clamp(230px,32dvh,500px)}
+ .fortune-kiosk>.tarot-story .fortune-story-copy{min-width:0;align-self:center}
+ .fortune-kiosk>.tarot-story .fortune-story-copy .fortune-story-status{position:static;inset:auto;max-width:100%;margin:12px 0 0;padding:0;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+ .fortune-kiosk>.tarot-story>.fortune-disclaimer{align-self:end;line-height:1.4;margin:0;max-width:100%;padding-top:12px;word-break:keep-all}
+}
+/* Interpretive title/caption share one upper sightline. Choice doors and QR are unchanged. */
+@media(orientation:portrait) and (min-width:700px) and (min-height:950px){
+ .fortune-kiosk .consultation-film[data-film-product="tarot"][data-film-caption="true"]:not([data-film-caption-door]) .film-stage{grid-template-rows:minmax(min-content,.80fr) auto minmax(0,1.20fr);padding-block-end:0}
+ .fortune-kiosk .consultation-film[data-film-product="tarot"][data-film-caption-card="true"] .film-card img{max-height:min(23dvh,420px)}
+}
+
+@media(orientation:portrait) and (min-width:700px) and (min-height:950px){
+ .fortune-kiosk:has(>.fortune-reveal.tarot-cinematic){display:grid;height:100dvh;min-height:0;grid-template-rows:minmax(0,1fr) auto;overflow-x:hidden}
+ .fortune-kiosk:has(>.fortune-reveal.tarot-cinematic)>.fortune-utilities{grid-row:2}
+ .fortune-kiosk>.fortune-reveal.tarot-cinematic{grid-row:1;height:100%;min-height:0}
+ .fortune-kiosk>.tarot-story>.fortune-story-scene{grid-row:3}
+ .fortune-kiosk>.tarot-story>.fortune-story-ready{grid-row:4}
+ .fortune-kiosk>.tarot-story>.fortune-disclaimer{grid-row:5}
+}
+@media(orientation:portrait) and (min-width:700px) and (min-height:950px){
+ .fortune-kiosk:has(>.tarot-story){display:grid;height:100dvh;min-height:0;grid-template-rows:minmax(0,1fr) auto;overflow-x:hidden}
+ .fortune-kiosk:has(>.tarot-story)>.fortune-utilities{grid-row:2}
+ .fortune-kiosk>.tarot-story{grid-row:1;height:100%;min-height:0}
+}
+@media(orientation:portrait) and (min-width:700px) and (min-height:950px){
+ .fortune-kiosk>.fortune-stage.tarot-question-orbit .fortune-question-chosen{width:min(25vw,220px);max-height:23dvh}
+ .fortune-kiosk>.fortune-stage:is(.tarot-orbit-stage,.tarot-question-orbit)>.fortune-disclaimer{margin-block-start:auto;padding-top:18px}
+ .fortune-kiosk>.fortune-stage:is(.tarot-orbit-stage,.tarot-question-orbit)>.tarot-stage-nav{margin-top:12px;flex:none}
+}@media(orientation:portrait) and (min-width:700px) and (min-height:950px){
+ .fortune-kiosk>.fortune-stage.tarot-question-stage.tarot-question-orbit{min-height:0;max-height:100%;align-self:stretch}
+ .fortune-kiosk>.fortune-stage.tarot-question-stage.tarot-question-orbit .tarot-stage-nav .tarot-question-back{width:auto;min-height:52px;font-size:clamp(14px,1.9vw,22px);padding:9px 18px}
+}
