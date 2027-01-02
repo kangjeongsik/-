@@ -353,3 +353,9 @@
 .lobby-attract[data-work] ~ .lobby-menu[inert] {
   content-visibility: hidden;
 }
+
+/* Keep the main invitation reachable on large portrait kiosks. */
+@media (orientation:portrait) and (min-width:800px) and (min-height:1200px) {
+  .lobby-attract .lobby-start { box-sizing:border-box; justify-content:flex-start; padding:61dvh 16px 0; }
+  .lobby-attract .lobby-start > span { font-size:clamp(31px,3vh,37px); }
+}
