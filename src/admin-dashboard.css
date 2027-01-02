@@ -1,0 +1,38 @@
+/* Admin-only presentational scope. Customer screens are not styled here. */
+.admin-shell .admin-top{position:sticky;top:0;z-index:20;height:auto;min-height:72px;padding:14px clamp(16px,4vw,36px);gap:14px;background:#171022;border-bottom:1px solid #a685c54d}
+.admin-shell .admin-top>div{display:grid;gap:4px;min-width:0}.admin-shell .admin-top b{font-size:clamp(22px,3vw,28px)}.admin-shell .admin-top small{font-size:12px;overflow-wrap:anywhere}
+.admin-shell .admin-top button{min-height:48px;font-weight:700;white-space:normal;max-width:60%;background:#32214a;border-color:#b79add}
+.admin-dashboard.box.admin{width:min(100% - 32px,1040px);max-width:1040px;margin:18px auto 48px;padding:0;background:transparent;border:0;box-shadow:none;display:grid;gap:18px;min-width:0}
+.admin-dashboard .admin-card{padding:clamp(16px,2.5vw,25px);background:#1b1428;border:1px solid #a685c53b;border-radius:16px;min-width:0}
+.admin-dashboard .admin-card h2{font-size:clamp(21px,3vw,28px);margin:0 0 14px;padding:0 0 10px;border-bottom:1px solid #ffffff20}
+.admin-dashboard .admin-card h3{font-size:18px;margin:14px 0 8px}
+.admin-dashboard .admin-card p,.admin-dashboard .admin-card label,.admin-dashboard .admin-card li{line-height:1.55;overflow-wrap:anywhere}
+.admin-dashboard .admin-payment-state{border:1px solid #d4ae7077;background:#32271c;color:#ffe5ad;padding:10px 14px;border-radius:10px;font-weight:700}
+.admin-dashboard .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+.admin-dashboard .stats>div{min-width:0;padding:16px 10px;background:#2a1e3d;border-radius:12px;text-align:left}
+.admin-dashboard .stats b{font-size:clamp(18px,3vw,27px);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.admin-dashboard .stats small{font-size:14px;color:#e0d3f0}
+.admin-dashboard details>summary{cursor:pointer;font-weight:700;min-height:48px;padding:12px 8px;line-height:1.35;color:#f2e8ff;overflow-wrap:anywhere}
+.admin-dashboard details{min-width:0;margin:8px 0;padding:0 8px 4px;border:1px solid #a685c54d;border-radius:10px;background:#21182f}
+.admin-dashboard details.admin-card{padding:12px 16px;margin:0}
+.admin-dashboard details[open]>summary{border-bottom:1px solid #ffffff20;margin-bottom:10px}
+.admin-dashboard summary:focus-visible,.admin-dashboard button:focus-visible,.admin-dashboard input:focus-visible,.admin-dashboard select:focus-visible,.admin-top button:focus-visible{outline:3px solid #f0cc8b;outline-offset:3px}
+.admin-dashboard button{min-height:48px;white-space:normal;max-width:100%;overflow-wrap:anywhere;touch-action:manipulation}
+.admin-dashboard button:disabled{opacity:.65;cursor:not-allowed}
+.admin-dashboard input:not([type=checkbox]):not([type=range]),.admin-dashboard select{min-width:0;max-width:100%;width:100%;min-height:48px}
+.admin-dashboard fieldset{min-width:0;margin:12px 0;padding:12px;border:1px solid #a685c54d;border-radius:10px}
+.admin-dashboard legend{font-weight:700;max-width:100%;overflow-wrap:anywhere}
+.admin-dashboard .admin-offer-list{display:grid;gap:8px;margin:12px 0}
+.admin-dashboard .admin-offer{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:12px;background:#2a1e3d;border-radius:10px}
+.admin-dashboard .admin-offer b{min-width:0;overflow-wrap:anywhere}.admin-dashboard .admin-price{white-space:nowrap;font-weight:700;font-variant-numeric:tabular-nums}
+.admin-dashboard .admin-sale-blocked,.admin-dashboard .admin-sellable{border:1px solid #d4ae7077;border-radius:8px;padding:6px 8px;font-weight:700;color:#ffe5ad;background:#32271c;font-size:14px}
+.admin-dashboard .admin-sellable{color:#bdecc3;border-color:#83c88977;background:#183020}
+.admin-dashboard .admin-development{background:#201a2c}.admin-dashboard .admin-danger{background:#321a24;border-color:#b75d6977}
+.admin-dashboard .admin-test-status>button{background:#422330;border:1px solid #d68e9c;color:#ffe5e8}
+.admin-dashboard .admin-card .sale{min-width:0;overflow-wrap:anywhere}
+@media(max-width:700px){.admin-dashboard .stats{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-dashboard .admin-offer{grid-template-columns:minmax(0,1fr) auto}.admin-dashboard .admin-sale-blocked,.admin-dashboard .admin-sellable{grid-column:1/-1;justify-self:start}.admin-dashboard .dangerRow{grid-template-columns:1fr}}
+@media(max-width:400px){.admin-shell .admin-top{gap:8px;padding:10px}.admin-dashboard.box.admin{width:calc(100% - 20px);gap:12px}.admin-dashboard .admin-card{padding:12px}}
+
+.admin-dashboard button:not(.primary),.admin-shell .admin-top button{font:inherit;font-weight:650;border-radius:9px;padding:10px 15px;border:1px solid #a685c577;background:#32214a;color:#fff}
+.admin-dashboard .admin-test-status>button,.admin-dashboard .dangerRow button{background:#422330;border-color:#d68e9c;color:#ffe5e8}
+.admin-dashboard .admin-card p,.admin-dashboard .admin-card label,.admin-dashboard .admin-card li,.admin-dashboard details>summary{font-size:clamp(15px,1.7vw,18px)}
