@@ -64,3 +64,30 @@
  .consultation-film[data-film-product="tarot"] .tarot-door-hint{bottom:12%;font-size:clamp(23px,2.8vw,30px);padding-inline:24px}
  .consultation-film[data-film-product="tarot"] .tarot-door-hint small{font-size:clamp(20px,2.4vw,26px)}
 }
+
+/* A continuous chamber, not a rectangular inset: keep the original three-door
+   artwork and hit geometry. Only the idle choice scene uses this atmosphere. */
+@media (orientation:portrait) {
+ .consultation-film[data-film-product="tarot"] .tarot-door-stage[data-phase="choose"]::before {
+   background:url("/tarot-finale/entrance.webp") center/cover;
+   filter:blur(11px) brightness(.48) saturate(.78); transform:scale(1.05);
+ }
+ .consultation-film[data-film-product="tarot"] .tarot-door-stage[data-phase="choose"]::after {
+   background:radial-gradient(ellipse at 50% 47%,transparent 30%,#10091c65 76%,#10091cb8 100%),
+     linear-gradient(180deg,#100919e6 0%,#1b10256b 22%,transparent 45%,#10091918 65%,#130b1cc4 93%,#100919f5 100%);
+ }
+ .consultation-film[data-film-product="tarot"] .tarot-door-stage[data-phase="choose"] .tarot-door-frame {mask-image:none;z-index:1;}
+ .consultation-film[data-film-product="tarot"] .tarot-door-stage[data-phase="choose"] .tarot-door-chamber {
+   mask-image:linear-gradient(to bottom,transparent 0%,#000 13%,#000 84%,transparent 100%);
+ }
+ .consultation-film[data-film-product="tarot"] .tarot-door-stage[data-phase="choose"] .tarot-door-header {
+   text-shadow:0 2px 12px #0c051b,0 0 28px #e9b66b29;
+ }
+ .consultation-film[data-film-product="tarot"] .tarot-door-stage[data-phase="choose"] .tarot-door-hint {bottom:15%;}
+}
+@media (orientation:portrait) and (min-width:700px) and (min-height:950px) {
+ .consultation-film[data-film-product="tarot"] .tarot-door-stage[data-phase="choose"] .tarot-door-header {top:14%;}
+ .consultation-film[data-film-product="tarot"] .tarot-door-stage[data-phase="choose"] .tarot-door-hint {
+   bottom:auto; top:calc(46cqh + 28.125cqw + 104px);
+ }
+}
